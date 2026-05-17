@@ -1,0 +1,250 @@
+use cel::{Activation, Env, ErrorKind, Value};
+
+#[test]
+fn evals_integer_uint_double_bool_null_and_strings() {
+    let env = Env::default();
+
+    assert_eq!(eval(&env, "17"), Value::Int(17));
+    assert_eq!(eval(&env, "0x10u"), Value::Uint(16));
+    assert_eq!(eval(&env, "-2.3e+1"), Value::Double(-23.0));
+    assert_eq!(eval(&env, ".99"), Value::Double(0.99));
+    assert_eq!(eval(&env, "false"), Value::Bool(false));
+    assert_eq!(eval(&env, "null"), Value::Null);
+    assert_eq!(eval(&env, r#""\u270c""#), Value::String("✌".to_owned()));
+    assert_eq!(
+        eval(&env, r#""\U0001f431""#),
+        Value::String("🐱".to_owned())
+    );
+    assert_eq!(
+        eval(&env, r#""\a\b\f\n\r\t\v\"\'\\""#),
+        Value::String("\u{0007}\u{0008}\u{000c}\n\r\t\u{000b}\"'\\".to_owned())
+    );
+    assert_eq!(eval(&env, r#""\?\`""#), Value::String("?`".to_owned()));
+}
+
+#[test]
+fn evals_bytes_lists_maps_and_bound_identifiers() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(123));
+
+    assert_eq!(
+        env.compile("x").unwrap().eval(&activation).unwrap(),
+        Value::Int(123)
+    );
+    assert_eq!(
+        env.compile("b'\\000\\xff'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bytes(vec![0, 255])
+    );
+    assert_eq!(
+        env.compile("br'\\000\\xff'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bytes(br"\000\xff".to_vec())
+    );
+    assert_eq!(
+        env.compile("bR'\\000\\xff'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bytes(br"\000\xff".to_vec())
+    );
+    assert_eq!(
+        env.compile("[17, 'pancakes']")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::List(vec![Value::Int(17), Value::String("pancakes".to_owned())])
+    );
+    assert_eq!(
+        env.compile(r#"{"k":"v"}"#)
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Map(vec![(
+            Value::String("k".to_owned()),
+            Value::String("v".to_owned())
+        )])
+    );
+}
+
+#[test]
+fn unbound_identifier_is_runtime_error() {
+    let env = Env::default();
+    let error = env
+        .compile("missing")
+        .unwrap()
+        .eval(&Activation::new())
+        .unwrap_err();
+
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(error.errors()[0].message().contains("undeclared reference"));
+}
+
+#[test]
+fn evals_parentheses_unary_logic_and_conditionals() {
+    let env = Env::default();
+
+    assert_eq!(eval(&env, "((((7))))"), Value::Int(7));
+    assert_eq!(
+        eval(&env, "--------------------------------19"),
+        Value::Int(19)
+    );
+    assert_eq!(eval(&env, "!!!!!!!!!!!!!!!!true"), Value::Bool(true));
+    assert_eq!(eval(&env, "true ? 1 : 2"), Value::Int(1));
+    assert_eq!(
+        eval(&env, "false ? 'foo' : 'bar'"),
+        Value::String("bar".to_owned())
+    );
+    assert_eq!(eval(&env, "false && missing"), Value::Bool(false));
+    assert_eq!(eval(&env, "missing || true"), Value::Bool(true));
+}
+
+#[test]
+fn evals_integer_math_and_division_errors() {
+    let env = Env::default();
+
+    assert_eq!(eval(&env, "3 - 3 + 3"), Value::Int(3));
+    assert_eq!(eval(&env, "4 * 4 / 4"), Value::Int(4));
+    assert_eq!(eval(&env, "47 % 5"), Value::Int(2));
+    assert_eq!(
+        eval(&env, "5 * (15 + 25) == 5 * 15 + 5 * 25"),
+        Value::Bool(true)
+    );
+    assert!(env
+        .compile("15 / 0")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+    assert!(env
+        .compile("9223372036854775807 + 1")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+    assert!(env
+        .compile("-9223372036854775808 % -1")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+}
+
+#[test]
+fn conversion_errors_reject_out_of_range_doubles() {
+    let env = Env::default();
+
+    assert!(env
+        .compile("int(1e99)")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+    assert!(env
+        .compile("uint(1e99)")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+    assert!(env
+        .compile("uint(-1.0)")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+}
+
+#[test]
+fn map_literals_reject_invalid_and_duplicate_keys() {
+    let env = Env::default();
+
+    assert!(env
+        .compile("{1.0: 'bad'}")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+    assert!(env
+        .compile("{1: 'a', 1u: 'b'}")
+        .unwrap()
+        .eval(&Activation::new())
+        .is_err());
+}
+
+#[test]
+fn evals_equality_comparisons_indexing_and_size() {
+    let env = Env::default();
+
+    assert_eq!(eval(&env, "1 == 1"), Value::Bool(true));
+    assert_eq!(eval(&env, "1 != 2"), Value::Bool(true));
+    assert_eq!(eval(&env, "2 / 1 > 1"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "[1.0, 2.0, 3] == [1u, 2, 3u]"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "{'k':'v','k1':'v1'} == {'k1':'v1','k':'v'}"),
+        Value::Bool(true)
+    );
+    assert_eq!(eval(&env, "[0, 1, 2, 3][2]"), Value::Int(2));
+    assert_eq!(
+        eval(&env, "{0: 'zero', 1: 'one'}[1]"),
+        Value::String("one".to_owned())
+    );
+    assert_eq!(eval(&env, "size([[[0]]])"), Value::Int(1));
+    assert_eq!(eval(&env, "size({'a': 1, 'b': 2})"), Value::Int(2));
+}
+
+#[test]
+fn evals_membership_selectors_and_string_receiver_methods() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "x",
+        Value::Map(vec![(Value::String("name".to_owned()), Value::Int(1024))]),
+    );
+
+    assert_eq!(eval(&env, "3 in [5, 4, 3, 2, 1]"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "'hawaiian' in ['meat', 'veggie']"),
+        Value::Bool(false)
+    );
+    assert_eq!(eval(&env, "3.0 in {1: 1, 2: 2, 3u: 3}"), Value::Bool(true));
+    assert_eq!(
+        env.compile("x.name").unwrap().eval(&activation).unwrap(),
+        Value::Int(1024)
+    );
+    assert_eq!(eval(&env, "{'while': 1}.while"), Value::Int(1));
+    assert_eq!(eval(&env, "'foobar'.startsWith('foo')"), Value::Bool(true));
+    assert_eq!(eval(&env, "'foobar'.endsWith('foo')"), Value::Bool(false));
+    assert_eq!(eval(&env, "'Straße'.contains('aß')"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "'a' + 'ÿ' + '\\U0001F431'"),
+        Value::String("aÿ🐱".to_owned())
+    );
+    assert_eq!(
+        eval(&env, "b'abc' + b'def'"),
+        Value::Bytes(b"abcdef".to_vec())
+    );
+}
+
+#[test]
+fn octal_byte_escapes_require_three_digits_and_byte_range() {
+    let env = Env::default();
+
+    assert!(env.compile(r#""\1""#).is_err());
+    assert!(env.compile(r#""\12""#).is_err());
+    assert!(env.compile(r#""\400""#).is_err());
+    assert_eq!(
+        env.compile(r#""\377""#)
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::String("\u{00ff}".to_owned())
+    );
+}
+
+fn eval(env: &Env, source: &str) -> Value {
+    env.compile(source)
+        .unwrap()
+        .eval(&Activation::new())
+        .unwrap()
+}

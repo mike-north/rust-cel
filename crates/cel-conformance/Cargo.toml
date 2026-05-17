@@ -1,0 +1,53 @@
+[package]
+name = "cel-conformance"
+version = "0.1.0"
+edition.workspace = true
+license.workspace = true
+rust-version.workspace = true
+build = "build.rs"
+
+[dependencies]
+cel = { path = "../cel" }
+protobuf.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+toml.workspace = true
+walkdir.workspace = true
+
+[build-dependencies]
+protobuf-codegen = "3.7.2"
+protoc-bin-vendored = "3.2"
+
+[features]
+default = []
+basic = []
+bindings_ext = []
+block_ext = []
+checker = []
+comparisons = []
+conversions = []
+dynamic = []
+encoders_ext = []
+enums = []
+fields = []
+fp_math = []
+integer_math = []
+lists = []
+logic = []
+macros = []
+math_ext = []
+namespace = []
+network_ext = []
+optionals = []
+parser = []
+plumbing = []
+proto2 = []
+proto2_ext = []
+proto3 = []
+protobuf = []
+string = []
+string_ext = []
+timestamps = []
+type_deduction = []
+unknowns = []
+wrappers = []

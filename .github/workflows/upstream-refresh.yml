@@ -1,0 +1,21 @@
+name: Upstream Refresh Check
+
+on:
+  schedule:
+    - cron: "20 10 * * *"
+  workflow_dispatch:
+
+jobs:
+  cel-spec:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compare pinned cel-spec commit with upstream master
+        run: |
+          pinned="$(cat third_party/cel-spec/UPSTREAM_COMMIT)"
+          latest="$(git ls-remote https://github.com/google/cel-spec.git refs/heads/master | cut -f1)"
+          echo "pinned=${pinned}"
+          echo "latest=${latest}"
+          test "${pinned}" = "${latest}"
+

@@ -1,0 +1,291 @@
+use std::collections::BTreeMap;
+
+use cel::{Activation, Env};
+use thiserror::Error;
+
+use crate::corpus::{Corpus, SimpleTestCase};
+use crate::manifest::{CaseStatus, Manifest};
+use crate::matcher::{ConformanceOutcome, ConformanceValue, MatchError};
+
+/// Errors produced while dispatching conformance cases.
+#[derive(Debug, Error)]
+pub enum RunnerError {
+    /// The manifest does not have an entry for a loaded case.
+    #[error("manifest is missing conformance case {0}")]
+    MissingManifestEntry(String),
+}
+
+/// Executes one conformance case against a CEL implementation.
+pub trait CaseExecutor {
+    /// Evaluates a single case and returns the implementation outcome.
+    fn execute(&self, case: &SimpleTestCase) -> Result<ConformanceOutcome, ExecutionFailure>;
+}
+
+/// Execution failed before a conformance outcome was available.
+#[derive(Debug, Clone, Error, PartialEq, Eq)]
+#[error("{message}")]
+pub struct ExecutionFailure {
+    /// Human-readable failure.
+    pub message: String,
+}
+
+/// Native executor backed by the Rust CEL parser and evaluator.
+#[derive(Debug, Default)]
+pub struct NativeCelExecutor {
+    env: Env,
+}
+
+impl NativeCelExecutor {
+    /// Creates an executor using the default CEL environment.
+    pub fn new() -> Self {
+        Self {
+            env: Env::default(),
+        }
+    }
+}
+
+impl CaseExecutor for NativeCelExecutor {
+    fn execute(&self, case: &SimpleTestCase) -> Result<ConformanceOutcome, ExecutionFailure> {
+        if case.check_only {
+            return Err(ExecutionFailure {
+                message: "check-only conformance cases are not supported yet".to_owned(),
+            });
+        }
+        if !case.unsupported_bindings.is_empty() {
+            return Err(ExecutionFailure {
+                message: format!("unsupported bindings: {:?}", case.unsupported_bindings),
+            });
+        }
+        let expr = case.expr.as_ref().ok_or_else(|| ExecutionFailure {
+            message: "case does not have parsed expression metadata".to_owned(),
+        })?;
+        let program = self.env.compile(expr).map_err(|error| ExecutionFailure {
+            message: format!("{:?}", error.errors()),
+        })?;
+        let mut activation = Activation::new();
+        for (name, value) in &case.bindings {
+            activation.insert(name.clone(), value.clone());
+        }
+        match program.eval(&activation) {
+            Ok(value) => Ok(ConformanceOutcome::Value(ConformanceValue::from(value))),
+            Err(error) => Ok(ConformanceOutcome::EvalError(format!(
+                "{:?}",
+                error.errors()
+            ))),
+        }
+    }
+}
+
+/// Per-case result classification from the native runner.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CaseRunStatus {
+    /// Case passed and was expected to pass.
+    Passed,
+    /// Case failed and was expected to fail.
+    ExpectedFailure(String),
+    /// Case was skipped because the feature is unsupported.
+    Unsupported(String),
+    /// Case passed despite being marked `xfail`.
+    UnexpectedPass,
+    /// Case failed despite being marked `pass`.
+    UnexpectedFailure(String),
+}
+
+/// Aggregate native runner result.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RunReport {
+    /// Per-case result keyed by `file/section/test`.
+    pub cases: BTreeMap<String, CaseRunStatus>,
+}
+
+impl RunReport {
+    /// Returns true if any case unexpectedly passed or failed.
+    pub fn has_unexpected_results(&self) -> bool {
+        self.cases.values().any(|status| {
+            matches!(
+                status,
+                CaseRunStatus::UnexpectedPass | CaseRunStatus::UnexpectedFailure(_)
+            )
+        })
+    }
+}
+
+/// Runs the loaded corpus according to manifest status expectations.
+pub fn run_corpus(
+    corpus: &Corpus,
+    manifest: &Manifest,
+    executor: &dyn CaseExecutor,
+) -> Result<RunReport, RunnerError> {
+    let entries = manifest
+        .entries
+        .iter()
+        .map(|entry| (entry.id.as_str(), entry))
+        .collect::<BTreeMap<_, _>>();
+    let mut cases = BTreeMap::new();
+
+    for file in &corpus.test_files {
+        for section in &file.sections {
+            for test in &section.tests {
+                let entry = entries
+                    .get(test.id.as_str())
+                    .ok_or_else(|| RunnerError::MissingManifestEntry(test.id.clone()))?;
+                let status = match entry.status {
+                    CaseStatus::Unsupported => CaseRunStatus::Unsupported(entry.reason.clone()),
+                    CaseStatus::Xfail => match executor.execute(test) {
+                        Ok(outcome) => match assert_expected_match(test, &outcome) {
+                            Ok(()) => CaseRunStatus::UnexpectedPass,
+                            Err(error) => CaseRunStatus::ExpectedFailure(error.to_string()),
+                        },
+                        Err(failure) => CaseRunStatus::ExpectedFailure(failure.message),
+                    },
+                    CaseStatus::Pass => match executor.execute(test) {
+                        Ok(outcome) => match assert_expected_match(test, &outcome) {
+                            Ok(()) => CaseRunStatus::Passed,
+                            Err(error) => CaseRunStatus::UnexpectedFailure(error.to_string()),
+                        },
+                        Err(failure) => CaseRunStatus::UnexpectedFailure(failure.message),
+                    },
+                };
+                cases.insert(test.id.clone(), status);
+            }
+        }
+    }
+
+    Ok(RunReport { cases })
+}
+
+fn assert_expected_match(
+    test: &SimpleTestCase,
+    outcome: &ConformanceOutcome,
+) -> Result<(), MatchError> {
+    let expected = test.expected.clone().ok_or_else(|| {
+        MatchError::UnsupportedExpected(format!(
+            "case {} has no native expected-result matcher",
+            test.id
+        ))
+    })?;
+    crate::matcher::assert_match(&expected, outcome)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
+    use crate::manifest::{Manifest, ManifestEntry};
+    use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult};
+
+    #[test]
+    fn xfail_wrong_output_is_expected_failure_not_unexpected_pass() {
+        let report = run_single(
+            CaseStatus::Xfail,
+            Some(ExpectedResult::Value(ConformanceValue::Bool(true))),
+            ConformanceOutcome::Value(ConformanceValue::Bool(false)),
+        );
+
+        assert!(matches!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::ExpectedFailure(_)
+        ));
+    }
+
+    #[test]
+    fn xfail_matching_output_is_unexpected_pass() {
+        let report = run_single(
+            CaseStatus::Xfail,
+            Some(ExpectedResult::Value(ConformanceValue::Bool(true))),
+            ConformanceOutcome::Value(ConformanceValue::Bool(true)),
+        );
+
+        assert_eq!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::UnexpectedPass
+        );
+    }
+
+    #[test]
+    fn pass_with_unsupported_expected_result_fails_closed() {
+        let report = run_single(
+            CaseStatus::Pass,
+            None,
+            ConformanceOutcome::Value(ConformanceValue::Bool(true)),
+        );
+
+        assert!(matches!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::UnexpectedFailure(_)
+        ));
+    }
+
+    #[test]
+    fn pass_with_unsupported_bindings_fails_closed() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.unsupported_bindings = vec!["opaque".to_owned()];
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert!(matches!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::UnexpectedFailure(_)
+        ));
+    }
+
+    fn run_single(
+        status: CaseStatus,
+        expected: Option<ExpectedResult>,
+        outcome: ConformanceOutcome,
+    ) -> RunReport {
+        run_case(status, single_case(expected), &FixedExecutor { outcome })
+    }
+
+    fn single_case(expected: Option<ExpectedResult>) -> SimpleTestCase {
+        SimpleTestCase {
+            id: "suite/section/case".to_owned(),
+            name: "case".to_owned(),
+            expr: Some("true".to_owned()),
+            expected,
+            bindings: BTreeMap::new(),
+            unsupported_bindings: Vec::new(),
+            disable_check: false,
+            check_only: false,
+        }
+    }
+
+    fn run_case(
+        status: CaseStatus,
+        case: SimpleTestCase,
+        executor: &dyn CaseExecutor,
+    ) -> RunReport {
+        let corpus = Corpus {
+            test_files: vec![SimpleTestFile {
+                name: "suite".to_owned(),
+                source: "suite.textproto".into(),
+                sections: vec![SimpleTestSection {
+                    name: "section".to_owned(),
+                    tests: vec![case],
+                }],
+            }],
+        };
+        let manifest = Manifest {
+            schema_version: 1,
+            upstream_commit: "test".to_owned(),
+            entries: vec![ManifestEntry {
+                id: "suite/section/case".to_owned(),
+                source: "suite.textproto".to_owned(),
+                status,
+                features: vec!["test".to_owned()],
+                reason: "test".to_owned(),
+                issue: None,
+            }],
+        };
+        run_corpus(&corpus, &manifest, executor).unwrap()
+    }
+
+    struct FixedExecutor {
+        outcome: ConformanceOutcome,
+    }
+
+    impl CaseExecutor for FixedExecutor {
+        fn execute(&self, _case: &SimpleTestCase) -> Result<ConformanceOutcome, ExecutionFailure> {
+            Ok(self.outcome.clone())
+        }
+    }
+}

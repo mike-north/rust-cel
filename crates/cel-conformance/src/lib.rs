@@ -1,0 +1,20 @@
+//! Native conformance infrastructure for the Rust CEL port.
+//!
+//! This crate owns the deterministic corpus import, manifest audit, expected
+//! result matching, and runner scaffolding. It deliberately does not contain the
+//! CEL evaluator; it calls into `cel` once implementation slices are ready.
+
+pub mod audit;
+pub mod corpus;
+pub mod manifest;
+pub mod matcher;
+pub mod runner;
+
+/// Generated Rust protobuf bindings for the CEL conformance protos.
+pub mod pb {
+    include!(concat!(env!("OUT_DIR"), "/cel_proto/mod.rs"));
+}
+
+pub use audit::{audit_workspace, AuditReport};
+pub use corpus::{load_corpus, workspace_root, Corpus, SimpleTestCase, SimpleTestFile};
+pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};

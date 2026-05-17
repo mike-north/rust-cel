@@ -1,0 +1,20 @@
+[workspace]
+members = [
+    "crates/cel",
+    "crates/cel-conformance",
+    "xtask",
+]
+resolver = "2"
+
+[workspace.package]
+edition = "2021"
+license = "Apache-2.0"
+rust-version = "1.76"
+
+[workspace.dependencies]
+protobuf = "3.7.2"
+serde = { version = "1.0", features = ["derive"] }
+thiserror = "1.0"
+toml = "0.8"
+walkdir = "2.5"
+

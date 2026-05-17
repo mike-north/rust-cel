@@ -1,0 +1,254 @@
+use thiserror::Error;
+
+use cel::Value;
+
+/// Expected result encoded by a conformance case.
+#[derive(Debug, Clone)]
+pub enum ExpectedResult {
+    /// Missing result matcher in upstream `SimpleTest` means `true`.
+    Value(ConformanceValue),
+    /// Expected result plus checker-deduced output type.
+    Typed(TypedExpectedResult),
+    /// Expected evaluation error messages.
+    EvalError(Vec<String>),
+    /// Expected evaluation error matching any one upstream error set.
+    AnyEvalErrors(Vec<Vec<String>>),
+    /// Expected unknown expression ids.
+    Unknown(Vec<i64>),
+}
+
+impl Default for ExpectedResult {
+    fn default() -> Self {
+        Self::Value(ConformanceValue::Bool(true))
+    }
+}
+
+/// Expected value and deduced type for typed-result conformance cases.
+#[derive(Debug, Clone)]
+pub struct TypedExpectedResult {
+    /// Expected evaluation value.
+    pub value: ConformanceValue,
+    /// Expected checker output type. This is a textual placeholder until the
+    /// generated protobuf `Type` comparison is wired into the checker slice.
+    pub deduced_type: String,
+}
+
+/// Runtime outcome produced by the Rust CEL implementation for one case.
+#[derive(Debug, Clone)]
+pub enum ConformanceOutcome {
+    /// Normal evaluation value.
+    Value(ConformanceValue),
+    /// Evaluation value plus checker-deduced output type.
+    Typed {
+        /// Actual evaluation value.
+        value: ConformanceValue,
+        /// Actual checker output type.
+        deduced_type: String,
+    },
+    /// Evaluation error message.
+    EvalError(String),
+    /// Unknown expression ids.
+    Unknown(Vec<i64>),
+}
+
+/// Conformance value model used by the native matcher tests.
+#[derive(Debug, Clone)]
+pub enum ConformanceValue {
+    /// CEL null.
+    Null,
+    /// CEL bool.
+    Bool(bool),
+    /// CEL signed integer.
+    Int(i64),
+    /// CEL unsigned integer.
+    Uint(u64),
+    /// CEL double.
+    Double(f64),
+    /// CEL string.
+    String(String),
+    /// CEL bytes.
+    Bytes(Vec<u8>),
+    /// CEL list.
+    List(Vec<ConformanceValue>),
+    /// CEL map. Entry ordering is ignored by conformance equality.
+    Map(Vec<(ConformanceValue, ConformanceValue)>),
+}
+
+impl From<Value> for ConformanceValue {
+    fn from(value: Value) -> Self {
+        match value {
+            Value::Null => Self::Null,
+            Value::Bool(value) => Self::Bool(value),
+            Value::Int(value) => Self::Int(value),
+            Value::Uint(value) => Self::Uint(value),
+            Value::Double(value) => Self::Double(value),
+            Value::String(value) => Self::String(value),
+            Value::Bytes(value) => Self::Bytes(value),
+            Value::List(values) => Self::List(values.into_iter().map(Self::from).collect()),
+            Value::Map(entries) => Self::Map(
+                entries
+                    .into_iter()
+                    .map(|(key, value)| (Self::from(key), Self::from(value)))
+                    .collect(),
+            ),
+        }
+    }
+}
+
+/// Mismatch between an expected conformance result and an actual outcome.
+#[derive(Debug, Error, PartialEq, Eq)]
+pub enum MatchError {
+    /// The corpus loader could not translate the upstream expected result into
+    /// the native matcher model, so the runner must not assume a default value.
+    #[error("unsupported expected result: {0}")]
+    UnsupportedExpected(String),
+    /// A normal value did not match.
+    #[error("value mismatch: {0}")]
+    Value(String),
+    /// A typed result did not match.
+    #[error("typed result mismatch: {0}")]
+    Typed(String),
+    /// An eval error was expected but not produced.
+    #[error("expected eval error but got {0}")]
+    EvalError(String),
+    /// Unknown expression ids did not match.
+    #[error("unknown set mismatch: {0}")]
+    Unknown(String),
+}
+
+/// Compares an actual outcome against the expected conformance result.
+pub fn assert_match(
+    expected: &ExpectedResult,
+    actual: &ConformanceOutcome,
+) -> Result<(), MatchError> {
+    match (expected, actual) {
+        (ExpectedResult::Value(expected), ConformanceOutcome::Value(actual)) => {
+            if values_equal(expected, actual) {
+                Ok(())
+            } else {
+                Err(MatchError::Value(format!(
+                    "expected {expected:?}, got {actual:?}"
+                )))
+            }
+        }
+        (
+            ExpectedResult::Typed(expected),
+            ConformanceOutcome::Typed {
+                value,
+                deduced_type,
+            },
+        ) => {
+            if !values_equal(&expected.value, value) {
+                return Err(MatchError::Typed(format!(
+                    "expected value {:?}, got {value:?}",
+                    expected.value
+                )));
+            }
+            if expected.deduced_type != *deduced_type {
+                return Err(MatchError::Typed(format!(
+                    "expected type {:?}, got {deduced_type:?}",
+                    expected.deduced_type
+                )));
+            }
+            Ok(())
+        }
+        (ExpectedResult::EvalError(expected), ConformanceOutcome::EvalError(actual)) => {
+            match_eval_error(expected, actual)
+        }
+        (ExpectedResult::AnyEvalErrors(expected), ConformanceOutcome::EvalError(actual)) => {
+            if expected
+                .iter()
+                .any(|expected_messages| match_eval_error(expected_messages, actual).is_ok())
+            {
+                Ok(())
+            } else {
+                Err(MatchError::EvalError(format!(
+                    "expected one of {expected:?}, got {actual:?}"
+                )))
+            }
+        }
+        (ExpectedResult::EvalError(_) | ExpectedResult::AnyEvalErrors(_), other) => {
+            Err(MatchError::EvalError(format!("{other:?}")))
+        }
+        (ExpectedResult::Unknown(expected), ConformanceOutcome::Unknown(actual)) => {
+            if unknowns_equal(expected, actual) {
+                Ok(())
+            } else {
+                Err(MatchError::Unknown(format!(
+                    "expected {expected:?}, got {actual:?}"
+                )))
+            }
+        }
+        (expected, actual) => Err(MatchError::Value(format!(
+            "expected {expected:?}, got {actual:?}"
+        ))),
+    }
+}
+
+fn match_eval_error(expected_messages: &[String], actual: &str) -> Result<(), MatchError> {
+    if expected_messages
+        .iter()
+        .all(|expected| actual.contains(expected))
+    {
+        Ok(())
+    } else {
+        Err(MatchError::EvalError(format!(
+            "expected messages {expected_messages:?}, got {actual:?}"
+        )))
+    }
+}
+
+fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
+    match (left, right) {
+        (ConformanceValue::Null, ConformanceValue::Null) => true,
+        (ConformanceValue::Bool(left), ConformanceValue::Bool(right)) => left == right,
+        (ConformanceValue::Int(left), ConformanceValue::Int(right)) => left == right,
+        (ConformanceValue::Uint(left), ConformanceValue::Uint(right)) => left == right,
+        (ConformanceValue::Double(left), ConformanceValue::Double(right)) => {
+            left == right || (left.is_nan() && right.is_nan())
+        }
+        (ConformanceValue::String(left), ConformanceValue::String(right)) => left == right,
+        (ConformanceValue::Bytes(left), ConformanceValue::Bytes(right)) => left == right,
+        (ConformanceValue::List(left), ConformanceValue::List(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right.iter())
+                    .all(|(left, right)| values_equal(left, right))
+        }
+        (ConformanceValue::Map(left), ConformanceValue::Map(right)) => maps_equal(left, right),
+        _ => false,
+    }
+}
+
+fn maps_equal(
+    left: &[(ConformanceValue, ConformanceValue)],
+    right: &[(ConformanceValue, ConformanceValue)],
+) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    let mut matched = vec![false; right.len()];
+    'outer: for (left_key, left_value) in left {
+        for (index, (right_key, right_value)) in right.iter().enumerate() {
+            if !matched[index]
+                && values_equal(left_key, right_key)
+                && values_equal(left_value, right_value)
+            {
+                matched[index] = true;
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn unknowns_equal(left: &[i64], right: &[i64]) -> bool {
+    let mut left = left.to_vec();
+    let mut right = right.to_vec();
+    left.sort_unstable();
+    right.sort_unstable();
+    left == right
+}

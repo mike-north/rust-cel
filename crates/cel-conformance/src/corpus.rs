@@ -1,0 +1,791 @@
+use std::collections::BTreeMap;
+use std::fs;
+use std::path::{Path, PathBuf};
+
+use cel::Value;
+use thiserror::Error;
+
+use crate::matcher::{ConformanceValue, ExpectedResult, TypedExpectedResult};
+use crate::pb;
+
+/// Relative path to the upstream simple conformance corpus.
+pub const SIMPLE_TESTDATA_DIR: &str = "third_party/cel-spec/tests/simple/testdata";
+
+/// Errors produced while loading the vendored CEL conformance corpus.
+#[derive(Debug, Error)]
+pub enum CorpusError {
+    /// The corpus directory or a textproto file could not be read.
+    #[error("failed to read {path}: {source}")]
+    Io {
+        /// Path that failed.
+        path: PathBuf,
+        /// Underlying I/O error.
+        source: std::io::Error,
+    },
+    /// A required `name` field was missing.
+    #[error("{path} does not contain a top-level name")]
+    MissingFileName {
+        /// File with the missing name.
+        path: PathBuf,
+    },
+    /// A test appeared before a section name was parsed.
+    #[error("{path} contains test {test_name:?} before a section name")]
+    MissingSectionName {
+        /// File with the malformed case.
+        path: PathBuf,
+        /// Parsed test name.
+        test_name: String,
+    },
+    /// A test appeared before the file name was parsed.
+    #[error("{path} contains test {test_name:?} before a file name")]
+    MissingParentFileName {
+        /// File with the malformed case.
+        path: PathBuf,
+        /// Parsed test name.
+        test_name: String,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Frame {
+    Section { name_seen: bool },
+    Test { name_seen: bool },
+    Other,
+}
+
+/// Complete loaded `tests/simple/testdata` corpus.
+#[derive(Debug, Clone)]
+pub struct Corpus {
+    /// Parsed upstream simple test files.
+    pub test_files: Vec<SimpleTestFile>,
+}
+
+impl Corpus {
+    /// Iterates stable `file/section/test` case identifiers.
+    pub fn case_ids(&self) -> impl Iterator<Item = String> + '_ {
+        self.test_files.iter().flat_map(|file| {
+            file.sections
+                .iter()
+                .flat_map(|section| section.tests.iter().map(|test| test.id.clone()))
+        })
+    }
+
+    /// Returns the number of test cases in the corpus.
+    pub fn case_count(&self) -> usize {
+        self.test_files
+            .iter()
+            .map(|file| {
+                file.sections
+                    .iter()
+                    .map(|section| section.tests.len())
+                    .sum::<usize>()
+            })
+            .sum()
+    }
+}
+
+/// Parsed upstream `SimpleTestFile` metadata needed for audit and dispatch.
+#[derive(Debug, Clone)]
+pub struct SimpleTestFile {
+    /// Upstream file name from the textproto payload.
+    pub name: String,
+    /// Path to the vendored textproto file relative to the workspace root.
+    pub source: PathBuf,
+    /// Sections contained by the file.
+    pub sections: Vec<SimpleTestSection>,
+}
+
+/// Parsed upstream section metadata.
+#[derive(Debug, Clone)]
+pub struct SimpleTestSection {
+    /// Section name from the textproto payload.
+    pub name: String,
+    /// Test cases contained by the section.
+    pub tests: Vec<SimpleTestCase>,
+}
+
+/// Parsed upstream test case metadata.
+#[derive(Debug, Clone)]
+pub struct SimpleTestCase {
+    /// Stable `file/section/test` identifier.
+    pub id: String,
+    /// Test name from the textproto payload.
+    pub name: String,
+    /// CEL expression text when the upstream file parsed fully.
+    pub expr: Option<String>,
+    /// Expected result for simple value/error/unknown cases.
+    pub expected: Option<ExpectedResult>,
+    /// Evaluation bindings that can be represented by the current value slice.
+    pub bindings: BTreeMap<String, Value>,
+    /// Binding names whose upstream `ExprValue` kind is not executable yet.
+    pub unsupported_bindings: Vec<String>,
+    /// True when the upstream case requires parse-plus-eval without checking.
+    pub disable_check: bool,
+    /// True when the upstream case validates checking without evaluation.
+    pub check_only: bool,
+}
+
+/// Returns the workspace root based on this crate's location.
+pub fn workspace_root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("crate lives under workspace/crates/cel-conformance")
+        .to_path_buf()
+}
+
+/// Loads all vendored upstream simple conformance files.
+pub fn load_corpus(root: &Path) -> Result<Corpus, CorpusError> {
+    let corpus_dir = root.join(SIMPLE_TESTDATA_DIR);
+    let mut paths = Vec::new();
+    for entry in fs::read_dir(&corpus_dir).map_err(|source| CorpusError::Io {
+        path: corpus_dir.clone(),
+        source,
+    })? {
+        let entry = entry.map_err(|source| CorpusError::Io {
+            path: corpus_dir.clone(),
+            source,
+        })?;
+        let path = entry.path();
+        if path.extension().and_then(|ext| ext.to_str()) == Some("textproto") {
+            paths.push(path);
+        }
+    }
+    paths.sort();
+
+    let mut test_files = Vec::with_capacity(paths.len());
+    for path in paths {
+        test_files.push(parse_simple_test_file(root, &path)?);
+    }
+    Ok(Corpus { test_files })
+}
+
+fn parse_simple_test_file(root: &Path, path: &Path) -> Result<SimpleTestFile, CorpusError> {
+    let text = fs::read_to_string(path).map_err(|source| CorpusError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let normalized_text = normalize_textproto_for_rust_protobuf(&text);
+    if let Ok(parsed) =
+        protobuf::text_format::parse_from_str::<pb::simple::SimpleTestFile>(&normalized_text)
+    {
+        return simple_test_file_from_proto(root, path, parsed);
+    }
+
+    parse_simple_test_file_metadata(root, path, &text)
+}
+
+fn simple_test_file_from_proto(
+    root: &Path,
+    path: &Path,
+    parsed: pb::simple::SimpleTestFile,
+) -> Result<SimpleTestFile, CorpusError> {
+    let source = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+
+    if parsed.name.is_empty() {
+        return Err(CorpusError::MissingFileName {
+            path: path.to_path_buf(),
+        });
+    }
+
+    let mut sections = Vec::<SimpleTestSection>::with_capacity(parsed.section.len());
+    let mut id_counts = BTreeMap::<String, usize>::new();
+
+    for upstream_section in parsed.section {
+        let mut section = SimpleTestSection {
+            name: upstream_section.name,
+            tests: Vec::with_capacity(upstream_section.test.len()),
+        };
+        for upstream_test in upstream_section.test {
+            let base_id = format!("{}/{}/{}", parsed.name, section.name, upstream_test.name);
+            let next_count = id_counts
+                .entry(base_id.clone())
+                .and_modify(|count| *count += 1)
+                .or_insert(1);
+            let id = if *next_count == 1 {
+                base_id
+            } else {
+                format!("{base_id}#{next_count}")
+            };
+            let (bindings, unsupported_bindings) = bindings_from_proto(&upstream_test);
+            section.tests.push(SimpleTestCase {
+                id,
+                name: upstream_test.name.clone(),
+                expr: Some(upstream_test.expr.clone()),
+                expected: expected_result_from_proto(&upstream_test),
+                bindings,
+                unsupported_bindings,
+                disable_check: upstream_test.disable_check,
+                check_only: upstream_test.check_only,
+            });
+        }
+        sections.push(section);
+    }
+
+    Ok(SimpleTestFile {
+        name: parsed.name,
+        source,
+        sections,
+    })
+}
+
+fn expected_result_from_proto(test: &pb::simple::SimpleTest) -> Option<ExpectedResult> {
+    use pb::simple::simple_test::Result_matcher;
+
+    match test.result_matcher.as_ref() {
+        None => Some(ExpectedResult::default()),
+        Some(Result_matcher::Value(value)) => value_from_proto(value)
+            .map(ConformanceValue::from)
+            .map(ExpectedResult::Value),
+        Some(Result_matcher::EvalError(error_set)) => {
+            Some(ExpectedResult::EvalError(error_set_messages(error_set)))
+        }
+        Some(Result_matcher::AnyEvalErrors(matcher)) => Some(ExpectedResult::AnyEvalErrors(
+            error_set_matcher_messages(matcher),
+        )),
+        Some(Result_matcher::Unknown(unknown)) => {
+            Some(ExpectedResult::Unknown(unknown.exprs.clone()))
+        }
+        Some(Result_matcher::AnyUnknowns(matcher)) => matcher
+            .unknowns
+            .first()
+            .map(|unknown| ExpectedResult::Unknown(unknown.exprs.clone())),
+        Some(Result_matcher::TypedResult(typed)) => value_from_proto(&typed.result).map(|value| {
+            ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::from(value),
+                deduced_type: format!("{:?}", typed.deduced_type),
+            })
+        }),
+    }
+}
+
+fn bindings_from_proto(test: &pb::simple::SimpleTest) -> (BTreeMap<String, Value>, Vec<String>) {
+    let mut bindings = BTreeMap::new();
+    let mut unsupported = Vec::new();
+
+    for (name, expr_value) in &test.bindings {
+        match expr_value.kind.as_ref() {
+            Some(pb::eval::expr_value::Kind::Value(value)) => {
+                if let Some(value) = value_from_proto(value) {
+                    bindings.insert(name.clone(), value);
+                } else {
+                    unsupported.push(name.clone());
+                }
+            }
+            _ => unsupported.push(name.clone()),
+        }
+    }
+
+    unsupported.sort();
+    (bindings, unsupported)
+}
+
+fn error_set_messages(error_set: &pb::eval::ErrorSet) -> Vec<String> {
+    error_set
+        .errors
+        .iter()
+        .filter(|status| !status.message.is_empty())
+        .map(|status| status.message.clone())
+        .collect()
+}
+
+fn error_set_matcher_messages(matcher: &pb::simple::ErrorSetMatcher) -> Vec<Vec<String>> {
+    matcher.errors.iter().map(error_set_messages).collect()
+}
+
+fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
+    match value.kind.as_ref()? {
+        pb::value::value::Kind::NullValue(_) => Some(Value::Null),
+        pb::value::value::Kind::BoolValue(value) => Some(Value::Bool(*value)),
+        pb::value::value::Kind::Int64Value(value) => Some(Value::Int(*value)),
+        pb::value::value::Kind::Uint64Value(value) => Some(Value::Uint(*value)),
+        pb::value::value::Kind::DoubleValue(value) => Some(Value::Double(*value)),
+        pb::value::value::Kind::StringValue(value) => Some(Value::String(value.clone())),
+        pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.clone())),
+        pb::value::value::Kind::ListValue(list) => list
+            .values
+            .iter()
+            .map(value_from_proto)
+            .collect::<Option<Vec<_>>>()
+            .map(Value::List),
+        pb::value::value::Kind::MapValue(map) => map
+            .entries
+            .iter()
+            .map(|entry| {
+                Some((
+                    value_from_proto(entry.key.as_ref()?)?,
+                    value_from_proto(entry.value.as_ref()?)?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Map),
+        _ => None,
+    }
+}
+
+fn parse_simple_test_file_metadata(
+    root: &Path,
+    path: &Path,
+    text: &str,
+) -> Result<SimpleTestFile, CorpusError> {
+    let source = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+    let mut file_name = None;
+    let mut sections = Vec::<SimpleTestSection>::new();
+    let mut current_section: Option<SimpleTestSection> = None;
+    let mut id_counts = BTreeMap::<String, usize>::new();
+    let mut stack = Vec::<Frame>::new();
+
+    for raw_line in text.lines() {
+        let line = strip_comment(raw_line).trim().to_owned();
+        if line.is_empty() {
+            continue;
+        }
+
+        let special_open = open_special_frame(&line, &mut stack);
+
+        if let Some(name) = parse_name_field(&line) {
+            match stack.last_mut() {
+                None => file_name = Some(name),
+                Some(Frame::Section { name_seen }) if !*name_seen => {
+                    if let Some(section) = current_section.take() {
+                        sections.push(section);
+                    }
+                    current_section = Some(SimpleTestSection {
+                        name,
+                        tests: Vec::new(),
+                    });
+                    *name_seen = true;
+                }
+                Some(Frame::Test { name_seen }) if !*name_seen => {
+                    let parent =
+                        file_name
+                            .clone()
+                            .ok_or_else(|| CorpusError::MissingParentFileName {
+                                path: path.to_path_buf(),
+                                test_name: name.clone(),
+                            })?;
+                    let section = current_section.as_mut().ok_or_else(|| {
+                        CorpusError::MissingSectionName {
+                            path: path.to_path_buf(),
+                            test_name: name.clone(),
+                        }
+                    })?;
+                    let base_id = format!("{}/{}/{}", parent, section.name, name);
+                    let next_count = id_counts
+                        .entry(base_id.clone())
+                        .and_modify(|count| *count += 1)
+                        .or_insert(1);
+                    let id = if *next_count == 1 {
+                        base_id
+                    } else {
+                        format!("{base_id}#{next_count}")
+                    };
+                    section.tests.push(SimpleTestCase {
+                        id,
+                        name,
+                        expr: None,
+                        expected: None,
+                        bindings: BTreeMap::new(),
+                        unsupported_bindings: Vec::new(),
+                        disable_check: false,
+                        check_only: false,
+                    });
+                    *name_seen = true;
+                }
+                _ => {}
+            }
+        }
+
+        update_stack_for_braces(&line, &mut stack, special_open);
+    }
+
+    if let Some(section) = current_section {
+        sections.push(section);
+    }
+
+    Ok(SimpleTestFile {
+        name: file_name.ok_or_else(|| CorpusError::MissingFileName {
+            path: path.to_path_buf(),
+        })?,
+        source,
+        sections,
+    })
+}
+
+fn normalize_textproto_for_rust_protobuf(text: &str) -> String {
+    let chars = text.chars().collect::<Vec<_>>();
+    let mut normalized = String::with_capacity(text.len());
+    let mut index = 0;
+    let mut quote = None;
+    let mut escaped = false;
+
+    while index < chars.len() {
+        let ch = chars[index];
+        if quote.is_some() && ch == '\\' {
+            if chars.get(index + 1) == Some(&'\\') {
+                normalized.push('\\');
+                normalized.push('\\');
+                index += 2;
+                continue;
+            }
+            if let Some((decoded, next_index)) = parse_textproto_unicode_escape(&chars, index) {
+                // rust-protobuf text_format does not decode \u or \U escapes,
+                // but upstream expected values use them. Decode single-slash
+                // textproto unicode escapes here while preserving double-slash
+                // CEL expression escapes such as "\\u0100".
+                normalized.push(decoded);
+                index = next_index;
+                continue;
+            }
+            normalized.push(ch);
+            escaped = true;
+            index += 1;
+            continue;
+        }
+        if escaped {
+            normalized.push(ch);
+            escaped = false;
+            index += 1;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                quote = Some(ch);
+            }
+            normalized.push(ch);
+            index += 1;
+            continue;
+        }
+
+        if quote.is_none() && ch == '[' {
+            if let Some((replacement, next_index)) = parse_any_type_url_block(&chars, index) {
+                normalized.push_str(&replacement);
+                index = next_index;
+                continue;
+            }
+        }
+
+        if quote.is_none() {
+            if ch == ':' && colon_starts_message_block(&chars, index) {
+                normalized.push(' ');
+                index += 1;
+                while index < chars.len() && chars[index].is_whitespace() && chars[index] != '\n' {
+                    index += 1;
+                }
+                continue;
+            }
+            if ch == ',' {
+                index += 1;
+                continue;
+            }
+        }
+
+        normalized.push(ch);
+        index += 1;
+    }
+
+    normalized
+        .replace("null_value: 0", "null_value: NULL_VALUE")
+        .replace("double_value: Infinity", "double_value: inf")
+}
+
+fn parse_textproto_unicode_escape(chars: &[char], start: usize) -> Option<(char, usize)> {
+    let marker = *chars.get(start + 1)?;
+    let digits = match marker {
+        'u' => 4,
+        'U' => 8,
+        _ => return None,
+    };
+
+    let mut value = 0u32;
+    for offset in 0..digits {
+        let digit = chars.get(start + 2 + offset)?.to_digit(16)?;
+        value = value.checked_mul(16)?.checked_add(digit)?;
+    }
+    char::from_u32(value).map(|decoded| (decoded, start + 2 + digits))
+}
+
+fn parse_any_type_url_block(chars: &[char], start: usize) -> Option<(String, usize)> {
+    let prefix = "[type.googleapis.com/";
+    if !chars[start..]
+        .iter()
+        .copied()
+        .take(prefix.len())
+        .eq(prefix.chars())
+    {
+        return None;
+    }
+
+    let mut close_bracket = start + prefix.len();
+    while close_bracket < chars.len() && chars[close_bracket] != ']' {
+        close_bracket += 1;
+    }
+    if close_bracket == chars.len() {
+        return None;
+    }
+
+    let mut open_brace = close_bracket + 1;
+    while open_brace < chars.len() && chars[open_brace].is_whitespace() {
+        open_brace += 1;
+    }
+    if chars.get(open_brace) == Some(&':') {
+        open_brace += 1;
+        while open_brace < chars.len() && chars[open_brace].is_whitespace() {
+            open_brace += 1;
+        }
+    }
+    if chars.get(open_brace) != Some(&'{') {
+        return None;
+    }
+
+    let mut index = open_brace + 1;
+    let mut depth = 1usize;
+    let mut quote = None;
+    let mut escaped = false;
+    while index < chars.len() && depth > 0 {
+        let ch = chars[index];
+        if escaped {
+            escaped = false;
+        } else if quote.is_some() && ch == '\\' {
+            escaped = true;
+        } else if ch == '"' || ch == '\'' {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                quote = Some(ch);
+            }
+        } else if quote.is_none() && ch == '{' {
+            depth += 1;
+        } else if quote.is_none() && ch == '}' {
+            depth -= 1;
+        }
+        index += 1;
+    }
+    if depth != 0 {
+        return None;
+    }
+
+    let type_url = chars[start + 1..close_bracket].iter().collect::<String>();
+    Some((format!("type_url: \"{type_url}\""), index))
+}
+
+fn open_special_frame(line: &str, stack: &mut Vec<Frame>) -> bool {
+    if starts_with_block(line, "section") {
+        stack.push(Frame::Section { name_seen: false });
+        true
+    } else if starts_with_block(line, "test") {
+        stack.push(Frame::Test { name_seen: false });
+        true
+    } else {
+        false
+    }
+}
+
+fn starts_with_block(line: &str, keyword: &str) -> bool {
+    let Some(rest) = line.strip_prefix(keyword) else {
+        return false;
+    };
+    rest.trim_start()
+        .strip_prefix(':')
+        .unwrap_or_else(|| rest.trim_start())
+        .trim_start()
+        .starts_with('{')
+}
+
+fn parse_name_field(line: &str) -> Option<String> {
+    let rest = line.strip_prefix("name:")?.trim_start();
+    parse_quoted(rest)
+}
+
+fn parse_quoted(input: &str) -> Option<String> {
+    let quote = input.chars().next()?;
+    if quote != '"' && quote != '\'' {
+        return None;
+    }
+
+    let mut escaped = false;
+    let mut output = String::new();
+    for ch in input[quote.len_utf8()..].chars() {
+        if escaped {
+            output.push(ch);
+            escaped = false;
+        } else if ch == '\\' {
+            escaped = true;
+        } else if ch == quote {
+            return Some(output);
+        } else {
+            output.push(ch);
+        }
+    }
+    None
+}
+
+fn strip_comment(line: &str) -> String {
+    let mut escaped = false;
+    let mut quote = None;
+    let mut output = String::new();
+
+    for ch in line.chars() {
+        if escaped {
+            output.push(ch);
+            escaped = false;
+            continue;
+        }
+        if quote.is_some() && ch == '\\' {
+            output.push(ch);
+            escaped = true;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                quote = Some(ch);
+            }
+            output.push(ch);
+            continue;
+        }
+        if ch == '#' && quote.is_none() {
+            break;
+        }
+        output.push(ch);
+    }
+
+    output
+}
+
+fn update_stack_for_braces(line: &str, stack: &mut Vec<Frame>, mut skip_first_open: bool) {
+    let mut escaped = false;
+    let mut quote = None;
+
+    for ch in line.chars() {
+        if escaped {
+            escaped = false;
+            continue;
+        }
+        if quote.is_some() && ch == '\\' {
+            escaped = true;
+            continue;
+        }
+        if ch == '"' || ch == '\'' {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                quote = Some(ch);
+            }
+            continue;
+        }
+        if quote.is_some() {
+            continue;
+        }
+
+        match ch {
+            '{' if skip_first_open => skip_first_open = false,
+            '{' => stack.push(Frame::Other),
+            '}' => {
+                stack.pop();
+            }
+            _ => {}
+        }
+    }
+}
+
+fn colon_starts_message_block(chars: &[char], colon: usize) -> bool {
+    let mut right = colon + 1;
+    while right < chars.len() && chars[right].is_whitespace() && chars[right] != '\n' {
+        right += 1;
+    }
+    if chars.get(right) != Some(&'{') {
+        return false;
+    }
+
+    let mut left = colon;
+    while left > 0 && chars[left - 1].is_whitespace() && chars[left - 1] != '\n' {
+        left -= 1;
+    }
+    let ident_end = left;
+    while left > 0 && (chars[left - 1].is_ascii_alphanumeric() || chars[left - 1] == '_') {
+        left -= 1;
+    }
+
+    left < ident_end
+        && (left == 0
+            || chars[left - 1].is_whitespace()
+            || chars[left - 1] == '{'
+            || chars[left - 1] == '<')
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parser_ignores_nested_name_fields() {
+        let root = workspace_root();
+        let corpus = load_corpus(&root).expect("corpus loads");
+        let basic = corpus
+            .test_files
+            .iter()
+            .find(|file| file.name == "basic")
+            .expect("basic file exists");
+
+        assert!(basic
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .any(|test| test.id == "basic/variables/self_eval_bound_lookup"));
+        assert!(
+            !basic
+                .sections
+                .iter()
+                .flat_map(|section| &section.tests)
+                .any(|test| test.name == "x"),
+            "binding names nested under a test must not become test cases"
+        );
+    }
+
+    #[test]
+    fn parser_preserves_upstream_unicode_expected_values() {
+        let root = workspace_root();
+        let corpus = load_corpus(&root).expect("corpus loads");
+        let parse = corpus
+            .test_files
+            .iter()
+            .find(|file| file.name == "parse")
+            .expect("parse file exists");
+        let lower_u = parse
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "parse/string_literals/single_quoted_lower_u_escapes")
+            .expect("unicode literal test exists");
+
+        assert!(matches!(
+            &lower_u.expected,
+            Some(ExpectedResult::Value(ConformanceValue::String(value)))
+                if value.contains('\u{0100}') && value.contains('\u{fffb}')
+        ));
+    }
+
+    #[test]
+    fn parser_preserves_check_control_metadata() {
+        let root = workspace_root();
+        let corpus = load_corpus(&root).expect("corpus loads");
+        let plumbing = corpus
+            .test_files
+            .iter()
+            .find(|file| file.name == "plumbing")
+            .expect("plumbing file exists");
+        let skip_check = plumbing
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "plumbing/check_inputs/skip_check")
+            .expect("skip_check test exists");
+
+        assert!(skip_check.disable_check);
+        assert!(!skip_check.check_only);
+    }
+}

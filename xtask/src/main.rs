@@ -1,0 +1,61 @@
+use std::env;
+use std::process::ExitCode;
+
+use cel_conformance::{audit_workspace, workspace_root};
+
+fn main() -> ExitCode {
+    let mut args = env::args().skip(1);
+    match args.next().as_deref() {
+        Some("conformance-audit") => conformance_audit(),
+        Some(command) => {
+            eprintln!("unknown xtask command: {command}");
+            ExitCode::from(2)
+        }
+        None => {
+            eprintln!("usage: cargo run -p xtask -- conformance-audit");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn conformance_audit() -> ExitCode {
+    let root = workspace_root();
+    match audit_workspace(&root) {
+        Ok(report) => {
+            println!("conformance manifest audit");
+            for (status, count) in &report.status_counts {
+                println!("  {status:?}: {count}");
+            }
+            println!(
+                "  missing_manifest_entries: {}",
+                report.missing_manifest_entries.len()
+            );
+            println!(
+                "  stale_manifest_entries: {}",
+                report.stale_manifest_entries.len()
+            );
+            println!(
+                "  duplicate_manifest_entries: {}",
+                report.duplicate_manifest_entries.len()
+            );
+            println!("  unreasoned_entries: {}", report.unreasoned_entries.len());
+            println!(
+                "  missing_source_files: {}",
+                report.missing_source_files.len()
+            );
+            println!(
+                "  upstream_commit_mismatch: {}",
+                report.upstream_commit_mismatch
+            );
+            if report.has_errors() {
+                ExitCode::from(1)
+            } else {
+                ExitCode::SUCCESS
+            }
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
+        }
+    }
+}
