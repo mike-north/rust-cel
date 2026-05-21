@@ -7392,31 +7392,27 @@ reason = "Covered by the native parser/evaluator collection slice for CEL list m
 [[case]]
 id = "lists/size/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/lists.textproto"
-status = "unsupported"
+status = "pass"
 features = ["lists"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator collection slice for CEL size() over lists and maps."
 [[case]]
 id = "lists/size/list"
 source = "third_party/cel-spec/tests/simple/testdata/lists.textproto"
-status = "unsupported"
+status = "pass"
 features = ["lists"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator collection slice for CEL size() over lists and maps."
 [[case]]
 id = "lists/size/map_empty"
 source = "third_party/cel-spec/tests/simple/testdata/lists.textproto"
-status = "unsupported"
+status = "pass"
 features = ["lists"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator collection slice for CEL size() over lists and maps."
 [[case]]
 id = "lists/size/map"
 source = "third_party/cel-spec/tests/simple/testdata/lists.textproto"
-status = "unsupported"
+status = "pass"
 features = ["lists"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator collection slice for CEL size() over lists and maps."
 [[case]]
 id = "logic/conditional/true_case"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"

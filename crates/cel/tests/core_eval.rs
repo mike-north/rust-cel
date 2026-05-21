@@ -344,6 +344,13 @@ fn evals_equality_comparisons_indexing_and_size() {
         eval(&env, "{0: 'zero', 1: 'one'}[1]"),
         Value::String("one".to_owned())
     );
+    assert_eq!(eval(&env, "size([])"), Value::Int(0));
+    assert_eq!(eval(&env, "size([1, 2, 3])"), Value::Int(3));
+    assert_eq!(eval(&env, "size({})"), Value::Int(0));
+    assert_eq!(
+        eval(&env, "size({1: 'one', 2: 'two', 3: 'three'})"),
+        Value::Int(3)
+    );
     assert_eq!(eval(&env, "size([[[0]]])"), Value::Int(1));
     assert_eq!(eval(&env, "size({'a': 1, 'b': 2})"), Value::Int(2));
 }
