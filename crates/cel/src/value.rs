@@ -1,0 +1,110 @@
+//! Runtime value model and CEL equality helpers.
+//!
+//! Rust structural equality remains available through `PartialEq`; evaluator
+//! code uses the helpers in this module when CEL equality rules differ.
+
+/// CEL runtime value model.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Value {
+    /// CEL null value.
+    Null,
+    /// CEL boolean value.
+    Bool(bool),
+    /// CEL signed integer value.
+    Int(i64),
+    /// CEL unsigned integer value.
+    Uint(u64),
+    /// CEL double-precision floating-point value.
+    Double(f64),
+    /// CEL string value.
+    String(String),
+    /// CEL bytes value.
+    Bytes(Vec<u8>),
+    /// CEL list value.
+    List(Vec<Value>),
+    /// CEL map value, preserving insertion order until equality semantics are
+    /// implemented by the evaluator.
+    Map(Vec<(Value, Value)>),
+}
+
+pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
+    // Conformance equality is recursive, treats map entry order as irrelevant,
+    // and allows dynamic numeric comparisons across int/uint/double values.
+    match (left, right) {
+        (Value::Null, Value::Null) => true,
+        (Value::Bool(left), Value::Bool(right)) => left == right,
+        (Value::Int(left), Value::Int(right)) => left == right,
+        (Value::Uint(left), Value::Uint(right)) => left == right,
+        (Value::Double(left), Value::Double(right)) => {
+            left == right && !left.is_nan() && !right.is_nan()
+        }
+        (Value::String(left), Value::String(right)) => left == right,
+        (Value::Bytes(left), Value::Bytes(right)) => left == right,
+        (Value::List(left), Value::List(right)) => {
+            left.len() == right.len()
+                && left
+                    .iter()
+                    .zip(right.iter())
+                    .all(|(left, right)| values_equal(left, right))
+        }
+        (Value::Map(left), Value::Map(right)) => maps_equal(left, right),
+        _ => numeric_equal(left, right).unwrap_or(false),
+    }
+}
+
+fn maps_equal(left: &[(Value, Value)], right: &[(Value, Value)]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut matched = vec![false; right.len()];
+    'outer: for (left_key, left_value) in left {
+        for (index, (right_key, right_value)) in right.iter().enumerate() {
+            if !matched[index]
+                && values_equal(left_key, right_key)
+                && values_equal(left_value, right_value)
+            {
+                matched[index] = true;
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn numeric_equal(left: &Value, right: &Value) -> Option<bool> {
+    match (left, right) {
+        (Value::Int(left), Value::Uint(right)) | (Value::Uint(right), Value::Int(left)) => {
+            u64::try_from(*left).ok().map(|left| left == *right)
+        }
+        (Value::Int(left), Value::Double(right)) | (Value::Double(right), Value::Int(left)) => {
+            Some(!right.is_nan() && (*left as f64) == *right)
+        }
+        (Value::Uint(left), Value::Double(right)) | (Value::Double(right), Value::Uint(left)) => {
+            Some(!right.is_nan() && (*left as f64) == *right)
+        }
+        _ => None,
+    }
+}
+
+pub(crate) fn numeric_ordering(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+    match (left, right) {
+        (Value::Int(left), Value::Uint(right)) => Some(if *left < 0 {
+            std::cmp::Ordering::Less
+        } else {
+            u64::try_from(*left)
+                .expect("non-negative i64 fits u64")
+                .cmp(right)
+        }),
+        (Value::Uint(left), Value::Int(right)) => Some(if *right < 0 {
+            std::cmp::Ordering::Greater
+        } else {
+            left.cmp(&u64::try_from(*right).expect("non-negative i64 fits u64"))
+        }),
+        (Value::Int(left), Value::Double(right)) => (*left as f64).partial_cmp(right),
+        (Value::Double(left), Value::Int(right)) => left.partial_cmp(&(*right as f64)),
+        (Value::Uint(left), Value::Double(right)) => (*left as f64).partial_cmp(right),
+        (Value::Double(left), Value::Uint(right)) => left.partial_cmp(&(*right as f64)),
+        _ => None,
+    }
+}

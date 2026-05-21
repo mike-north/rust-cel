@@ -102,6 +102,45 @@ fn evals_parentheses_unary_logic_and_conditionals() {
     );
     assert_eq!(eval(&env, "false && missing"), Value::Bool(false));
     assert_eq!(eval(&env, "missing || true"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "(2 / 0 > 3 ? false : true) && false"),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        eval(&env, "(2 / 0 > 3 ? false : true) || true"),
+        Value::Bool(true)
+    );
+    assert_eq!(eval(&env, "(1 / 0 != 0) && false"), Value::Bool(false));
+    assert_eq!(eval(&env, "true || (1 / 0 != 0)"), Value::Bool(true));
+}
+
+#[test]
+fn equality_with_error_operands_reports_no_matching_overload() {
+    let env = Env::default();
+
+    for source in [
+        "1 / 0 != 0",
+        "1 / 0 == 0",
+        "0 != 1 / 0",
+        "0 == 1 / 0",
+        "true && 1 / 0 != 0",
+        "true && 0 != 1 / 0",
+        "1 / 0 != 0 && true",
+        "false || 1 / 0 != 0",
+        "false || 0 == 1 / 0",
+        "1 / 0 != 0 || false",
+    ] {
+        let error = env
+            .compile(source)
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap_err();
+        assert!(
+            error.errors()[0].message().contains("no matching overload"),
+            "{source} should report CEL overload failure, got {:?}",
+            error.errors()
+        );
+    }
 }
 
 #[test]

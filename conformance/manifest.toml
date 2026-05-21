@@ -7498,15 +7498,15 @@ reason = "Covered by the native parser/evaluator core slice for conditionals, lo
 [[case]]
 id = "logic/AND/error_right"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["logic"]
-reason = "Requires CEL error-as-value propagation through equality before logical operator matching; the current evaluator returns the arithmetic error directly."
+reason = "Covered by the evaluator outcome lattice for CEL error propagation through equality and logical operators."
 [[case]]
 id = "logic/AND/error_left"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["logic"]
-reason = "Requires CEL error-as-value propagation through equality before logical operator matching; the current evaluator returns the arithmetic error directly."
+reason = "Covered by the evaluator outcome lattice for CEL error propagation through equality and logical operators."
 [[case]]
 id = "logic/AND/no_overload"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
@@ -7564,15 +7564,15 @@ reason = "Covered by the native parser/evaluator core slice for conditionals, lo
 [[case]]
 id = "logic/OR/error_right"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["logic"]
-reason = "Requires CEL error-as-value propagation through equality before logical operator matching; the current evaluator returns the arithmetic error directly."
+reason = "Covered by the evaluator outcome lattice for CEL error propagation through equality and logical operators."
 [[case]]
 id = "logic/OR/error_left"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["logic"]
-reason = "Requires CEL error-as-value propagation through equality before logical operator matching; the current evaluator returns the arithmetic error directly."
+reason = "Covered by the evaluator outcome lattice for CEL error propagation through equality and logical operators."
 [[case]]
 id = "logic/OR/no_overload"
 source = "third_party/cel-spec/tests/simple/testdata/logic.textproto"
