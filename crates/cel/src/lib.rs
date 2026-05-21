@@ -259,7 +259,9 @@ pub struct UnknownSet {
 
 impl UnknownSet {
     /// Builds an unknown set from expression ids.
-    pub fn new(expr_ids: Vec<i64>) -> Self {
+    pub fn new(mut expr_ids: Vec<i64>) -> Self {
+        expr_ids.sort_unstable();
+        expr_ids.dedup();
         Self { expr_ids }
     }
 

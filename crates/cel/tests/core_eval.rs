@@ -222,6 +222,44 @@ fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circu
 }
 
 #[test]
+fn unknown_sets_are_normalized_on_construction() {
+    assert_eq!(UnknownSet::new(vec![2, 1, 2]).expr_ids(), &[1, 2]);
+    assert_eq!(UnknownSet::new(vec![2, 1]), UnknownSet::new(vec![1, 2]));
+}
+
+#[test]
+fn unknown_receiver_calls_still_validate_method_and_argument_shape() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+
+    let unbound_method = env
+        .compile("x.noSuch('a')")
+        .unwrap()
+        .eval_result(&activation);
+    assert!(
+        matches!(unbound_method, EvalResult::Error(_)),
+        "unknown receiver should not hide unbound method errors, got {unbound_method:?}"
+    );
+
+    let wrong_arg_type = env
+        .compile("x.matches(1)")
+        .unwrap()
+        .eval_result(&activation);
+    assert!(
+        matches!(wrong_arg_type, EvalResult::Error(_)),
+        "unknown receiver should not hide concrete argument type errors, got {wrong_arg_type:?}"
+    );
+
+    assert_eq!(
+        env.compile("x.matches('a')")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1]))
+    );
+}
+
+#[test]
 fn evals_integer_math_and_division_errors() {
     let env = Env::default();
 

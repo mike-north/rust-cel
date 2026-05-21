@@ -803,4 +803,47 @@ mod tests {
         assert!(skip_check.disable_check);
         assert!(!skip_check.check_only);
     }
+
+    #[test]
+    fn parser_preserves_unknown_bindings_and_expected_results() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-unknown-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("unknowns.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "unknowns"
+section {
+  name: "propagation"
+  test {
+    name: "identifier"
+    expr: "x"
+    bindings: {
+      key: "x"
+      value: { unknown: { exprs: 2 exprs: 1 exprs: 2 } }
+    }
+    unknown: { exprs: 2 exprs: 1 exprs: 2 }
+  }
+}
+"#,
+        )
+        .expect("unknown textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("unknown textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert_eq!(test.unknown_bindings["x"], UnknownSet::new(vec![1, 2]));
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Unknown(expr_ids)) if expr_ids == &[2, 1, 2]
+        ));
+        assert!(test.bindings.is_empty());
+        assert!(test.unsupported_bindings.is_empty());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
 }

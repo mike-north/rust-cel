@@ -81,6 +81,9 @@ impl EvalResult {
     }
 
     /// Converts the full CEL outcome into the legacy value-or-error API.
+    ///
+    /// This is a lossy compatibility conversion: unknown results become
+    /// evaluation errors because `Result<Value>` has no unknown channel.
     pub fn into_result(self) -> Result<Value> {
         match self {
             Self::Value(value) => Ok(value),
@@ -646,19 +649,40 @@ fn eval_receiver_call_outcome(
     match target {
         EvalResult::Value(target) => eval_receiver_call(target, name, args, activation),
         EvalResult::Error(error) => EvalResult::Error(error),
-        EvalResult::Unknown(target_unknown) => match args {
-            [arg] => match eval_outcome(arg, activation) {
-                EvalResult::Value(_) => EvalResult::Unknown(target_unknown),
-                EvalResult::Error(error) => EvalResult::Error(error),
-                EvalResult::Unknown(arg_unknown) => {
-                    EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
-                }
-            },
-            _ => EvalResult::Error(ErrorSet::eval(format!(
-                "{name} expects exactly one argument"
-            ))),
-        },
+        EvalResult::Unknown(target_unknown) => {
+            eval_unknown_receiver_call(target_unknown, name, args, activation)
+        }
     }
+}
+
+fn eval_unknown_receiver_call(
+    target_unknown: UnknownSet,
+    name: &str,
+    args: &[Expr],
+    activation: &Activation,
+) -> EvalResult {
+    if !is_supported_string_receiver(name) {
+        return EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")));
+    }
+    match args {
+        [arg] => match eval_outcome(arg, activation) {
+            EvalResult::Value(Value::String(_)) => EvalResult::Unknown(target_unknown),
+            EvalResult::Value(other) => EvalResult::Error(no_overload(format!(
+                "{name} argument must be a string, got {other:?}"
+            ))),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(arg_unknown) => {
+                EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
+            }
+        },
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "{name} expects exactly one argument"
+        ))),
+    }
+}
+
+fn is_supported_string_receiver(name: &str) -> bool {
+    matches!(name, "startsWith" | "endsWith" | "contains" | "matches")
 }
 
 fn eval_receiver_call(
@@ -667,44 +691,46 @@ fn eval_receiver_call(
     args: &[Expr],
     activation: &Activation,
 ) -> EvalResult {
-    match name {
-        "startsWith" | "endsWith" | "contains" | "matches" => {
-            let Value::String(target) = target else {
-                return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
-            };
-            let arg = match eval_exactly_one_arg_outcome(name, args, activation) {
-                EvalResult::Value(Value::String(arg)) => arg,
-                EvalResult::Value(other) => {
-                    return EvalResult::Error(no_overload(format!(
-                        "{name} argument must be a string, got {other:?}"
-                    )));
-                }
-                EvalResult::Error(error) => return EvalResult::Error(error),
-                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-            };
-            let value = match name {
-                "startsWith" => target.starts_with(&arg),
-                "endsWith" => target.ends_with(&arg),
-                "contains" => target.contains(&arg),
-                "matches" => {
-                    // CEL `matches` uses regular expression search semantics,
-                    // not an implicit full-string match.
-                    let regex = match Regex::new(&arg) {
-                        Ok(regex) => regex,
-                        Err(error) => {
-                            return EvalResult::Error(ErrorSet::eval(format!(
-                                "invalid regex for matches(): {error}"
-                            )));
-                        }
-                    };
-                    regex.is_match(&target)
-                }
-                _ => unreachable!("receiver method matched above"),
-            };
-            EvalResult::Value(Value::Bool(value))
-        }
-        _ => EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}"))),
+    if is_supported_string_receiver(name) {
+        let Value::String(target) = target else {
+            return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
+        };
+        let arg = match eval_exactly_one_arg_outcome(name, args, activation) {
+            EvalResult::Value(Value::String(arg)) => arg,
+            EvalResult::Value(other) => {
+                return EvalResult::Error(no_overload(format!(
+                    "{name} argument must be a string, got {other:?}"
+                )));
+            }
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        };
+        let value = match name {
+            "startsWith" => target.starts_with(&arg),
+            "endsWith" => target.ends_with(&arg),
+            "contains" => target.contains(&arg),
+            "matches" => return eval_regex_match(&target, &arg),
+            _ => unreachable!("receiver method matched above"),
+        };
+        EvalResult::Value(Value::Bool(value))
+    } else {
+        EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
     }
+}
+
+fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {
+    // CEL specifies RE2 syntax and search semantics for `matches`. Rust's
+    // regex crate is deliberately close for this conformance subset, and
+    // future syntax gaps should be handled here rather than in the parser.
+    let regex = match Regex::new(pattern) {
+        Ok(regex) => regex,
+        Err(error) => {
+            return EvalResult::Error(ErrorSet::eval(format!(
+                "invalid regex for matches(): {error}"
+            )));
+        }
+    };
+    EvalResult::Value(Value::Bool(regex.is_match(target)))
 }
 
 fn eval_exactly_one_arg_outcome(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
