@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cel::Value;
+use cel::{UnknownSet, Value};
 use thiserror::Error;
 
 use crate::matcher::{ConformanceValue, ExpectedResult, TypedExpectedResult};
@@ -117,6 +117,8 @@ pub struct SimpleTestCase {
     pub expected: Option<ExpectedResult>,
     /// Evaluation bindings that can be represented by the current value slice.
     pub bindings: BTreeMap<String, Value>,
+    /// Evaluation bindings whose upstream `ExprValue` kind is unknown.
+    pub unknown_bindings: BTreeMap<String, UnknownSet>,
     /// Binding names whose upstream `ExprValue` kind is not executable yet.
     pub unsupported_bindings: Vec<String>,
     /// True when the upstream case requires parse-plus-eval without checking.
@@ -207,13 +209,15 @@ fn simple_test_file_from_proto(
             } else {
                 format!("{base_id}#{next_count}")
             };
-            let (bindings, unsupported_bindings) = bindings_from_proto(&upstream_test);
+            let (bindings, unknown_bindings, unsupported_bindings) =
+                bindings_from_proto(&upstream_test);
             section.tests.push(SimpleTestCase {
                 id,
                 name: upstream_test.name.clone(),
                 expr: Some(upstream_test.expr.clone()),
                 expected: expected_result_from_proto(&upstream_test),
                 bindings,
+                unknown_bindings,
                 unsupported_bindings,
                 disable_check: upstream_test.disable_check,
                 check_only: upstream_test.check_only,
@@ -259,8 +263,15 @@ fn expected_result_from_proto(test: &pb::simple::SimpleTest) -> Option<ExpectedR
     }
 }
 
-fn bindings_from_proto(test: &pb::simple::SimpleTest) -> (BTreeMap<String, Value>, Vec<String>) {
+fn bindings_from_proto(
+    test: &pb::simple::SimpleTest,
+) -> (
+    BTreeMap<String, Value>,
+    BTreeMap<String, UnknownSet>,
+    Vec<String>,
+) {
     let mut bindings = BTreeMap::new();
+    let mut unknown_bindings = BTreeMap::new();
     let mut unsupported = Vec::new();
 
     for (name, expr_value) in &test.bindings {
@@ -272,12 +283,15 @@ fn bindings_from_proto(test: &pb::simple::SimpleTest) -> (BTreeMap<String, Value
                     unsupported.push(name.clone());
                 }
             }
+            Some(pb::eval::expr_value::Kind::Unknown(unknown)) => {
+                unknown_bindings.insert(name.clone(), UnknownSet::new(unknown.exprs.clone()));
+            }
             _ => unsupported.push(name.clone()),
         }
     }
 
     unsupported.sort();
-    (bindings, unsupported)
+    (bindings, unknown_bindings, unsupported)
 }
 
 fn error_set_messages(error_set: &pb::eval::ErrorSet) -> Vec<String> {
@@ -386,6 +400,7 @@ fn parse_simple_test_file_metadata(
                         expr: None,
                         expected: None,
                         bindings: BTreeMap::new(),
+                        unknown_bindings: BTreeMap::new(),
                         unsupported_bindings: Vec::new(),
                         disable_check: false,
                         check_only: false,

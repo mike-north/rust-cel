@@ -8,12 +8,18 @@ use std::collections::BTreeMap;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{ErrorSet, Result, Value};
+use crate::{ErrorSet, Result, UnknownSet, Value};
 
 /// Variable bindings supplied at evaluation time.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Activation {
-    values: BTreeMap<String, Value>,
+    values: BTreeMap<String, ActivationBinding>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+enum ActivationBinding {
+    Value(Value),
+    Unknown(UnknownSet),
 }
 
 impl Activation {
@@ -24,25 +30,47 @@ impl Activation {
 
     /// Adds or replaces a variable binding.
     pub fn insert(&mut self, name: impl Into<String>, value: Value) {
-        self.values.insert(name.into(), value);
+        self.values
+            .insert(name.into(), ActivationBinding::Value(value));
     }
 
-    /// Returns a variable binding by name.
+    /// Adds or replaces a variable binding whose value is unknown.
+    pub fn insert_unknown(&mut self, name: impl Into<String>, unknown: UnknownSet) {
+        self.values
+            .insert(name.into(), ActivationBinding::Unknown(unknown));
+    }
+
+    /// Returns a concrete variable binding by name.
     pub fn get(&self, name: &str) -> Option<&Value> {
+        match self.values.get(name) {
+            Some(ActivationBinding::Value(value)) => Some(value),
+            Some(ActivationBinding::Unknown(_)) | None => None,
+        }
+    }
+
+    fn get_binding(&self, name: &str) -> Option<&ActivationBinding> {
         self.values.get(name)
     }
 }
 
-#[derive(Debug, Clone)]
-enum EvalOutcome {
+/// Public CEL evaluation outcome.
+///
+/// CEL distinguishes successful values, evaluation errors, and unknown values.
+/// `Program::eval` keeps the older Rust `Result<Value>` convenience API, while
+/// `Program::eval_result` exposes this full outcome lattice for conformance and
+/// partial-evaluation callers.
+#[derive(Debug, Clone, PartialEq)]
+pub enum EvalResult {
     /// A concrete CEL value produced by evaluation.
     Value(Value),
     /// A CEL evaluation error that may still be inspected by enclosing
-    /// operators before becoming the public `Program::eval` error result.
+    /// operators before becoming a final result.
     Error(ErrorSet),
+    /// A CEL unknown result with the expression ids that contributed to it.
+    Unknown(UnknownSet),
 }
 
-impl EvalOutcome {
+impl EvalResult {
     fn from_result(result: Result<Value>) -> Self {
         match result {
             Ok(value) => Self::Value(value),
@@ -50,10 +78,23 @@ impl EvalOutcome {
         }
     }
 
-    fn into_result(self) -> Result<Value> {
+    /// Converts the full CEL outcome into the legacy value-or-error API.
+    pub fn into_result(self) -> Result<Value> {
         match self {
             Self::Value(value) => Ok(value),
             Self::Error(error) => Err(error),
+            Self::Unknown(unknown) => Err(ErrorSet::eval(format!(
+                "unknown result with expression ids {:?}",
+                unknown.expr_ids()
+            ))),
+        }
+    }
+
+    fn and_then_value(self, f: impl FnOnce(Value) -> Result<Value>) -> Self {
+        match self {
+            Self::Value(value) => f(value).into(),
+            Self::Error(error) => Self::Error(error),
+            Self::Unknown(unknown) => Self::Unknown(unknown),
         }
     }
 }
@@ -62,23 +103,25 @@ pub(crate) fn eval_expr(expr: &Expr, activation: &Activation) -> Result<Value> {
     eval_outcome(expr, activation).into_result()
 }
 
-fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalOutcome {
+pub(crate) fn eval_expr_result(expr: &Expr, activation: &Activation) -> EvalResult {
+    eval_outcome(expr, activation)
+}
+
+fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalResult {
     match expr {
-        Expr::Literal(value) => EvalOutcome::Value(value.clone()),
-        Expr::Ident(name) => activation
-            .get(name)
-            .cloned()
-            .map(EvalOutcome::Value)
-            .unwrap_or_else(|| {
-                EvalOutcome::Error(ErrorSet::eval(format!(
-                    "undeclared reference to '{name}' (in container '')"
-                )))
-            }),
+        Expr::Literal(value) => EvalResult::Value(value.clone()),
+        Expr::Ident(name) => match activation.get_binding(name) {
+            Some(ActivationBinding::Value(value)) => EvalResult::Value(value.clone()),
+            Some(ActivationBinding::Unknown(unknown)) => EvalResult::Unknown(unknown.clone()),
+            None => EvalResult::Error(ErrorSet::eval(format!(
+                "undeclared reference to '{name}' (in container '')"
+            ))),
+        },
         Expr::List(values) => eval_list(values, activation),
-        Expr::Map(entries) => eval_map(entries, activation).into(),
-        Expr::Unary { op, expr } => eval_value(expr, activation)
-            .and_then(|value| eval_unary(*op, value))
-            .into(),
+        Expr::Map(entries) => eval_map(entries, activation),
+        Expr::Unary { op, expr } => {
+            eval_outcome(expr, activation).and_then_value(|value| eval_unary(*op, value))
+        }
         Expr::Binary {
             op: BinaryOp::And,
             left,
@@ -99,39 +142,42 @@ fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalOutcome {
             then_expr,
             else_expr,
         } => match eval_bool_expr(condition, activation) {
-            Ok(true) => eval_outcome(then_expr, activation),
-            Ok(false) => eval_outcome(else_expr, activation),
-            Err(error) => EvalOutcome::Error(error),
+            BoolOutcome::Bool(true) => eval_outcome(then_expr, activation),
+            BoolOutcome::Bool(false) => eval_outcome(else_expr, activation),
+            BoolOutcome::Error(error) => EvalResult::Error(error),
+            BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        Expr::Index { target, index } => eval_value(target, activation)
-            .and_then(|target| {
-                eval_value(index, activation).and_then(|index| eval_index(target, index))
-            })
-            .into(),
-        Expr::Select { target, field } => eval_value(target, activation)
-            .and_then(|target| eval_select(target, field))
-            .into(),
+        Expr::Index { target, index } => eval_index_outcome(
+            eval_outcome(target, activation),
+            eval_outcome(index, activation),
+        ),
+        Expr::Select { target, field } => {
+            eval_select_outcome(eval_outcome(target, activation), field)
+        }
         Expr::Call { name, args } => eval_call(name, args, activation),
-        Expr::ReceiverCall { target, name, args } => eval_value(target, activation)
-            .and_then(|target| eval_receiver_call(target, name, args, activation))
-            .into(),
+        Expr::ReceiverCall { target, name, args } => {
+            eval_receiver_call_outcome(eval_outcome(target, activation), name, args, activation)
+        }
     }
 }
 
-fn eval_value(expr: &Expr, activation: &Activation) -> Result<Value> {
-    eval_outcome(expr, activation).into_result()
+fn eval_list(values: &[Expr], activation: &Activation) -> EvalResult {
+    let mut evaluated = Vec::with_capacity(values.len());
+    let mut unknown = None;
+    for value in values {
+        match eval_outcome(value, activation) {
+            EvalResult::Value(value) => evaluated.push(value),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(next) => merge_optional_unknown(&mut unknown, next),
+        }
+    }
+    match unknown {
+        Some(unknown) => EvalResult::Unknown(unknown),
+        None => EvalResult::Value(Value::List(evaluated)),
+    }
 }
 
-fn eval_list(values: &[Expr], activation: &Activation) -> EvalOutcome {
-    values
-        .iter()
-        .map(|value| eval_value(value, activation))
-        .collect::<Result<Vec<_>>>()
-        .map(Value::List)
-        .into()
-}
-
-impl From<Result<Value>> for EvalOutcome {
+impl From<Result<Value>> for EvalResult {
     fn from(result: Result<Value>) -> Self {
         Self::from_result(result)
     }
@@ -167,55 +213,107 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
     }
 }
 
-fn eval_binary_outcome(op: BinaryOp, left: EvalOutcome, right: EvalOutcome) -> EvalOutcome {
+fn eval_binary_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> EvalResult {
     match op {
         BinaryOp::Eq | BinaryOp::Ne => eval_equality_outcome(op, left, right),
-        _ => match (left.into_result(), right.into_result()) {
-            (Ok(left), Ok(right)) => eval_binary(op, left, right).into(),
-            (Err(error), _) | (_, Err(error)) => EvalOutcome::Error(error),
+        _ => match (left, right) {
+            (EvalResult::Value(left), EvalResult::Value(right)) => {
+                eval_binary(op, left, right).into()
+            }
+            (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
+                EvalResult::Error(error)
+            }
+            (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
+                EvalResult::Unknown(merge_unknown_sets(left, right))
+            }
+            (EvalResult::Unknown(unknown), _) | (_, EvalResult::Unknown(unknown)) => {
+                EvalResult::Unknown(unknown)
+            }
         },
     }
 }
 
-fn eval_equality_outcome(op: BinaryOp, left: EvalOutcome, right: EvalOutcome) -> EvalOutcome {
+fn eval_equality_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> EvalResult {
     match (left, right) {
-        (EvalOutcome::Value(left), EvalOutcome::Value(right)) => {
-            eval_binary(op, left, right).into()
+        (EvalResult::Value(left), EvalResult::Value(right)) => eval_binary(op, left, right).into(),
+        (EvalResult::Error(_), _) | (_, EvalResult::Error(_)) => {
+            EvalResult::Error(no_overload("equality with error operand"))
         }
-        (EvalOutcome::Error(_), _) | (_, EvalOutcome::Error(_)) => {
-            EvalOutcome::Error(no_overload("equality with error operand"))
+        (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
+            EvalResult::Unknown(merge_unknown_sets(left, right))
+        }
+        (EvalResult::Unknown(unknown), _) | (_, EvalResult::Unknown(unknown)) => {
+            EvalResult::Unknown(unknown)
         }
     }
 }
 
-fn eval_logical_and(left: &Expr, right: &Expr, activation: &Activation) -> EvalOutcome {
-    // CEL logical operators can suppress errors from one side when the other
+#[derive(Debug, Clone)]
+enum BoolOutcome {
+    Bool(bool),
+    Error(ErrorSet),
+    Unknown(UnknownSet),
+}
+
+fn bool_outcome_to_eval(outcome: BoolOutcome) -> EvalResult {
+    match outcome {
+        BoolOutcome::Bool(value) => EvalResult::Value(Value::Bool(value)),
+        BoolOutcome::Error(error) => EvalResult::Error(error),
+        BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
+    }
+}
+
+fn eval_logical_and(left: &Expr, right: &Expr, activation: &Activation) -> EvalResult {
+    // CEL logical operators can suppress errors and unknowns when the other
     // side determines the final truth value.
     match eval_bool_expr(left, activation) {
-        Ok(false) => EvalOutcome::Value(Value::Bool(false)),
-        Ok(true) => eval_bool_expr(right, activation).map(Value::Bool).into(),
-        Err(left_error) => match eval_bool_expr(right, activation) {
-            Ok(false) => EvalOutcome::Value(Value::Bool(false)),
-            _ => EvalOutcome::Error(left_error),
+        BoolOutcome::Bool(false) => EvalResult::Value(Value::Bool(false)),
+        BoolOutcome::Bool(true) => bool_outcome_to_eval(eval_bool_expr(right, activation)),
+        BoolOutcome::Error(left_error) => match eval_bool_expr(right, activation) {
+            BoolOutcome::Bool(false) => EvalResult::Value(Value::Bool(false)),
+            BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
+            BoolOutcome::Bool(true) | BoolOutcome::Error(_) => EvalResult::Error(left_error),
+        },
+        BoolOutcome::Unknown(left_unknown) => match eval_bool_expr(right, activation) {
+            BoolOutcome::Bool(false) => EvalResult::Value(Value::Bool(false)),
+            BoolOutcome::Unknown(right_unknown) => {
+                EvalResult::Unknown(merge_unknown_sets(left_unknown, right_unknown))
+            }
+            BoolOutcome::Bool(true) | BoolOutcome::Error(_) => EvalResult::Unknown(left_unknown),
         },
     }
 }
 
-fn eval_logical_or(left: &Expr, right: &Expr, activation: &Activation) -> EvalOutcome {
-    // Mirror CEL's commutative short-circuit behavior for errors: `err || true`
-    // is true, while `err || false` preserves the error.
+fn eval_logical_or(left: &Expr, right: &Expr, activation: &Activation) -> EvalResult {
+    // Mirror CEL's commutative short-circuit behavior: `err || true` is true,
+    // and unknowns win over errors when the truth value cannot be determined.
     match eval_bool_expr(left, activation) {
-        Ok(true) => EvalOutcome::Value(Value::Bool(true)),
-        Ok(false) => eval_bool_expr(right, activation).map(Value::Bool).into(),
-        Err(left_error) => match eval_bool_expr(right, activation) {
-            Ok(true) => EvalOutcome::Value(Value::Bool(true)),
-            _ => EvalOutcome::Error(left_error),
+        BoolOutcome::Bool(true) => EvalResult::Value(Value::Bool(true)),
+        BoolOutcome::Bool(false) => bool_outcome_to_eval(eval_bool_expr(right, activation)),
+        BoolOutcome::Error(left_error) => match eval_bool_expr(right, activation) {
+            BoolOutcome::Bool(true) => EvalResult::Value(Value::Bool(true)),
+            BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
+            BoolOutcome::Bool(false) | BoolOutcome::Error(_) => EvalResult::Error(left_error),
+        },
+        BoolOutcome::Unknown(left_unknown) => match eval_bool_expr(right, activation) {
+            BoolOutcome::Bool(true) => EvalResult::Value(Value::Bool(true)),
+            BoolOutcome::Unknown(right_unknown) => {
+                EvalResult::Unknown(merge_unknown_sets(left_unknown, right_unknown))
+            }
+            BoolOutcome::Bool(false) | BoolOutcome::Error(_) => EvalResult::Unknown(left_unknown),
         },
     }
 }
 
-fn eval_bool_expr(expr: &Expr, activation: &Activation) -> Result<bool> {
-    eval_bool_value(eval_value(expr, activation)?)
+fn eval_bool_expr(expr: &Expr, activation: &Activation) -> BoolOutcome {
+    match eval_outcome(expr, activation) {
+        EvalResult::Value(value) => match eval_bool_value(value) {
+            Ok(value) => BoolOutcome::Bool(value),
+            Err(error) => BoolOutcome::Error(error),
+        },
+        EvalResult::Error(error) => BoolOutcome::Error(error),
+        EvalResult::Unknown(unknown) => BoolOutcome::Unknown(unknown),
+    }
 }
 
 fn eval_bool_value(value: Value) -> Result<bool> {
@@ -225,22 +323,41 @@ fn eval_bool_value(value: Value) -> Result<bool> {
     }
 }
 
-fn eval_map(entries: &[(Expr, Expr)], activation: &Activation) -> Result<Value> {
+fn eval_map(entries: &[(Expr, Expr)], activation: &Activation) -> EvalResult {
     let mut evaluated = Vec::with_capacity(entries.len());
+    let mut unknown = None;
     for (key, value) in entries {
-        let key = eval_value(key, activation)?;
+        let key = eval_outcome(key, activation);
+        let value = eval_outcome(value, activation);
+        let (key, value) = match (key, value) {
+            (EvalResult::Value(key), EvalResult::Value(value)) => (key, value),
+            (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
+                return EvalResult::Error(error);
+            }
+            (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
+                merge_optional_unknown(&mut unknown, merge_unknown_sets(left, right));
+                continue;
+            }
+            (EvalResult::Unknown(next), _) | (_, EvalResult::Unknown(next)) => {
+                merge_optional_unknown(&mut unknown, next);
+                continue;
+            }
+        };
         if !is_supported_map_key(&key) {
-            return Err(no_overload(format!("unsupported map key type for {key:?}")));
+            return EvalResult::Error(no_overload(format!("unsupported map key type for {key:?}")));
         }
         if evaluated
             .iter()
             .any(|(existing_key, _)| values_equal(existing_key, &key))
         {
-            return Err(ErrorSet::eval("duplicate map key"));
+            return EvalResult::Error(ErrorSet::eval("duplicate map key"));
         }
-        evaluated.push((key, eval_value(value, activation)?));
+        evaluated.push((key, value));
     }
-    Ok(Value::Map(evaluated))
+    match unknown {
+        Some(unknown) => EvalResult::Unknown(unknown),
+        None => EvalResult::Value(Value::Map(evaluated)),
+    }
 }
 
 fn is_supported_map_key(value: &Value) -> bool {
@@ -248,6 +365,21 @@ fn is_supported_map_key(value: &Value) -> bool {
         value,
         Value::Bool(_) | Value::Int(_) | Value::Uint(_) | Value::String(_)
     )
+}
+
+fn merge_optional_unknown(accumulator: &mut Option<UnknownSet>, next: UnknownSet) {
+    *accumulator = Some(match accumulator.take() {
+        Some(current) => merge_unknown_sets(current, next),
+        None => next,
+    });
+}
+
+fn merge_unknown_sets(left: UnknownSet, right: UnknownSet) -> UnknownSet {
+    let mut expr_ids = left.expr_ids().to_vec();
+    expr_ids.extend_from_slice(right.expr_ids());
+    expr_ids.sort_unstable();
+    expr_ids.dedup();
+    UnknownSet::new(expr_ids)
 }
 
 fn eval_add(left: Value, right: Value) -> Result<Value> {
@@ -429,6 +561,19 @@ fn eval_index(target: Value, index: Value) -> Result<Value> {
     }
 }
 
+fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
+    match (target, index) {
+        (EvalResult::Value(target), EvalResult::Value(index)) => eval_index(target, index).into(),
+        (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => EvalResult::Error(error),
+        (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
+            EvalResult::Unknown(merge_unknown_sets(left, right))
+        }
+        (EvalResult::Unknown(unknown), _) | (_, EvalResult::Unknown(unknown)) => {
+            EvalResult::Unknown(unknown)
+        }
+    }
+}
+
 fn eval_select(target: Value, field: &str) -> Result<Value> {
     match target {
         Value::Map(entries) => entries
@@ -440,6 +585,14 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
         other => Err(no_overload(format!(
             "cannot select field {field:?} on {other:?}"
         ))),
+    }
+}
+
+fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
+    match target {
+        EvalResult::Value(target) => eval_select(target, field).into(),
+        EvalResult::Error(error) => EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
 }
 
@@ -460,25 +613,49 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
     Ok(Value::Bool(contains))
 }
 
-fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalOutcome {
+fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
     match name {
         "dyn" => eval_exactly_one_arg_outcome(name, args, activation),
-        "size" => eval_exactly_one_arg_value(name, args, activation)
-            .and_then(|value| match value {
+        "size" => {
+            eval_exactly_one_arg_outcome(name, args, activation).and_then_value(|value| match value
+            {
                 Value::String(value) => Ok(Value::Int(value.chars().count() as i64)),
                 Value::Bytes(value) => Ok(Value::Int(value.len() as i64)),
                 Value::List(value) => Ok(Value::Int(value.len() as i64)),
                 Value::Map(value) => Ok(Value::Int(value.len() as i64)),
                 other => Err(no_overload(format!("size({other:?}) is not supported"))),
             })
-            .into(),
-        "int" => eval_exactly_one_arg_value(name, args, activation)
-            .and_then(eval_int_conversion)
-            .into(),
-        "uint" => eval_exactly_one_arg_value(name, args, activation)
-            .and_then(eval_uint_conversion)
-            .into(),
-        _ => EvalOutcome::Error(ErrorSet::eval(format!("unbound function: {name}"))),
+        }
+        "int" => {
+            eval_exactly_one_arg_outcome(name, args, activation).and_then_value(eval_int_conversion)
+        }
+        "uint" => eval_exactly_one_arg_outcome(name, args, activation)
+            .and_then_value(eval_uint_conversion),
+        _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
+    }
+}
+
+fn eval_receiver_call_outcome(
+    target: EvalResult,
+    name: &str,
+    args: &[Expr],
+    activation: &Activation,
+) -> EvalResult {
+    match target {
+        EvalResult::Value(target) => eval_receiver_call(target, name, args, activation),
+        EvalResult::Error(error) => EvalResult::Error(error),
+        EvalResult::Unknown(target_unknown) => match args {
+            [arg] => match eval_outcome(arg, activation) {
+                EvalResult::Value(_) => EvalResult::Unknown(target_unknown),
+                EvalResult::Error(error) => EvalResult::Error(error),
+                EvalResult::Unknown(arg_unknown) => {
+                    EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
+                }
+            },
+            _ => EvalResult::Error(ErrorSet::eval(format!(
+                "{name} expects exactly one argument"
+            ))),
+        },
     }
 }
 
@@ -487,14 +664,21 @@ fn eval_receiver_call(
     name: &str,
     args: &[Expr],
     activation: &Activation,
-) -> Result<Value> {
+) -> EvalResult {
     match name {
         "startsWith" | "endsWith" | "contains" => {
             let Value::String(target) = target else {
-                return Err(no_overload(format!("{name} receiver must be a string")));
+                return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
             };
-            let Value::String(arg) = eval_exactly_one_arg_value(name, args, activation)? else {
-                return Err(no_overload(format!("{name} argument must be a string")));
+            let arg = match eval_exactly_one_arg_outcome(name, args, activation) {
+                EvalResult::Value(Value::String(arg)) => arg,
+                EvalResult::Value(other) => {
+                    return EvalResult::Error(no_overload(format!(
+                        "{name} argument must be a string, got {other:?}"
+                    )));
+                }
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
             };
             let value = match name {
                 "startsWith" => target.starts_with(&arg),
@@ -502,25 +686,16 @@ fn eval_receiver_call(
                 "contains" => target.contains(&arg),
                 _ => unreachable!("receiver method matched above"),
             };
-            Ok(Value::Bool(value))
+            EvalResult::Value(Value::Bool(value))
         }
-        _ => Err(ErrorSet::eval(format!("unbound receiver function: {name}"))),
+        _ => EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}"))),
     }
 }
 
-fn eval_exactly_one_arg_value(name: &str, args: &[Expr], activation: &Activation) -> Result<Value> {
-    match args {
-        [arg] => eval_value(arg, activation),
-        _ => Err(ErrorSet::eval(format!(
-            "{name} expects exactly one argument"
-        ))),
-    }
-}
-
-fn eval_exactly_one_arg_outcome(name: &str, args: &[Expr], activation: &Activation) -> EvalOutcome {
+fn eval_exactly_one_arg_outcome(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
     match args {
         [arg] => eval_outcome(arg, activation),
-        _ => EvalOutcome::Error(ErrorSet::eval(format!(
+        _ => EvalResult::Error(ErrorSet::eval(format!(
             "{name} expects exactly one argument"
         ))),
     }

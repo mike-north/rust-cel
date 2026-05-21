@@ -1,4 +1,4 @@
-use cel::{Activation, Env, ErrorKind, Value};
+use cel::{Activation, Env, ErrorKind, EvalResult, UnknownSet, Value};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -141,6 +141,84 @@ fn equality_with_error_operands_reports_no_matching_overload() {
             error.errors()
         );
     }
+}
+
+#[test]
+fn eval_result_reports_and_combines_unknown_bindings() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+    activation.insert_unknown("y", UnknownSet::new(vec![2]));
+
+    assert_eq!(
+        env.compile("x").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1]))
+    );
+    assert_eq!(
+        env.compile("x + y").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1, 2]))
+    );
+    assert_eq!(
+        env.compile("x == y").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1, 2]))
+    );
+}
+
+#[test]
+fn logical_operators_follow_cel_unknown_precedence_rules() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+    activation.insert_unknown("y", UnknownSet::new(vec![2]));
+
+    for source in ["false && x", "x && false"] {
+        assert_eq!(
+            env.compile(source).unwrap().eval_result(&activation),
+            EvalResult::Value(Value::Bool(false)),
+            "{source} should be determined by false"
+        );
+    }
+    for source in ["true || x", "x || true"] {
+        assert_eq!(
+            env.compile(source).unwrap().eval_result(&activation),
+            EvalResult::Value(Value::Bool(true)),
+            "{source} should be determined by true"
+        );
+    }
+    for source in ["x && true", "false || x"] {
+        assert_eq!(
+            env.compile(source).unwrap().eval_result(&activation),
+            EvalResult::Unknown(UnknownSet::new(vec![1])),
+            "{source} should preserve the unknown input"
+        );
+    }
+    for source in ["x && y", "x || y"] {
+        assert_eq!(
+            env.compile(source).unwrap().eval_result(&activation),
+            EvalResult::Unknown(UnknownSet::new(vec![1, 2])),
+            "{source} should combine unknown inputs"
+        );
+    }
+}
+
+#[test]
+fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+
+    for source in ["1 / 0 && x", "x && 1 / 0", "1 / 0 || x", "x || 1 / 0"] {
+        assert_eq!(
+            env.compile(source).unwrap().eval_result(&activation),
+            EvalResult::Unknown(UnknownSet::new(vec![1])),
+            "{source} should prefer unknown over a logical error"
+        );
+    }
+    let error = env.compile("x + 1 / 0").unwrap().eval_result(&activation);
+    assert!(
+        matches!(error, EvalResult::Error(_)),
+        "ordinary operators should preserve the concrete error, got {error:?}"
+    );
 }
 
 #[test]

@@ -14,7 +14,7 @@ mod value;
 
 use ast::Expr;
 
-pub use eval::Activation;
+pub use eval::{Activation, EvalResult};
 pub use value::Value;
 
 /// Result alias used by the CEL API.
@@ -217,6 +217,12 @@ impl Program {
     /// Evaluates the program with the supplied activation.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
         eval::eval_expr(&self.ast.parsed.expr, activation)
+    }
+
+    /// Evaluates the program and preserves CEL value, error, and unknown
+    /// outcomes distinctly.
+    pub fn eval_result(&self, activation: &Activation) -> EvalResult {
+        eval::eval_expr_result(&self.ast.parsed.expr, activation)
     }
 }
 

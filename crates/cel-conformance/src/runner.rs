@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use cel::{Activation, Env};
+use cel::{Activation, Env, EvalResult};
 use thiserror::Error;
 
 use crate::corpus::{Corpus, SimpleTestCase};
@@ -66,12 +66,20 @@ impl CaseExecutor for NativeCelExecutor {
         for (name, value) in &case.bindings {
             activation.insert(name.clone(), value.clone());
         }
-        match program.eval(&activation) {
-            Ok(value) => Ok(ConformanceOutcome::Value(ConformanceValue::from(value))),
-            Err(error) => Ok(ConformanceOutcome::EvalError(format!(
+        for (name, unknown) in &case.unknown_bindings {
+            activation.insert_unknown(name.clone(), unknown.clone());
+        }
+        match program.eval_result(&activation) {
+            EvalResult::Value(value) => {
+                Ok(ConformanceOutcome::Value(ConformanceValue::from(value)))
+            }
+            EvalResult::Error(error) => Ok(ConformanceOutcome::EvalError(format!(
                 "{:?}",
                 error.errors()
             ))),
+            EvalResult::Unknown(unknown) => {
+                Ok(ConformanceOutcome::Unknown(unknown.expr_ids().to_vec()))
+            }
         }
     }
 }
@@ -173,6 +181,7 @@ mod tests {
     use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
     use crate::manifest::{Manifest, ManifestEntry};
     use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult};
+    use cel::UnknownSet;
 
     #[test]
     fn xfail_wrong_output_is_expected_failure_not_unexpected_pass() {
@@ -228,6 +237,18 @@ mod tests {
         ));
     }
 
+    #[test]
+    fn native_runner_matches_unknown_bindings() {
+        let mut case = single_case(Some(ExpectedResult::Unknown(vec![1])));
+        case.expr = Some("x".to_owned());
+        case.unknown_bindings
+            .insert("x".to_owned(), UnknownSet::new(vec![1]));
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
     fn run_single(
         status: CaseStatus,
         expected: Option<ExpectedResult>,
@@ -243,6 +264,7 @@ mod tests {
             expr: Some("true".to_owned()),
             expected,
             bindings: BTreeMap::new(),
+            unknown_bindings: BTreeMap::new(),
             unsupported_bindings: Vec::new(),
             disable_check: false,
             check_only: false,
