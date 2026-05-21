@@ -6,6 +6,8 @@
 
 use std::collections::BTreeMap;
 
+use regex::Regex;
+
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{ErrorSet, Result, UnknownSet, Value};
@@ -666,7 +668,7 @@ fn eval_receiver_call(
     activation: &Activation,
 ) -> EvalResult {
     match name {
-        "startsWith" | "endsWith" | "contains" => {
+        "startsWith" | "endsWith" | "contains" | "matches" => {
             let Value::String(target) = target else {
                 return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
             };
@@ -684,6 +686,19 @@ fn eval_receiver_call(
                 "startsWith" => target.starts_with(&arg),
                 "endsWith" => target.ends_with(&arg),
                 "contains" => target.contains(&arg),
+                "matches" => {
+                    // CEL `matches` uses regular expression search semantics,
+                    // not an implicit full-string match.
+                    let regex = match Regex::new(&arg) {
+                        Ok(regex) => regex,
+                        Err(error) => {
+                            return EvalResult::Error(ErrorSet::eval(format!(
+                                "invalid regex for matches(): {error}"
+                            )));
+                        }
+                    };
+                    regex.is_match(&target)
+                }
                 _ => unreachable!("receiver method matched above"),
             };
             EvalResult::Value(Value::Bool(value))

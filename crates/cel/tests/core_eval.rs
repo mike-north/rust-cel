@@ -333,6 +333,18 @@ fn evals_membership_selectors_and_string_receiver_methods() {
     assert_eq!(eval(&env, "'foobar'.startsWith('foo')"), Value::Bool(true));
     assert_eq!(eval(&env, "'foobar'.endsWith('foo')"), Value::Bool(false));
     assert_eq!(eval(&env, "'Straße'.contains('aß')"), Value::Bool(true));
+    assert_eq!(eval(&env, "'hubba'.matches('ubb')"), Value::Bool(true));
+    assert_eq!(eval(&env, "''.matches('foo|bar')"), Value::Bool(false));
+    assert_eq!(eval(&env, "'cows'.matches('')"), Value::Bool(true));
+    assert_eq!(eval(&env, "'grey'.matches('gr(a|e)y')"), Value::Bool(true));
+    assert_eq!(eval(&env, "'mañana'.matches('a+ñ+a+')"), Value::Bool(true));
+    assert_eq!(
+        eval(
+            &env,
+            "'\\U0001F431\\U0001F600\\U0001F600'.matches('(a|\\U0001F600){2}')"
+        ),
+        Value::Bool(true)
+    );
     assert_eq!(
         eval(&env, "'a' + 'ÿ' + '\\U0001F431'"),
         Value::String("aÿ🐱".to_owned())

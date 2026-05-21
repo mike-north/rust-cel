@@ -13741,66 +13741,57 @@ reason = "Covered by the native parser/evaluator string slice for endsWith recei
 [[case]]
 id = "string/matches/basic"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/empty_target"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/empty_arg"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/empty_empty"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/re_concat"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/re_alt"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/re_rep"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/unicode"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/matches/unicode_smp"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the native parser/evaluator string slice for matches receiver calls."
 [[case]]
 id = "string/concatenation/concat_true"
 source = "third_party/cel-spec/tests/simple/testdata/string.textproto"
