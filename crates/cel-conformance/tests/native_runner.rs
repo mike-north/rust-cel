@@ -30,4 +30,17 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .count(),
         679
     );
+
+    for case_id in [
+        "lists/size/list_empty",
+        "lists/size/list",
+        "lists/size/map_empty",
+        "lists/size/map",
+    ] {
+        assert_eq!(
+            report.cases.get(case_id),
+            Some(&CaseRunStatus::Passed),
+            "{case_id} should remain promoted and passing"
+        );
+    }
 }
