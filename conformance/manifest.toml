@@ -3101,72 +3101,72 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "comparisons/in_list_literal/elem_not_in_empty_list"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_list_literal/elem_in_list"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_list_literal/elem_not_in_list"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_list_literal/elem_in_mixed_type_list"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_list_literal/elem_in_mixed_type_list_cross_type"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_map_literal/key_not_in_empty_map"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_map_literal/key_in_map"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_map_literal/key_not_in_map"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_map_literal/key_in_mixed_key_type_map"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/in_map_literal/key_in_mixed_key_type_map_cross_type"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator membership slice for CEL in over list and map literals."
 
 [[case]]
 id = "comparisons/bound/bytes_gt_left_false"

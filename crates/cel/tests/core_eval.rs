@@ -370,6 +370,34 @@ fn evals_membership_selectors_and_string_receiver_methods() {
         Value::Bool(false)
     );
     assert_eq!(eval(&env, "3.0 in {1: 1, 2: 2, 3u: 3}"), Value::Bool(true));
+    assert_eq!(eval(&env, "'empty' in []"), Value::Bool(false));
+    assert_eq!(
+        eval(&env, "'elem' in ['elem', 'elemA', 'elemB']"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "'not' in ['elem1', 'elem2', 'elem3']"),
+        Value::Bool(false)
+    );
+    assert_eq!(eval(&env, "'elem' in [1, 'elem', 2]"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "'elem' in [1u, 'str', 2, b'bytes']"),
+        Value::Bool(false)
+    );
+    assert_eq!(eval(&env, "'empty' in {}"), Value::Bool(false));
+    assert_eq!(
+        eval(&env, "'key' in {'key':'1', 'other':'2'}"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "'key' in {'lock':1, 'gate':2}"),
+        Value::Bool(false)
+    );
+    assert_eq!(eval(&env, "'key' in {3:3.0, 'key':2u}"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "'key' in {1u:'str', 2:b'bytes'}"),
+        Value::Bool(false)
+    );
     assert_eq!(
         env.compile("x.name").unwrap().eval(&activation).unwrap(),
         Value::Int(1024)
