@@ -206,7 +206,7 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.consume_char('.') {
-                let field = self.parse_raw_ident()?;
+                let field = self.parse_field_name()?;
                 if self.consume_char('(') {
                     let args = self.parse_call_args()?;
                     expr = Expr::ReceiverCall {
@@ -336,6 +336,28 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         Ok(self.source[start..self.cursor].to_owned())
+    }
+
+    fn parse_field_name(&mut self) -> Result<String> {
+        self.skip_ws();
+        if self.peek() == Some('`') {
+            return self.parse_quoted_field_name();
+        }
+        self.parse_raw_ident()
+    }
+
+    fn parse_quoted_field_name(&mut self) -> Result<String> {
+        self.expect_char('`')?;
+        let start = self.cursor;
+        while let Some(ch) = self.peek() {
+            if ch == '`' {
+                let field = self.source[start..self.cursor].to_owned();
+                self.bump();
+                return Ok(field);
+            }
+            self.bump();
+        }
+        Err(ErrorSet::parse("unterminated quoted field name"))
     }
 
     fn parse_number(&mut self, negative: bool) -> Result<Expr> {

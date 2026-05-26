@@ -6419,65 +6419,65 @@ reason = "Covered by the native parser/evaluator collection slice for map indexi
 [[case]]
 id = "fields/map_has/has"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/map_has/has_not"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/map_has/has_empty"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/field_access_slash"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/field_access_dash"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/field_access_dot"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/has_field_slash"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/has_field_dash"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/quoted_map_fields/has_field_dot"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator map presence and quoted field selector slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/qualified_ident"

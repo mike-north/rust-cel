@@ -628,6 +628,7 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
     match name {
         "dyn" => eval_exactly_one_arg_outcome(name, args, activation),
+        "has" => eval_has(args, activation),
         "size" => {
             eval_exactly_one_arg_outcome(name, args, activation).and_then_value(|value| match value
             {
@@ -644,6 +645,25 @@ fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
         "uint" => eval_exactly_one_arg_outcome(name, args, activation)
             .and_then_value(eval_uint_conversion),
         _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
+    }
+}
+
+fn eval_has(args: &[Expr], activation: &Activation) -> EvalResult {
+    match args {
+        [Expr::Select { target, field }] => match eval_outcome(target, activation) {
+            EvalResult::Value(Value::Map(entries)) => EvalResult::Value(Value::Bool(
+                entries
+                    .iter()
+                    .any(|(key, _)| values_equal(key, &Value::String(field.clone()))),
+            )),
+            EvalResult::Value(other) => EvalResult::Error(no_overload(format!(
+                "has() requires map field selection, got {other:?}"
+            ))),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+        },
+        [_] => EvalResult::Error(ErrorSet::eval("has() requires a field selection")),
+        _ => EvalResult::Error(ErrorSet::eval("has expects exactly one argument")),
     }
 }
 

@@ -14,7 +14,7 @@ for cases that are still `unsupported` in the real manifest.
 |---|---:|---|
 | `would_pass` | 0 | No currently unsupported cases matched the upstream expected result at the last probe refresh. |
 | `requires_checker_or_bindings` | 276 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 1318 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `parse_or_syntax_gap` | 1309 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 

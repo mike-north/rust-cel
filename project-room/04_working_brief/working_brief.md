@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 860 pass, 1594 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 869 pass, 1585 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`, `string`, `integer_math`, and `fp_math`.
 - Partially passing groups include `comparisons`, `parser`, `fields`, and `plumbing`.
 - Largest unsupported groups include `protobuf` 483, `dynamic` 226, `string_ext` 198, `math_ext` 199, `proto2` 136, `conversions` 94, `macros` 90, `proto3` 85, `enums` 85, `timestamps` 76, and `optionals` 70.

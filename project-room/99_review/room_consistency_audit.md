@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `860` pass, `1594` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `860` pass, `1594` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `276` requires checker/bindings, `1318` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `869` pass, `1585` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `869` pass, `1585` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `276` requires checker/bindings, `1309` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric conversion, string extension type-error, and floating-point math promotion work; rerun for the live worktree state before drafting. |
+| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric conversion, string extension type-error, floating-point math, map presence, and quoted map field promotion work; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -52,11 +52,12 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `860` pass and `1594` unsupported.
+3. The current audit baseline of `869` pass and `1585` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric `conversions`, string
-   extension type-error, and floating-point math promotions.
+   extension type-error, floating-point math, map presence, and quoted map field
+   promotions.
 5. The capability-envelope assumptions in `capability_envelope_inputs.md`.
 
 After that acceptance, the next deliverable should be the final planning package

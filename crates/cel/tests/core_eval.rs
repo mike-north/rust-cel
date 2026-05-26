@@ -718,6 +718,38 @@ fn evals_membership_selectors_and_string_receiver_methods() {
 }
 
 #[test]
+fn evals_map_has_and_quoted_field_selectors_from_cel_spec() {
+    let env = Env::default();
+
+    // These cases mirror cel-spec's fields.textproto map_has and
+    // quoted_map_fields sections. `has` must inspect field presence without
+    // turning absent map keys into ordinary evaluation errors.
+    for (source, expected) in [
+        ("has({'a': 1, 'b': 2}.a)", true),
+        ("has({'a': 1, 'b': 2}.c)", false),
+        ("has({}.a)", false),
+        ("{'/api/v1': true, '/api/v2': false}.`/api/v1`", true),
+        (
+            "{'content-type': 'application/json', 'content-length': 145}.`content-type` == 'application/json'",
+            true,
+        ),
+        ("has({'/api/v1': true, '/api/v2': false}.`/api/v3`)", false),
+        (
+            "has({'content-type': 'application/json', 'content-length': 145}.`content-type`)",
+            true,
+        ),
+        ("has({'foo.txt': 32, 'bar.csv': 1024}.`foo.txt`)", true),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+
+    assert_eq!(
+        eval(&env, "{'foo.txt': 32, 'bar.csv': 1024}.`foo.txt`"),
+        Value::Int(32)
+    );
+}
+
+#[test]
 fn string_extension_type_errors_report_no_such_overload() {
     let env = Env::default();
 
