@@ -661,6 +661,38 @@ fn evals_membership_selectors_and_string_receiver_methods() {
 }
 
 #[test]
+fn string_extension_type_errors_report_no_such_overload() {
+    let env = Env::default();
+
+    for source in [
+        "'hello'.charAt(true) == ''",
+        "'hello'.indexOf(true) == 1",
+        "'42'.indexOf(4, 0) == 0",
+        "'42'.indexOf('4', '0') == 0",
+        "'42'.indexOf('4', 0, 1) == 0",
+        "'42'.replace(2, 1) == '41'",
+        "'42'.replace('2', 1) == '41'",
+        "'42'.replace(2, '1', 1) == '41'",
+        "'42'.replace('2', 1, 1) == '41'",
+        "'42'.replace('2', '1', '1') == '41'",
+        "'42'.replace('2', '1', 1, false) == '41'",
+        "'42'.split(2) == ['4']",
+        "'42'.split(2, 1) == ['4']",
+        "'42'.split('2', '1') == ['4']",
+        "'42'.split('2', 1, 1) == ['4']",
+        "'hello'.substring(1, 2, 3) == ''",
+        "'tacocat'.substring(true, 3) == ''",
+        "'tacocat'.substring(0, false) == ''",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("no_such_overload"),
+            "{source}: expected no_such_overload, got {error}"
+        );
+    }
+}
+
+#[test]
 fn octal_byte_escapes_require_three_digits_and_byte_range() {
     let env = Env::default();
 
@@ -681,4 +713,18 @@ fn eval(env: &Env, source: &str) -> Value {
         .unwrap()
         .eval(&Activation::new())
         .unwrap()
+}
+
+fn eval_error(env: &Env, source: &str) -> String {
+    let error = env
+        .compile(source)
+        .unwrap()
+        .eval(&Activation::new())
+        .unwrap_err();
+    error
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n")
 }

@@ -31,16 +31,17 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `812` pass, `1642` unsupported.
+- Conformance audit: `830` pass, `1624` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
-  ordering cases, and numeric conversion cases were promoted during the current
-  implementation work.
+  ordering cases, numeric conversion cases, and string extension type-error
+  cases were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
   `comparisons/lt_literal`, dynamic `comparisons/lte_literal`, and numeric
-  `conversions` slices. The comparison literal-ordering and numeric conversion
+  `conversions` slices, plus string extension type-error cases. The comparison
+  literal-ordering, numeric conversion, and string extension type-error
   would-pass candidates are now cleared.
 
 ## Decision Needed

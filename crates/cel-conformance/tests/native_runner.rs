@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        812
+        830
     );
 
     for case_id in [
@@ -169,6 +169,24 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "conversions/uint/double",
         "conversions/uint/double_truncate",
         "conversions/uint/double_half",
+        "string_ext/type_errors/charat_invalid_argument",
+        "string_ext/type_errors/indexof_binary_both_invalid_arguments",
+        "string_ext/type_errors/indexof_binary_invalid_argument_2",
+        "string_ext/type_errors/indexof_ternary_invalid_arguments",
+        "string_ext/type_errors/indexof_unary_invalid_argument",
+        "string_ext/type_errors/replace_binary_invalid_argument",
+        "string_ext/type_errors/replace_binary_invalid_argument_2",
+        "string_ext/type_errors/replace_quaternary_invalid_argument",
+        "string_ext/type_errors/replace_ternary_invalid_argument_2",
+        "string_ext/type_errors/replace_ternary_invalid_argument_3",
+        "string_ext/type_errors/replace_ternary_invalid_argument_4",
+        "string_ext/type_errors/split_binary_invalid_argument",
+        "string_ext/type_errors/split_binary_invalid_argument_2",
+        "string_ext/type_errors/split_invalid_argument",
+        "string_ext/type_errors/split_ternary_invalid_argument",
+        "string_ext/type_errors/substring_binary_invalid_argument",
+        "string_ext/type_errors/substring_binary_invalid_argument_2",
+        "string_ext/type_errors/substring_ternary_invalid_argument",
     ] {
         assert_eq!(
             report.cases.get(case_id),

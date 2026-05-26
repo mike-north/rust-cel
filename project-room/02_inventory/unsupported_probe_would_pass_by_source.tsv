@@ -1,3 +1,2 @@
 source	would_pass_cases
 third_party/cel-spec/tests/simple/testdata/fp_math.textproto	29
-third_party/cel-spec/tests/simple/testdata/string_ext.textproto	18

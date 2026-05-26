@@ -1446,33 +1446,15 @@ string_ext/trim/unicode_no_trim	third_party/cel-spec/tests/simple/testdata/strin
 string_ext/trim/unicode_space_chars_1	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	value mismatch: expected Value(Bool(true)), got EvalError("[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]")
 string_ext/trim/unicode_space_chars_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	value mismatch: expected Value(Bool(true)), got EvalError("[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]")
 string_ext/trim/unicode_space_chars_3	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	value mismatch: expected Value(Bool(true)), got EvalError("[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]")
-string_ext/type_errors/charat_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/charat_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/indexof_binary_both_invalid_arguments	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/indexof_binary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/indexof_binary_invalid_argument_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/indexof_ternary_invalid_arguments	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/indexof_unary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/indexof_unary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/replace_binary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/replace_binary_invalid_argument_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/replace_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/replace_quaternary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/replace_ternary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/replace_ternary_invalid_argument_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/replace_ternary_invalid_argument_3	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/replace_ternary_invalid_argument_4	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/split_binary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/split_binary_invalid_argument_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/split_binary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/split_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/split_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
 string_ext/type_errors/split_invalid_type_empty_arg	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/split_ternary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/substring_binary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
-string_ext/type_errors/substring_binary_invalid_argument_2	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/type_errors/substring_binary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 3" }]
-string_ext/type_errors/substring_ternary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	would_pass
 string_ext/value_errors/charat_out_of_range	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	expected eval error but got expected messages ["index out of range: 30"], got "[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]"
 string_ext/value_errors/indexof_out_of_range	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	expected eval error but got expected messages ["index out of range: 30"], got "[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]"
 string_ext/value_errors/lastindexof_negative_index	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	expected eval error but got expected messages ["index out of range: -1"], got "[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]"

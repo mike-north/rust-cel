@@ -9,7 +9,6 @@ not a bulk-promotion plan.
 | Candidate section | Feature | Would-pass cases | Suggested slice posture |
 |---|---|---:|---|
 | `fp_math/fp_math` | `fp_math` | 29 | Medium slice; should be checked carefully for NaN, infinities, signed zero, and overflow expectations before promotion. |
-| `string_ext/type_errors` | `string_ext` | 18 | Error-shape slice only; should not imply string extension functions are implemented. |
 
 ## Recently Promoted Candidate
 
@@ -23,13 +22,15 @@ were also promoted after focused spec-derived tests. Unsupported conversion
 cases remain for string/timestamp conversion, range errors, and conversions that
 depend on currently unsupported `double(...)` forms.
 
+`string_ext/type_errors` cases that already parse were promoted as error-shape
+coverage only. Full string extension functions remain unsupported.
+
 ## Recommended Next Promotion Candidates
 
-The comparison literal-ordering and numeric conversion would-pass candidates
-have been cleared. The next compact candidate is now the extension type-error
-slice, while the `fp_math` slice needs careful review before promotion:
+The comparison literal-ordering, numeric conversion, and string extension
+type-error would-pass candidates have been cleared. The next candidate is the
+`fp_math` slice, which needs careful review before promotion:
 
-- `string_ext/type_errors` (18 cases)
 - `fp_math/fp_math` (29 cases)
 
 Promotion still requires spec-derived Rust tests, manifest updates, per-case
