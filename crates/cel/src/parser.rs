@@ -433,7 +433,10 @@ impl<'a> Parser<'a> {
             self.bump();
         }
         let mut is_float = false;
-        if self.peek() == Some('.') {
+        // A dot belongs to a numeric literal only when it begins a fractional
+        // part. Otherwise expressions like `42.charAt(0)` must stay as an
+        // integer literal followed by receiver/member syntax.
+        if self.peek() == Some('.') && self.peek_n(1).is_some_and(|ch| ch.is_ascii_digit()) {
             is_float = true;
             self.bump();
             while self.peek().is_some_and(|ch| ch.is_ascii_digit()) {

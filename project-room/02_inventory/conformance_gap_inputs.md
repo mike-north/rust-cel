@@ -27,8 +27,8 @@ final gap analysis.
 
 | Status | Count |
 |---|---:|
-| `pass` | 1587 |
-| `unsupported` | 867 |
+| `pass` | 1596 |
+| `unsupported` | 858 |
 | `xfail` | 0 |
 
 The feature matrix intentionally sums to more than the case total because cases

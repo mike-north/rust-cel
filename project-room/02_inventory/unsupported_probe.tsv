@@ -179,7 +179,7 @@ dynamic/string/field_assign_proto3_empty	third_party/cel-spec/tests/simple/testd
 dynamic/string/literal	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"value mismatch: expected String(""foo""), got Object { type_name: ""google.protobuf.StringValue"", fields: [(""value"", String(""foo""))] }"
 dynamic/string/literal_empty	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"value mismatch: expected String(""""), got Object { type_name: ""google.protobuf.StringValue"", fields: [] }"
 dynamic/string/literal_no_field_access	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"expected eval error but got Value(String(""foo""))"
-dynamic/string/literal_unicode	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"value mismatch: expected String(""flamb\u00e9""), got Object { type_name: ""google.protobuf.StringValue"", fields: [(""value"", String(""flamb\u00e9""))] }"
+dynamic/string/literal_unicode	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"value mismatch: expected String(""flamb\xe9""), got Object { type_name: ""google.protobuf.StringValue"", fields: [(""value"", String(""flamb\xe9""))] }"
 dynamic/string/var	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	requires_checker_or_bindings	"unsupported bindings: [""x""]"
 dynamic/struct/field_assign_proto2	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	case dynamic/struct/field_assign_proto2 has no native expected-result matcher
 dynamic/struct/field_assign_proto2_bad	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	protobuf,dynamic	parse_or_syntax_gap	"expected eval error but got Value(Object { type_name: ""TestAllTypes"", fields: [(""single_struct"", Map([(Int(1), String(""uno""))]))] })"
@@ -776,15 +776,6 @@ proto3/set_null/single_struct	third_party/cel-spec/tests/simple/testdata/proto3.
 proto3/set_null/single_timestamp	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
 proto3/singular_bind/int32	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	requires_checker_or_bindings	"unsupported bindings: [""x""]"
 proto3/singular_bind/int64	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	requires_checker_or_bindings	"unsupported bindings: [""x""]"
-string_ext/type_errors/charat_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/indexof_binary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/indexof_unary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/replace_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/replace_ternary_invalid_argument	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/split_binary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/split_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/split_invalid_type_empty_arg	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
-string_ext/type_errors/substring_binary_invalid_type	third_party/cel-spec/tests/simple/testdata/string_ext.textproto	string_ext	parse_or_syntax_gap	unexpected input at byte 3
 type_deductions/complex_initializers/list	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/complex_initializers/map	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/complex_initializers/struct	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata

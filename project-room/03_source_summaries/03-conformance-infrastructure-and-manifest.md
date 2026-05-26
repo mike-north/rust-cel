@@ -12,7 +12,7 @@ Sources:
 
 The conformance package is already the strongest part of the project. It loads vendored upstream simple testdata, tracks every case in `conformance/manifest.toml`, maps expected values/errors/unknowns into a native matcher, runs the native executor according to manifest status, and audits the manifest for drift against the pinned CEL spec snapshot.
 
-Current audit evidence: 1587 pass, 867 unsupported, 0 missing manifest entries, 0 stale entries, 0 duplicate entries, 0 unreasoned entries, 0 missing source files, and no upstream commit mismatch. There are no `xfail` entries and no manifest `issue =` mapping. The native runner currently asserts the aggregate pass count and named promoted slices including the complete `math_ext` and `timestamps` corpora, the descriptor-free explicit message literal/object field slice, and most CEL string format cases.
+Current audit evidence: 1596 pass, 858 unsupported, 0 missing manifest entries, 0 stale entries, 0 duplicate entries, 0 unreasoned entries, 0 missing source files, and no upstream commit mismatch. There are no `xfail` entries and no manifest `issue =` mapping. The native runner currently asserts the aggregate pass count and named promoted slices including the complete `math_ext`, `timestamps`, and `string_ext` corpora, plus the descriptor-free explicit message literal/object field slice.
 
 Limitations: unsupported entries are broad feature buckets rather than roadmap slices. Pass-count assertions alone can miss per-case demotion outside named slices. The runner depends on the current Rust native API and cannot exercise features that require a real checker, protobuf runtime adaptation, or unsupported expected-result forms.
 

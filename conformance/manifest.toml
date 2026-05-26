@@ -15206,9 +15206,9 @@ reason = "Covered by the native parser/evaluator string extension value-error sl
 [[case]]
 id = "string_ext/type_errors/charat_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/charat_invalid_argument"
@@ -15220,9 +15220,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/indexof_unary_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/indexof_unary_invalid_argument"
@@ -15234,9 +15234,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/indexof_binary_invalid_argument"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/indexof_binary_invalid_argument_2"
@@ -15262,16 +15262,16 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/split_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/replace_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/replace_binary_invalid_argument"
@@ -15290,9 +15290,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/replace_ternary_invalid_argument"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/replace_ternary_invalid_argument_2"
@@ -15325,9 +15325,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/split_invalid_type_empty_arg"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/split_invalid_argument"
@@ -15339,9 +15339,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/split_binary_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/split_binary_invalid_argument"
@@ -15374,9 +15374,9 @@ reason = "Covered by the native parser/evaluator string extension type-error sli
 [[case]]
 id = "string_ext/type_errors/substring_binary_invalid_type"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL numeric receiver parsing slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "string_ext/type_errors/substring_binary_invalid_argument"

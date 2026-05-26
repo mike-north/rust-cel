@@ -15,7 +15,6 @@ wrappers	2	0	34	36	5.6
 parser	200	0	19	219	91.3
 proto2_ext	0	0	18	18	0.0
 namespace	5	0	9	14	35.7
-string_ext	207	0	9	216	95.8
 bindings_ext	0	0	8	8	0.0
 plumbing	4	0	1	5	80.0
 basic	43	0	0	43	100.0
@@ -28,4 +27,5 @@ lists	39	0	0	39	100.0
 logic	30	0	0	30	100.0
 math_ext	199	0	0	199	100.0
 string	51	0	0	51	100.0
+string_ext	216	0	0	216	100.0
 timestamps	76	0	0	76	100.0
