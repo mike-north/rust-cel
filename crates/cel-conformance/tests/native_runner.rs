@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        699
+        723
     );
 
     for case_id in [
@@ -56,6 +56,30 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "comparisons/bound/string_gte_right_true",
         "comparisons/bound/uint_eq_right_false",
         "comparisons/bound/null_lt_right_no_such_overload",
+        "comparisons/gt_literal/gt_dyn_int_uint",
+        "comparisons/gt_literal/gt_dyn_int_double",
+        "comparisons/gt_literal/gt_dyn_uint_int",
+        "comparisons/gt_literal/gt_dyn_uint_double",
+        "comparisons/gt_literal/gt_dyn_double_int",
+        "comparisons/gt_literal/gt_dyn_double_uint",
+        "comparisons/gt_literal/not_gt_dyn_int_uint",
+        "comparisons/gt_literal/not_gt_dyn_int_double",
+        "comparisons/gt_literal/not_gt_dyn_uint_int",
+        "comparisons/gt_literal/not_gt_dyn_uint_double",
+        "comparisons/gt_literal/not_gt_dyn_double_int",
+        "comparisons/gt_literal/not_gt_dyn_double_uint",
+        "comparisons/gt_literal/not_gt_dyn_int_big_uint",
+        "comparisons/gt_literal/not_gt_dyn_small_int_uint",
+        "comparisons/gt_literal/not_gt_dyn_int_big_double",
+        "comparisons/gt_literal/not_gt_dyn_int_small_lossy_double",
+        "comparisons/gt_literal/gt_dyn_int_small_lossy_double_greater",
+        "comparisons/gt_literal/gt_dyn_uint_small_int",
+        "comparisons/gt_literal/gt_dyn_big_uint_int",
+        "comparisons/gt_literal/gt_dyn_uint_small_double",
+        "comparisons/gt_literal/not_gt_dyn_uint_big_double",
+        "comparisons/gt_literal/gt_dyn_big_double_uint",
+        "comparisons/gt_literal/not_gt_dyn_big_double_int",
+        "comparisons/gt_literal/not_gt_dyn_small_double_int",
     ] {
         assert_eq!(
             report.cases.get(case_id),

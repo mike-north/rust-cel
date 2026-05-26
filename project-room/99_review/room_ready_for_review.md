@@ -31,12 +31,14 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `699` pass, `1755` unsupported.
+- Conformance audit: `723` pass, `1731` unsupported.
 - Manifest drift: none detected.
-- Source code changes: `comparisons/bound` was promoted during the current
-  implementation slice.
+- Source code changes: `comparisons/bound` and `comparisons/gt_literal`
+  dynamic numeric cases were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
-- Completed first post-review candidate: `comparisons/bound`, 10 cases. Next compact candidates are comparison literal-ordering sections.
+- Completed post-review candidates: `comparisons/bound` and dynamic
+  `comparisons/gt_literal`. Next compact candidates are the remaining
+  comparison literal-ordering sections.
 
 ## Decision Needed
 
