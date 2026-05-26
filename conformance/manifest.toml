@@ -5553,9 +5553,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "dynamic/any/field_read_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/field_assign_proto3"
@@ -5567,9 +5567,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "dynamic/any/field_read_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/complex/any_list_map"
@@ -5784,23 +5784,23 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "enums/legacy_proto3/select"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/legacy_proto3/select_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/legacy_proto3/select_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/legacy_proto3/field_type"
@@ -5826,16 +5826,16 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_too_big"
@@ -6148,9 +6148,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "enums/strong_proto3/convert_unnamed_to_int_select"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "enums/strong_proto3/convert_int_inrange"
@@ -11906,121 +11906,121 @@ reason = "Covered by the native parser/evaluator collection slice for receiver-c
 [[case]]
 id = "parse/struct_field_names/as"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/break"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/const"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/continue"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/else"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/for"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/function"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/if"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/import"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/let"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/loop"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/package"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/namespace"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/return"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/var"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/void"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "parse/struct_field_names/while"
 source = "third_party/cel-spec/tests/simple/testdata/parse.textproto"
-status = "unsupported"
+status = "pass"
 features = ["parser"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "plumbing/min/min_program"
@@ -12059,16 +12059,16 @@ reason = "Covered by the initial native literal, collection, and identifier eval
 [[case]]
 id = "proto2/literal_singular/int64_nocontainer"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/int32_eq_uint"
@@ -12101,9 +12101,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/uint32"
@@ -12150,16 +12150,16 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/literal_singular/sint32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/sint64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/fixed32"
@@ -12178,23 +12178,23 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/literal_singular/sfixed32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/sfixed64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/float"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/float_eq_int"
@@ -12227,23 +12227,23 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/double"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/bool"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/string"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/bytes"
@@ -12353,16 +12353,16 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/singular_bind/int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/singular_bind/int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/empty_field/scalar_with_default"
@@ -13011,23 +13011,23 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/literal_singular/int64_nocontainer"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/uint32"
@@ -13046,16 +13046,16 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/literal_singular/sint32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/sint64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/fixed32"
@@ -13074,44 +13074,44 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/literal_singular/sfixed32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/sfixed64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/float"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/double"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/bool"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/string"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_singular/bytes"
@@ -13221,16 +13221,16 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/singular_bind/int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/singular_bind/int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free object expected-value and message-literal container slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/empty_field/scalar"

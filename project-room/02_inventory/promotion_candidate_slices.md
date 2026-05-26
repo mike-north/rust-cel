@@ -56,6 +56,11 @@ message construction, field selection, `has()` presence checks, object
 equality, parse whitespace, parse line-comment, and related dynamic/proto
 literal cases that only depend on explicitly initialized fields.
 
+The descriptor-free object expected-value and message literal container slice
+promoted the remaining `parse/struct_field_names` cases plus simple
+dynamic/enums/proto2/proto3 explicit-field cases that the native runner can
+compare without descriptor-backed default or presence semantics.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -69,7 +74,8 @@ disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
-numeric receiver string-extension type-error, and comprehension receiver macro
+numeric receiver string-extension type-error, comprehension receiver macro,
+descriptor-free object expected-value, and message literal container
 candidates have been cleared.
 There are no remaining promotion-only candidates in the current probe output.
 

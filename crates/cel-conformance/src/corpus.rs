@@ -358,7 +358,227 @@ fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value>
                 .ok()
                 .map(|nanos| Value::Timestamp { seconds, nanos })
         }
-        _ => None,
+        _ => descriptor_free_object_from_any(value),
+    }
+}
+
+fn descriptor_free_object_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
+    // cel-spec encodes expected protobuf objects as Any extensions. Until the
+    // protobuf descriptor slice exists, compare only the preserved flat text
+    // body so explicit message-literal cases can still be promoted.
+    let type_name = value
+        .type_url
+        .strip_prefix("type.googleapis.com/")?
+        .to_owned();
+    let body = std::str::from_utf8(&value.value).ok()?;
+    let fields = parse_descriptor_free_object_fields(body)?;
+
+    Some(Value::Object { type_name, fields })
+}
+
+fn parse_descriptor_free_object_fields(body: &str) -> Option<Vec<(String, Value)>> {
+    let mut parser = DescriptorFreeObjectParser::new(body);
+    let mut fields = Vec::new();
+
+    loop {
+        parser.skip_separators();
+        if parser.is_eof() {
+            return Some(fields);
+        }
+
+        let name = parser.parse_field_name()?;
+        parser.skip_separators();
+        parser.consume(':')?;
+        parser.skip_separators();
+        let value = parser.parse_scalar_value()?;
+        fields.push((name, value));
+    }
+}
+
+struct DescriptorFreeObjectParser {
+    chars: Vec<char>,
+    index: usize,
+}
+
+impl DescriptorFreeObjectParser {
+    fn new(input: &str) -> Self {
+        Self {
+            chars: input.chars().collect(),
+            index: 0,
+        }
+    }
+
+    fn is_eof(&self) -> bool {
+        self.index >= self.chars.len()
+    }
+
+    fn peek(&self) -> Option<char> {
+        self.chars.get(self.index).copied()
+    }
+
+    fn consume(&mut self, expected: char) -> Option<()> {
+        if self.peek()? == expected {
+            self.index += 1;
+            Some(())
+        } else {
+            None
+        }
+    }
+
+    fn skip_separators(&mut self) {
+        while let Some(ch) = self.peek() {
+            if ch.is_whitespace() || ch == ',' {
+                self.index += 1;
+                continue;
+            }
+            if ch == '#' {
+                while let Some(ch) = self.peek() {
+                    self.index += 1;
+                    if ch == '\n' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            break;
+        }
+    }
+
+    fn parse_field_name(&mut self) -> Option<String> {
+        let first = self.peek()?;
+        if !(first.is_ascii_alphabetic() || first == '_') {
+            return None;
+        }
+        let start = self.index;
+        self.index += 1;
+        while let Some(ch) = self.peek() {
+            if ch.is_ascii_alphanumeric() || ch == '_' {
+                self.index += 1;
+            } else {
+                break;
+            }
+        }
+        Some(self.chars[start..self.index].iter().collect())
+    }
+
+    fn parse_scalar_value(&mut self) -> Option<Value> {
+        match self.peek()? {
+            '"' | '\'' => self.parse_quoted_value().map(Value::String),
+            '+' | '-' | '0'..='9' => self.parse_number_value(),
+            'f' if self.consume_keyword("false") => Some(Value::Bool(false)),
+            'n' if self.consume_keyword("null") => Some(Value::Null),
+            't' if self.consume_keyword("true") => Some(Value::Bool(true)),
+            // Nested messages, lists, maps, enums, and extensions need real
+            // protobuf descriptors. Keep them unsupported until that slice.
+            _ => None,
+        }
+    }
+
+    fn parse_quoted_value(&mut self) -> Option<String> {
+        let quote = self.peek()?;
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        self.index += 1;
+
+        let mut escaped = false;
+        let mut output = String::new();
+        while let Some(ch) = self.peek() {
+            self.index += 1;
+            if escaped {
+                output.push(ch);
+                escaped = false;
+            } else if ch == '\\' {
+                escaped = true;
+            } else if ch == quote {
+                return Some(output);
+            } else {
+                output.push(ch);
+            }
+        }
+        None
+    }
+
+    fn parse_number_value(&mut self) -> Option<Value> {
+        let start = self.index;
+        if matches!(self.peek(), Some('+') | Some('-')) {
+            self.index += 1;
+        }
+
+        let mut saw_digit = self.consume_digits();
+        let mut saw_fraction = false;
+        if self.peek() == Some('.') {
+            saw_fraction = true;
+            self.index += 1;
+            saw_digit |= self.consume_digits();
+        }
+        if matches!(self.peek(), Some('e') | Some('E')) {
+            saw_fraction = true;
+            self.index += 1;
+            if matches!(self.peek(), Some('+') | Some('-')) {
+                self.index += 1;
+            }
+            if !self.consume_digits() {
+                return None;
+            }
+        }
+        if !saw_digit {
+            return None;
+        }
+
+        let unsigned = self.peek() == Some('u');
+        if unsigned {
+            self.index += 1;
+        }
+        if !self.is_value_boundary() {
+            return None;
+        }
+
+        let token = self.chars[start..self.index].iter().collect::<String>();
+        if unsigned {
+            token
+                .strip_suffix('u')?
+                .parse::<u64>()
+                .ok()
+                .map(Value::Uint)
+        } else if saw_fraction {
+            token.parse::<f64>().ok().map(Value::Double)
+        } else {
+            token.parse::<i64>().ok().map(Value::Int)
+        }
+    }
+
+    fn consume_digits(&mut self) -> bool {
+        let start = self.index;
+        while matches!(self.peek(), Some('0'..='9')) {
+            self.index += 1;
+        }
+        self.index > start
+    }
+
+    fn consume_keyword(&mut self, keyword: &str) -> bool {
+        let start = self.index;
+        if self.chars[start..]
+            .iter()
+            .copied()
+            .take(keyword.len())
+            .eq(keyword.chars())
+        {
+            self.index += keyword.len();
+            if self.is_value_boundary() {
+                true
+            } else {
+                self.index = start;
+                false
+            }
+        } else {
+            false
+        }
+    }
+
+    fn is_value_boundary(&self) -> bool {
+        self.peek()
+            .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '#')
     }
 }
 
@@ -646,8 +866,15 @@ fn parse_any_type_url_block(chars: &[char], start: usize) -> Option<(String, usi
 
     let type_url = chars[start + 1..close_bracket].iter().collect::<String>();
     let body = chars[open_brace + 1..index - 1].iter().collect::<String>();
-    let replacement = well_known_any_replacement(&type_url, &body)
-        .unwrap_or_else(|| format!("type_url: \"{type_url}\""));
+    let replacement = well_known_any_replacement(&type_url, &body).unwrap_or_else(|| {
+        // Descriptor-free message payloads are not parseable as protobuf Any
+        // extensions by rust-protobuf. Preserve their text body as bytes so the
+        // conformance loader can still build a native expected object value.
+        format!(
+            "type_url: \"{type_url}\" value: \"{}\"",
+            escape_textproto_bytes(body.as_bytes())
+        )
+    });
     Some((replacement, index))
 }
 
@@ -1041,6 +1268,74 @@ section {
             }
         );
         assert!(test.unsupported_bindings.is_empty());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_preserves_descriptor_free_object_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-object-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("parse.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "parse"
+section {
+  name: "struct_field_names"
+  test {
+    name: "as"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{ as: true }"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          as: true
+          string_value: "field-name"
+          int64_value: -2
+          uint64_value: 3u
+          double_value: 4.5
+          null_value: null
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("object textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (field, ConformanceValue::Bool(true)),
+                            (string_field, ConformanceValue::String(string_value)),
+                            (int_field, ConformanceValue::Int(-2)),
+                            (uint_field, ConformanceValue::Uint(3)),
+                            (double_field, ConformanceValue::Double(double_value)),
+                            (null_field, ConformanceValue::Null),
+                        ]
+                            if field == "as"
+                                && string_field == "string_value"
+                                && string_value == "field-name"
+                                && int_field == "int64_value"
+                                && uint_field == "uint64_value"
+                                && double_field == "double_value"
+                                && *double_value == 4.5
+                                && null_field == "null_value"
+                    )
+        ));
 
         let _ = std::fs::remove_dir_all(root);
     }

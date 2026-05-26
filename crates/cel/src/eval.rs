@@ -513,9 +513,22 @@ fn eval_message(
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
         None => EvalResult::Value(Value::Object {
-            type_name: type_name.to_owned(),
+            type_name: qualified_message_type_name(type_name, context.container),
             fields: evaluated,
         }),
+    }
+}
+
+fn qualified_message_type_name(type_name: &str, container: &str) -> String {
+    let type_name = type_name.trim_start_matches('.');
+    let container = container.trim_matches('.');
+    // Descriptor-free message literals cannot resolve aliases or validate
+    // declarations yet. For unqualified literals, preserve the CEL container
+    // qualification that conformance expected values use for protobuf types.
+    if container.is_empty() || type_name.contains('.') {
+        type_name.to_owned()
+    } else {
+        format!("{container}.{type_name}")
     }
 }
 

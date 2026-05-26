@@ -1094,6 +1094,20 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
         Value::Bool(true)
     );
 
+    let namespaced = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+    // cel-spec parse.struct_field_names compares the object literal result
+    // against the fully-qualified protobuf message name from the environment
+    // container even when the CEL source uses an unqualified type name.
+    assert_eq!(
+        eval(&namespaced, "TestAllTypes{as: true}"),
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: vec![("as".to_owned(), Value::Bool(true))],
+        }
+    );
+
     // cel-spec parse.whitespace/comments permit whitespace and line comments
     // between any tokens, including absolute type names and message literals.
     let spaced = "[ . cel. expr .conformance. proto3. TestAllTypes { single_int64 : int ( 17 ) } . single_int64 ] [ 0 ] == ( 18 - 1 ) && ! false ? 1 : 2";
