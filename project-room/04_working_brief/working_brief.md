@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 1410 pass, 1044 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 1498 pass, 956 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `fields`, and
   `encoders_ext`.
@@ -36,9 +36,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `parser`, `plumbing`, `string_ext`, `protobuf`, `dynamic`, `proto2`,
   `proto3`, and `wrappers`.
 - Largest unsupported groups include `protobuf` 382, `dynamic` 178, `proto2`
-  106, `string_ext` 105, `macros` 90, `enums` 85, `timestamps` 76,
-  `optionals` 70, `network_ext` 69, `proto3` 64, and `comparisons` 43.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution plus descriptor-free message literals/object field selection, but the checker remains a placeholder returning `Type::Dyn`.
+  106, `macros` 90, `enums` 85, `timestamps` 76, `optionals` 70,
+  `network_ext` 69, `proto3` 64, `checker`/`type_deduction` 47 each, and
+  `comparisons` 43.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, and most string extension formatting, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape

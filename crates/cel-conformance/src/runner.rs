@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use cel::{Activation, Env, EvalResult};
+use cel::{Activation, Env, ErrorSet, EvalResult};
 use thiserror::Error;
 
 use crate::corpus::{Corpus, SimpleTestCase};
@@ -64,7 +64,7 @@ impl CaseExecutor for NativeCelExecutor {
             |container| self.env.clone().with_container(container),
         );
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
-            message: format!("{:?}", error.errors()),
+            message: format_error_set(&error),
         })?;
         let mut activation = Activation::new();
         for (name, value) in &case.bindings {
@@ -77,15 +77,21 @@ impl CaseExecutor for NativeCelExecutor {
             EvalResult::Value(value) => {
                 Ok(ConformanceOutcome::Value(ConformanceValue::from(value)))
             }
-            EvalResult::Error(error) => Ok(ConformanceOutcome::EvalError(format!(
-                "{:?}",
-                error.errors()
-            ))),
+            EvalResult::Error(error) => Ok(ConformanceOutcome::EvalError(format_error_set(&error))),
             EvalResult::Unknown(unknown) => {
                 Ok(ConformanceOutcome::Unknown(unknown.expr_ids().to_vec()))
             }
         }
     }
+}
+
+fn format_error_set(error: &ErrorSet) -> String {
+    error
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n")
 }
 
 /// Per-case result classification from the native runner.
@@ -247,6 +253,18 @@ mod tests {
         case.expr = Some("x".to_owned());
         case.unknown_bindings
             .insert("x".to_owned(), UnknownSet::new(vec![1]));
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_matches_eval_error_messages_with_quotes() {
+        let mut case = single_case(Some(ExpectedResult::EvalError(vec![
+            "unrecognized formatting clause \"a\"".to_owned(),
+        ])));
+        case.expr = Some(r#""%a".format([1])"#.to_owned());
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
 

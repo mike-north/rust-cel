@@ -1028,6 +1028,7 @@ fn is_supported_string_receiver(name: &str) -> bool {
             | "substring"
             | "trim"
             | "reverse"
+            | "format"
     )
 }
 
@@ -1174,6 +1175,13 @@ fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
             [] => Ok(()),
             _ => Err(no_overload(format!("{name} expects no arguments"))),
         },
+        "format" => match args {
+            [Value::List(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "{name} argument must be a list, got {other:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects exactly one argument"))),
+        },
         _ => unreachable!("string receiver method is known before validation"),
     }
 }
@@ -1210,6 +1218,12 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             target.trim_matches(is_cel_trim_whitespace).to_owned(),
         )),
         "reverse" => Ok(Value::String(target.chars().rev().collect())),
+        "format" => {
+            let Value::List(values) = &args[0] else {
+                unreachable!("format arguments are validated before evaluation")
+            };
+            eval_string_format(target, values)
+        }
         _ => unreachable!("string receiver method is known before evaluation"),
     }
 }
@@ -1336,6 +1350,254 @@ fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {
         }
     }
     Ok(Value::String(parts.join(separator)))
+}
+
+fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
+    let mut output = String::new();
+    let mut chars = template.chars().peekable();
+    let mut arg_index = 0usize;
+    while let Some(ch) = chars.next() {
+        if ch != '%' {
+            output.push(ch);
+            continue;
+        }
+        if matches!(chars.peek(), Some('%')) {
+            chars.next();
+            output.push('%');
+            continue;
+        }
+
+        let precision = if matches!(chars.peek(), Some('.')) {
+            chars.next();
+            let mut digits = String::new();
+            while chars.peek().is_some_and(|next| next.is_ascii_digit()) {
+                digits.push(chars.next().expect("peeked digit exists"));
+            }
+            if digits.is_empty() {
+                return Err(ErrorSet::eval(
+                    "could not parse formatting clause: expected precision digits",
+                ));
+            }
+            Some(
+                digits
+                    .parse::<usize>()
+                    .map_err(|error| ErrorSet::eval(format!("invalid precision: {error}")))?,
+            )
+        } else {
+            None
+        };
+
+        let Some(verb) = chars.next() else {
+            return Err(ErrorSet::eval(
+                "could not parse formatting clause: trailing percent",
+            ));
+        };
+        let value = args
+            .get(arg_index)
+            .ok_or_else(|| ErrorSet::eval(format!("index {arg_index} out of range")))?;
+        arg_index += 1;
+        output.push_str(&format_cel_clause(verb, precision, value)?);
+    }
+    Ok(Value::String(output))
+}
+
+fn format_cel_clause(verb: char, precision: Option<usize>, value: &Value) -> Result<String> {
+    match verb {
+        's' => format_cel_string_clause(value),
+        'd' => format_cel_decimal_clause(value),
+        'b' => format_cel_binary_clause(value),
+        'o' => format_cel_octal_clause(value),
+        'x' => format_cel_hex_clause(value, false),
+        'X' => format_cel_hex_clause(value, true),
+        'f' => format_cel_fixed_clause(value, precision.unwrap_or(6)),
+        'e' => format_cel_scientific_clause(value, precision.unwrap_or(6)),
+        other => Err(ErrorSet::eval(format!(
+            "could not parse formatting clause: unrecognized formatting clause \"{other}\""
+        ))),
+    }
+}
+
+fn format_cel_string_clause(value: &Value) -> Result<String> {
+    match value {
+        Value::Null => Ok("null".to_owned()),
+        Value::Bool(value) => Ok(value.to_string()),
+        Value::Int(value) => Ok(value.to_string()),
+        Value::Uint(value) => Ok(value.to_string()),
+        Value::Double(value) => Ok(format_cel_double_display(*value)),
+        Value::String(value) => Ok(value.clone()),
+        Value::Bytes(value) => String::from_utf8(value.clone())
+            .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        Value::Type(value) => Ok(value.clone()),
+        Value::List(values) => format_cel_list(values),
+        Value::Map(entries) => format_cel_map(entries),
+        Value::Object { type_name, .. } => Err(invalid_string_format_type(type_name)),
+    }
+}
+
+fn format_cel_list(values: &[Value]) -> Result<String> {
+    let mut parts = Vec::with_capacity(values.len());
+    for value in values {
+        parts.push(format_cel_string_clause(value)?);
+    }
+    Ok(format!("[{}]", parts.join(", ")))
+}
+
+fn format_cel_map(entries: &[(Value, Value)]) -> Result<String> {
+    let mut parts = Vec::with_capacity(entries.len());
+    for (key, value) in entries {
+        parts.push(format!(
+            "{}: {}",
+            format_cel_string_clause(key)?,
+            format_cel_string_clause(value)?
+        ));
+    }
+    parts.sort();
+    Ok(format!("{{{}}}", parts.join(", ")))
+}
+
+fn invalid_string_format_type(type_name: &str) -> ErrorSet {
+    ErrorSet::eval(format!(
+        "error during formatting: string clause can only be used on strings, bools, bytes, ints, doubles, maps, lists, types, durations, and timestamps, was given {type_name}"
+    ))
+}
+
+fn format_cel_decimal_clause(value: &Value) -> Result<String> {
+    match value {
+        Value::Int(value) => Ok(value.to_string()),
+        Value::Uint(value) => Ok(value.to_string()),
+        Value::Double(value) if !value.is_finite() => Ok(format_cel_double_display(*value)),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: decimal clause can only be used on integers, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_cel_binary_clause(value: &Value) -> Result<String> {
+    match value {
+        Value::Int(value) => Ok(format!("{value:b}")),
+        Value::Uint(value) => Ok(format!("{value:b}")),
+        Value::Bool(value) => Ok(if *value { "1" } else { "0" }.to_owned()),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: only integers and bools can be formatted as binary, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_cel_octal_clause(value: &Value) -> Result<String> {
+    match value {
+        Value::Int(value) => Ok(format!("{value:o}")),
+        Value::Uint(value) => Ok(format!("{value:o}")),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: octal clause can only be used on integers, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_cel_hex_clause(value: &Value, uppercase: bool) -> Result<String> {
+    match value {
+        Value::Int(value) if uppercase => Ok(format!("{value:X}")),
+        Value::Int(value) => Ok(format!("{value:x}")),
+        Value::Uint(value) if uppercase => Ok(format!("{value:X}")),
+        Value::Uint(value) => Ok(format!("{value:x}")),
+        Value::String(value) => Ok(format_hex_bytes(value.as_bytes(), uppercase)),
+        Value::Bytes(value) => Ok(format_hex_bytes(value, uppercase)),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: only integers, byte buffers, and strings can be formatted as hex, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_hex_bytes(bytes: &[u8], uppercase: bool) -> String {
+    let mut output = String::with_capacity(bytes.len() * 2);
+    for byte in bytes {
+        if uppercase {
+            output.push_str(&format!("{byte:02X}"));
+        } else {
+            output.push_str(&format!("{byte:02x}"));
+        }
+    }
+    output
+}
+
+fn format_cel_fixed_clause(value: &Value, precision: usize) -> Result<String> {
+    match value {
+        Value::Int(value) => Ok(format_integral_fixed(*value, precision)),
+        Value::Uint(value) => Ok(format_integral_fixed(*value, precision)),
+        Value::Double(value) if !value.is_finite() => Ok(format_cel_double_display(*value)),
+        Value::Double(value) => Ok(format!("{value:.precision$}")),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: fixed-point clause can only be used on doubles, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_integral_fixed(value: impl std::fmt::Display, precision: usize) -> String {
+    if precision == 0 {
+        value.to_string()
+    } else {
+        format!("{value}.{}", "0".repeat(precision))
+    }
+}
+
+fn format_cel_scientific_clause(value: &Value, precision: usize) -> Result<String> {
+    match value {
+        Value::Int(value) => Ok(format_cel_scientific(*value as f64, precision)),
+        Value::Uint(value) => Ok(format_cel_scientific(*value as f64, precision)),
+        Value::Double(value) if !value.is_finite() => Ok(format_cel_double_display(*value)),
+        Value::Double(value) => Ok(format_cel_scientific(*value, precision)),
+        other => Err(ErrorSet::eval(format!(
+            "error during formatting: scientific clause can only be used on doubles, was given {}",
+            cel_format_type_name(other)
+        ))),
+    }
+}
+
+fn format_cel_scientific(value: f64, precision: usize) -> String {
+    // Rust emits exponents as `e3` or `e-3`; CEL conformance expects a sign and
+    // at least two exponent digits (`e+03`, `e-03`), matching protobuf/Java
+    // formatting used by the upstream test corpus.
+    let formatted = format!("{value:.precision$e}");
+    let Some((mantissa, exponent)) = formatted.split_once('e') else {
+        return formatted;
+    };
+    let exponent = exponent
+        .parse::<i32>()
+        .expect("Rust scientific notation exponent parses as i32");
+    let sign = if exponent < 0 { '-' } else { '+' };
+    format!("{mantissa}e{sign}{:02}", exponent.abs())
+}
+
+fn format_cel_double_display(value: f64) -> String {
+    if value.is_nan() {
+        "NaN".to_owned()
+    } else if value == f64::INFINITY {
+        "Infinity".to_owned()
+    } else if value == f64::NEG_INFINITY {
+        "-Infinity".to_owned()
+    } else {
+        value.to_string()
+    }
+}
+
+fn cel_format_type_name(value: &Value) -> String {
+    match value {
+        Value::Null => "null_type".to_owned(),
+        Value::Bool(_) => "bool".to_owned(),
+        Value::Int(_) => "int".to_owned(),
+        Value::Uint(_) => "uint".to_owned(),
+        Value::Double(_) => "double".to_owned(),
+        Value::String(_) => "string".to_owned(),
+        Value::Bytes(_) => "bytes".to_owned(),
+        Value::List(_) => "list".to_owned(),
+        Value::Map(_) => "map".to_owned(),
+        Value::Object { type_name, .. } => type_name.clone(),
+        Value::Type(_) => "type".to_owned(),
+    }
 }
 
 fn byte_index_for_char(value: &str, char_index: usize) -> usize {

@@ -1208,6 +1208,102 @@ fn evals_cel_spec_strings_quote_extension() {
 }
 
 #[test]
+fn evals_cel_spec_string_format_extension_core_clauses() {
+    let env = Env::default();
+
+    // These cases mirror the string_ext.format conformance section. This
+    // first slice covers literal templates, escaped percent signs, primitive
+    // string substitution, integer formatting clauses, and CEL's fixed/science
+    // floating-point spellings.
+    for (source, expected) in [
+        (r#""no substitution".format([])"#, "no substitution"),
+        (r#""%% and also %%".format([])"#, "% and also %"),
+        (
+            r#""str is %s and some more".format(["filler"])"#,
+            "str is filler and some more",
+        ),
+        (r#""%%%s%%".format(["text"])"#, "%text%"),
+        (
+            r#""%d %d %d, %s %s %s".format([1, 2, 3, "A", "B", "C"])"#,
+            "1 2 3, A B C",
+        ),
+        (
+            r#""this is 5 in binary: %b".format([5])"#,
+            "this is 5 in binary: 101",
+        ),
+        (
+            r#""unsigned 64 in binary: %b".format([uint(64)])"#,
+            "unsigned 64 in binary: 1000000",
+        ),
+        (
+            r#""bit set from bool: %b".format([true])"#,
+            "bit set from bool: 1",
+        ),
+        (r#""%o".format([11])"#, "13"),
+        (
+            r#""%x is 20 in hexadecimal".format([30])"#,
+            "1e is 20 in hexadecimal",
+        ),
+        (
+            r#""%X is 20 in hexadecimal".format([30])"#,
+            "1E is 20 in hexadecimal",
+        ),
+        (
+            r#""%x".format(["Hello world!"])"#,
+            "48656c6c6f20776f726c6421",
+        ),
+        (r#""%X".format([b"byte string"])"#, "6279746520737472696E67"),
+        (r#""%.3f".format([1.2345])"#, "1.234"),
+        (r#""%f".format([2.71828])"#, "2.718280"),
+        (r#""%.0f".format([2.5])"#, "2"),
+        (r#""%.5f".format([-1.2])"#, "-1.20000"),
+        (r#""%.6e".format([1052.032911275])"#, "1.052033e+03"),
+        (r#""%e".format([3u])"#, "3.000000e+00"),
+        (r#""%s".format([type("test string")])"#, "string"),
+        (r#""%s".format([null])"#, "null"),
+        (r#""%d".format([double("NaN")])"#, "NaN"),
+        (r#""%e".format([double("-Infinity")])"#, "-Infinity"),
+        (
+            r#""%s".format([[6, 4.2, "a string"]])"#,
+            "[6, 4.2, a string]",
+        ),
+        (
+            r#""%s".format([{1: "value1", uint(2): "value2", true: double("NaN")}])"#,
+            "{1: value1, 2: value2, true: NaN}",
+        ),
+    ] {
+        assert_eq!(
+            eval(&env, source),
+            Value::String(expected.to_owned()),
+            "{source}"
+        );
+    }
+
+    let mut activation = Activation::new();
+    activation.insert("str_var", Value::String("%%%s%%".to_owned()));
+    assert_eq!(
+        env.compile(r#"str_var.format(["text"])"#)
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::String("%text%".to_owned())
+    );
+
+    assert!(eval_error(&env, r#""%a".format([1])"#).contains("unrecognized formatting clause"));
+    assert!(eval_error(&env, r#""%d %d %d".format([0, 1])"#).contains("index 2 out of range"));
+    assert!(
+        eval_error(&env, r#""string is %b".format(["abc"])"#).contains("only integers and bools")
+    );
+    assert!(eval_error(&env, r#""double is %x".format([0.5])"#)
+        .contains("only integers, byte buffers, and strings"));
+    assert!(eval_error(
+        &env,
+        r#""object is %s".format([cel.expr.conformance.proto3.TestAllTypes{}])"#
+    )
+    .contains("cel.expr.conformance.proto3.TestAllTypes"));
+}
+
+#[test]
 fn evals_cel_spec_math_extension_scalar_functions() {
     let env = Env::default();
 

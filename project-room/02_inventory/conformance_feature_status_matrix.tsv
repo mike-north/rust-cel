@@ -2,7 +2,6 @@ feature	pass	xfail	unsupported	total	pass_pct
 protobuf	101	0	382	483	20.9
 dynamic	48	0	178	226	21.2
 proto2	30	0	106	136	22.1
-string_ext	111	0	105	216	51.4
 macros	0	0	90	90	0.0
 enums	0	0	85	85	0.0
 timestamps	0	0	76	76	0.0
@@ -16,6 +15,7 @@ block_ext	0	0	37	37	0.0
 wrappers	2	0	34	36	5.6
 parser	200	0	19	219	91.3
 proto2_ext	0	0	18	18	0.0
+string_ext	199	0	17	216	92.1
 namespace	5	0	9	14	35.7
 bindings_ext	0	0	8	8	0.0
 conversions	106	0	3	109	97.2

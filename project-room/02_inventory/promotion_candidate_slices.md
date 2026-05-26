@@ -9,7 +9,7 @@ not a bulk-promotion plan.
 No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, and explicit message
-literal/object field promotions.
+literal/object field, and CEL string format promotions.
 
 ## Recently Promoted Candidate
 
@@ -51,6 +51,11 @@ message construction, field selection, `has()` presence checks, object
 equality, parse whitespace, parse line-comment, and related dynamic/proto
 literal cases that only depend on explicitly initialized fields.
 
+`string_ext/format` is now mostly promoted after adding the `format` receiver
+method, CEL percent-clause parsing, string/list/map rendering, integer base
+formatting, fixed/scientific double formatting, and conformance-shaped format
+errors. Remaining format gaps are timestamp and duration dependent.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -58,8 +63,8 @@ namespace qualified lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, and explicit message
-literal/object field candidates have been cleared. There are no remaining
-promotion-only candidates in the current probe output.
+literal/object field, and CEL string format candidates have been cleared.
+There are no remaining promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
 then rerun the probe to find any newly promotable unsupported cases. Promotion
