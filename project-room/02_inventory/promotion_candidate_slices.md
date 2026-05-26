@@ -6,8 +6,8 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-No would-pass candidate sections remain after the primitive conversion and
-namespace qualified-lookup promotion.
+No would-pass candidate sections remain after the primitive conversion,
+namespace qualified-lookup, and base64 encoder extension promotion.
 
 ## Recently Promoted Candidate
 
@@ -16,15 +16,18 @@ namespace qualified-lookup promotion.
 were promoted after room review. They should no longer be treated as
 unsupported would-pass candidates.
 
-`conversions/bytes`, `conversions/double`, remaining `conversions/int`,
-`conversions/string`, remaining `conversions/uint`, `conversions/bool`, and
-primitive `conversions/identity` cases were also promoted after focused
-spec-derived tests. Unsupported conversion cases now remain for type reflection,
-`dyn`, timestamps, and durations.
+`conversions/bytes`, `conversions/double`, `conversions/dyn`, remaining
+`conversions/int`, `conversions/string`, `conversions/type`, remaining
+`conversions/uint`, `conversions/bool`, and primitive `conversions/identity`
+cases were also promoted after focused spec-derived tests. Unsupported
+conversion cases now remain only for timestamp and duration values.
 
 `namespace/qualified/self_eval_qualified_lookup` was promoted after the
 qualified-identifier evaluator test was extended to cover the exact upstream
 fixture shape. Container namespace resolution remains unsupported.
+
+`encoders_ext` is now complete after adding qualified-function dispatch for
+`base64.encode` and `base64.decode`, including unpadded decode support.
 
 `string_ext/type_errors` cases that already parse were promoted as error-shape
 coverage only. `charAt`, ASCII casing, `substring`, `trim`, `reverse`, and the
@@ -39,11 +42,12 @@ no-overload error.
 
 ## Recommended Next Promotion Candidates
 
-The comparison literal-ordering, primitive conversion, namespace qualified
-lookup, string extension type-error, string extension scalar/value-error,
-string extension search/replace/split/join, and floating-point math candidates
-have been cleared. There are no remaining promotion-only candidates in the
-current probe output.
+The comparison literal-ordering, primitive conversion, CEL type reflection,
+namespace qualified lookup, base64 encoder extension, string extension
+type-error, string extension scalar/value-error, string extension
+search/replace/split/join, and floating-point math candidates have been
+cleared. There are no remaining promotion-only candidates in the current probe
+output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
 then rerun the probe to find any newly promotable unsupported cases. Promotion

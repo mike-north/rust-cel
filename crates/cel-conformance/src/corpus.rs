@@ -316,6 +316,7 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
         pb::value::value::Kind::DoubleValue(value) => Some(Value::Double(*value)),
         pb::value::value::Kind::StringValue(value) => Some(Value::String(value.clone())),
         pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.clone())),
+        pb::value::value::Kind::TypeValue(value) => Some(Value::Type(value.clone())),
         pb::value::value::Kind::ListValue(list) => list
             .values
             .iter()

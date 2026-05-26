@@ -25,6 +25,9 @@ pub enum Value {
     /// CEL map value, preserving insertion order until equality semantics are
     /// implemented by the evaluator.
     Map(Vec<(Value, Value)>),
+    /// CEL runtime type value, represented by the conformance type name such
+    /// as `int`, `list`, or `null_type`.
+    Type(String),
 }
 
 pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
@@ -40,6 +43,7 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         }
         (Value::String(left), Value::String(right)) => left == right,
         (Value::Bytes(left), Value::Bytes(right)) => left == right,
+        (Value::Type(left), Value::Type(right)) => left == right,
         (Value::List(left), Value::List(right)) => {
             left.len() == right.len()
                 && left

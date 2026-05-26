@@ -517,7 +517,7 @@ conversions/double/string_exp_pos_pos	third_party/cel-spec/tests/simple/testdata
 conversions/double/string_exp_pos_neg	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
 conversions/double/string_exp_neg_pos	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
 conversions/double/string_exp_neg_neg	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
-conversions/dyn/dyn_heterogeneous_list	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
+conversions/dyn/dyn_heterogeneous_list	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
 conversions/int/uint	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator numeric conversion slice.
 conversions/int/uint_zero	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator numeric conversion slice.
 conversions/int/uint_max_exact	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator numeric conversion slice.
@@ -542,35 +542,35 @@ conversions/string/double_hard	third_party/cel-spec/tests/simple/testdata/conver
 conversions/string/bytes	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
 conversions/string/bytes_unicode	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
 conversions/string/bytes_invalid	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
-conversions/type/bool	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/bool_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/dyn_no_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/int	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/int_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/eq_same	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/uint	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/uint_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/double	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/double_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/null_type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/null_type_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/string	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/string_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/bytes	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/bytes_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/list	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/list_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/lists_monomorphic	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/map	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/map_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/map_monomorphic	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/eq_diff	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/neq_same	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/neq_diff	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/meta	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/type_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-conversions/type/type_type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	unsupported	conversions	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
+conversions/type/bool	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/bool_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/dyn_no_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/int	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/int_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/eq_same	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/uint	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/uint_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/double	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/double_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/null_type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/null_type_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/string	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/string_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/bytes	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/bytes_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/list	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/list_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/lists_monomorphic	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/map	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/map_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/map_monomorphic	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/eq_diff	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/neq_same	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/neq_diff	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/meta	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/type_denotation	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
+conversions/type/type_type	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native evaluator CEL type reflection slice.
 conversions/uint/int	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator numeric conversion slice.
 conversions/uint/int_max	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator numeric conversion slice.
 conversions/uint/int_neg	third_party/cel-spec/tests/simple/testdata/conversions.textproto	pass	conversions	Covered by the native parser/evaluator primitive conversion slice.
@@ -828,10 +828,10 @@ dynamic/any/field_read_proto2	third_party/cel-spec/tests/simple/testdata/dynamic
 dynamic/any/field_assign_proto3	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	unsupported	protobuf,dynamic	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 dynamic/any/field_read_proto3	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	unsupported	protobuf,dynamic	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 dynamic/complex/any_list_map	third_party/cel-spec/tests/simple/testdata/dynamic.textproto	unsupported	protobuf,dynamic	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-encoders_ext/encode/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	unsupported	encoders_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-encoders_ext/decode/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	unsupported	encoders_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-encoders_ext/decode/hello_without_padding	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	unsupported	encoders_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-encoders_ext/round_trip/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	unsupported	encoders_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
+encoders_ext/encode/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	pass	encoders_ext	Covered by the native evaluator base64 encoder extension slice.
+encoders_ext/decode/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	pass	encoders_ext	Covered by the native evaluator base64 encoder extension slice.
+encoders_ext/decode/hello_without_padding	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	pass	encoders_ext	Covered by the native evaluator base64 encoder extension slice.
+encoders_ext/round_trip/hello	third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	pass	encoders_ext	Covered by the native evaluator base64 encoder extension slice.
 enums/legacy_proto2/literal_global	third_party/cel-spec/tests/simple/testdata/enums.textproto	unsupported	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 enums/legacy_proto2/literal_nested	third_party/cel-spec/tests/simple/testdata/enums.textproto	unsupported	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 enums/legacy_proto2/literal_zero	third_party/cel-spec/tests/simple/testdata/enums.textproto	unsupported	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.

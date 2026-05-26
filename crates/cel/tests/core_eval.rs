@@ -491,6 +491,79 @@ fn evals_primitive_conversions_from_cel_spec() {
 }
 
 #[test]
+fn evals_cel_spec_base64_encoder_extension() {
+    let env = Env::default();
+
+    // These cases mirror encoders_ext.textproto and cover the extension's
+    // qualified-function form rather than receiver-method dispatch.
+    for (source, expected) in [
+        (
+            "base64.encode(b'hello')",
+            Value::String("aGVsbG8=".to_owned()),
+        ),
+        ("base64.decode('aGVsbG8=')", Value::Bytes(b"hello".to_vec())),
+        ("base64.decode('aGVsbG8')", Value::Bytes(b"hello".to_vec())),
+        (
+            "base64.decode(base64.encode(b'Hello World!'))",
+            Value::Bytes(b"Hello World!".to_vec()),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+}
+
+#[test]
+fn evals_cel_spec_type_reflection_conversions() {
+    let env = Env::default();
+
+    // These cases mirror the conversions/type section and assert CEL's
+    // monomorphic runtime type values for lists and maps.
+    for (source, expected) in [
+        ("type(true)", Value::Type("bool".to_owned())),
+        ("bool", Value::Type("bool".to_owned())),
+        ("type(0)", Value::Type("int".to_owned())),
+        ("int", Value::Type("int".to_owned())),
+        ("type(type(7))", Value::Type("type".to_owned())),
+        ("type", Value::Type("type".to_owned())),
+        ("type(64u)", Value::Type("uint".to_owned())),
+        ("uint", Value::Type("uint".to_owned())),
+        ("type(3.14)", Value::Type("double".to_owned())),
+        ("double", Value::Type("double".to_owned())),
+        ("type(null)", Value::Type("null_type".to_owned())),
+        ("null_type", Value::Type("null_type".to_owned())),
+        ("type('foo')", Value::Type("string".to_owned())),
+        ("string", Value::Type("string".to_owned())),
+        ("type(b'\\xff')", Value::Type("bytes".to_owned())),
+        ("bytes", Value::Type("bytes".to_owned())),
+        ("type([1, 2, 3])", Value::Type("list".to_owned())),
+        ("list", Value::Type("list".to_owned())),
+        ("type({4: 16})", Value::Type("map".to_owned())),
+        ("map", Value::Type("map".to_owned())),
+        ("type(dyn([1, 'one']))", Value::Type("list".to_owned())),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    for source in [
+        "type(true) == type(false)",
+        "type([1, 2, 3]) == type(['one', 'two', 'three'])",
+        "type({'one': 1}) == type({1: 'one'})",
+        "type(0.0) != type(0)",
+        "type(type(7)) == type(type(7u))",
+        "type(int) == type",
+        "type(type) == type",
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
+    }
+
+    for source in ["type(7) == type(7u)", "type(0.0) != type(-0.0)"] {
+        assert_eq!(eval(&env, source), Value::Bool(false), "{source}");
+    }
+
+    assert!(eval_error(&env, "dyn").contains("unknown variable"));
+}
+
+#[test]
 fn map_literals_reject_invalid_and_duplicate_keys() {
     let env = Env::default();
 

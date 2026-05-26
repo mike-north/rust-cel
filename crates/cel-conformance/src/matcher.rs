@@ -72,6 +72,8 @@ pub enum ConformanceValue {
     List(Vec<ConformanceValue>),
     /// CEL map. Entry ordering is ignored by conformance equality.
     Map(Vec<(ConformanceValue, ConformanceValue)>),
+    /// CEL type value.
+    Type(String),
 }
 
 impl From<Value> for ConformanceValue {
@@ -91,6 +93,7 @@ impl From<Value> for ConformanceValue {
                     .map(|(key, value)| (Self::from(key), Self::from(value)))
                     .collect(),
             ),
+            Value::Type(value) => Self::Type(value),
         }
     }
 }
@@ -209,6 +212,7 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
         }
         (ConformanceValue::String(left), ConformanceValue::String(right)) => left == right,
         (ConformanceValue::Bytes(left), ConformanceValue::Bytes(right)) => left == right,
+        (ConformanceValue::Type(left), ConformanceValue::Type(right)) => left == right,
         (ConformanceValue::List(left), ConformanceValue::List(right)) => {
             left.len() == right.len()
                 && left

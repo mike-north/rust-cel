@@ -3409,9 +3409,9 @@ reason = "Covered by the native parser/evaluator primitive conversion slice."
 [[case]]
 id = "conversions/dyn/dyn_heterogeneous_list"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/int/uint"
@@ -3584,205 +3584,205 @@ reason = "Covered by the native parser/evaluator primitive conversion slice."
 [[case]]
 id = "conversions/type/bool"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/bool_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/dyn_no_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/int"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/int_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/eq_same"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/uint"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/uint_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/double"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/double_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/null_type"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/null_type_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/string"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/string_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/bytes_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/list"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/list_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/lists_monomorphic"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/map"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/map_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/map_monomorphic"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/eq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/neq_same"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/neq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/meta"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/type"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/type_denotation"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/type/type_type"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator CEL type reflection slice."
 
 [[case]]
 id = "conversions/uint/int"
@@ -5586,30 +5586,30 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "encoders_ext/encode/hello"
 source = "third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["encoders_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator base64 encoder extension slice."
 
 [[case]]
 id = "encoders_ext/decode/hello"
 source = "third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["encoders_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator base64 encoder extension slice."
 
 [[case]]
 id = "encoders_ext/decode/hello_without_padding"
 source = "third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["encoders_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator base64 encoder extension slice."
 
 [[case]]
 id = "encoders_ext/round_trip/hello"
 source = "third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["encoders_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator base64 encoder extension slice."
 
 [[case]]
 id = "enums/legacy_proto2/literal_global"

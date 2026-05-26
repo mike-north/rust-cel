@@ -15,12 +15,11 @@ checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
 block_ext	0	0	37	37	0.0
 wrappers	0	0	36	36	0.0
-conversions	76	0	33	109	69.7
 parser	193	0	26	219	88.1
 proto2_ext	0	0	18	18	0.0
 namespace	1	0	13	14	7.1
 bindings_ext	0	0	8	8	0.0
-encoders_ext	0	0	4	4	0.0
+conversions	106	0	3	109	97.2
 plumbing	4	0	1	5	80.0
 integer_math	64	0	0	64	100.0
 fields	60	0	0	60	100.0
@@ -29,3 +28,4 @@ basic	43	0	0	43	100.0
 lists	39	0	0	39	100.0
 fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
+encoders_ext	4	0	0	4	100.0

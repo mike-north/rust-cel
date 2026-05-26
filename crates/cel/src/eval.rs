@@ -6,6 +6,7 @@
 
 use std::collections::BTreeMap;
 
+use base64::{engine::general_purpose, Engine as _};
 use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
@@ -118,9 +119,13 @@ fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalResult {
         Expr::Ident(name) => match activation.get_binding(name) {
             Some(ActivationBinding::Value(value)) => EvalResult::Value(value.clone()),
             Some(ActivationBinding::Unknown(unknown)) => EvalResult::Unknown(unknown.clone()),
-            None => EvalResult::Error(ErrorSet::eval(format!(
-                "undeclared reference to '{name}' (in container '')"
-            ))),
+            None => type_denotation(name)
+                .map(EvalResult::Value)
+                .unwrap_or_else(|| {
+                    EvalResult::Error(ErrorSet::eval(format!(
+                        "unknown variable; undeclared reference to '{name}' (in container '')"
+                    )))
+                }),
         },
         Expr::List(values) => eval_list(values, activation),
         Expr::Map(entries) => eval_map(entries, activation),
@@ -160,7 +165,9 @@ fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalResult {
             .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, activation), field)),
         Expr::Call { name, args } => eval_call(name, args, activation),
         Expr::ReceiverCall { target, name, args } => {
-            eval_receiver_call_outcome(eval_outcome(target, activation), name, args, activation)
+            eval_qualified_extension_call(target, name, args, activation).unwrap_or_else(|| {
+                eval_receiver_call_outcome(eval_outcome(target, activation), name, args, activation)
+            })
         }
     }
 }
@@ -694,6 +701,12 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
     match name {
+        "base64.decode" => {
+            eval_exactly_one_arg_outcome(name, args, activation).and_then_value(eval_base64_decode)
+        }
+        "base64.encode" => {
+            eval_exactly_one_arg_outcome(name, args, activation).and_then_value(eval_base64_encode)
+        }
         "bool" => eval_exactly_one_arg_outcome(name, args, activation)
             .and_then_value(eval_bool_conversion),
         "bytes" => eval_exactly_one_arg_outcome(name, args, activation)
@@ -717,10 +730,52 @@ fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
         }
         "string" => eval_exactly_one_arg_outcome(name, args, activation)
             .and_then_value(eval_string_conversion),
+        "type" => {
+            eval_exactly_one_arg_outcome(name, args, activation).and_then_value(eval_type_reflect)
+        }
         "uint" => eval_exactly_one_arg_outcome(name, args, activation)
             .and_then_value(eval_uint_conversion),
         _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
     }
+}
+
+fn eval_qualified_extension_call(
+    target: &Expr,
+    name: &str,
+    args: &[Expr],
+    activation: &Activation,
+) -> Option<EvalResult> {
+    let mut path = select_path(target)?;
+    path.push(name.to_owned());
+    let qualified_name = path.join(".");
+
+    // CEL extension libraries use dotted function names such as
+    // `base64.encode`. The current AST models dotted calls as receiver calls,
+    // so recognize only the implemented qualified functions here and leave
+    // normal receiver dispatch untouched for all other names.
+    is_supported_qualified_function(&qualified_name)
+        .then(|| eval_call(&qualified_name, args, activation))
+}
+
+fn is_supported_qualified_function(name: &str) -> bool {
+    matches!(name, "base64.decode" | "base64.encode")
+}
+
+fn type_denotation(name: &str) -> Option<Value> {
+    matches!(
+        name,
+        "bool"
+            | "int"
+            | "uint"
+            | "double"
+            | "null_type"
+            | "string"
+            | "bytes"
+            | "list"
+            | "map"
+            | "type"
+    )
+    .then(|| Value::Type(name.to_owned()))
 }
 
 fn eval_has(args: &[Expr], activation: &Activation) -> EvalResult {
@@ -1243,6 +1298,48 @@ fn eval_string_conversion(value: Value) -> Result<Value> {
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
         other => Err(no_overload(format!("cannot convert {other:?} to string"))),
     }
+}
+
+fn eval_base64_encode(value: Value) -> Result<Value> {
+    match value {
+        Value::Bytes(value) => Ok(Value::String(general_purpose::STANDARD.encode(value))),
+        other => Err(no_overload(format!("cannot base64 encode {other:?}"))),
+    }
+}
+
+fn eval_base64_decode(value: Value) -> Result<Value> {
+    match value {
+        Value::String(value) => decode_base64_string(&value).map(Value::Bytes),
+        other => Err(no_overload(format!("cannot base64 decode {other:?}"))),
+    }
+}
+
+fn eval_type_reflect(value: Value) -> Result<Value> {
+    // CEL runtime type values are intentionally monomorphic for lists and maps:
+    // element and key/value parameterization belongs to checker metadata, not
+    // the value-level `type(...)` result used by these conformance fixtures.
+    let type_name = match value {
+        Value::Null => "null_type",
+        Value::Bool(_) => "bool",
+        Value::Int(_) => "int",
+        Value::Uint(_) => "uint",
+        Value::Double(_) => "double",
+        Value::String(_) => "string",
+        Value::Bytes(_) => "bytes",
+        Value::List(_) => "list",
+        Value::Map(_) => "map",
+        Value::Type(_) => "type",
+    };
+    Ok(Value::Type(type_name.to_owned()))
+}
+
+fn decode_base64_string(value: &str) -> Result<Vec<u8>> {
+    // The encoders extension accepts both canonical padded base64 and the
+    // unpadded form used by the conformance corpus.
+    general_purpose::STANDARD
+        .decode(value)
+        .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(value))
+        .map_err(|error| ErrorSet::eval(format!("base64 decode error: {error}")))
 }
 
 fn double_fits_i64(value: f64) -> bool {
