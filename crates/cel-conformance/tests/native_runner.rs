@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        830
+        860
     );
 
     for case_id in [
@@ -169,6 +169,36 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "conversions/uint/double",
         "conversions/uint/double_truncate",
         "conversions/uint/double_half",
+        "fp_math/fp_math/add_associative",
+        "fp_math/fp_math/add_commutative",
+        "fp_math/fp_math/add_left_identity",
+        "fp_math/fp_math/add_mul_distribute",
+        "fp_math/fp_math/add_negative_negative",
+        "fp_math/fp_math/add_positive_negative",
+        "fp_math/fp_math/add_positive_positive",
+        "fp_math/fp_math/add_right_identity",
+        "fp_math/fp_math/divide_negative_negative",
+        "fp_math/fp_math/divide_positive_negative",
+        "fp_math/fp_math/divide_positive_positive",
+        "fp_math/fp_math/divide_zero",
+        "fp_math/fp_math/double_negative",
+        "fp_math/fp_math/fp_overflow_negative",
+        "fp_math/fp_math/fp_overflow_positive",
+        "fp_math/fp_math/fp_underflow",
+        "fp_math/fp_math/mod_not_support",
+        "fp_math/fp_math/mul_associative",
+        "fp_math/fp_math/mul_commutative",
+        "fp_math/fp_math/mul_left_identity",
+        "fp_math/fp_math/mul_right_identity",
+        "fp_math/fp_math/multiply_negative_negative",
+        "fp_math/fp_math/multiply_positive_negative",
+        "fp_math/fp_math/multiply_positive_positive",
+        "fp_math/fp_math/multiply_zero",
+        "fp_math/fp_math/negative",
+        "fp_math/fp_math/negative_zero",
+        "fp_math/fp_math/sub_negative_negative",
+        "fp_math/fp_math/sub_positive_negative",
+        "fp_math/fp_math/sub_positive_positive",
         "string_ext/type_errors/charat_invalid_argument",
         "string_ext/type_errors/indexof_binary_both_invalid_arguments",
         "string_ext/type_errors/indexof_binary_invalid_argument_2",

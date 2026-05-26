@@ -288,6 +288,63 @@ fn evals_integer_math_and_division_errors() {
 }
 
 #[test]
+fn evals_floating_point_math_from_cel_spec() {
+    let env = Env::default();
+
+    // These cases mirror cel-spec's fp_math.textproto section and pin the
+    // IEEE-754 edges that are easy to regress when broadening numeric support.
+    for (source, expected) in [
+        ("4.25 + 15.25", 19.5),
+        ("17.75 + (-7.75)", 10.0),
+        ("-4.125 + (-2.125)", -6.25),
+        ("42.0 - 12.0", 30.0),
+        ("42.875 - (-22.0)", 64.875),
+        ("-4.875 - (-0.125)", -4.75),
+        ("42.5 * 0.2", 8.5),
+        ("40.75 * (-2.25)", -91.6875),
+        ("-3.0 * (-2.5)", 7.5),
+        ("0.0625 / 0.002", 31.25),
+        ("-2.0 / 2.0", -1.0),
+        ("-8.875 / (-0.0625)", 142.0),
+        ("-(4.5)", -4.5),
+        ("-(-1.25)", 1.25),
+        ("15.75 / 0.0", f64::INFINITY),
+        ("15.36 * 0.0", 0.0),
+        ("0.0 + 1.75", 1.75),
+        ("2.5 + 0.0", 2.5),
+        ("1.0 * 45.25", 45.25),
+        ("-25.25 * 1.0", -25.25),
+        ("2.0 * 8.988466e+307", f64::INFINITY),
+        ("2.0 * -8.988466e+307", f64::NEG_INFINITY),
+        ("1e-324 / 2.0", 0.0),
+    ] {
+        assert_eq!(eval(&env, source), Value::Double(expected), "{source}");
+    }
+
+    assert_eq!(eval(&env, "7.5 + 1.5 == 1.5 + 7.5"), Value::Bool(true));
+    assert_eq!(
+        eval(&env, "5.625 + (15.75 + 2.0) == (5.625 + 15.75) + 2.0"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "1.5 * 25.875 == 25.875 * 1.5"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "1.5 * (23.625 * 0.75) == (1.5 * 23.625) * 0.75"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "5.75 * (1.5 + 2.5) == 5.75 * 1.5 + 5.75 * 2.5"),
+        Value::Bool(true)
+    );
+
+    assert_double_bits(&env, "-(0.0)", -0.0);
+    assert!(eval_error(&env, "47.5 % 5.5")
+        .contains("found no matching overload for '_%_' applied to '(double, double)'"));
+}
+
+#[test]
 fn conversion_errors_reject_out_of_range_doubles() {
     let env = Env::default();
 
@@ -713,6 +770,13 @@ fn eval(env: &Env, source: &str) -> Value {
         .unwrap()
         .eval(&Activation::new())
         .unwrap()
+}
+
+fn assert_double_bits(env: &Env, source: &str, expected: f64) {
+    let Value::Double(actual) = eval(env, source) else {
+        panic!("{source}: expected double");
+    };
+    assert_eq!(actual.to_bits(), expected.to_bits(), "{source}");
 }
 
 fn eval_error(env: &Env, source: &str) -> String {

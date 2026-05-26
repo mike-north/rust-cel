@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `830` pass, `1624` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `830` pass, `1624` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `29` would-pass, `276` requires checker/bindings, `1319` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `860` pass, `1594` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `860` pass, `1594` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `276` requires checker/bindings, `1318` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric conversion, and string extension type-error promotion work; rerun for the live worktree state before drafting. |
+| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric conversion, string extension type-error, and floating-point math promotion work; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -38,8 +38,9 @@ drafting; it records the state that needs human review.
   safe for exact source-file counts.
 - `conformance_feature_status_matrix.tsv` is safe for capability clustering,
   not for exact total case counts.
-- `unsupported_probe_would_pass.tsv` is an implementation-candidate input, not
-  promotion proof.
+- `unsupported_probe_would_pass.tsv` is currently empty aside from its header;
+  future implementation slices should refresh it before using it as candidate
+  input.
 - `first_candidate_comparisons_bound_case_pack.md` now records the completed
   first slice; use `promotion_candidate_slices.md` for the next candidates.
 
@@ -51,11 +52,11 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `830` pass and `1624` unsupported.
+3. The current audit baseline of `860` pass and `1594` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
-   `comparisons/lte_literal` promotions, plus numeric `conversions` and string
-   extension type-error promotions.
+   `comparisons/lte_literal` promotions, plus numeric `conversions`, string
+   extension type-error, and floating-point math promotions.
 5. The capability-envelope assumptions in `capability_envelope_inputs.md`.
 
 After that acceptance, the next deliverable should be the final planning package

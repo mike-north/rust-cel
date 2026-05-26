@@ -6,9 +6,8 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-| Candidate section | Feature | Would-pass cases | Suggested slice posture |
-|---|---|---:|---|
-| `fp_math/fp_math` | `fp_math` | 29 | Medium slice; should be checked carefully for NaN, infinities, signed zero, and overflow expectations before promotion. |
+No would-pass candidate sections remain after the floating-point math
+promotion.
 
 ## Recently Promoted Candidate
 
@@ -25,16 +24,21 @@ depend on currently unsupported `double(...)` forms.
 `string_ext/type_errors` cases that already parse were promoted as error-shape
 coverage only. Full string extension functions remain unsupported.
 
+`fp_math/fp_math` was promoted after focused tests for double arithmetic,
+IEEE-754 overflow, underflow, signed zero, and the canonical double modulus
+no-overload error.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, numeric conversion, and string extension
-type-error would-pass candidates have been cleared. The next candidate is the
-`fp_math` slice, which needs careful review before promotion:
+type-error would-pass candidates have been cleared, and the floating-point math
+slice is now promoted. There are no remaining promotion-only candidates in the
+current probe output.
 
-- `fp_math/fp_math` (29 cases)
-
-Promotion still requires spec-derived Rust tests, manifest updates, per-case
-native runner assertions, and the normal verification loop.
+The next slice should add new parser, checker, binding, or runtime behavior,
+then rerun the probe to find any newly promotable unsupported cases. Promotion
+still requires spec-derived Rust tests, manifest updates, per-case native
+runner assertions, and the normal verification loop.
 
 ## Candidate Source Files
 

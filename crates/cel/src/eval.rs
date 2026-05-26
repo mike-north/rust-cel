@@ -498,6 +498,13 @@ fn eval_rem(left: Value, right: Value) -> Result<Value> {
         }
         (Value::Uint(_), Value::Uint(0)) => Err(ErrorSet::eval("modulus by zero")),
         (Value::Uint(left), Value::Uint(right)) => Ok(Value::Uint(left % right)),
+        (Value::Double(_), Value::Double(_)) => {
+            // CEL does not define a double modulus overload; the conformance
+            // suite checks for this canonical no-overload message.
+            Err(no_overload(
+                "found no matching overload for '_%_' applied to '(double, double)'",
+            ))
+        }
         (left, right) => Err(no_overload(format!(
             "no overload for modulus on {left:?} and {right:?}"
         ))),

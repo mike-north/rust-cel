@@ -16,7 +16,7 @@ checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
 block_ext	0	0	37	37	0.0
 wrappers	0	0	36	36	0.0
-fp_math	0	0	30	30	0.0
+fp_math	30	0	0	30	100.0
 parser	193	0	26	219	88.1
 fields	41	0	19	60	68.3
 proto2_ext	0	0	18	18	0.0

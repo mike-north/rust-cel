@@ -1203,36 +1203,36 @@ fields/in/present	third_party/cel-spec/tests/simple/testdata/fields.textproto	pa
 fields/in/absent	third_party/cel-spec/tests/simple/testdata/fields.textproto	pass	fields	Covered by the native parser/evaluator collection slice for CEL map-key membership.
 fields/in/mixed_numbers_and_keys_present	third_party/cel-spec/tests/simple/testdata/fields.textproto	pass	fields	Covered by the native parser/evaluator collection slice for CEL map-key membership.
 fields/in/mixed_numbers_and_keys_absent	third_party/cel-spec/tests/simple/testdata/fields.textproto	pass	fields	Covered by the native parser/evaluator collection slice for CEL map-key membership.
-fp_math/fp_math/add_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/sub_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/sub_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/sub_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/multiply_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/multiply_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/multiply_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/divide_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/divide_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/divide_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/mod_not_support	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/double_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/negative_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/divide_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/multiply_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/mul_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/mul_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/mul_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/mul_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/add_mul_distribute	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/fp_overflow_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/fp_overflow_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-fp_math/fp_math/fp_underflow	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	unsupported	fp_math	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
+fp_math/fp_math/add_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/sub_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/sub_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/sub_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/multiply_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/multiply_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/multiply_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/divide_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/divide_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/divide_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/mod_not_support	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/double_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/negative_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/divide_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/multiply_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/mul_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/mul_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/mul_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/mul_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/add_mul_distribute	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/fp_overflow_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/fp_overflow_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
+fp_math/fp_math/fp_underflow	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	pass	fp_math	Covered by the native parser/evaluator floating-point math slice.
 integer_math/int64_math/add_positive_positive	third_party/cel-spec/tests/simple/testdata/integer_math.textproto	pass	integer_math	Covered by the native parser/evaluator core slice for checked integer and unsigned integer arithmetic.
 integer_math/int64_math/add_positive_negative	third_party/cel-spec/tests/simple/testdata/integer_math.textproto	pass	integer_math	Covered by the native parser/evaluator core slice for checked integer and unsigned integer arithmetic.
 integer_math/int64_math/add_negative_negative	third_party/cel-spec/tests/simple/testdata/integer_math.textproto	pass	integer_math	Covered by the native parser/evaluator core slice for checked integer and unsigned integer arithmetic.

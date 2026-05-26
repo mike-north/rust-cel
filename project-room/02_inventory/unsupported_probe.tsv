@@ -546,36 +546,6 @@ fields/quoted_map_fields/field_access_slash	third_party/cel-spec/tests/simple/te
 fields/quoted_map_fields/has_field_dash	third_party/cel-spec/tests/simple/testdata/fields.textproto	fields	parse_or_syntax_gap	[CelError { kind: Parse, message: "expected identifier, got '`'" }]
 fields/quoted_map_fields/has_field_dot	third_party/cel-spec/tests/simple/testdata/fields.textproto	fields	parse_or_syntax_gap	[CelError { kind: Parse, message: "expected identifier, got '`'" }]
 fields/quoted_map_fields/has_field_slash	third_party/cel-spec/tests/simple/testdata/fields.textproto	fields	parse_or_syntax_gap	[CelError { kind: Parse, message: "expected identifier, got '`'" }]
-fp_math/fp_math/add_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_mul_distribute	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/add_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/divide_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/divide_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/divide_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/divide_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/double_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/fp_overflow_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/fp_overflow_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/fp_underflow	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/mod_not_support	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	parse_or_syntax_gap	expected eval error but got expected messages ["found no matching overload for '_%_' applied to '(double, double)'"], got "[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: no overload for modulus on Double(47.5) and Double(5.5)\" }]"
-fp_math/fp_math/mul_associative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/mul_commutative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/mul_left_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/mul_right_identity	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/multiply_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/multiply_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/multiply_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/multiply_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/negative_zero	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/sub_negative_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/sub_positive_negative	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
-fp_math/fp_math/sub_positive_positive	third_party/cel-spec/tests/simple/testdata/fp_math.textproto	fp_math	would_pass
 macros/all/list_elem_all_true	third_party/cel-spec/tests/simple/testdata/macros.textproto	macros	parse_or_syntax_gap	value mismatch: expected Value(Bool(true)), got EvalError("[CelError { kind: Eval, message: \"unbound receiver function: all\" }]")
 macros/all/list_elem_error_exhaustive	third_party/cel-spec/tests/simple/testdata/macros.textproto	macros	parse_or_syntax_gap	expected eval error but got expected messages ["divide by zero"], got "[CelError { kind: Eval, message: \"unbound receiver function: all\" }]"
 macros/all/list_elem_error_shortcircuit	third_party/cel-spec/tests/simple/testdata/macros.textproto	macros	parse_or_syntax_gap	value mismatch: expected Value(Bool(false)), got EvalError("[CelError { kind: Eval, message: \"unbound receiver function: all\" }]")

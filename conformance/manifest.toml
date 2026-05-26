@@ -6588,212 +6588,212 @@ reason = "Covered by the native parser/evaluator collection slice for CEL map-ke
 [[case]]
 id = "fp_math/fp_math/add_positive_positive"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_negative_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/sub_positive_positive"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/sub_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/sub_negative_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/multiply_positive_positive"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/multiply_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/multiply_negative_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/divide_positive_positive"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/divide_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/divide_negative_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/mod_not_support"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/double_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/negative_zero"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/divide_zero"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/multiply_zero"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_left_identity"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_right_identity"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_commutative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_associative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/mul_left_identity"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/mul_right_identity"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/mul_commutative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/mul_associative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/add_mul_distribute"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/fp_overflow_positive"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/fp_overflow_negative"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "fp_math/fp_math/fp_underflow"
 source = "third_party/cel-spec/tests/simple/testdata/fp_math.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fp_math"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator floating-point math slice."
 
 [[case]]
 id = "integer_math/int64_math/add_positive_positive"

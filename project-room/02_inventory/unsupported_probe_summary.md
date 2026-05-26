@@ -12,21 +12,17 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `would_pass` | 29 | Current native executor matched the upstream expected result even though the real manifest still says unsupported. |
+| `would_pass` | 0 | No currently unsupported cases matched the upstream expected result at the last probe refresh. |
 | `requires_checker_or_bindings` | 276 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 1319 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `parse_or_syntax_gap` | 1318 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 
-| Feature | Cases |
-|---|---:|
-| `fp_math` | 29 |
+No would-pass cases remain after the floating-point math promotion.
 
 ## Would-Pass Cases By Source
 
-| Source | Cases |
-|---|---:|
-| `third_party/cel-spec/tests/simple/testdata/fp_math.textproto` | 29 |
+No source files currently have would-pass unsupported cases.
 
 ## Files
 
@@ -51,6 +47,6 @@ for cases that are still `unsupported` in the real manifest.
 
 ## Near-Term Use
 
-The strongest immediate conformance backlog input is now the `fp_math`
-would-pass set. It still needs focused spec-derived tests and per-case
-assertions before any manifest promotion.
+The prior `fp_math` would-pass set has been promoted. The next conformance
+slice needs new parser, checker, binding, or runtime behavior before the probe
+will identify another promotion-only candidate.
