@@ -140,6 +140,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     match expr {
         Expr::Literal(value) => EvalResult::Value(value.clone()),
         Expr::Ident(name) => eval_identifier(name, context),
+        Expr::AbsoluteIdent(name) => eval_global_identifier(name, context),
         Expr::List(values) => eval_list(values, context),
         Expr::Map(entries) => eval_map(entries, context),
         Expr::Unary { op, expr } => {
@@ -194,6 +195,20 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
                 EvalResult::Error(ErrorSet::eval(format!(
                     "unknown variable; undeclared reference to '{name}' (in container '{}')",
                     context.container
+                )))
+            }),
+    }
+}
+
+fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
+    match context.activation.get_binding(name) {
+        Some(ActivationBinding::Value(value)) => EvalResult::Value(value.clone()),
+        Some(ActivationBinding::Unknown(unknown)) => EvalResult::Unknown(unknown.clone()),
+        None => type_denotation(name)
+            .map(EvalResult::Value)
+            .unwrap_or_else(|| {
+                EvalResult::Error(ErrorSet::eval(format!(
+                    "unknown variable; undeclared reference to '{name}' (in container '')"
                 )))
             }),
     }
@@ -720,6 +735,10 @@ fn select_path(expr: &Expr) -> Option<Vec<String>> {
 fn collect_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
     match expr {
         Expr::Ident(name) => {
+            path.push(name.clone());
+            true
+        }
+        Expr::AbsoluteIdent(name) => {
             path.push(name.clone());
             true
         }

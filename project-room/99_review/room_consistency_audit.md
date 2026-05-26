@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `1050` pass, `1404` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `1050` pass, `1404` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `388` requires checker/bindings, `1016` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `1051` pass, `1403` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `1051` pass, `1403` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `388` requires checker/bindings, `1015` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric and primitive conversion, CEL type reflection, namespace qualified-lookup, namespace container resolution, base64 encoder extension, string extension type-error, string extension scalar/value-error, string extension search/replace/split/join, floating-point math, map presence, quoted map field, and qualified identifier resolution promotion work; rerun for the live worktree state before drafting. |
+| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric and primitive conversion, CEL type reflection, namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension type-error, string extension scalar/value-error, string extension search/replace/split/join, floating-point math, map presence, quoted map field, and qualified identifier resolution promotion work; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -52,11 +52,11 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `1050` pass and `1404` unsupported.
+3. The current audit baseline of `1051` pass and `1403` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive
-   `conversions`, CEL type reflection, namespace qualified-lookup, namespace container resolution, base64
+   `conversions`, CEL type reflection, namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64
    encoder extension, string extension type-error, string extension
    scalar/value-error, string extension search/replace/split/join,
    floating-point math, map presence, quoted map field, and qualified identifier

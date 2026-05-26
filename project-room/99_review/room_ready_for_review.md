@@ -31,11 +31,11 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `1050` pass, `1404` unsupported.
+- Conformance audit: `1051` pass, `1403` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
-  namespace qualified-lookup, namespace container resolution, base64 encoder extension, string extension
+  namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension
   type-error cases, floating-point math cases, map presence cases, quoted map
   field cases, qualified identifier resolution cases, string extension
   scalar/value-error cases, and string extension search/replace/split/join

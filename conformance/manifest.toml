@@ -9647,9 +9647,9 @@ reason = "Covered by the native evaluator namespace container resolution slice."
 [[case]]
 id = "namespace/namespace_shadowing/disambiguation"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator absolute namespace resolution slice."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing"

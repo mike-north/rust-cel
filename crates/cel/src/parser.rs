@@ -241,6 +241,7 @@ impl<'a> Parser<'a> {
             Some('.') if self.peek_n(1).is_some_and(|ch| ch.is_ascii_digit()) => {
                 self.parse_number(false)
             }
+            Some('.') if self.peek_n(1).is_some_and(is_ident_start) => self.parse_absolute_ident(),
             Some(ch) if is_ident_start(ch) => self.parse_ident_or_reserved(),
             Some(ch) => Err(ErrorSet::parse(format!("unexpected character {ch:?}"))),
             None => Err(ErrorSet::parse("expected expression")),
@@ -323,6 +324,14 @@ impl<'a> Parser<'a> {
             "null" => Ok(Expr::Literal(Value::Null)),
             _ => Ok(Expr::Ident(ident)),
         }
+    }
+
+    fn parse_absolute_ident(&mut self) -> Result<Expr> {
+        // CEL uses a leading dot to anchor name resolution at the global
+        // namespace. The member parser will attach any following `.field`
+        // selectors to this absolute root.
+        self.expect_char('.')?;
+        Ok(Expr::AbsoluteIdent(self.parse_raw_ident()?))
     }
 
     fn parse_raw_ident(&mut self) -> Result<String> {

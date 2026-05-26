@@ -104,6 +104,32 @@ fn namespace_container_lookup_observes_shadowing_order() {
 }
 
 #[test]
+fn absolute_namespace_identifiers_ignore_container_lookup() {
+    let env = Env::builder().with_container("com.example").build();
+    let mut activation = Activation::new();
+    activation.insert("com.example.y", Value::String("com.example.y".to_owned()));
+    activation.insert("y", Value::String("y".to_owned()));
+    activation.insert(
+        "com.example.y.z",
+        Value::String("com.example.y.z".to_owned()),
+    );
+    activation.insert("y.z", Value::String("y.z".to_owned()));
+
+    // cel-spec namespace_shadowing.disambiguation uses `.y` to force global
+    // name resolution even when the environment container has `com.example.y`.
+    assert_eq!(
+        env.compile(".y").unwrap().eval(&activation).unwrap(),
+        Value::String("y".to_owned())
+    );
+    // The same absolute-root marker must carry through dotted identifiers so
+    // future namespace selector fixtures can resolve `.y.z` globally.
+    assert_eq!(
+        env.compile(".y.z").unwrap().eval(&activation).unwrap(),
+        Value::String("y.z".to_owned())
+    );
+}
+
+#[test]
 fn unbound_identifier_is_runtime_error() {
     let env = Env::default();
     let error = env

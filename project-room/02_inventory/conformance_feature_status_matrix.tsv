@@ -17,7 +17,7 @@ block_ext	0	0	37	37	0.0
 wrappers	0	0	36	36	0.0
 parser	193	0	26	219	88.1
 proto2_ext	0	0	18	18	0.0
-namespace	4	0	10	14	28.6
+namespace	5	0	9	14	35.7
 bindings_ext	0	0	8	8	0.0
 conversions	106	0	3	109	97.2
 plumbing	4	0	1	5	80.0

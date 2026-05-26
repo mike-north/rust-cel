@@ -9,6 +9,7 @@ use crate::Value;
 pub(crate) enum Expr {
     Literal(Value),
     Ident(String),
+    AbsoluteIdent(String),
     List(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
     Unary {

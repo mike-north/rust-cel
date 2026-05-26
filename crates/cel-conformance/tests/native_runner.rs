@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        1050
+        1051
     );
 
     for case_id in [
@@ -283,6 +283,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "namespace/namespace/self_eval_container_lookup",
         "namespace/namespace/self_eval_container_lookup_unchecked",
         "namespace/namespace_shadowing/basic",
+        "namespace/namespace_shadowing/disambiguation",
         "encoders_ext/encode/hello",
         "encoders_ext/decode/hello",
         "encoders_ext/decode/hello_without_padding",
