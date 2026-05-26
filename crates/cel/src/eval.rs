@@ -772,6 +772,7 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match name {
+        name if is_supported_math_function(name) => eval_math_call(name, args, context),
         "base64.decode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_decode)
         }
@@ -837,6 +838,69 @@ fn eval_qualified_extension_call(
 
 fn is_supported_qualified_function(name: &str) -> bool {
     matches!(name, "base64.decode" | "base64.encode" | "strings.quote")
+        || is_supported_math_function(name)
+}
+
+fn is_supported_math_function(name: &str) -> bool {
+    matches!(
+        name,
+        "math.abs"
+            | "math.bitAnd"
+            | "math.bitNot"
+            | "math.bitOr"
+            | "math.bitShiftLeft"
+            | "math.bitShiftRight"
+            | "math.bitXor"
+            | "math.ceil"
+            | "math.floor"
+            | "math.greatest"
+            | "math.isFinite"
+            | "math.isInf"
+            | "math.isNaN"
+            | "math.least"
+            | "math.round"
+            | "math.sign"
+            | "math.trunc"
+    )
+}
+
+// The CEL math extension is currently implemented as built-in qualified
+// functions. A future overload registry can move these helpers behind typed
+// declarations without changing their value semantics.
+fn eval_math_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    match name {
+        "math.abs" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_abs)
+        }
+        "math.bitAnd" => eval_math_binary_bit(name, args, context, |left, right| left & right),
+        "math.bitNot" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_bit_not)
+        }
+        "math.bitOr" => eval_math_binary_bit(name, args, context, |left, right| left | right),
+        "math.bitShiftLeft" => eval_math_shift(name, args, context, ShiftDirection::Left),
+        "math.bitShiftRight" => eval_math_shift(name, args, context, ShiftDirection::Right),
+        "math.bitXor" => eval_math_binary_bit(name, args, context, |left, right| left ^ right),
+        "math.ceil" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_unary("ceil", value, f64::ceil)),
+        "math.floor" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_unary("floor", value, f64::floor)),
+        "math.greatest" => eval_math_extremum(name, args, context, Extremum::Greatest),
+        "math.isFinite" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_predicate("isFinite", value, f64::is_finite)),
+        "math.isInf" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_predicate("isInf", value, f64::is_infinite)),
+        "math.isNaN" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_predicate("isNaN", value, f64::is_nan)),
+        "math.least" => eval_math_extremum(name, args, context, Extremum::Least),
+        "math.round" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_unary("round", value, f64::round)),
+        "math.sign" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_sign)
+        }
+        "math.trunc" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_math_double_unary("trunc", value, f64::trunc)),
+        _ => unreachable!("math function support is checked before dispatch"),
+    }
 }
 
 fn type_denotation(name: &str) -> Option<Value> {
@@ -1290,6 +1354,272 @@ fn eval_exactly_one_arg_outcome(name: &str, args: &[Expr], context: EvalContext<
         _ => EvalResult::Error(ErrorSet::eval(format!(
             "{name} expects exactly one argument"
         ))),
+    }
+}
+
+enum FunctionArgs {
+    Values(Vec<Value>),
+    Unknown(UnknownSet),
+}
+
+fn eval_function_args(
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> std::result::Result<FunctionArgs, ErrorSet> {
+    let mut values = Vec::with_capacity(args.len());
+    let mut unknown = None;
+    for arg in args {
+        match eval_outcome(arg, context) {
+            EvalResult::Value(value) => values.push(value),
+            EvalResult::Error(error) => return Err(error),
+            EvalResult::Unknown(next) => merge_optional_unknown(&mut unknown, next),
+        }
+    }
+    match unknown {
+        Some(unknown) => Ok(FunctionArgs::Unknown(unknown)),
+        None => Ok(FunctionArgs::Values(values)),
+    }
+}
+
+fn eval_math_abs(value: Value) -> Result<Value> {
+    match value {
+        Value::Int(value) => value
+            .checked_abs()
+            .map(Value::Int)
+            .ok_or_else(|| ErrorSet::eval("integer overflow during abs")),
+        Value::Uint(value) => Ok(Value::Uint(value)),
+        Value::Double(value) => Ok(Value::Double(value.abs())),
+        other => Err(no_overload(format!("math.abs cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_sign(value: Value) -> Result<Value> {
+    match value {
+        Value::Int(value) => Ok(Value::Int(value.signum())),
+        Value::Uint(0) => Ok(Value::Uint(0)),
+        Value::Uint(_) => Ok(Value::Uint(1)),
+        // Reference CEL math extensions preserve NaN through sign() so callers
+        // can detect it with math.isNaN(math.sign(...)).
+        Value::Double(value) if value.is_nan() => Ok(Value::Double(f64::NAN)),
+        Value::Double(value) if value > 0.0 => Ok(Value::Double(1.0)),
+        Value::Double(value) if value < 0.0 => Ok(Value::Double(-1.0)),
+        Value::Double(_) => Ok(Value::Double(0.0)),
+        other => Err(no_overload(format!("math.sign cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_double_unary(
+    name: &str,
+    value: Value,
+    function: impl FnOnce(f64) -> f64,
+) -> Result<Value> {
+    match value {
+        Value::Double(value) => Ok(Value::Double(function(value))),
+        other => Err(no_overload(format!("math.{name} cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_double_predicate(
+    name: &str,
+    value: Value,
+    predicate: impl FnOnce(f64) -> bool,
+) -> Result<Value> {
+    match value {
+        Value::Double(value) => Ok(Value::Bool(predicate(value))),
+        other => Err(no_overload(format!("math.{name} cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_binary_bit(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+    function: impl FnOnce(u64, u64) -> u64,
+) -> EvalResult {
+    let values = match eval_exactly_two_math_args(name, args, context) {
+        Ok(values) => values,
+        Err(result) => return result,
+    };
+    match values {
+        [Value::Int(left), Value::Int(right)] => {
+            EvalResult::Value(Value::Int(function(left as u64, right as u64) as i64))
+        }
+        [Value::Uint(left), Value::Uint(right)] => {
+            EvalResult::Value(Value::Uint(function(left, right)))
+        }
+        [left, right] => EvalResult::Error(no_overload(format!(
+            "{name} requires homogeneous int or uint arguments, got {left:?} and {right:?}"
+        ))),
+    }
+}
+
+fn eval_math_bit_not(value: Value) -> Result<Value> {
+    match value {
+        Value::Int(value) => Ok(Value::Int(!value)),
+        Value::Uint(value) => Ok(Value::Uint(!value)),
+        other => Err(no_overload(format!(
+            "math.bitNot requires int or uint, got {other:?}"
+        ))),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum ShiftDirection {
+    Left,
+    Right,
+}
+
+fn eval_math_shift(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+    direction: ShiftDirection,
+) -> EvalResult {
+    let values = match eval_exactly_two_math_args(name, args, context) {
+        Ok(values) => values,
+        Err(result) => return result,
+    };
+    let [left, right] = values;
+    let Value::Int(offset) = right else {
+        return EvalResult::Error(no_overload(format!(
+            "{name} offset must be an int, got {right:?}"
+        )));
+    };
+    if offset < 0 {
+        return EvalResult::Error(ErrorSet::eval("negative offset"));
+    }
+    let offset = offset as u32;
+    match left {
+        Value::Int(value) => {
+            EvalResult::Value(Value::Int(apply_i64_shift(value, offset, direction)))
+        }
+        Value::Uint(value) => {
+            EvalResult::Value(Value::Uint(apply_u64_shift(value, offset, direction)))
+        }
+        other => EvalResult::Error(no_overload(format!(
+            "{name} receiver must be int or uint, got {other:?}"
+        ))),
+    }
+}
+
+fn apply_i64_shift(value: i64, offset: u32, direction: ShiftDirection) -> i64 {
+    if offset >= u64::BITS {
+        return 0;
+    }
+    match direction {
+        ShiftDirection::Left => value.wrapping_shl(offset),
+        // CEL's math bit extension uses logical right shift even for signed
+        // integers, so reinterpret the bits as u64 before shifting.
+        ShiftDirection::Right => ((value as u64) >> offset) as i64,
+    }
+}
+
+fn apply_u64_shift(value: u64, offset: u32, direction: ShiftDirection) -> u64 {
+    if offset >= u64::BITS {
+        return 0;
+    }
+    match direction {
+        ShiftDirection::Left => value.wrapping_shl(offset),
+        ShiftDirection::Right => value >> offset,
+    }
+}
+
+fn eval_exactly_two_math_args(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> std::result::Result<[Value; 2], EvalResult> {
+    match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => match values.try_into() {
+            Ok(values) => Ok(values),
+            Err(values) => Err(EvalResult::Error(ErrorSet::eval(format!(
+                "{name} expects exactly two arguments, got {}",
+                values.len()
+            )))),
+        },
+        Ok(FunctionArgs::Unknown(unknown)) => Err(EvalResult::Unknown(unknown)),
+        Err(error) => Err(EvalResult::Error(error)),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum Extremum {
+    Greatest,
+    Least,
+}
+
+fn eval_math_extremum(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+    extremum: Extremum,
+) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    match flatten_extremum_args(name, values)
+        .and_then(|values| select_extremum(name, values, extremum))
+    {
+        Ok(value) => EvalResult::Value(value),
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn flatten_extremum_args(name: &str, values: Vec<Value>) -> Result<Vec<Value>> {
+    match values.as_slice() {
+        [Value::List(values)] => Ok(values.clone()),
+        [] => Err(ErrorSet::eval(format!(
+            "{name} expects at least one argument"
+        ))),
+        _ => Ok(values),
+    }
+}
+
+fn select_extremum(name: &str, values: Vec<Value>, extremum: Extremum) -> Result<Value> {
+    let mut values = values.into_iter();
+    let Some(mut selected) = values.next() else {
+        return Err(ErrorSet::eval(format!("{name} expects at least one value")));
+    };
+    ensure_numeric_extremum_arg(name, &selected)?;
+    for candidate in values {
+        ensure_numeric_extremum_arg(name, &candidate)?;
+        // least/greatest compare across CEL numeric domains but return the
+        // original selected operand so the result type follows the chosen
+        // argument rather than the comparison's widened representation.
+        let ordering = numeric_ordering_or_same_type(&candidate, &selected).ok_or_else(|| {
+            no_overload(format!(
+                "{name} cannot compare {candidate:?} with {selected:?}"
+            ))
+        })?;
+        let replace = match extremum {
+            Extremum::Greatest => ordering.is_gt(),
+            Extremum::Least => ordering.is_lt(),
+        };
+        if replace {
+            selected = candidate;
+        }
+    }
+    Ok(selected)
+}
+
+fn ensure_numeric_extremum_arg(name: &str, value: &Value) -> Result<()> {
+    if matches!(value, Value::Int(_) | Value::Uint(_) | Value::Double(_)) {
+        Ok(())
+    } else {
+        Err(no_overload(format!(
+            "{name} requires numeric values, got {value:?}"
+        )))
+    }
+}
+
+fn numeric_ordering_or_same_type(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
+    match (left, right) {
+        (Value::Int(left), Value::Int(right)) => Some(left.cmp(right)),
+        (Value::Uint(left), Value::Uint(right)) => Some(left.cmp(right)),
+        (Value::Double(left), Value::Double(right)) => left.partial_cmp(right),
+        _ => numeric_ordering(left, right),
     }
 }
 

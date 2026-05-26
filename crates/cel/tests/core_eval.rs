@@ -1177,6 +1177,138 @@ fn evals_cel_spec_strings_quote_extension() {
 }
 
 #[test]
+fn evals_cel_spec_math_extension_scalar_functions() {
+    let env = Env::default();
+
+    // These cases mirror math_ext scalar functions: rounding functions accept
+    // doubles only, abs/sign preserve the numeric domain, and predicates report
+    // IEEE-754 NaN/infinity/finite state.
+    for (source, expected) in [
+        ("math.abs(1u)", Value::Uint(1)),
+        ("math.abs(-11)", Value::Int(11)),
+        ("math.abs(-11.5)", Value::Double(11.5)),
+        ("math.sign(100u)", Value::Uint(1)),
+        ("math.sign(0u)", Value::Uint(0)),
+        ("math.sign(-11)", Value::Int(-1)),
+        ("math.sign(0)", Value::Int(0)),
+        ("math.sign(100.5)", Value::Double(1.0)),
+        ("math.sign(-32.0)", Value::Double(-1.0)),
+        ("math.sign(0.0)", Value::Double(0.0)),
+        ("math.ceil(-1.2)", Value::Double(-1.0)),
+        ("math.ceil(1.2)", Value::Double(2.0)),
+        ("math.floor(-1.2)", Value::Double(-2.0)),
+        ("math.floor(1.2)", Value::Double(1.0)),
+        ("math.round(-1.6)", Value::Double(-2.0)),
+        ("math.round(-1.4)", Value::Double(-1.0)),
+        ("math.round(-1.5)", Value::Double(-2.0)),
+        ("math.round(1.2)", Value::Double(1.0)),
+        ("math.round(1.5)", Value::Double(2.0)),
+        ("math.trunc(-1.2)", Value::Double(-1.0)),
+        ("math.trunc(1.2)", Value::Double(1.0)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    for source in [
+        "math.isNaN(0.0/0.0)",
+        "!math.isNaN(1.0/0.0)",
+        "math.isInf(1.0/0.0)",
+        "!math.isInf(0.0/0.0)",
+        "math.isFinite(1.0/1.5)",
+        "!math.isFinite(0.0/0.0)",
+        "!math.isFinite(-1.0/0.0)",
+        "math.isNaN(math.round(0.0/0.0))",
+        "math.isNaN(math.trunc(0.0/0.0))",
+        "math.isNaN(math.sign(0.0/0.0))",
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
+    }
+
+    assert!(eval_error(&env, "math.abs(-9223372036854775808)").contains("overflow"));
+    assert!(eval_error(&env, "math.ceil(dyn(1))").contains("no such overload"));
+    assert!(eval_error(&env, "math.sign(dyn(true))").contains("no such overload"));
+    assert!(eval_error(&env, "math.isNaN(dyn(true))").contains("no such overload"));
+}
+
+#[test]
+fn evals_cel_spec_math_extension_bit_functions() {
+    let env = Env::default();
+
+    // math_ext bit functions operate on homogeneous int or uint arguments and
+    // use logical right shift for signed integers, as required by the CEL
+    // extension conformance fixtures.
+    for (source, expected) in [
+        ("math.bitAnd(1, 2)", Value::Int(0)),
+        ("math.bitAnd(1, -1)", Value::Int(1)),
+        ("math.bitAnd(1u, 3u)", Value::Uint(1)),
+        ("math.bitOr(4, -2)", Value::Int(-2)),
+        ("math.bitOr(1u, 4u)", Value::Uint(5)),
+        ("math.bitXor(4, -2)", Value::Int(-6)),
+        ("math.bitXor(1u, 3u)", Value::Uint(2)),
+        ("math.bitNot(1)", Value::Int(-2)),
+        ("math.bitNot(0u)", Value::Uint(u64::MAX)),
+        ("math.bitShiftLeft(1, 2)", Value::Int(4)),
+        ("math.bitShiftLeft(1, 200)", Value::Int(0)),
+        ("math.bitShiftLeft(1u, 2)", Value::Uint(4)),
+        ("math.bitShiftRight(1024, 2)", Value::Int(256)),
+        (
+            "math.bitShiftRight(-1024, 3)",
+            Value::Int(2305843009213693824),
+        ),
+        ("math.bitShiftRight(1024u, 200)", Value::Uint(0)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    assert!(eval_error(&env, "math.bitShiftLeft(1u, -1)").contains("negative offset"));
+    assert!(eval_error(&env, "math.bitAnd(2u, dyn(''))").contains("no such overload"));
+    assert!(eval_error(&env, "math.bitNot(dyn(''))").contains("no such overload"));
+}
+
+#[test]
+fn evals_cel_spec_math_extension_least_and_greatest() {
+    let env = Env::default();
+
+    // least/greatest accept either varargs or a single list, compare across CEL
+    // numeric domains, and return the selected operand with its original type.
+    for (source, expected) in [
+        ("math.greatest(-5)", Value::Int(-5)),
+        ("math.greatest(-7, 5)", Value::Int(5)),
+        (
+            "math.greatest(18446744073709551615u, 1u)",
+            Value::Uint(u64::MAX),
+        ),
+        ("math.greatest([5.4, 10, 3u, -5.0, 3.5])", Value::Int(10)),
+        (
+            "math.greatest([dyn(5.4), dyn(10u), dyn(3u), dyn(-5.0), dyn(3.5)])",
+            Value::Uint(10),
+        ),
+        ("math.least(5)", Value::Int(5)),
+        ("math.least(5, -7)", Value::Int(-7)),
+        (
+            "math.least(-1.797693e308, 1.5)",
+            Value::Double(-1.797693e308),
+        ),
+        ("math.least([5.4, 10u, 3u, 1u, 3.5])", Value::Uint(1)),
+        (
+            "math.least([dyn(5.4), dyn(10), dyn(3u), dyn(-5.0), dyn(3.5)])",
+            Value::Double(-5.0),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    for source in [
+        "math.greatest(1, 1.0) == 1",
+        "math.greatest(5.4, 10, 3u, -5.0, 9223372036854775807) == 9223372036854775807",
+        "math.least(1u, 1.0, 1.0) == 1u",
+        "math.least(5.4, 10, 3u, -5.0, 1.797693e308) == -5.0",
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
+    }
+}
+
+#[test]
 fn evals_cel_spec_string_extension_search_replace_split_and_join() {
     let env = Env::default();
 

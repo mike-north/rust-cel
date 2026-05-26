@@ -7,7 +7,8 @@ not a bulk-promotion plan.
 ## Candidate Sections
 
 No would-pass candidate sections remain after the primitive conversion,
-namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, and base64 encoder extension promotion.
+namespace qualified-lookup, namespace container resolution, absolute namespace
+disambiguation, base64 encoder extension, and math extension promotions.
 
 ## Recently Promoted Candidate
 
@@ -40,13 +41,17 @@ extension formatting functions remain unsupported.
 IEEE-754 overflow, underflow, signed zero, and the canonical double modulus
 no-overload error.
 
+`math_ext` is now complete after adding qualified dispatch for `math.*`,
+numeric-domain-preserving least/greatest/abs/sign behavior, IEEE-754 predicate
+and rounding functions, and CEL bit operations.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
 namespace qualified lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
-strings.quote, and floating-point math candidates have been
+strings.quote, floating-point math, and math extension candidates have been
 cleared. There are no remaining promotion-only candidates in the current probe
 output.
 

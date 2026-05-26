@@ -8226,1395 +8226,1395 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "math_ext/greatest_int_result/unary_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/unary_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_first_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_second_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_first_arg_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_second_arg_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_first_arg_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/binary_second_arg_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_first_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_third_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_with_negatives"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/ternary_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_int_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/unary_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/unary_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_first_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_second_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_first_arg_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_second_arg_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_first_arg_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/binary_second_arg_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_first_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_third_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_with_negatives"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/ternary_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_double_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/unary"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_first_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_second_arg_greater"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_first_arg_uint_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/binary_second_arg_uint_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_first_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_third_arg_greatest"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/ternary_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/greatest_uint_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/unary_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/unary_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_second_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_first_arg_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_second_arg_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_first_arg_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/binary_second_arg_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_third_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_with_negatives"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_int_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/ternary_int_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_int_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/unary_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/unary_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_second_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_first_arg_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_second_arg_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_first_arg_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/binary_second_arg_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_with_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_third_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_with_negatives"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_double_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/ternary_double_min"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_double_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/unary"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_second_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_first_arg_uint_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/binary_second_arg_uint_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_same_args"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_with_decimal"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_with_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_first_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_third_arg_least"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/ternary_uint_max"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/quaternary_mixed"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/quaternary_mixed_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/least_uint_result/quaternary_mixed_dyn_array"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/ceil/negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/ceil/positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/ceil/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/floor/negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/floor/positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/floor/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/negative_down"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/negative_up"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/negative_mid"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/positive_down"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/positive_up"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/nan"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/round/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/trunc/negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/trunc/positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/trunc/nan"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/trunc/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/positive_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/negative_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/positive_double"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/negative_double"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/abs/int_overflow"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/positive_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/zero_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/positive_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/negative_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/zero_int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/positive_double"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/negative_double"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/zero_double"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/sign/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isNaN/true"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isNaN/false"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isNaN/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isInf/true"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isInf/false"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isInf/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isFinite/true"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isFinite/false_nan"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isFinite/false_inf"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/isFinite/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/int_int_non_intersect"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/int_int_intersect"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/int_int_intersect_neg"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/uint_uint_non_intersect"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/uint_uint_intersect"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_and/int_dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_or/int_int_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_or/int_int_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_or/uint_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_or/dyn_int_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_xor/int_int_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_xor/int_int_positive_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_xor/uint_uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_xor/dyn_dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/int_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/int_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/int_zero"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/uint_positive"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/uint_zero"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_not/dyn_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/int_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/int_negative_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/uint_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/bad_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_left/dyn_int_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/int"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/int_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/int_negative"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/int_negative_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/uint"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/uint_large_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/bad_shift"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "math_ext/bit_shift_right/dyn_int_error"
 source = "third_party/cel-spec/tests/simple/testdata/math_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["math_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator math extension function slice."
 
 [[case]]
 id = "namespace/qualified/self_eval_qualified_lookup"
