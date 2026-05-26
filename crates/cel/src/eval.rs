@@ -240,8 +240,14 @@ fn eval_binary_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> Eva
 fn eval_equality_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> EvalResult {
     match (left, right) {
         (EvalResult::Value(left), EvalResult::Value(right)) => eval_binary(op, left, right).into(),
-        (EvalResult::Error(_), _) | (_, EvalResult::Error(_)) => {
-            EvalResult::Error(no_overload("equality with error operand"))
+        (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
+            // Equality against an error is still a no-overload result, but keep
+            // the underlying error text so conformance cases can match
+            // operator-specific value errors through surrounding `==` forms.
+            EvalResult::Error(no_overload(format!(
+                "equality with error operand: {}",
+                error_messages(&error)
+            )))
         }
         (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
             EvalResult::Unknown(merge_unknown_sets(left, right))
@@ -250,6 +256,15 @@ fn eval_equality_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> E
             EvalResult::Unknown(unknown)
         }
     }
+}
+
+fn error_messages(error: &ErrorSet) -> String {
+    error
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 #[derive(Debug, Clone)]
@@ -743,25 +758,30 @@ fn eval_unknown_receiver_call(
     if !is_supported_string_receiver(name) {
         return EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")));
     }
-    match args {
-        [arg] => match eval_outcome(arg, activation) {
-            EvalResult::Value(Value::String(_)) => EvalResult::Unknown(target_unknown),
-            EvalResult::Value(other) => EvalResult::Error(no_overload(format!(
-                "{name} argument must be a string, got {other:?}"
-            ))),
-            EvalResult::Error(error) => EvalResult::Error(error),
-            EvalResult::Unknown(arg_unknown) => {
-                EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
-            }
-        },
-        _ => EvalResult::Error(ErrorSet::eval(format!(
-            "{name} expects exactly one argument"
-        ))),
+    match eval_string_receiver_args(args, activation) {
+        Ok(StringReceiverArgs::Values(values)) => validate_string_receiver_args(name, &values)
+            .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(target_unknown)),
+        Ok(StringReceiverArgs::Unknown(arg_unknown)) => {
+            EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
+        }
+        Err(error) => EvalResult::Error(error),
     }
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
-    matches!(name, "startsWith" | "endsWith" | "contains" | "matches")
+    matches!(
+        name,
+        "startsWith"
+            | "endsWith"
+            | "contains"
+            | "matches"
+            | "charAt"
+            | "lowerAscii"
+            | "upperAscii"
+            | "substring"
+            | "trim"
+            | "reverse"
+    )
 }
 
 fn eval_receiver_call(
@@ -774,27 +794,162 @@ fn eval_receiver_call(
         let Value::String(target) = target else {
             return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
         };
-        let arg = match eval_exactly_one_arg_outcome(name, args, activation) {
-            EvalResult::Value(Value::String(arg)) => arg,
-            EvalResult::Value(other) => {
-                return EvalResult::Error(no_overload(format!(
-                    "{name} argument must be a string, got {other:?}"
-                )));
-            }
-            EvalResult::Error(error) => return EvalResult::Error(error),
-            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        let args = match eval_string_receiver_args(args, activation) {
+            Ok(StringReceiverArgs::Values(args)) => args,
+            Ok(StringReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+            Err(error) => return EvalResult::Error(error),
         };
-        let value = match name {
-            "startsWith" => target.starts_with(&arg),
-            "endsWith" => target.ends_with(&arg),
-            "contains" => target.contains(&arg),
-            "matches" => return eval_regex_match(&target, &arg),
-            _ => unreachable!("receiver method matched above"),
-        };
-        EvalResult::Value(Value::Bool(value))
+        match eval_string_receiver_method(&target, name, &args) {
+            Ok(value) => EvalResult::Value(value),
+            Err(error) => EvalResult::Error(error),
+        }
     } else {
         EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
     }
+}
+
+enum StringReceiverArgs {
+    Values(Vec<Value>),
+    Unknown(UnknownSet),
+}
+
+fn eval_string_receiver_args(
+    args: &[Expr],
+    activation: &Activation,
+) -> std::result::Result<StringReceiverArgs, ErrorSet> {
+    let mut values = Vec::with_capacity(args.len());
+    let mut unknown = None;
+    for arg in args {
+        match eval_outcome(arg, activation) {
+            EvalResult::Value(value) => values.push(value),
+            EvalResult::Error(error) => return Err(error),
+            EvalResult::Unknown(next) => merge_optional_unknown(&mut unknown, next),
+        }
+    }
+    match unknown {
+        Some(unknown) => Ok(StringReceiverArgs::Unknown(unknown)),
+        None => Ok(StringReceiverArgs::Values(values)),
+    }
+}
+
+fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    match name {
+        "startsWith" | "endsWith" | "contains" | "matches" => match args {
+            [Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "{name} argument must be a string, got {other:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects exactly one argument"))),
+        },
+        "charAt" => match args {
+            [Value::Int(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "{name} argument must be an int, got {other:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects exactly one argument"))),
+        },
+        "substring" => match args {
+            [Value::Int(_)] | [Value::Int(_), Value::Int(_)] => Ok(()),
+            [other] | [Value::Int(_), other] => Err(no_overload(format!(
+                "{name} argument must be an int, got {other:?}"
+            ))),
+            [first, _] => Err(no_overload(format!(
+                "{name} argument must be an int, got {first:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects one or two arguments"))),
+        },
+        "lowerAscii" | "upperAscii" | "trim" | "reverse" => match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        },
+        _ => unreachable!("string receiver method is known before validation"),
+    }
+}
+
+fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Result<Value> {
+    validate_string_receiver_args(name, args)?;
+    match name {
+        "startsWith" => Ok(Value::Bool(target.starts_with(expect_string_arg(&args[0])))),
+        "endsWith" => Ok(Value::Bool(target.ends_with(expect_string_arg(&args[0])))),
+        "contains" => Ok(Value::Bool(target.contains(expect_string_arg(&args[0])))),
+        "matches" => eval_regex_match(target, expect_string_arg(&args[0])).into_result(),
+        "charAt" => eval_string_char_at(target, expect_int_arg(&args[0])),
+        "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase())),
+        "upperAscii" => Ok(Value::String(target.to_ascii_uppercase())),
+        "substring" => {
+            let start = expect_int_arg(&args[0]);
+            let end = args.get(1).map(expect_int_arg);
+            eval_string_substring(target, start, end)
+        }
+        "trim" => Ok(Value::String(
+            target.trim_matches(is_cel_trim_whitespace).to_owned(),
+        )),
+        "reverse" => Ok(Value::String(target.chars().rev().collect())),
+        _ => unreachable!("string receiver method is known before evaluation"),
+    }
+}
+
+fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
+    let char_count = target.chars().count() as i64;
+    if index < 0 || index > char_count {
+        return Err(ErrorSet::eval(format!("index out of range: {index}")));
+    }
+    // CEL string extension indices count Unicode scalar values. An index equal
+    // to the string length is a successful empty-string result.
+    Ok(Value::String(
+        target
+            .chars()
+            .nth(index as usize)
+            .map(|ch| ch.to_string())
+            .unwrap_or_default(),
+    ))
+}
+
+fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
+    let char_count = target.chars().count() as i64;
+    let end = end.unwrap_or(char_count);
+    for index in [start, end] {
+        if index < 0 || index > char_count {
+            return Err(ErrorSet::eval(format!("index out of range: {index}")));
+        }
+    }
+    if end < start {
+        return Err(ErrorSet::eval(format!(
+            "invalid substring range. start: {start}, end: {end}"
+        )));
+    }
+    let start_byte = byte_index_for_char(target, start as usize);
+    let end_byte = byte_index_for_char(target, end as usize);
+    Ok(Value::String(target[start_byte..end_byte].to_owned()))
+}
+
+fn byte_index_for_char(value: &str, char_index: usize) -> usize {
+    value
+        .char_indices()
+        .nth(char_index)
+        .map(|(byte_index, _)| byte_index)
+        .unwrap_or(value.len())
+}
+
+fn expect_string_arg(value: &Value) -> &str {
+    match value {
+        Value::String(value) => value,
+        _ => unreachable!("string receiver arguments are validated before evaluation"),
+    }
+}
+
+fn expect_int_arg(value: &Value) -> i64 {
+    match value {
+        Value::Int(value) => *value,
+        _ => unreachable!("string receiver arguments are validated before evaluation"),
+    }
+}
+
+fn is_cel_trim_whitespace(ch: char) -> bool {
+    // cel-spec strings.trim follows the Unicode White_Space set plus the ASCII
+    // vertical tab fixture. Rust's `is_whitespace` matches those cases while
+    // leaving format controls such as U+180E, U+200B, and U+FEFF untouched.
+    ch.is_whitespace()
 }
 
 fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {

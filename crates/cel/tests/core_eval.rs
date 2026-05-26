@@ -834,6 +834,92 @@ fn string_extension_type_errors_report_no_such_overload() {
 }
 
 #[test]
+fn evals_cel_spec_string_extension_scalar_methods() {
+    let env = Env::default();
+
+    // These assertions mirror cel-spec string_ext.textproto cases for the
+    // scalar string extension methods that do not require list formatting or
+    // namespace libraries.
+    for (source, expected) in [
+        ("'tacocat'.charAt(3)", Value::String("o".to_owned())),
+        ("'tacocat'.charAt(7)", Value::String(String::new())),
+        (
+            "'©αT'.charAt(0) == '©' && '©αT'.charAt(1) == 'α' && '©αT'.charAt(2) == 'T'",
+            Value::Bool(true),
+        ),
+        ("'TacoCat'.lowerAscii() == 'tacocat'", Value::Bool(true)),
+        ("'TacoCÆt'.lowerAscii() == 'tacocÆt'", Value::Bool(true)),
+        (
+            "'TacoCÆt Xii'.lowerAscii() == 'tacocÆt xii'",
+            Value::Bool(true),
+        ),
+        ("'tacoCat'.upperAscii() == 'TACOCAT'", Value::Bool(true)),
+        ("'tacoCαt'.upperAscii() == 'TACOCαT'", Value::Bool(true)),
+        (
+            "'TacoCÆt Xii'.upperAscii() == 'TACOCÆT XII'",
+            Value::Bool(true),
+        ),
+        ("'tacocat'.substring(4) == 'cat'", Value::Bool(true)),
+        ("'tacocat'.substring(7) == ''", Value::Bool(true)),
+        ("'tacocat'.substring(0, 4) == 'taco'", Value::Bool(true)),
+        ("'tacocat'.substring(4, 4) == ''", Value::Bool(true)),
+        ("'ta©o©αT'.substring(2, 6) == '©o©α'", Value::Bool(true)),
+        ("'ta©o©αT'.substring(7, 7) == ''", Value::Bool(true)),
+        (r#"' \f\n\r\t\vtext  '.trim() == 'text'"#, Value::Bool(true)),
+        (
+            r#"'\u0085\u00a0\u1680text'.trim() == 'text'"#,
+            Value::Bool(true),
+        ),
+        (
+            r#"'text\u2000\u2001\u2002\u2003\u2004\u2004\u2006\u2007\u2008\u2009'.trim() == 'text'"#,
+            Value::Bool(true),
+        ),
+        (
+            r#"'\u200atext\u2028\u2029\u202F\u205F\u3000'.trim() == 'text'"#,
+            Value::Bool(true),
+        ),
+        (
+            r#"'\u180etext\u200b\u200c\u200d\u2060\ufeff'.trim() == '\u180etext\u200b\u200c\u200d\u2060\ufeff'"#,
+            Value::Bool(true),
+        ),
+        ("''.reverse() == ''", Value::Bool(true)),
+        ("'☺'.reverse() == '☺'", Value::Bool(true)),
+        ("'Ta©oCαt'.reverse() == 'tαCo©aT'", Value::Bool(true)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+}
+
+#[test]
+fn string_extension_value_errors_match_cel_spec_messages() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        ("'tacocat'.charAt(30) == ''", "index out of range: 30"),
+        ("'tacocat'.substring(40) == 'cat'", "index out of range: 40"),
+        ("'tacocat'.substring(-1) == 'cat'", "index out of range: -1"),
+        (
+            "'tacocat'.substring(1, 50) == 'cat'",
+            "index out of range: 50",
+        ),
+        (
+            "'tacocat'.substring(49, 50) == 'cat'",
+            "index out of range: 49",
+        ),
+        (
+            "'tacocat'.substring(4, 3) == ''",
+            "invalid substring range. start: 4, end: 3",
+        ),
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains(expected),
+            "{source}: expected {expected:?}, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn octal_byte_escapes_require_three_digits_and_byte_range() {
     let env = Env::default();
 

@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        879
+        908
     );
 
     for case_id in [
@@ -218,6 +218,35 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "fp_math/fp_math/sub_negative_negative",
         "fp_math/fp_math/sub_positive_negative",
         "fp_math/fp_math/sub_positive_positive",
+        "string_ext/char_at/middle_index",
+        "string_ext/char_at/end_index",
+        "string_ext/char_at/multiple",
+        "string_ext/ascii_casing/lowerascii",
+        "string_ext/ascii_casing/lowerascii_unicode",
+        "string_ext/ascii_casing/lowerascii_unicode_with_space",
+        "string_ext/ascii_casing/upperascii",
+        "string_ext/ascii_casing/upperascii_unicode",
+        "string_ext/ascii_casing/upperascii_unicode_with_space",
+        "string_ext/substring/start",
+        "string_ext/substring/start_with_max_length",
+        "string_ext/substring/start_and_end",
+        "string_ext/substring/start_and_end_equal_value",
+        "string_ext/substring/unicode_start_and_end",
+        "string_ext/substring/unicode_start_and_end_equal_value",
+        "string_ext/trim/blank_spaces_escaped_chars",
+        "string_ext/trim/unicode_space_chars_1",
+        "string_ext/trim/unicode_space_chars_2",
+        "string_ext/trim/unicode_space_chars_3",
+        "string_ext/trim/unicode_no_trim",
+        "string_ext/value_errors/charat_out_of_range",
+        "string_ext/value_errors/substring_out_of_range",
+        "string_ext/value_errors/substring_negative_index",
+        "string_ext/value_errors/substring_end_index_out_of_range",
+        "string_ext/value_errors/substring_begin_index_out_of_range",
+        "string_ext/value_errors/substring_end_index_greater_than_begin_index",
+        "string_ext/reverse/empty",
+        "string_ext/reverse/single_character",
+        "string_ext/reverse/multiple",
         "string_ext/type_errors/charat_invalid_argument",
         "string_ext/type_errors/indexof_binary_both_invalid_arguments",
         "string_ext/type_errors/indexof_binary_invalid_argument_2",
