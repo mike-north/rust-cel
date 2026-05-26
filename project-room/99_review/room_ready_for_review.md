@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `1746` pass, `708` unsupported.
+- Conformance audit: `1798` pass, `656` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -43,7 +43,7 @@ The project room is ready for human review under the
   runtime, string extension search/replace/split/join, numeric receiver
   string-extension type-errors, receiver comprehension macros, math extension cases, explicit message
   literals, object field selection, `has()` object presence, parse whitespace,
-  parse line comments, descriptor-free object expected-value parsing, and message literal container qualification were promoted during the current implementation work.
+  parse line comments, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, and unset wrapper-field null selection were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
@@ -53,7 +53,7 @@ The project room is ready for human review under the
   strings.format, timestamp/duration runtime, numeric receiver string-extension
   type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map
   field, qualified identifier resolution, explicit message literal, object
-  field, parse whitespace/comment, descriptor-free object expected-value, and message literal container slices.
+  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, and unset wrapper-field slices.
   All currently known would-pass candidates are now cleared.
 
 ## Decision Needed

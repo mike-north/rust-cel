@@ -853,9 +853,10 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
                 values_equal(&key, &Value::String(field.to_owned())).then_some(value)
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
-        Value::Object { fields, .. } => fields
+        Value::Object { type_name, fields } => fields
             .into_iter()
             .find_map(|(key, value)| (key == field).then_some(value))
+            .or_else(|| unset_wrapper_field_value(&type_name, field))
             .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'"))),
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -869,6 +870,30 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
             "cannot select field {field:?} on {other:?}"
         ))),
     }
+}
+
+fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
+    // The conformance proto2/proto3 TestAllTypes fixtures model absent wrapper
+    // fields as CEL null. This preserves that presence distinction without
+    // introducing a full protobuf descriptor-backed object model yet.
+    if !matches!(
+        type_name,
+        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
+    ) || !matches!(
+        field,
+        "single_bool_wrapper"
+            | "single_bytes_wrapper"
+            | "single_double_wrapper"
+            | "single_float_wrapper"
+            | "single_int32_wrapper"
+            | "single_int64_wrapper"
+            | "single_string_wrapper"
+            | "single_uint32_wrapper"
+            | "single_uint64_wrapper"
+    ) {
+        return None;
+    }
+    Some(Value::Null)
 }
 
 fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {

@@ -61,6 +61,10 @@ promoted the remaining `parse/struct_field_names` cases plus simple
 dynamic/enums/proto2/proto3 explicit-field cases that the native runner can
 compare without descriptor-backed default or presence semantics.
 
+The protobuf wrapper equality and unset-field slice promoted wrapper boxed
+primitive equality, empty wrapper primitive defaults, cross-numeric wrapper
+equality, and unset `TestAllTypes.single_*_wrapper` field null selection cases.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -75,8 +79,8 @@ extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
-descriptor-free object expected-value, and message literal container
-candidates have been cleared.
+descriptor-free object expected-value, message literal container, protobuf
+wrapper equality, and unset wrapper-field candidates have been cleared.
 There are no remaining promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

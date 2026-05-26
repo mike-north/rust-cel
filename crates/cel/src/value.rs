@@ -64,6 +64,10 @@ pub enum Value {
 }
 
 pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
+    if let Some((left, right)) = wrapper_comparison_values(left, right) {
+        return values_equal(&left, &right);
+    }
+
     // Conformance equality is recursive, treats map entry order as irrelevant,
     // and allows dynamic numeric comparisons across int/uint/double values.
     match (left, right) {
@@ -116,6 +120,53 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         }
         (Value::Map(left), Value::Map(right)) => maps_equal(left, right),
         _ => numeric_equal(left, right).unwrap_or(false),
+    }
+}
+
+fn wrapper_comparison_values(left: &Value, right: &Value) -> Option<(Value, Value)> {
+    match (protobuf_wrapper_value(left), protobuf_wrapper_value(right)) {
+        (Some(left), Some(right)) => Some((left, right)),
+        (Some(left), None) => Some((left, right.clone())),
+        (None, Some(right)) => Some((left.clone(), right)),
+        (None, None) => None,
+    }
+}
+
+fn protobuf_wrapper_value(value: &Value) -> Option<Value> {
+    let Value::Object { type_name, fields } = value else {
+        return None;
+    };
+    let default = protobuf_wrapper_default(type_name)?;
+    match fields.as_slice() {
+        [] => Some(default),
+        [(field, value)] if field == "value" => protobuf_wrapper_payload(type_name, value),
+        _ => None,
+    }
+}
+
+fn protobuf_wrapper_payload(type_name: &str, value: &Value) -> Option<Value> {
+    if type_name == "google.protobuf.FloatValue" {
+        match value {
+            Value::Double(value) => Some(Value::Double(f64::from(*value as f32))),
+            other => Some(other.clone()),
+        }
+    } else {
+        Some(value.clone())
+    }
+}
+
+fn protobuf_wrapper_default(type_name: &str) -> Option<Value> {
+    // CEL treats explicitly constructed protobuf wrappers as boxed primitive
+    // values for equality; empty wrappers carry the protobuf default for their
+    // primitive payload. Unset message fields are handled separately by select.
+    match type_name {
+        "google.protobuf.BoolValue" => Some(Value::Bool(false)),
+        "google.protobuf.BytesValue" => Some(Value::Bytes(Vec::new())),
+        "google.protobuf.DoubleValue" | "google.protobuf.FloatValue" => Some(Value::Double(0.0)),
+        "google.protobuf.Int32Value" | "google.protobuf.Int64Value" => Some(Value::Int(0)),
+        "google.protobuf.StringValue" => Some(Value::String(String::new())),
+        "google.protobuf.UInt32Value" | "google.protobuf.UInt64Value" => Some(Value::Uint(0)),
+        _ => None,
     }
 }
 

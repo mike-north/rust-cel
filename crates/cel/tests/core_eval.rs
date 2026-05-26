@@ -764,6 +764,77 @@ fn evals_equality_comparisons_indexing_and_size() {
 }
 
 #[test]
+fn evals_cel_spec_wrapper_equality_and_unset_fields() {
+    let env = Env::default();
+
+    // cel-spec comparisons.eq_wrapper says protobuf wrappers compare as boxed
+    // primitives, while an empty wrapper has the primitive default value.
+    for source in [
+        "google.protobuf.BoolValue{value: true} == true",
+        "google.protobuf.BoolValue{} == false",
+        "google.protobuf.BytesValue{value: b'set'} == b'set'",
+        "google.protobuf.BytesValue{} == b''",
+        "google.protobuf.DoubleValue{value: -1.175494e-40} == -1.175494e-40",
+        "google.protobuf.DoubleValue{} == 0.0",
+        "google.protobuf.FloatValue{value: -1.5} == -1.5",
+        "google.protobuf.Int32Value{value: 123} == 123",
+        "google.protobuf.Int64Value{value: 2147483650} == 2147483650",
+        "google.protobuf.StringValue{value: 'set'} == 'set'",
+        "google.protobuf.UInt32Value{value: 42u} == 42u",
+        "google.protobuf.UInt64Value{value: 4294967296u} == 4294967296u",
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
+    }
+    assert_eq!(
+        eval(&env, "google.protobuf.FloatValue{value: 1.333} == 1.333"),
+        Value::Bool(false)
+    );
+
+    let protobuf = Env::builder().with_container("google.protobuf").build();
+    // cel-spec proto2.literal_singular includes dynamic equality between
+    // wrapper values whose boxed primitive domains differ but compare equal.
+    for source in [
+        "Int32Value{value: 34} == dyn(DoubleValue{value: 34.0})",
+        "Int32Value{value: 1} == dyn(UInt32Value{value: 1u})",
+        "FloatValue{value: 3.0} == dyn(Int64Value{value: 3})",
+        "FloatValue{value: 3.0} == dyn(UInt32Value{value: 3u})",
+        "UInt32Value{value: 34u} == dyn(DoubleValue{value: 34.0})",
+        "UInt32Value{value: 1u} == dyn(Int32Value{value: 1})",
+    ] {
+        assert_eq!(eval(&protobuf, source), Value::Bool(true), "{source}");
+    }
+
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // The same fixture section says unset wrapper fields are null, which is
+    // distinct from an explicitly constructed empty wrapper value.
+    for env in [&proto2, &proto3] {
+        for field in [
+            "single_bool_wrapper",
+            "single_bytes_wrapper",
+            "single_double_wrapper",
+            "single_float_wrapper",
+            "single_int32_wrapper",
+            "single_int64_wrapper",
+            "single_string_wrapper",
+            "single_uint32_wrapper",
+            "single_uint64_wrapper",
+        ] {
+            assert_eq!(eval(env, &format!("TestAllTypes{{}}.{field}")), Value::Null);
+            assert_eq!(
+                eval(env, &format!("TestAllTypes{{}}.{field} == null")),
+                Value::Bool(true)
+            );
+        }
+    }
+}
+
+#[test]
 fn evals_bound_comparisons_from_activation_values() {
     let env = Env::default();
     let eval_with_x = |source: &str, x: Value| {

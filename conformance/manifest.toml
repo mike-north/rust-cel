@@ -1114,16 +1114,16 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/eq_wrapper/eq_bool"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bool_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bool_not_null"
@@ -1135,30 +1135,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bool_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bool_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bytes"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bytes_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bytes_not_null"
@@ -1170,30 +1170,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bytes_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_bytes_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_double_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_double_not_null"
@@ -1205,30 +1205,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_double_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_double_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_float"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_float_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_float_not_null"
@@ -1240,30 +1240,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_float_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_float_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int32"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int32_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int32_not_null"
@@ -1275,30 +1275,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int32_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int32_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int64"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int64_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int64_not_null"
@@ -1310,30 +1310,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int64_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_int64_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_string"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_string_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_string_not_null"
@@ -1345,30 +1345,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_string_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_string_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint32"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint32_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint32_not_null"
@@ -1380,30 +1380,30 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint32_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint32_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint64"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint64_empty"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint64_not_null"
@@ -1415,16 +1415,16 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint64_proto2_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_uint64_proto3_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_proto2"
@@ -4076,9 +4076,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/int32/field_read_proto2_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto3"
@@ -4132,9 +4132,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/int32/field_read_proto3_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int64/literal"
@@ -4293,9 +4293,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/uint32/field_read_proto2_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint64/literal"
@@ -4370,9 +4370,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/uint64/field_read_proto2_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/literal"
@@ -4461,9 +4461,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/float/field_read_proto2_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto3"
@@ -4517,9 +4517,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/float/field_read_proto3_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/literal"
@@ -4587,9 +4587,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/double/field_read_proto2_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_assign_proto3"
@@ -4629,9 +4629,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/double/field_read_proto3_unset"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bool/literal"
@@ -12073,9 +12073,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/literal_singular/int32_eq_uint"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_int32_eq_uint"
@@ -12087,9 +12087,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/int32_eq_double"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_int32_eq_double"
@@ -12115,9 +12115,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/literal_singular/uint32_eq_int"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_uint32_eq_int"
@@ -12129,9 +12129,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/uint32_eq_double"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_uint32_eq_double"
@@ -12199,9 +12199,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/literal_singular/float_eq_int"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_float_eq_int"
@@ -12213,9 +12213,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/float_eq_uint"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_singular/not_float_eq_uint"
@@ -12395,9 +12395,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/empty_field/wkt"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/empty_field/repeated_scalar"
@@ -13256,9 +13256,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/empty_field/wkt"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/empty_field/repeated_scalar"

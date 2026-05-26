@@ -39,13 +39,13 @@ This room is pointer-only. Original source trees are not copied. A complete gene
 | `/Users/mnorth/Development/cel-spec/proto/cel/expr/checked.proto` | Checked AST and type schema | HEAD `40e3bde`, 2026-05-11 | Google CEL | High | Authoritative | Defines `CheckedExpr`, reference map, type map, declarations, primitive/list/map/function/message/type forms. | Does not implement inference. | Checker architecture, type model, and capability envelope. | Major current gap in `rust-cel`. |
 | `/Users/mnorth/Development/cel-spec/proto/cel/expr/value.proto` | Runtime value schema | HEAD `40e3bde`, 2026-05-11 | Google CEL | High | Authoritative | Defines CEL value envelope including primitive, enum, object, map, list, and type values. | No Rust memory model guidance. | Runtime `Value` expansion and protobuf interop plan. | Current Rust value model has descriptor-free object literals but still lacks enum and protobuf-backed object values. |
 | `/Users/mnorth/Development/rust-cel/README.md` | Project overview | current checkout, 2026-05-26 | rust-cel | High | Supporting | States conformance-first workflow and manifest discipline. | Some wording appears stale because parser/evaluator slices now exist. | Project constraints and workflow invariants. | Flagged in conflict log as stale wording. |
-| `/Users/mnorth/Development/rust-cel/conformance/manifest.toml` | Status manifest | current checkout, 2026-05-26 | rust-cel | High | Supporting | Mirrors all upstream simple corpus cases with status, feature, source, reason. Current audit: 1746 pass, 708 unsupported, no xfail. | No issue tracking metadata; unsupported reasons are broad. | Gap analysis source of truth for current implementation status. | Needs roadmap grouping by feature and dependency. |
+| `/Users/mnorth/Development/rust-cel/conformance/manifest.toml` | Status manifest | current checkout, 2026-05-26 | rust-cel | High | Supporting | Mirrors all upstream simple corpus cases with status, feature, source, reason. Current audit: 1798 pass, 656 unsupported, no xfail. | No issue tracking metadata; unsupported reasons are broad. | Gap analysis source of truth for current implementation status. | Needs roadmap grouping by feature and dependency. |
 | `/Users/mnorth/Development/rust-cel/crates/cel/src/lib.rs` | Public Rust API | current checkout, 2026-05-26 | rust-cel | High | Supporting | Defines `Env`, `Program`, `Activation`, `EvalResult`, `Value`, `Type`, and error categories. | Checker is placeholder returning `Type::Dyn`; no full declaration/function/provider story yet. | Architecture plan baseline. | API needs compatibility direction before large feature expansion. |
 | `/Users/mnorth/Development/rust-cel/crates/cel/src/parser.rs` | Current parser | current checkout, 2026-05-26 | rust-cel | High | Supporting | Recursive-descent parser for current conformance subset: literals, lists, maps, descriptor-free message literals, calls, receiver calls including macro-shaped calls, indexing, selects, conditionals, arithmetic/logical operators, absolute namespace roots, whitespace, and line comments. | No canonical protobuf AST output, macro expansion into comprehension nodes, or full checker-backed name resolution. | Parser gap roadmap. | Must preserve current passing parse cases while adding macro/canonical AST support. |
 | `/Users/mnorth/Development/rust-cel/crates/cel/src/eval.rs` | Current evaluator | current checkout, 2026-05-26 | rust-cel | High | Supporting | Evaluates current subset with value/error/unknown outcomes, logical short-circuiting, arithmetic, primitive conversions, descriptor-free object literals and field selection, CEL type values, base64, strings.quote, strings.format core clauses, timestamp/duration functions, math extension functions, equality, indexing, selects, map/object field presence, membership, size, string receiver methods, and list/map receiver comprehension macros. | No checker-driven dispatch, protobuf descriptor-backed values, functions registry, canonical comprehension AST, or cost limits. | Runtime implementation roadmap. | Keep tests spec-derived before promoting manifest cases. |
 | `/Users/mnorth/Development/rust-cel/crates/cel-conformance/src/runner.rs` | Native conformance runner | current checkout, 2026-05-26 | rust-cel | High | Supporting | Runs corpus according to manifest status and classifies pass, unsupported, xfail, unexpected pass/failure. | Executes current native API only; unsupported bindings still fail for pass cases. | Conformance verification harness. | Add per-case assertions for each slice, not only aggregate counts. |
 | `/Users/mnorth/Development/rust-cel/crates/cel-conformance/src/corpus.rs` | Corpus loader | current checkout, 2026-05-26 | rust-cel | High | Supporting | Loads vendored textproto corpus and converts expected values, errors, unknowns, bindings, and metadata into native structures. | Falls back to metadata parsing when full textproto parse fails. | Harness robustness and feature-unlock planning. | Needs expansion as expected result forms broaden. |
-| `/Users/mnorth/Development/rust-cel/crates/cel-conformance/tests/native_runner.rs` | Native runner regression test | current checkout, 2026-05-26 | rust-cel | High | Supporting | Asserts clean promoted core expression slice and current pass count of 1746, plus specific promoted IDs for size, membership, map/object presence, quoted map fields, qualified identifier resolution, bound, dynamic ordering, numeric and primitive conversion, CEL type reflection, namespace qualified lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, the complete string extension corpus, the complete macros and namespace corpora, timestamp/duration runtime, floating-point math, math extension, and explicit message literal/object field and descriptor-free object expected-value/message-literal container slices. | Aggregate count can still mask unrelated per-case drift outside named slices. | Test plan baseline. | Future promotions should add per-ID assertions. |
+| `/Users/mnorth/Development/rust-cel/crates/cel-conformance/tests/native_runner.rs` | Native runner regression test | current checkout, 2026-05-26 | rust-cel | High | Supporting | Asserts clean promoted core expression slice and current pass count of 1798, plus specific promoted IDs for size, membership, map/object presence, quoted map fields, qualified identifier resolution, bound, dynamic ordering, numeric and primitive conversion, CEL type reflection, namespace qualified lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, the complete string extension corpus, the complete macros and namespace corpora, timestamp/duration runtime, floating-point math, math extension, and explicit message literal/object field and descriptor-free object expected-value/message-literal container and protobuf wrapper equality/unset-field slices. | Aggregate count can still mask unrelated per-case drift outside named slices. | Test plan baseline. | Future promotions should add per-ID assertions. |
 | `/Users/mnorth/Development/cel-go/README.md` | Reference implementation overview | HEAD `7b03f12`, 2026-05-21 | Google CEL Go | Medium | Supporting | Describes compile/evaluate flow, optional but encouraged checking, macro expansion, stateless thread-safe cached programs, partial state, and performance metadata. | Go-specific API and type system. | North-star API and product behavior. | Strong reference for Rust public API shape and evaluation lifecycle. |
 | `/Users/mnorth/Development/cel-go/cel/program.go` | Go program API/runtime assembly | HEAD `7b03f12`, 2026-05-21 | Google CEL Go | Medium | Supporting | Defines `Program`, `Eval`, `ContextEval`, activations, partial activations, eval details, cost tracking, dispatcher, interpretable construction, and program options. | Go-specific interfaces and reflection/adaptation. | Rust runtime API and performance/cost feature planning. | Useful model for thread-safe compiled programs. |
 | `/Users/mnorth/Development/cel-go/interpreter/interpreter.go` | Go interpreter core | HEAD `7b03f12`, 2026-05-21 | Google CEL Go | Medium | Supporting | Defines interpreter planning, evaluation observers, eval state, cancellation, exhaustive eval, and interruptable eval. | Implementation idioms do not directly map to Rust ownership. | Runtime architecture and observability plan. | Use behavior and layering, not Go object model, as guidance. |
@@ -61,8 +61,8 @@ This room is pointer-only. Original source trees are not copied. A complete gene
 
 | Status | Count |
 |---|---:|
-| Pass | 1746 |
-| Unsupported | 708 |
+| Pass | 1798 |
+| Unsupported | 656 |
 | Xfail | 0 |
 
 Audit errors: missing manifest entries 0, stale manifest entries 0, duplicate manifest entries 0, unreasoned entries 0, missing source files 0, upstream commit mismatch false.
@@ -75,9 +75,9 @@ Audit errors: missing manifest entries 0, stale manifest entries 0, duplicate ma
 | `bindings_ext` | 0 | 8 | Unsupported |
 | `block_ext` | 0 | 37 | Unsupported |
 | `checker` | 0 | 47 | Unsupported |
-| `comparisons` | 365 | 41 | Partial |
+| `comparisons` | 401 | 5 | Partial |
 | `conversions` | 109 | 0 | Complete in manifest |
-| `dynamic` | 50 | 176 | Partial |
+| `dynamic` | 58 | 168 | Partial |
 | `encoders_ext` | 4 | 0 | Complete in manifest |
 | `enums` | 6 | 79 | Partial |
 | `fields` | 60 | 0 | Complete in manifest |
@@ -92,10 +92,10 @@ Audit errors: missing manifest entries 0, stale manifest entries 0, duplicate ma
 | `optionals` | 0 | 70 | Unsupported |
 | `parser` | 217 | 2 | Partial |
 | `plumbing` | 4 | 1 | Partial |
-| `proto2` | 43 | 93 | Partial |
+| `proto2` | 50 | 86 | Partial |
 | `proto2_ext` | 0 | 18 | Unsupported |
-| `proto3` | 34 | 51 | Partial |
-| `protobuf` | 129 | 354 | Partial |
+| `proto3` | 35 | 50 | Partial |
+| `protobuf` | 145 | 338 | Partial |
 | `string` | 51 | 0 | Complete in manifest |
 | `string_ext` | 216 | 0 | Complete in manifest |
 | `timestamps` | 76 | 0 | Complete in manifest |

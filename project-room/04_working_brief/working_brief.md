@@ -28,18 +28,17 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 1746 pass, 708 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 1798 pass, 656 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `fields`,
   `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`, and
   `namespace`.
 - Partially passing groups include `comparisons`, `parser`, `plumbing`,
   `protobuf`, `dynamic`, `proto2`, `proto3`, `enums`, and `wrappers`.
-- Largest unsupported groups include `protobuf` 354, `dynamic` 176, `proto2`
-  93, `enums` 79, `optionals` 70, `network_ext` 69, `proto3` 51,
-  `checker`/`type_deduction` 47 each, `comparisons` 41, `block_ext` 37, and
-  `wrappers` 34.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, descriptor-free object expected-value parsing, message literal container qualification, receiver-style comprehension macros, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
+- Largest unsupported groups include `protobuf` 338, `dynamic` 168, `proto2`
+  86, `enums` 79, `optionals` 70, `network_ext` 69, `proto3` 50,
+  `checker`/`type_deduction` 47 each, `block_ext` 37, and `wrappers` 34.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, unset wrapper-field null selection, receiver-style comprehension macros, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
