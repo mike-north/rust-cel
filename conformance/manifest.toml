@@ -3171,72 +3171,72 @@ reason = "Covered by the native parser/evaluator membership slice for CEL in ove
 [[case]]
 id = "comparisons/bound/bytes_gt_left_false"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/int_lte_right_true"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/bool_lt_right_true"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/double_ne_left_false"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/map_ne_right_false"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/null_eq_left_true"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/list_eq_right_false"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/string_gte_right_true"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/uint_eq_right_false"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "comparisons/bound/null_lt_right_no_such_overload"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator bound comparison slice for activation operands."
 
 [[case]]
 id = "conversions/bytes/string_empty"

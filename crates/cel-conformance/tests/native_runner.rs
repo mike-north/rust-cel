@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        689
+        699
     );
 
     for case_id in [
@@ -36,6 +36,25 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "lists/size/list",
         "lists/size/map_empty",
         "lists/size/map",
+    ] {
+        assert_eq!(
+            report.cases.get(case_id),
+            Some(&CaseRunStatus::Passed),
+            "{case_id} should remain promoted and passing"
+        );
+    }
+
+    for case_id in [
+        "comparisons/bound/bytes_gt_left_false",
+        "comparisons/bound/int_lte_right_true",
+        "comparisons/bound/bool_lt_right_true",
+        "comparisons/bound/double_ne_left_false",
+        "comparisons/bound/map_ne_right_false",
+        "comparisons/bound/null_eq_left_true",
+        "comparisons/bound/list_eq_right_false",
+        "comparisons/bound/string_gte_right_true",
+        "comparisons/bound/uint_eq_right_false",
+        "comparisons/bound/null_lt_right_no_such_overload",
     ] {
         assert_eq!(
             report.cases.get(case_id),

@@ -356,6 +356,78 @@ fn evals_equality_comparisons_indexing_and_size() {
 }
 
 #[test]
+fn evals_bound_comparison_operands_from_activation() {
+    let env = Env::default();
+
+    // Mirrors cel-spec tests/simple/testdata/comparisons.textproto, section
+    // `bound`, so manifest promotion stays tied to explicit upstream outcomes.
+    let cases = [
+        ("x > b'\\x00'", Value::Bytes(vec![0]), Value::Bool(false)),
+        ("123 <= x", Value::Int(124), Value::Bool(true)),
+        ("false < x", Value::Bool(true), Value::Bool(true)),
+        ("x != 9.8", Value::Double(9.8), Value::Bool(false)),
+        ("x == null", Value::Null, Value::Bool(true)),
+        (
+            "[1, 2] == x",
+            Value::List(vec![Value::Int(2), Value::Int(1)]),
+            Value::Bool(false),
+        ),
+        (
+            "'abcd' >= x",
+            Value::String("abc".to_owned()),
+            Value::Bool(true),
+        ),
+        ("999u == x", Value::Uint(1000), Value::Bool(false)),
+    ];
+
+    for (source, bound_value, expected) in cases {
+        let mut activation = Activation::new();
+        activation.insert("x", bound_value);
+
+        assert_eq!(
+            env.compile(source).unwrap().eval(&activation).unwrap(),
+            expected,
+            "{source} should match the upstream bound comparison outcome"
+        );
+    }
+
+    let mut activation = Activation::new();
+    activation.insert(
+        "x",
+        Value::Map(vec![
+            (Value::String("c".to_owned()), Value::String("d".to_owned())),
+            (Value::String("a".to_owned()), Value::String("b".to_owned())),
+        ]),
+    );
+    assert_eq!(
+        env.compile("{'a':'b','c':'d'} != x")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(false)
+    );
+}
+
+#[test]
+fn bound_null_ordering_reports_no_such_overload() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Null);
+
+    let error = env
+        .compile("null < x")
+        .unwrap()
+        .eval(&activation)
+        .unwrap_err();
+
+    assert!(
+        error.errors()[0].message().contains("no such overload"),
+        "null ordering should preserve the CEL no-overload error, got {:?}",
+        error.errors()
+    );
+}
+
+#[test]
 fn evals_membership_selectors_and_string_receiver_methods() {
     let env = Env::default();
     let mut activation = Activation::new();
