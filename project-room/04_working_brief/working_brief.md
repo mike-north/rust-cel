@@ -1,0 +1,100 @@
+# Working Brief
+
+## Project And Deliverables
+
+Project: a native Rust CEL evaluation library that reaches conformance-test compliance and a high-performance capability envelope comparable to Google's CEL libraries in Go, Java, and C++.
+
+Requested deliverables after room review:
+
+1. Implementation roadmap that accounts for work already completed.
+2. Conformance gap analysis feeding the roadmap.
+3. Testing plan including performance testing.
+4. Rust-idiomatic architecture plan capable of reaching the same broad capability envelope as Google's Go CEL library.
+
+This is not the final roadmap. It is the room-preparation brief for review.
+
+## Source Hierarchy
+
+| Priority | Source group | Use |
+|---:|---|---|
+| 1 | `/Users/mnorth/Development/cel-spec` | Authoritative semantics, canonical protos, conformance corpus |
+| 2 | `/Users/mnorth/.codex/worktrees/c369/rust-cel/conformance/manifest.toml` and conformance tooling | Current implementation status and verification gates |
+| 3 | `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/*` and tests | Current Rust API, parser, evaluator, value model, and behavior |
+| 4 | `/Users/mnorth/Development/cel-go` | Primary API and lifecycle reference |
+| 5 | `/Users/mnorth/Development/cel-cpp` | High-performance evaluator/builder reference |
+| 6 | `/Users/mnorth/Development/cel-java` | Runtime, tracing, unknown, and capability-envelope cross-check |
+
+## Key Facts
+
+- The room indexed 3210 tracked source paths and intentionally copied no source trees.
+- `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
+- Current `rust-cel` audit is clean: 689 pass, 1765 unsupported, 0 xfail, and no manifest drift errors.
+- Fully passing manifest feature groups include `basic`, `logic`, `lists`, `string`, and `integer_math`.
+- Partially passing groups include `comparisons`, `parser`, `fields`, and `plumbing`.
+- Largest unsupported groups include `protobuf` 483, `dynamic` 226, `string_ext` 216, `math_ext` 199, `proto2` 136, `conversions` 109, `macros` 90, `proto3` 85, `enums` 85, `timestamps` 76, and `optionals` 70.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, but the checker remains a placeholder returning `Type::Dyn`.
+- No Rust benchmark harness or performance gate exists yet.
+
+## Preliminary Roadmap Shape
+
+This is a working outline, not the final deliverable.
+
+1. Preserve the conformance-first workflow.
+   - Keep every promoted case tied to spec-derived Rust unit tests and manifest updates.
+   - Add per-case runner assertions for promoted slices.
+
+2. Establish performance testing early.
+   - Add benchmark harness and baseline workloads before major architecture changes.
+   - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
+
+3. Finish current core-expression gaps before large protobuf work.
+   - Complete remaining `parser`, `comparisons`, `fields`, and `plumbing` unsupported cases where they do not require checker/protobuf infrastructure.
+   - Keep slices small and fully verified.
+
+4. Design checker and canonical AST compatibility.
+   - Align Rust AST/checker output with `ParsedExpr` and `CheckedExpr`.
+   - Implement declarations, type map, reference map, overload resolution, and typed function dispatch.
+
+5. Design high-performance execution plan.
+   - Move from direct recursive evaluation toward a reusable planned representation once benchmarks exist.
+   - Include constant folding, regex precompilation, bounded comprehension execution, reusable evaluation state, unknown/error propagation, and cost/iteration limits.
+
+6. Add protobuf and host data integration.
+   - Define descriptor/type-provider strategy, message value representation, enum/object/type values, field selection, wrappers, well-known types, and dynamic JSON/protobuf adaptation.
+
+7. Add macros, comprehensions, optionals, extensions, and advanced libraries.
+   - Macro expansion and comprehension execution should follow checker/runtime architecture rather than being bolted onto the current parser.
+
+## Preliminary Testing Plan Shape
+
+- Unit tests first for each slice, derived from `cel-spec` behavior or specific intended outcomes.
+- Native conformance runner tests for promoted case IDs and aggregate count.
+- `cargo run -p xtask -- conformance-audit` as the manifest drift gate.
+- Full workspace test, clippy, fmt, and diff checks before each checkpoint.
+- Add performance benchmarks before claiming high-performance progress.
+- Add benchmark regression thresholds once Rust baselines stabilize.
+
+## Preliminary Architecture Shape
+
+- Public API should likely remain `Env` -> parse/check/compile -> reusable `Program`, with Rust-first builder and provider traits.
+- Internal architecture should separate source parsing, canonical AST conversion, checking, planning, and evaluation.
+- Checker output should feed evaluation performance through resolved references, typed overloads, and field access metadata.
+- Runtime should model CEL value, error, and unknown outcomes explicitly and preserve logical unknown/error precedence.
+- High-performance evaluator should eventually use planned steps and reusable state, informed by `cel-cpp`, but expressed with Rust ownership and trait boundaries.
+- Protobuf integration should be designed as an explicit layer rather than folded into primitive `Value` handling.
+
+## Unsupported Or Conflicting Claims
+
+- "High-performance" has no current quantitative target or Rust benchmark baseline.
+- `rust-cel` README appears stale where it implies parser/evaluator work has not begun.
+- The final public API compatibility target is not selected: Go-like, C++-style builder/runtime, Java-style runtime API, or a Rust-first hybrid.
+
+## Review Items Before Drafting
+
+1. Confirm the source hierarchy, especially `cel-spec` as highest authority.
+2. Confirm whether `cel-go` should be the primary API reference.
+3. Confirm the roadmap should set up benchmarks early.
+4. Confirm whether to treat README staleness as in-scope later.
+5. Confirm whether the generated project-room artifacts should remain local or be committed.
+
+Stop here for review. Do not draft the final roadmap, gap analysis, testing plan, or architecture plan until the inventory and working brief are accepted.

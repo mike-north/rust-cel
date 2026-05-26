@@ -1,0 +1,52 @@
+# Room Ready For Review
+
+Date: 2026-05-26
+
+The project room is ready for human review under the
+`project-room-preparation` workflow.
+
+## Required Outputs Present
+
+| Required output | File |
+|---|---|
+| Source inventory | `project-room/02_inventory/source_inventory.md` |
+| Duplicate/version log | `project-room/99_review/duplicate_log.md` |
+| Conflict log | `project-room/99_review/conflict_log.md` |
+| Missing-context log | `project-room/99_review/missing_context.md` |
+| Source summaries | `project-room/03_source_summaries/*.md` |
+| Working brief | `project-room/04_working_brief/working_brief.md` |
+| Review checklist | `project-room/99_review/room_review_checklist.md` |
+
+## Additional Evidence Artifacts
+
+| Artifact | Purpose |
+|---|---|
+| `project-room/02_inventory/manifest_cases.tsv` | One row per conformance manifest case. |
+| `project-room/02_inventory/conformance_feature_status_matrix.tsv` | Feature-level conformance counts. |
+| `project-room/02_inventory/unsupported_probe_summary.md` | Probe evidence for unsupported cases. |
+| `project-room/02_inventory/promotion_candidate_slices.md` | Candidate conformance promotion sections. |
+| `project-room/02_inventory/capability_envelope_inputs.md` | Capability matrix against CEL spec and reference implementations. |
+| `project-room/02_inventory/first_candidate_comparisons_bound_case_pack.md` | Exact upstream evidence for the recommended first promotion candidate. |
+| `project-room/99_review/room_consistency_audit.md` | Internal consistency and verification audit. |
+
+## Current Verified Baseline
+
+- Conformance audit: `689` pass, `1765` unsupported.
+- Manifest drift: none detected.
+- Source code changes: none.
+- Room source policy: pointer-only; no copied source trees retained.
+- First concrete post-review candidate: `comparisons/bound`, 10 cases.
+
+## Decision Needed
+
+Review `room_review_checklist.md` and either:
+
+1. Say the room is clean, with any corrections you want applied.
+2. Tell me which room assumptions to revise before drafting anything.
+
+Review the inventory and working brief. Tell me what to correct before I draft
+anything.
+
+After the room is accepted, the next deliverable should be the final planning
+package: conformance gap analysis, implementation roadmap, testing plan, and
+Rust-idiomatic architecture plan.

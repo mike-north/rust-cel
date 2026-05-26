@@ -1,0 +1,63 @@
+# Capability Envelope Inputs
+
+This is a preparation artifact for the later Rust-idiomatic architecture plan.
+It compares current `rust-cel` surfaces with authoritative CEL semantics and
+the Go, Java, and C++ reference implementation surfaces. It is not the final
+architecture plan.
+
+## Capability Matrix
+
+| Capability | Current rust-cel status | Spec / reference evidence | Planning implication |
+|---|---|---|---|
+| Parse/check/evaluate lifecycle | Partial. `Env` exposes parse, check, compile, and reusable `Program`, but `check` currently returns `Type::Dyn`. | `cel-go` treats parse/check as more expensive than evaluation and recommends ahead-of-time compile. | Preserve the lifecycle shape, but replace placeholder checking with real checked AST and metadata. |
+| Canonical parsed AST | Missing. Internal AST is crate-private and Rust-native. | `cel-spec/proto/cel/expr/syntax.proto` defines canonical `ParsedExpr`, `Expr`, source info, calls, selects, list/map/message creation, and comprehensions. | Add canonical AST conversion or native representation that can round-trip through CEL protos. |
+| Static checking | Missing. Current `Env::check` does not infer types or resolve references. | `cel-spec` defines gradual typing and `CheckedExpr`; `cel-go` says checking can reject invalid expressions and improve evaluation performance. | Checker must become a core subsystem, not an optional wrapper. |
+| Reference/type metadata | Missing. Current `CheckedAst` only stores `output_type`. | `checked.proto` defines reference maps, type maps, declarations, primitive/list/map/function/message/type forms. | Runtime planning should consume checker metadata for function dispatch and field access. |
+| Standard primitive values | Partial. Current `Value` supports null, bool, int, uint, double, string, bytes, list, and map. | `langdef.md` lists those values plus message names and type values. | Current primitive baseline is useful, but type/object/enum values remain open. |
+| Protobuf/object values | Missing. No message/object, enum, wrapper, descriptor, or field-provider layer. | `value.proto` includes enum, object, map, list, and type values; `cel-go` README calls out first-class JSON and Protocol Buffers. | Needs an explicit protobuf/host-data layer before large proto/dynamic conformance groups can move. |
+| Function registry and overload dispatch | Partial. Current evaluator has hard-coded calls and receiver methods. | `cel-go` program construction uses function bindings/dispatchers; CEL is extensible through host-provided functions. | Replace hard-coded dispatch with typed overload registry while keeping fast built-ins. |
+| Macros and comprehensions | Missing. Current parser supports receiver calls but not macro expansion or comprehension AST execution. | `syntax.proto` defines comprehensions; `cel-go` expands macros at parse time; `langdef.md` documents comprehension name-resolution behavior. | Macro expansion should feed canonical AST/checker before evaluator promotion. |
+| Partial evaluation and unknowns | Partial. Current `EvalResult` preserves unknowns and logical unknown/error precedence for bound unknown identifiers. | `cel-go` README documents partial state and residual evaluation; `cel-java` exposes partial vars and unknown-context advancement. | Keep explicit unknown outcome, then add attribute patterns, residual/prune support, and incremental evaluation later. |
+| Evaluation tracing | Missing. No listener/eval-state API. | `cel-java` runtime exposes trace methods with evaluation listeners; `cel-go` exposes eval details and state tracking. | Add tracing only after stable expression ids and planned/canonical AST exist. |
+| Cost limits and cancellation | Missing. No cost tracker, context cancellation, or iteration guard API. | `cel-go` program options include cost/cancellation surfaces; `cel-cpp` runtime options include comprehension max iterations. | Performance plan should include cost accounting and bounded execution as first-class runtime options. |
+| High-performance execution plan | Missing. Current evaluator recursively walks AST. | `cel-cpp` uses expression steps, execution paths, reusable evaluator state, value stack, iterator stack, comprehension slots, and type providers. | Introduce planned executable representation after benchmarks exist, not before measuring. |
+| Reusable evaluation state | Missing. Current evaluation allocates through recursive value construction. | `cel-cpp` has `FlatExpressionEvaluatorState` with reusable stacks and slots. | Candidate optimization layer once benchmark harness reveals allocation hot spots. |
+| Regex/string optimization | Partial. Current evaluator uses `regex::Regex` in evaluation paths. | `cel-cpp` builder has regex precompilation optimization; `cel-go` has program construction and optimizer surfaces. | Precompile regexes during program planning/checking where expressions are static. |
+| Constant folding/select optimization | Missing. | `cel-cpp` builder wires constant folding, qualified-reference resolution, select optimization, and AST transforms. | Add as optimizer passes after canonical AST and checker metadata are available. |
+| Benchmark harness | Missing. No Rust benchmark crate or configured benchmark suite found. | `cel-spec/tests/README.md` says implementations should have benchmarks; Go and C++ repos include benchmark workloads. | Add benchmark harness early, before evaluator architecture rewrites. |
+| Conformance infrastructure | Strong. Manifest, corpus loader, matcher, runner, audit, and probe artifacts exist. | Current audit reports 689 pass, 1765 unsupported, no manifest drift. | Continue conformance-first slices; use probe/candidate artifacts to choose small promotions. |
+
+## Current Implementation Strengths To Preserve
+
+- Explicit value/error/unknown outcome modeling.
+- Conformance manifest discipline and drift audit.
+- Spec-derived unit tests for promoted behavior.
+- Small slice workflow with per-case assertions for promoted groups.
+- Simple public `Env` -> `Program` shape that can evolve toward Go-style lifecycle.
+
+## Capability Groups That Block Full Compliance
+
+1. Checker and canonical AST compatibility.
+2. Protobuf/host object integration.
+3. Macro expansion and comprehension execution.
+4. Function registry and overload resolution.
+5. Planned high-performance evaluator with reusable state and optimizer passes.
+6. Performance benchmark harness and regression gates.
+7. Tracing, residual/partial evaluation, cost accounting, and cancellation.
+
+## Review Questions
+
+1. Should the final architecture plan target a Go-like public API first, while
+   borrowing evaluator internals from C++?
+2. Should canonical CEL proto compatibility be an explicit milestone before
+   broad protobuf conformance work?
+3. Should the benchmark harness be created before any evaluator rewrite, even
+   if early numbers are not yet optimized?
+4. Should tracing/residual evaluation be deferred until expression ids and
+   planned execution are stable?
+
+## Drafting Use
+
+Use this artifact to ensure the final architecture plan covers the same broad
+capability envelope as the Google libraries without turning implementation
+details from Go, Java, or C++ into direct Rust design constraints.

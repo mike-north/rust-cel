@@ -1,0 +1,59 @@
+# Room Consistency Audit
+
+Date: 2026-05-26
+
+This audit checks that the project room is internally consistent and still
+matches the current `rust-cel` worktree. It does not approve the room for final
+drafting; it records the state that needs human review.
+
+## Artifact Inventory
+
+| Area | Files | Status |
+|---|---:|---|
+| `00_originals` | 1 | Pointer-only policy note present; no copied source trees retained. |
+| `02_inventory` | 18 | Source inventory, full file index, manifest matrices, probe outputs, candidate slices, and capability inputs present. |
+| `03_source_summaries` | 6 | High/medium relevance source summaries present. |
+| `04_working_brief` | 1 | Working brief present. |
+| `99_review` | 6 | Duplicate, conflict, missing-context, review checklist, consistency audit, and ready-for-review marker present. |
+| **Total** | **32** | Room is structurally complete for review. |
+
+## Verification Checks
+
+| Check | Evidence | Result |
+|---|---|---|
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `689` pass, `1765` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `689` pass, `1765` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `170` would-pass, `276` requires checker/bindings, `1319` parse/syntax/runtime gaps. |
+| Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
+| ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
+| Worktree source changes | `git status --short` | Only `project-room/` is untracked; source code unchanged. |
+
+## Internal Consistency Notes
+
+- The `full_file_index.tsv` file indexes 3210 tracked paths plus a header.
+- `manifest_case_features.tsv` is feature-expanded and intentionally has more
+  rows than `manifest_cases.tsv` because multi-feature cases appear once per
+  feature.
+- `conformance_source_status_matrix.tsv` is based on one row per case and is
+  safe for exact source-file counts.
+- `conformance_feature_status_matrix.tsv` is safe for capability clustering,
+  not for exact total case counts.
+- `unsupported_probe_would_pass.tsv` is an implementation-candidate input, not
+  promotion proof.
+- `first_candidate_comparisons_bound_case_pack.md` is the most concrete next
+  slice input, but it remains gated on room review.
+
+## Current Drafting Gate
+
+The room should not be used to draft the final roadmap, conformance gap
+analysis, testing plan, or architecture plan until the reviewer accepts or
+corrects:
+
+1. The source hierarchy in `room_review_checklist.md`.
+2. The pointer-only project-room policy.
+3. The current audit baseline of `689` pass and `1765` unsupported.
+4. The recommended first promotion candidate of `comparisons/bound`.
+5. The capability-envelope assumptions in `capability_envelope_inputs.md`.
+
+After that acceptance, the next deliverable should be the final planning package
+from the reviewed room.
