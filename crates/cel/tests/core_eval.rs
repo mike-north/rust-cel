@@ -750,6 +750,58 @@ fn evals_map_has_and_quoted_field_selectors_from_cel_spec() {
 }
 
 #[test]
+fn evals_qualified_identifier_resolution_from_cel_spec() {
+    let env = Env::default();
+
+    let mut qualified = Activation::new();
+    qualified.insert("a.b.c", Value::String("yeah".to_owned()));
+    assert_eq!(
+        env.compile("a.b.c").unwrap().eval(&qualified).unwrap(),
+        Value::String("yeah".to_owned())
+    );
+
+    let mut map_prefix = Activation::new();
+    map_prefix.insert(
+        "a.b",
+        Value::Map(vec![(
+            Value::String("c".to_owned()),
+            Value::String("yeah".to_owned()),
+        )]),
+    );
+    assert_eq!(
+        env.compile("a.b.c").unwrap().eval(&map_prefix).unwrap(),
+        Value::String("yeah".to_owned())
+    );
+
+    map_prefix.insert("a.b.c", Value::String("longest".to_owned()));
+    assert_eq!(
+        env.compile("a.b.c").unwrap().eval(&map_prefix).unwrap(),
+        Value::String("longest".to_owned())
+    );
+
+    let mut list_prefix = Activation::new();
+    list_prefix.insert(
+        "a.b",
+        Value::List(vec![Value::String("pancakes".to_owned())]),
+    );
+    assert!(
+        eval_error_with_activation(&env, "a.b.pancakes", &list_prefix).contains(
+            "type 'list_type:<elem_type:<primitive:STRING > > ' does not support field selection"
+        )
+    );
+
+    let mut int_binding = Activation::new();
+    int_binding.insert("a", Value::Int(15));
+    assert!(eval_error_with_activation(&env, "a.pancakes", &int_binding)
+        .contains("type 'int64_type' does not support field selection"));
+
+    assert!(eval_error(&env, "{3.3:15.15, 1.0: 5}[1.0]").contains("unsupported key type"));
+    assert!(eval_error(&env, "{null:false}[null]").contains("unsupported key type"));
+    assert!(eval_error(&env, "{'k':'v1', 'k':'v2'}").contains("Failed with repeated key"));
+    assert!(eval_error(&env, "{1:'v1', 1u:'v2'}").contains("Failed with repeated key"));
+}
+
+#[test]
 fn string_extension_type_errors_report_no_such_overload() {
     let env = Env::default();
 
@@ -812,11 +864,11 @@ fn assert_double_bits(env: &Env, source: &str, expected: f64) {
 }
 
 fn eval_error(env: &Env, source: &str) -> String {
-    let error = env
-        .compile(source)
-        .unwrap()
-        .eval(&Activation::new())
-        .unwrap_err();
+    eval_error_with_activation(env, source, &Activation::new())
+}
+
+fn eval_error_with_activation(env: &Env, source: &str, activation: &Activation) -> String {
+    let error = env.compile(source).unwrap().eval(activation).unwrap_err();
     error
         .errors()
         .iter()

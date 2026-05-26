@@ -6482,72 +6482,72 @@ reason = "Covered by the native parser/evaluator map presence and quoted field s
 [[case]]
 id = "fields/qualified_identifier_resolution/qualified_ident"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/map_field_select"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/qualified_identifier_resolution_unchecked"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/list_field_select_unsupported"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/int64_field_select_unsupported"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/ident_with_longest_prefix_check"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/map_key_float"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/map_key_null"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/map_value_repeat_key"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/qualified_identifier_resolution/map_value_repeat_key_heterogeneous"
 source = "third_party/cel-spec/tests/simple/testdata/fields.textproto"
-status = "unsupported"
+status = "pass"
 features = ["fields"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution and map field error slice."
 
 [[case]]
 id = "fields/in/empty"

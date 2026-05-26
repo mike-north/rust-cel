@@ -156,9 +156,8 @@ fn eval_outcome(expr: &Expr, activation: &Activation) -> EvalResult {
             eval_outcome(target, activation),
             eval_outcome(index, activation),
         ),
-        Expr::Select { target, field } => {
-            eval_select_outcome(eval_outcome(target, activation), field)
-        }
+        Expr::Select { target, field } => eval_qualified_select(expr, activation)
+            .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, activation), field)),
         Expr::Call { name, args } => eval_call(name, args, activation),
         Expr::ReceiverCall { target, name, args } => {
             eval_receiver_call_outcome(eval_outcome(target, activation), name, args, activation)
@@ -349,13 +348,15 @@ fn eval_map(entries: &[(Expr, Expr)], activation: &Activation) -> EvalResult {
             }
         };
         if !is_supported_map_key(&key) {
-            return EvalResult::Error(no_overload(format!("unsupported map key type for {key:?}")));
+            return EvalResult::Error(no_overload(format!("unsupported key type for {key:?}")));
         }
         if evaluated
             .iter()
             .any(|(existing_key, _)| values_equal(existing_key, &key))
         {
-            return EvalResult::Error(ErrorSet::eval("duplicate map key"));
+            return EvalResult::Error(ErrorSet::eval(
+                "Failed with repeated key; duplicate map key",
+            ));
         }
         evaluated.push((key, value));
     }
@@ -594,6 +595,14 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
                 values_equal(&key, &Value::String(field.to_owned())).then_some(value)
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
+        Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
+            Err(ErrorSet::eval(
+                "type 'list_type:<elem_type:<primitive:STRING > > ' does not support field selection",
+            ))
+        }
+        Value::Int(_) => Err(ErrorSet::eval(
+            "type 'int64_type' does not support field selection",
+        )),
         other => Err(no_overload(format!(
             "cannot select field {field:?} on {other:?}"
         ))),
@@ -605,6 +614,49 @@ fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
         EvalResult::Value(target) => eval_select(target, field).into(),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+    }
+}
+
+fn eval_qualified_select(expr: &Expr, activation: &Activation) -> Option<EvalResult> {
+    let path = select_path(expr)?;
+    // CEL resolves dotted identifiers by the longest activation prefix before
+    // falling back to field selection on the resolved value.
+    for prefix_len in (1..=path.len()).rev() {
+        let prefix = path[..prefix_len].join(".");
+        let Some(binding) = activation.get_binding(&prefix) else {
+            continue;
+        };
+        let mut outcome = match binding {
+            ActivationBinding::Value(value) => EvalResult::Value(value.clone()),
+            ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
+        };
+        for field in &path[prefix_len..] {
+            outcome = eval_select_outcome(outcome, field);
+        }
+        return Some(outcome);
+    }
+    None
+}
+
+fn select_path(expr: &Expr) -> Option<Vec<String>> {
+    let mut path = Vec::new();
+    collect_select_path(expr, &mut path).then_some(path)
+}
+
+fn collect_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
+    match expr {
+        Expr::Ident(name) => {
+            path.push(name.clone());
+            true
+        }
+        Expr::Select { target, field } => {
+            if !collect_select_path(target, path) {
+                return false;
+            }
+            path.push(field.clone());
+            true
+        }
+        _ => false,
     }
 }
 
