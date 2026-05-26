@@ -44,16 +44,6 @@ block_ext/basic/size_3	third_party/cel-spec/tests/simple/testdata/block_ext.text
 block_ext/basic/size_4	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	requires_checker_or_bindings	value mismatch: expected Value(Int(17)), got EvalError("[CelError { kind: Eval, message: \"undeclared reference to 'cel' (in container '')\" }]")
 block_ext/basic/ternary	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	requires_checker_or_bindings	unsupported bindings: ["msg"]
 block_ext/basic/timestamp	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	requires_checker_or_bindings	value mismatch: expected Value(Int(13934)), got EvalError("[CelError { kind: Eval, message: \"undeclared reference to 'cel' (in container '')\" }]")
-comparisons/bound/bool_lt_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/bytes_gt_left_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/double_ne_left_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/int_lte_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/list_eq_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/map_ne_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/null_eq_left_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/null_lt_right_no_such_overload	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/string_gte_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/uint_eq_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/eq_literal/eq_dyn_json_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	[CelError { kind: Parse, message: "expected ')'" }]
 comparisons/eq_literal/not_eq_dyn_duration_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	value mismatch: expected Value(Bool(false)), got EvalError("[CelError { kind: Eval, message: \"no_such_overload: no such overload: no matching overload: equality with error operand\" }]")
 comparisons/eq_literal/not_eq_dyn_proto2_msg_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	[CelError { kind: Parse, message: "expected ')'" }]

@@ -1,15 +1,14 @@
-# First Candidate Case Pack: comparisons/bound
+# Completed Candidate Case Pack: comparisons/bound
 
 This preparation artifact captures the exact upstream evidence for the
-recommended first post-review promotion candidate. It is not an implementation
-change and does not promote any manifest entries.
+first post-review promotion candidate. The slice has since been promoted in the
+current implementation work.
 
 ## Why This Candidate
 
 - `comparisons/bound` has 10 cases.
-- All 10 are currently `unsupported` in `conformance/manifest.toml`.
-- The unsupported-case probe reports all 10 as `would_pass` with the current
-  native executor.
+- All 10 were `unsupported` before the promotion slice.
+- The unsupported-case probe reported all 10 as `would_pass` before promotion.
 - The cases exercise existing evaluator capabilities: activation bindings,
   primitive comparisons, equality, map/list equality, and CEL no-overload error
   behavior.
@@ -22,9 +21,10 @@ Authoritative source:
 - `third_party/cel-spec/tests/simple/testdata/comparisons.textproto`, section
   `bound`
 
-Current implementation-supporting evidence:
+Historical implementation-supporting evidence:
 
-- `project-room/02_inventory/unsupported_probe_would_pass.tsv`
+- `project-room/02_inventory/unsupported_probe_would_pass.tsv` before the
+  promotion refresh
 - `project-room/02_inventory/promotion_candidate_slices.md`
 
 ## Case Table
@@ -42,13 +42,14 @@ Current implementation-supporting evidence:
 | `comparisons/bound/uint_eq_right_false` | `999u == x` | `uint64_value: 1000` | `false` |
 | `comparisons/bound/null_lt_right_no_such_overload` | `null < x` | `null_value: NULL_VALUE`, `disable_check: true` | eval error containing `no such overload` |
 
-## Test Obligations For The Slice
+## Promotion Checklist
 
-1. Add Rust tests before manifest promotion. The tests should cover the same
-   intended outcomes as the upstream cases, including the no-overload error.
-2. Promote only these 10 manifest entries from `unsupported` to `pass`.
-3. Add per-case `native_runner` assertions for all 10 IDs.
-4. Verify with the normal loop:
+This slice is complete when the implementation commit contains:
+
+1. Rust tests covering the same intended outcomes as the upstream cases, including the no-overload error.
+2. These 10 manifest entries promoted from `unsupported` to `pass`.
+3. Per-case `native_runner` assertions for all 10 IDs.
+4. The normal verification loop:
    - `cargo test --workspace`
    - `cargo clippy --workspace --all-targets -- -D warnings`
    - `cargo run -p xtask -- conformance-audit`

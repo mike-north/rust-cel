@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `689` pass, `1765` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `689` pass, `1765` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `170` would-pass, `276` requires checker/bindings, `1319` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `699` pass, `1755` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `699` pass, `1755` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `160` would-pass, `276` requires checker/bindings, `1319` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Only `project-room/` is untracked; source code unchanged. |
+| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound` promotion slice; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -40,8 +40,8 @@ drafting; it records the state that needs human review.
   not for exact total case counts.
 - `unsupported_probe_would_pass.tsv` is an implementation-candidate input, not
   promotion proof.
-- `first_candidate_comparisons_bound_case_pack.md` is the most concrete next
-  slice input, but it remains gated on room review.
+- `first_candidate_comparisons_bound_case_pack.md` now records the completed
+  first slice; use `promotion_candidate_slices.md` for the next candidates.
 
 ## Current Drafting Gate
 
@@ -51,8 +51,8 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `689` pass and `1765` unsupported.
-4. The recommended first promotion candidate of `comparisons/bound`.
+3. The current audit baseline of `699` pass and `1755` unsupported.
+4. The completed first promotion candidate of `comparisons/bound` and the remaining comparison literal-ordering candidates.
 5. The capability-envelope assumptions in `capability_envelope_inputs.md`.
 
 After that acceptance, the next deliverable should be the final planning package

@@ -3,7 +3,6 @@ comparisons/gte_literal	comparisons	25
 comparisons/lt_literal	comparisons	25
 comparisons/gt_literal	comparisons	24
 comparisons/lte_literal	comparisons	24
-comparisons/bound	comparisons	10
 conversions/int	conversions	8
 conversions/uint	conversions	5
 conversions/identity	conversions	2

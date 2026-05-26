@@ -1,14 +1,4 @@
 case_id	source	features	probe_status	detail
-comparisons/bound/bool_lt_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/bytes_gt_left_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/double_ne_left_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/int_lte_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/list_eq_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/map_ne_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/null_eq_left_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/null_lt_right_no_such_overload	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/string_gte_right_true	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/bound/uint_eq_right_false	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/gt_literal/gt_dyn_big_double_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/gt_literal/gt_dyn_big_uint_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/gt_literal/gt_dyn_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass

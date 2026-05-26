@@ -356,6 +356,66 @@ fn evals_equality_comparisons_indexing_and_size() {
 }
 
 #[test]
+fn evals_bound_comparisons_from_activation_values() {
+    let env = Env::default();
+    let eval_with_x = |source: &str, x: Value| {
+        let mut activation = Activation::new();
+        activation.insert("x", x);
+        env.compile(source).unwrap().eval(&activation).unwrap()
+    };
+
+    assert_eq!(
+        eval_with_x("x > b'\\x00'", Value::Bytes(vec![0])),
+        Value::Bool(false)
+    );
+    assert_eq!(eval_with_x("123 <= x", Value::Int(124)), Value::Bool(true));
+    assert_eq!(
+        eval_with_x("false < x", Value::Bool(true)),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval_with_x("x != 9.8", Value::Double(9.8)),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        eval_with_x(
+            "{'a':'b','c':'d'} != x",
+            Value::Map(vec![
+                (Value::String("c".to_owned()), Value::String("d".to_owned())),
+                (Value::String("a".to_owned()), Value::String("b".to_owned())),
+            ])
+        ),
+        Value::Bool(false)
+    );
+    assert_eq!(eval_with_x("x == null", Value::Null), Value::Bool(true));
+    assert_eq!(
+        eval_with_x(
+            "[1, 2] == x",
+            Value::List(vec![Value::Int(2), Value::Int(1)])
+        ),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        eval_with_x("'abcd' >= x", Value::String("abc".to_owned())),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval_with_x("999u == x", Value::Uint(1000)),
+        Value::Bool(false)
+    );
+
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Null);
+    let error = env
+        .compile("null < x")
+        .unwrap()
+        .eval(&activation)
+        .unwrap_err();
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(error.errors()[0].message().contains("no such overload"));
+}
+
+#[test]
 fn evals_membership_selectors_and_string_receiver_methods() {
     let env = Env::default();
     let mut activation = Activation::new();

@@ -26,16 +26,17 @@ The project room is ready for human review under the
 | `project-room/02_inventory/unsupported_probe_summary.md` | Probe evidence for unsupported cases. |
 | `project-room/02_inventory/promotion_candidate_slices.md` | Candidate conformance promotion sections. |
 | `project-room/02_inventory/capability_envelope_inputs.md` | Capability matrix against CEL spec and reference implementations. |
-| `project-room/02_inventory/first_candidate_comparisons_bound_case_pack.md` | Exact upstream evidence for the recommended first promotion candidate. |
+| `project-room/02_inventory/first_candidate_comparisons_bound_case_pack.md` | Exact upstream evidence for the completed first promotion candidate. |
 | `project-room/99_review/room_consistency_audit.md` | Internal consistency and verification audit. |
 
 ## Current Verified Baseline
 
-- Conformance audit: `689` pass, `1765` unsupported.
+- Conformance audit: `699` pass, `1755` unsupported.
 - Manifest drift: none detected.
-- Source code changes: none.
+- Source code changes: `comparisons/bound` was promoted during the current
+  implementation slice.
 - Room source policy: pointer-only; no copied source trees retained.
-- First concrete post-review candidate: `comparisons/bound`, 10 cases.
+- Completed first post-review candidate: `comparisons/bound`, 10 cases. Next compact candidates are comparison literal-ordering sections.
 
 ## Decision Needed
 

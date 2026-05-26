@@ -8,7 +8,6 @@ not a bulk-promotion plan.
 
 | Candidate section | Feature | Would-pass cases | Suggested slice posture |
 |---|---|---:|---|
-| `comparisons/bound` | `comparisons` | 10 | Best first candidate: small, exercises bound values plus current comparison/equality semantics. |
 | `comparisons/gt_literal` | `comparisons` | 24 | Good standalone numeric-ordering slice. |
 | `comparisons/gte_literal` | `comparisons` | 25 | Good standalone numeric-ordering slice. |
 | `comparisons/lt_literal` | `comparisons` | 25 | Good standalone numeric-ordering slice. |
@@ -19,22 +18,23 @@ not a bulk-promotion plan.
 | `fp_math/fp_math` | `fp_math` | 29 | Medium slice; should be checked carefully for NaN, infinities, signed zero, and overflow expectations before promotion. |
 | `string_ext/type_errors` | `string_ext` | 18 | Error-shape slice only; should not imply string extension functions are implemented. |
 
-## Recommended First Promotion Candidate
+## Recently Promoted Candidate
 
-`comparisons/bound` is the safest first implementation slice after room review:
+`comparisons/bound` was promoted after room review. It should no longer be
+treated as an unsupported would-pass candidate.
 
-- It is only 10 cases.
-- It belongs to a feature group already partially implemented.
-- The current native executor already matches the upstream expected results.
-- It should require tests and manifest promotion rather than new evaluator
-  behavior.
+## Recommended Next Promotion Candidates
 
-Promotion still requires:
+The next compact candidates are the remaining comparison literal-ordering
+sections:
 
-1. Add spec-derived Rust tests that express the intended behavior.
-2. Promote only the selected manifest case IDs from `unsupported` to `pass`.
-3. Add per-case assertions to `native_runner.rs`.
-4. Run the full verification loop.
+- `comparisons/gt_literal` (24 cases)
+- `comparisons/gte_literal` (25 cases)
+- `comparisons/lt_literal` (25 cases)
+- `comparisons/lte_literal` (24 cases)
+
+Promotion still requires spec-derived Rust tests, manifest updates, per-case
+native runner assertions, and the normal verification loop.
 
 ## Candidate Source Files
 
