@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        723
+        748
     );
 
     for case_id in [
@@ -80,6 +80,31 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "comparisons/gt_literal/gt_dyn_big_double_uint",
         "comparisons/gt_literal/not_gt_dyn_big_double_int",
         "comparisons/gt_literal/not_gt_dyn_small_double_int",
+        "comparisons/gte_literal/gte_dyn_int_uint",
+        "comparisons/gte_literal/gte_dyn_int_double",
+        "comparisons/gte_literal/gte_dyn_uint_int",
+        "comparisons/gte_literal/gte_dyn_uint_double",
+        "comparisons/gte_literal/gte_dyn_double_int",
+        "comparisons/gte_literal/gte_dyn_double_uint",
+        "comparisons/gte_literal/not_gte_dyn_int_uint",
+        "comparisons/gte_literal/not_gte_dyn_int_double",
+        "comparisons/gte_literal/not_gte_dyn_uint_int",
+        "comparisons/gte_literal/not_gte_dyn_uint_double",
+        "comparisons/gte_literal/not_gte_dyn_double_int",
+        "comparisons/gte_literal/not_gte_dyn_double_uint",
+        "comparisons/gte_literal/not_gte_dyn_int_big_uint",
+        "comparisons/gte_literal/not_gte_dyn_small_int_uint",
+        "comparisons/gte_literal/gte_dyn_int_big_lossy_double",
+        "comparisons/gte_literal/not_gte_dyn_int_big_double",
+        "comparisons/gte_literal/gte_dyn_int_small_lossy_double_equal",
+        "comparisons/gte_literal/gte_dyn_int_small_lossy_double_greater",
+        "comparisons/gte_literal/gte_dyn_uint_small_int",
+        "comparisons/gte_literal/gte_dyn_big_uint_int",
+        "comparisons/gte_literal/gte_dyn_uint_small_double",
+        "comparisons/gte_literal/not_gte_dyn_uint_big_double",
+        "comparisons/gte_literal/gte_dyn_big_double_uint",
+        "comparisons/gte_literal/gte_dyn_big_double_int",
+        "comparisons/gte_literal/gte_dyn_small_double_int",
     ] {
         assert_eq!(
             report.cases.get(case_id),

@@ -108,31 +108,6 @@ comparisons/eq_wrapper/eq_uint64_empty	third_party/cel-spec/tests/simple/testdat
 comparisons/eq_wrapper/eq_uint64_not_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 27" }]
 comparisons/eq_wrapper/eq_uint64_proto2_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 12" }]
 comparisons/eq_wrapper/eq_uint64_proto3_null	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	parse_or_syntax_gap	[CelError { kind: Parse, message: "unexpected input at byte 12" }]
-comparisons/gte_literal/gte_dyn_big_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_big_double_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_big_uint_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_double_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_int_big_lossy_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_int_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_int_small_lossy_double_equal	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_int_small_lossy_double_greater	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_int_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_small_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_uint_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_uint_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_uint_small_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/gte_dyn_uint_small_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_double_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_int_big_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_int_big_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_int_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_int_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_small_int_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_uint_big_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_uint_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
-comparisons/gte_literal/not_gte_dyn_uint_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/lt_literal/lt_dyn_double_int	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/lt_literal/lt_dyn_double_uint	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass
 comparisons/lt_literal/lt_dyn_int_big_lossy_double	third_party/cel-spec/tests/simple/testdata/comparisons.textproto	comparisons	would_pass

@@ -8,7 +8,6 @@ not a bulk-promotion plan.
 
 | Candidate section | Feature | Would-pass cases | Suggested slice posture |
 |---|---|---:|---|
-| `comparisons/gte_literal` | `comparisons` | 25 | Good standalone numeric-ordering slice. |
 | `comparisons/lt_literal` | `comparisons` | 25 | Good standalone numeric-ordering slice. |
 | `comparisons/lte_literal` | `comparisons` | 24 | Good standalone numeric-ordering slice. |
 | `conversions/identity` | `conversions` | 2 | Very small conversion smoke slice. |
@@ -19,16 +18,15 @@ not a bulk-promotion plan.
 
 ## Recently Promoted Candidate
 
-`comparisons/bound` and `comparisons/gt_literal` dynamic numeric cases were
-promoted after room review. They should no longer be treated as unsupported
-would-pass candidates.
+`comparisons/bound`, `comparisons/gt_literal`, and `comparisons/gte_literal`
+dynamic numeric cases were promoted after room review. They should no longer be
+treated as unsupported would-pass candidates.
 
 ## Recommended Next Promotion Candidates
 
 The next compact candidates are the remaining comparison literal-ordering
 sections:
 
-- `comparisons/gte_literal` (25 cases)
 - `comparisons/lt_literal` (25 cases)
 - `comparisons/lte_literal` (24 cases)
 
