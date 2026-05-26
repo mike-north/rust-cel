@@ -694,6 +694,12 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
     match name {
+        "bool" => eval_exactly_one_arg_outcome(name, args, activation)
+            .and_then_value(eval_bool_conversion),
+        "bytes" => eval_exactly_one_arg_outcome(name, args, activation)
+            .and_then_value(eval_bytes_conversion),
+        "double" => eval_exactly_one_arg_outcome(name, args, activation)
+            .and_then_value(eval_double_conversion),
         "dyn" => eval_exactly_one_arg_outcome(name, args, activation),
         "has" => eval_has(args, activation),
         "size" => {
@@ -709,6 +715,8 @@ fn eval_call(name: &str, args: &[Expr], activation: &Activation) -> EvalResult {
         "int" => {
             eval_exactly_one_arg_outcome(name, args, activation).and_then_value(eval_int_conversion)
         }
+        "string" => eval_exactly_one_arg_outcome(name, args, activation)
+            .and_then_value(eval_string_conversion),
         "uint" => eval_exactly_one_arg_outcome(name, args, activation)
             .and_then_value(eval_uint_conversion),
         _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
@@ -1157,9 +1165,13 @@ fn eval_int_conversion(value: Value) -> Result<Value> {
         Value::Int(value) => Ok(Value::Int(value)),
         Value::Uint(value) => i64::try_from(value)
             .map(Value::Int)
-            .map_err(|_| ErrorSet::eval("uint value does not fit int")),
+            .map_err(|_| ErrorSet::eval("range error: uint value does not fit int")),
         Value::Double(value) if double_fits_i64(value) => Ok(Value::Int(value as i64)),
-        Value::Double(_) => Err(ErrorSet::eval("double value does not fit int")),
+        Value::Double(_) => Err(ErrorSet::eval("range error: double value does not fit int")),
+        Value::String(value) => value
+            .parse::<i64>()
+            .map(Value::Int)
+            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
         other => Err(no_overload(format!("cannot convert {other:?} to int"))),
     }
 }
@@ -1169,15 +1181,72 @@ fn eval_uint_conversion(value: Value) -> Result<Value> {
         Value::Uint(value) => Ok(Value::Uint(value)),
         Value::Int(value) => u64::try_from(value)
             .map(Value::Uint)
-            .map_err(|_| ErrorSet::eval("negative int value does not fit uint")),
+            .map_err(|_| ErrorSet::eval("range error: negative int value does not fit uint")),
         Value::Double(value) if double_fits_u64(value) => Ok(Value::Uint(value as u64)),
-        Value::Double(_) => Err(ErrorSet::eval("double value does not fit uint")),
+        Value::Double(_) => Err(ErrorSet::eval(
+            "range error: double value does not fit uint",
+        )),
+        Value::String(value) => value
+            .parse::<u64>()
+            .map(Value::Uint)
+            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
         other => Err(no_overload(format!("cannot convert {other:?} to uint"))),
     }
 }
 
+// Primitive conversion functions mirror CEL's standard-library constructors:
+// identity on their own type, parse from strings where the spec allows it, and
+// raise value errors for range or encoding failures instead of no-overload.
+fn eval_bool_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Bool(value) => Ok(Value::Bool(value)),
+        Value::String(value) => match value.as_str() {
+            "1" | "t" | "T" | "true" | "TRUE" | "True" => Ok(Value::Bool(true)),
+            "0" | "f" | "F" | "false" | "FALSE" | "False" => Ok(Value::Bool(false)),
+            _ => Err(ErrorSet::eval(format!(
+                "Type conversion error: cannot convert string {value:?} to bool"
+            ))),
+        },
+        other => Err(no_overload(format!("cannot convert {other:?} to bool"))),
+    }
+}
+
+fn eval_bytes_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Bytes(value) => Ok(Value::Bytes(value)),
+        Value::String(value) => Ok(Value::Bytes(value.into_bytes())),
+        other => Err(no_overload(format!("cannot convert {other:?} to bytes"))),
+    }
+}
+
+fn eval_double_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Double(value) => Ok(Value::Double(value)),
+        Value::Int(value) => Ok(Value::Double(value as f64)),
+        Value::Uint(value) => Ok(Value::Double(value as f64)),
+        Value::String(value) => value
+            .parse::<f64>()
+            .map(Value::Double)
+            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
+        other => Err(no_overload(format!("cannot convert {other:?} to double"))),
+    }
+}
+
+fn eval_string_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::String(value) => Ok(Value::String(value)),
+        Value::Int(value) => Ok(Value::String(value.to_string())),
+        Value::Uint(value) => Ok(Value::String(value.to_string())),
+        Value::Double(value) => Ok(Value::String(value.to_string())),
+        Value::Bytes(value) => String::from_utf8(value)
+            .map(Value::String)
+            .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        other => Err(no_overload(format!("cannot convert {other:?} to string"))),
+    }
+}
+
 fn double_fits_i64(value: f64) -> bool {
-    value.is_finite() && ((i64::MIN as f64)..9_223_372_036_854_775_808.0).contains(&value)
+    value.is_finite() && value > i64::MIN as f64 && value < 9_223_372_036_854_775_808.0
 }
 
 fn double_fits_u64(value: f64) -> bool {

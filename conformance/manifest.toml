@@ -3241,170 +3241,170 @@ reason = "Covered by the native parser/evaluator bound-variable comparison slice
 [[case]]
 id = "conversions/bytes/string_empty"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bytes/string"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bytes/string_unicode"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bytes/string_unicode_vs_literal"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_zero"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_pos"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_min_exact"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_max_exact"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/int_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/uint_zero"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/uint_pos"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/uint_max_exact"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/uint_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_zero"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_zero_dec"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_neg_zero"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_no_dec"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_pos"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_exp_pos_pos"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_exp_pos_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_exp_neg_pos"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/double/string_exp_neg_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/dyn/dyn_heterogeneous_list"
@@ -3437,9 +3437,9 @@ reason = "Covered by the native parser/evaluator numeric conversion slice."
 [[case]]
 id = "conversions/int/uint_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/double_round_neg"
@@ -3479,44 +3479,44 @@ reason = "Covered by the native parser/evaluator numeric conversion slice."
 [[case]]
 id = "conversions/int/double_big_exact"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/double_big_precision"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/double_int_max_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/double_int_min_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/double_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/string"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/int/timestamp"
@@ -3528,58 +3528,58 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "conversions/string/int"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/uint"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/double"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/double_hard"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/bytes_unicode"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/string/bytes_invalid"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/type/bool"
@@ -3801,9 +3801,9 @@ reason = "Covered by the native parser/evaluator numeric conversion slice."
 [[case]]
 id = "conversions/uint/int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/uint/double"
@@ -3829,128 +3829,128 @@ reason = "Covered by the native parser/evaluator numeric conversion slice."
 [[case]]
 id = "conversions/uint/double_big_exact"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/uint/double_big_precision"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/uint/double_uint_max_range"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/uint/double_range_beyond_uint"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/uint/string"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_1"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_t"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_true_lowercase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_true_uppercase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_true_pascalcase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_0"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_f"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_false_lowercase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_false_uppercase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_false_pascalcase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_true_badcase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/bool/string_false_badcase"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/identity/bool"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/identity/int"
@@ -3969,23 +3969,23 @@ reason = "Covered by the native parser/evaluator numeric conversion slice."
 [[case]]
 id = "conversions/identity/double"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/identity/string"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/identity/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator primitive conversion slice."
 
 [[case]]
 id = "conversions/identity/duration"
@@ -9619,9 +9619,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "namespace/qualified/self_eval_qualified_lookup"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator qualified identifier resolution slice."
 
 [[case]]
 id = "namespace/namespace/self_eval_container_lookup"

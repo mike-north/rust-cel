@@ -13,12 +13,13 @@ for cases that are still `unsupported` in the real manifest.
 | Probe status | Count | Meaning |
 |---|---:|---|
 | `would_pass` | 0 | No currently unsupported cases matched the upstream expected result at the last probe refresh. |
-| `requires_checker_or_bindings` | 271 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 1232 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `requires_checker_or_bindings` | 384 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
+| `parse_or_syntax_gap` | 1057 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 
-No would-pass cases remain after the string extension search/replace/split/join promotion.
+No would-pass cases remain after the primitive conversion and namespace
+qualified-lookup promotion.
 
 ## Would-Pass Cases By Source
 
@@ -47,7 +48,8 @@ No source files currently have would-pass unsupported cases.
 
 ## Near-Term Use
 
-The prior `fp_math`, string extension scalar/value-error, and string extension
-search/replace/split/join slices have been promoted. The next conformance slice
-needs new parser, checker, binding, or runtime behavior before the probe will
-identify another promotion-only candidate.
+The prior `fp_math`, string extension scalar/value-error, string extension
+search/replace/split/join, primitive conversion, and namespace qualified-lookup
+slices have been promoted. The next conformance slice needs new parser,
+checker, binding, or runtime behavior before the probe will identify another
+promotion-only candidate.

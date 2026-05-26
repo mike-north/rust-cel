@@ -28,10 +28,13 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 951 pass, 1503 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 1013 pass, 1441 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`, `string`, `integer_math`, `fp_math`, and `fields`.
-- Partially passing groups include `comparisons`, `parser`, and `plumbing`.
-- Largest unsupported groups include `protobuf` 483, `dynamic` 226, `math_ext` 199, `proto2` 136, `string_ext` 126, `conversions` 94, `macros` 90, `proto3` 85, `enums` 85, `timestamps` 76, and `optionals` 70.
+- Partially passing groups include `comparisons`, `conversions`, `namespace`,
+  `parser`, `plumbing`, and `string_ext`.
+- Largest unsupported groups include `protobuf` 483, `dynamic` 226, `math_ext`
+  199, `proto2` 136, `string_ext` 126, `macros` 90, `proto3` 85, `enums` 85,
+  `timestamps` 76, `comparisons` 74, and `optionals` 70.
 - Current Rust implementation includes a parser and evaluator for a meaningful expression subset, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 

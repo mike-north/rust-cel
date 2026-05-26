@@ -348,21 +348,21 @@ fn evals_floating_point_math_from_cel_spec() {
 fn conversion_errors_reject_out_of_range_doubles() {
     let env = Env::default();
 
-    assert!(env
-        .compile("int(1e99)")
-        .unwrap()
-        .eval(&Activation::new())
-        .is_err());
-    assert!(env
-        .compile("uint(1e99)")
-        .unwrap()
-        .eval(&Activation::new())
-        .is_err());
-    assert!(env
-        .compile("uint(-1.0)")
-        .unwrap()
-        .eval(&Activation::new())
-        .is_err());
+    for source in [
+        "int(1e99)",
+        "int(9223372036854775807.0)",
+        "int(-9223372036854775808.0)",
+        "int(18446744073709551615.0)",
+        "uint(1e99)",
+        "uint(-1)",
+        "uint(-1.0)",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("range"),
+            "{source}: expected range error, got {error}"
+        );
+    }
 }
 
 #[test]
@@ -380,6 +380,15 @@ fn evals_numeric_conversions_from_cel_spec() {
         ("int(-7.9)", Value::Int(-7)),
         ("int(11.5)", Value::Int(11)),
         ("int(-3.5)", Value::Int(-3)),
+        (
+            "int(double(36028797018963968))",
+            Value::Int(36028797018963968),
+        ),
+        (
+            "int(double(36028797018963969))",
+            Value::Int(36028797018963968),
+        ),
+        ("int('987')", Value::Int(987)),
         ("uint(1729)", Value::Uint(1729)),
         (
             "uint(9223372036854775807)",
@@ -388,9 +397,97 @@ fn evals_numeric_conversions_from_cel_spec() {
         ("uint(3.14159265)", Value::Uint(3)),
         ("uint(1.9)", Value::Uint(1)),
         ("uint(25.5)", Value::Uint(25)),
+        (
+            "uint(double(36028797018963968u))",
+            Value::Uint(36028797018963968),
+        ),
+        (
+            "uint(double(36028797018963969u))",
+            Value::Uint(36028797018963968),
+        ),
+        ("uint('300')", Value::Uint(300)),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
     }
+}
+
+#[test]
+fn evals_primitive_conversions_from_cel_spec() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        ("bool(true)", Value::Bool(true)),
+        ("bool('1')", Value::Bool(true)),
+        ("bool('t')", Value::Bool(true)),
+        ("bool('true')", Value::Bool(true)),
+        ("bool('TRUE')", Value::Bool(true)),
+        ("bool('True')", Value::Bool(true)),
+        ("bool('0')", Value::Bool(false)),
+        ("bool('f')", Value::Bool(false)),
+        ("bool('false')", Value::Bool(false)),
+        ("bool('FALSE')", Value::Bool(false)),
+        ("bool('False')", Value::Bool(false)),
+        ("bytes('')", Value::Bytes(Vec::new())),
+        ("bytes('abc')", Value::Bytes(b"abc".to_vec())),
+        ("bytes('ÿ')", Value::Bytes(vec![0xc3, 0xbf])),
+        ("bytes('\\377') == b'\\377'", Value::Bool(false)),
+        ("bytes(b'abc')", Value::Bytes(b"abc".to_vec())),
+        ("double(0)", Value::Double(0.0)),
+        ("double(1000000000000)", Value::Double(1e12)),
+        ("double(-1000000000000000)", Value::Double(-1e15)),
+        (
+            "double(-9007199254740992)",
+            Value::Double(-9.007199254740992e15),
+        ),
+        (
+            "double(9007199254740992)",
+            Value::Double(9.007199254740992e15),
+        ),
+        (
+            "double(9223372036854775807)",
+            Value::Double(9.223_372_036_854_776e18),
+        ),
+        ("double(0u)", Value::Double(0.0)),
+        ("double(123u)", Value::Double(123.0)),
+        (
+            "double(9007199254740992u)",
+            Value::Double(9.007199254740992e15),
+        ),
+        (
+            "double(18446744073709551615u)",
+            Value::Double(1.844_674_407_370_955_2e19),
+        ),
+        ("double('0')", Value::Double(0.0)),
+        ("double('0.0')", Value::Double(0.0)),
+        ("double('123')", Value::Double(123.0)),
+        ("double('123.456')", Value::Double(123.456)),
+        ("double('-987.654')", Value::Double(-987.654)),
+        ("double('6.02214e23')", Value::Double(6.02214e23)),
+        ("double('1.38e-23')", Value::Double(1.38e-23)),
+        ("double('-84.32e7')", Value::Double(-8.432e8)),
+        ("double('-5.43e-21')", Value::Double(-5.43e-21)),
+        ("double(5.5)", Value::Double(5.5)),
+        ("string(123)", Value::String("123".to_owned())),
+        ("string(-456)", Value::String("-456".to_owned())),
+        ("string(9876u)", Value::String("9876".to_owned())),
+        ("string(123.456)", Value::String("123.456".to_owned())),
+        ("string(-4.5e-3)", Value::String("-0.0045".to_owned())),
+        ("string(b'abc')", Value::String("abc".to_owned())),
+        ("string(b'\\303\\277')", Value::String("ÿ".to_owned())),
+        ("string('hello')", Value::String("hello".to_owned())),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    assert_double_bits(&env, "double('-0.0')", -0.0);
+
+    for source in ["bool('TrUe')", "bool('FaLsE')"] {
+        assert!(
+            eval_error(&env, source).contains("Type conversion error"),
+            "{source}"
+        );
+    }
+    assert!(eval_error(&env, "string(b'\\000\\xff')").contains("invalid UTF-8"));
 }
 
 #[test]
@@ -752,6 +849,16 @@ fn evals_map_has_and_quoted_field_selectors_from_cel_spec() {
 #[test]
 fn evals_qualified_identifier_resolution_from_cel_spec() {
     let env = Env::default();
+
+    let mut namespace_qualified = Activation::new();
+    namespace_qualified.insert("x.y", Value::Bool(true));
+    assert_eq!(
+        env.compile("x.y")
+            .unwrap()
+            .eval(&namespace_qualified)
+            .unwrap(),
+        Value::Bool(true)
+    );
 
     let mut qualified = Activation::new();
     qualified.insert("a.b.c", Value::String("yeah".to_owned()));
