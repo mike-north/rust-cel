@@ -136,6 +136,7 @@ pub(crate) fn eval_expr_result_with_container(
 struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
+    locals: Option<&'a BTreeMap<String, ActivationBinding>>,
 }
 
 impl<'a> EvalContext<'a> {
@@ -143,7 +144,24 @@ impl<'a> EvalContext<'a> {
         Self {
             activation,
             container,
+            locals: None,
         }
+    }
+
+    fn with_locals(
+        activation: &'a Activation,
+        container: &'a str,
+        locals: &'a BTreeMap<String, ActivationBinding>,
+    ) -> Self {
+        Self {
+            activation,
+            container,
+            locals: Some(locals),
+        }
+    }
+
+    fn local_binding(&self, name: &str) -> Option<&'a ActivationBinding> {
+        self.locals.and_then(|locals| locals.get(name))
     }
 }
 
@@ -198,9 +216,11 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 }
 
 fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
+    if let Some(binding) = context.local_binding(name) {
+        return binding_outcome(binding);
+    }
     match lookup_identifier(name, context) {
-        Some(ActivationBinding::Value(value)) => EvalResult::Value(value.clone()),
-        Some(ActivationBinding::Unknown(unknown)) => EvalResult::Unknown(unknown.clone()),
+        Some(binding) => binding_outcome(binding),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -214,8 +234,7 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
 
 fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     match context.activation.get_binding(name) {
-        Some(ActivationBinding::Value(value)) => EvalResult::Value(value.clone()),
-        Some(ActivationBinding::Unknown(unknown)) => EvalResult::Unknown(unknown.clone()),
+        Some(binding) => binding_outcome(binding),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -223,6 +242,13 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
                     "unknown variable; undeclared reference to '{name}' (in container '')"
                 )))
             }),
+    }
+}
+
+fn binding_outcome(binding: &ActivationBinding) -> EvalResult {
+    match binding {
+        ActivationBinding::Value(value) => EvalResult::Value(value.clone()),
+        ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
     }
 }
 
@@ -842,6 +868,15 @@ fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
 
 fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalResult> {
     let path = select_path(expr)?;
+    if !select_path_starts_absolute(expr) {
+        if let Some(binding) = context.local_binding(&path[0]) {
+            let mut outcome = binding_outcome(binding);
+            for field in &path[1..] {
+                outcome = eval_select_outcome(outcome, field);
+            }
+            return Some(outcome);
+        }
+    }
     // CEL resolves dotted identifiers by the longest activation prefix before
     // falling back to field selection on the resolved value.
     for prefix_len in (1..=path.len()).rev() {
@@ -862,6 +897,14 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         return Some(EvalResult::Value(value));
     }
     None
+}
+
+fn select_path_starts_absolute(expr: &Expr) -> bool {
+    match expr {
+        Expr::AbsoluteIdent(_) => true,
+        Expr::Select { target, .. } => select_path_starts_absolute(target),
+        _ => false,
+    }
 }
 
 fn select_path(expr: &Expr) -> Option<Vec<String>> {
@@ -1091,6 +1134,14 @@ fn eval_receiver_call_outcome(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    if is_supported_comprehension_receiver(name) {
+        return match target {
+            EvalResult::Value(target) => eval_comprehension_receiver(target, name, args, context),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => validate_comprehension_args(name, args)
+                .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
+        };
+    }
     match target {
         EvalResult::Value(target) => eval_receiver_call(target, name, args, context),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -1116,6 +1167,490 @@ fn eval_unknown_receiver_call(
             EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
         }
         Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn is_supported_comprehension_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "exists"
+            | "all"
+            | "exists_one"
+            | "existsOne"
+            | "filter"
+            | "map"
+            | "transformList"
+            | "transformMap"
+    )
+}
+
+#[derive(Debug, Clone, Copy)]
+enum QuantifierKind {
+    Exists,
+    All,
+    ExistsOne,
+}
+
+enum ComprehensionSpec<'a> {
+    Quantifier {
+        kind: QuantifierKind,
+        key_var: Option<&'a str>,
+        value_var: &'a str,
+        predicate: &'a Expr,
+    },
+    Filter {
+        var: &'a str,
+        predicate: &'a Expr,
+    },
+    Map {
+        var: &'a str,
+        predicate: Option<&'a Expr>,
+        transform: &'a Expr,
+    },
+    TransformList {
+        key_var: &'a str,
+        value_var: &'a str,
+        predicate: Option<&'a Expr>,
+        transform: &'a Expr,
+    },
+    TransformMap {
+        key_var: &'a str,
+        value_var: &'a str,
+        predicate: Option<&'a Expr>,
+        transform: &'a Expr,
+    },
+}
+
+type MacroBindings = Vec<(String, Value)>;
+type MacroIterationItem = (MacroBindings, Value);
+
+fn validate_comprehension_args(name: &str, args: &[Expr]) -> Result<()> {
+    parse_comprehension_args(name, args).map(|_| ())
+}
+
+fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<ComprehensionSpec<'a>> {
+    match name {
+        "exists" | "all" | "exists_one" | "existsOne" => {
+            let kind = match name {
+                "exists" => QuantifierKind::Exists,
+                "all" => QuantifierKind::All,
+                "exists_one" | "existsOne" => QuantifierKind::ExistsOne,
+                _ => unreachable!("comprehension receiver name was matched above"),
+            };
+            match args {
+                [value_var, predicate] => Ok(ComprehensionSpec::Quantifier {
+                    kind,
+                    key_var: None,
+                    value_var: macro_variable_name(value_var)?,
+                    predicate,
+                }),
+                [key_var, value_var, predicate] => Ok(ComprehensionSpec::Quantifier {
+                    kind,
+                    key_var: Some(macro_variable_name(key_var)?),
+                    value_var: macro_variable_name(value_var)?,
+                    predicate,
+                }),
+                _ => Err(ErrorSet::eval(format!(
+                    "{name} expects either two or three macro arguments"
+                ))),
+            }
+        }
+        "filter" => match args {
+            [var, predicate] => Ok(ComprehensionSpec::Filter {
+                var: macro_variable_name(var)?,
+                predicate,
+            }),
+            _ => Err(ErrorSet::eval("filter expects two macro arguments")),
+        },
+        "map" => match args {
+            [var, transform] => Ok(ComprehensionSpec::Map {
+                var: macro_variable_name(var)?,
+                predicate: None,
+                transform,
+            }),
+            [var, predicate, transform] => Ok(ComprehensionSpec::Map {
+                var: macro_variable_name(var)?,
+                predicate: Some(predicate),
+                transform,
+            }),
+            _ => Err(ErrorSet::eval(
+                "map expects either two or three macro arguments",
+            )),
+        },
+        "transformList" => match args {
+            [key_var, value_var, transform] => Ok(ComprehensionSpec::TransformList {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: None,
+                transform,
+            }),
+            [key_var, value_var, predicate, transform] => Ok(ComprehensionSpec::TransformList {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: Some(predicate),
+                transform,
+            }),
+            _ => Err(ErrorSet::eval(
+                "transformList expects either three or four macro arguments",
+            )),
+        },
+        "transformMap" => match args {
+            [key_var, value_var, transform] => Ok(ComprehensionSpec::TransformMap {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: None,
+                transform,
+            }),
+            [key_var, value_var, predicate, transform] => Ok(ComprehensionSpec::TransformMap {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: Some(predicate),
+                transform,
+            }),
+            _ => Err(ErrorSet::eval(
+                "transformMap expects either three or four macro arguments",
+            )),
+        },
+        _ => Err(ErrorSet::eval(format!("unbound receiver function: {name}"))),
+    }
+}
+
+fn macro_variable_name(expr: &Expr) -> Result<&str> {
+    match expr {
+        Expr::Ident(name) => Ok(name),
+        _ => Err(ErrorSet::eval(
+            "macro variable argument must be an identifier",
+        )),
+    }
+}
+
+fn eval_comprehension_receiver(
+    target: Value,
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let spec = match parse_comprehension_args(name, args) {
+        Ok(spec) => spec,
+        Err(error) => return EvalResult::Error(error),
+    };
+    match spec {
+        ComprehensionSpec::Quantifier {
+            kind,
+            key_var,
+            value_var,
+            predicate,
+        } => eval_quantifier_macro(&target, kind, key_var, value_var, predicate, context),
+        ComprehensionSpec::Filter { var, predicate } => {
+            eval_filter_macro(&target, var, predicate, context)
+        }
+        ComprehensionSpec::Map {
+            var,
+            predicate,
+            transform,
+        } => eval_map_macro(&target, var, predicate, transform, context),
+        ComprehensionSpec::TransformList {
+            key_var,
+            value_var,
+            predicate,
+            transform,
+        } => eval_transform_list_macro(&target, key_var, value_var, predicate, transform, context),
+        ComprehensionSpec::TransformMap {
+            key_var,
+            value_var,
+            predicate,
+            transform,
+        } => eval_transform_map_macro(&target, key_var, value_var, predicate, transform, context),
+    }
+}
+
+fn eval_quantifier_macro(
+    target: &Value,
+    kind: QuantifierKind,
+    key_var: Option<&str>,
+    value_var: &str,
+    predicate: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let bindings = match iteration_bindings(target, key_var, value_var) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut true_count = 0usize;
+    let mut deferred_error = None;
+    let mut deferred_unknown = None;
+
+    for binding in bindings {
+        match eval_bool_with_bindings(predicate, context, &binding) {
+            BoolOutcome::Bool(true) => match kind {
+                QuantifierKind::Exists => return EvalResult::Value(Value::Bool(true)),
+                QuantifierKind::All | QuantifierKind::ExistsOne => true_count += 1,
+            },
+            BoolOutcome::Bool(false) => {
+                if matches!(kind, QuantifierKind::All) {
+                    return EvalResult::Value(Value::Bool(false));
+                }
+            }
+            BoolOutcome::Error(error) => {
+                deferred_error.get_or_insert(error);
+            }
+            BoolOutcome::Unknown(unknown) => merge_optional_unknown(&mut deferred_unknown, unknown),
+        }
+    }
+
+    match kind {
+        QuantifierKind::Exists => finish_or_macro(false, deferred_error, deferred_unknown),
+        QuantifierKind::All => finish_and_macro(true, deferred_error, deferred_unknown),
+        QuantifierKind::ExistsOne => {
+            if let Some(error) = deferred_error {
+                EvalResult::Error(error)
+            } else if let Some(unknown) = deferred_unknown {
+                EvalResult::Unknown(unknown)
+            } else {
+                EvalResult::Value(Value::Bool(true_count == 1))
+            }
+        }
+    }
+}
+
+fn finish_or_macro(
+    default: bool,
+    deferred_error: Option<ErrorSet>,
+    deferred_unknown: Option<UnknownSet>,
+) -> EvalResult {
+    if let Some(unknown) = deferred_unknown {
+        EvalResult::Unknown(unknown)
+    } else if let Some(error) = deferred_error {
+        EvalResult::Error(error)
+    } else {
+        EvalResult::Value(Value::Bool(default))
+    }
+}
+
+fn finish_and_macro(
+    default: bool,
+    deferred_error: Option<ErrorSet>,
+    deferred_unknown: Option<UnknownSet>,
+) -> EvalResult {
+    if let Some(unknown) = deferred_unknown {
+        EvalResult::Unknown(unknown)
+    } else if let Some(error) = deferred_error {
+        EvalResult::Error(error)
+    } else {
+        EvalResult::Value(Value::Bool(default))
+    }
+}
+
+fn eval_filter_macro(
+    target: &Value,
+    var: &str,
+    predicate: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let items = match single_var_iteration_items(target, var) {
+        Ok(items) => items,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut selected = Vec::new();
+    for (bindings, value) in items {
+        match eval_bool_with_bindings(predicate, context, &bindings) {
+            BoolOutcome::Bool(true) => selected.push(value),
+            BoolOutcome::Bool(false) => {}
+            BoolOutcome::Error(error) => return EvalResult::Error(error),
+            BoolOutcome::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    EvalResult::Value(Value::List(selected))
+}
+
+fn eval_map_macro(
+    target: &Value,
+    var: &str,
+    predicate: Option<&Expr>,
+    transform: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let items = match single_var_iteration_items(target, var) {
+        Ok(items) => items,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut mapped = Vec::new();
+    for (bindings, _) in items {
+        match macro_filter_allows(predicate, context, &bindings) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(outcome) => return outcome,
+        }
+        match eval_outcome_with_bindings(transform, context, &bindings) {
+            EvalResult::Value(value) => mapped.push(value),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    EvalResult::Value(Value::List(mapped))
+}
+
+fn eval_transform_list_macro(
+    target: &Value,
+    key_var: &str,
+    value_var: &str,
+    predicate: Option<&Expr>,
+    transform: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let bindings = match iteration_bindings(target, Some(key_var), value_var) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut mapped = Vec::new();
+    for binding in bindings {
+        match macro_filter_allows(predicate, context, &binding) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(outcome) => return outcome,
+        }
+        match eval_outcome_with_bindings(transform, context, &binding) {
+            EvalResult::Value(value) => mapped.push(value),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    EvalResult::Value(Value::List(mapped))
+}
+
+fn eval_transform_map_macro(
+    target: &Value,
+    key_var: &str,
+    value_var: &str,
+    predicate: Option<&Expr>,
+    transform: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let Value::Map(entries) = target else {
+        return EvalResult::Error(no_overload("transformMap receiver must be a map"));
+    };
+    let mut mapped = Vec::with_capacity(entries.len());
+    for (key, value) in entries {
+        let bindings = vec![
+            (key_var.to_owned(), key.clone()),
+            (value_var.to_owned(), value.clone()),
+        ];
+        match macro_filter_allows(predicate, context, &bindings) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(outcome) => return outcome,
+        }
+        match eval_outcome_with_bindings(transform, context, &bindings) {
+            EvalResult::Value(value) => mapped.push((key.clone(), value)),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    EvalResult::Value(Value::Map(mapped))
+}
+
+fn macro_filter_allows(
+    predicate: Option<&Expr>,
+    context: EvalContext<'_>,
+    bindings: &[(String, Value)],
+) -> std::result::Result<bool, EvalResult> {
+    match predicate {
+        Some(predicate) => match eval_bool_with_bindings(predicate, context, bindings) {
+            BoolOutcome::Bool(value) => Ok(value),
+            BoolOutcome::Error(error) => Err(EvalResult::Error(error)),
+            BoolOutcome::Unknown(unknown) => Err(EvalResult::Unknown(unknown)),
+        },
+        None => Ok(true),
+    }
+}
+
+fn eval_bool_with_bindings(
+    expr: &Expr,
+    context: EvalContext<'_>,
+    bindings: &[(String, Value)],
+) -> BoolOutcome {
+    let locals = merged_locals(context, bindings);
+    eval_bool_expr(
+        expr,
+        EvalContext::with_locals(context.activation, context.container, &locals),
+    )
+}
+
+fn eval_outcome_with_bindings(
+    expr: &Expr,
+    context: EvalContext<'_>,
+    bindings: &[(String, Value)],
+) -> EvalResult {
+    let locals = merged_locals(context, bindings);
+    eval_outcome(
+        expr,
+        EvalContext::with_locals(context.activation, context.container, &locals),
+    )
+}
+
+fn merged_locals(
+    context: EvalContext<'_>,
+    bindings: &[(String, Value)],
+) -> BTreeMap<String, ActivationBinding> {
+    let mut locals = context.locals.cloned().unwrap_or_default();
+    for (name, value) in bindings {
+        locals.insert(name.clone(), ActivationBinding::Value(value.clone()));
+    }
+    locals
+}
+
+fn iteration_bindings(
+    target: &Value,
+    key_var: Option<&str>,
+    value_var: &str,
+) -> Result<Vec<MacroBindings>> {
+    match target {
+        Value::List(values) => values
+            .iter()
+            .enumerate()
+            .map(|(index, value)| {
+                let mut bindings = Vec::with_capacity(if key_var.is_some() { 2 } else { 1 });
+                if let Some(key_var) = key_var {
+                    let index = i64::try_from(index)
+                        .map_err(|_| ErrorSet::eval("list index does not fit in int"))?;
+                    bindings.push((key_var.to_owned(), Value::Int(index)));
+                }
+                bindings.push((value_var.to_owned(), value.clone()));
+                Ok(bindings)
+            })
+            .collect(),
+        Value::Map(entries) => Ok(entries
+            .iter()
+            .map(|(key, value)| {
+                if let Some(key_var) = key_var {
+                    vec![
+                        (key_var.to_owned(), key.clone()),
+                        (value_var.to_owned(), value.clone()),
+                    ]
+                } else {
+                    vec![(value_var.to_owned(), key.clone())]
+                }
+            })
+            .collect()),
+        other => Err(no_overload(format!(
+            "comprehension receiver must be a list or map, got {other:?}"
+        ))),
+    }
+}
+
+fn single_var_iteration_items(target: &Value, var: &str) -> Result<Vec<MacroIterationItem>> {
+    match target {
+        Value::List(values) => Ok(values
+            .iter()
+            .map(|value| (vec![(var.to_owned(), value.clone())], value.clone()))
+            .collect()),
+        Value::Map(entries) => Ok(entries
+            .iter()
+            .map(|(key, _)| (vec![(var.to_owned(), key.clone())], key.clone()))
+            .collect()),
+        other => Err(no_overload(format!(
+            "comprehension receiver must be a list or map, got {other:?}"
+        ))),
     }
 }
 

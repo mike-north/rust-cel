@@ -259,6 +259,102 @@ fn logical_operators_follow_cel_unknown_precedence_rules() {
 }
 
 #[test]
+fn evals_cel_spec_comprehension_macros() {
+    let env = Env::default();
+
+    // These cases mirror cel-spec macros.textproto and macros2.textproto. They
+    // pin CEL's comprehension-style receiver macros before the evaluator grows
+    // a canonical macro-expansion AST.
+    for (source, expected) in [
+        ("[1, 2, 3].exists(e, e == 2)", Value::Bool(true)),
+        ("[1, 2, 3].exists(e, e > 3)", Value::Bool(false)),
+        ("[1, 2, 3].all(e, e > 0)", Value::Bool(true)),
+        ("[1, 2, 3].all(e, 6 / (2 - e) == 6)", Value::Bool(false)),
+        ("[6, 7, 8].exists_one(foo, foo % 5 == 2)", Value::Bool(true)),
+        (
+            "[0, 1, 2, 3, 4].filter(x, x % 2 == 1)",
+            Value::List(vec![Value::Int(1), Value::Int(3)]),
+        ),
+        (
+            "[2, 4, 6].map(n, n / 2)",
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]),
+        ),
+        (
+            "{'John': 'smart'}.map(key, key)",
+            Value::List(vec![Value::String("John".to_owned())]),
+        ),
+        (
+            "['signer'].filter(signer, ['artifact'].all(artifact, true))",
+            Value::List(vec![Value::String("signer".to_owned())]),
+        ),
+        (
+            "[1, 2, 3].exists(i, v, i == 1 && v == 2)",
+            Value::Bool(true),
+        ),
+        ("[1, 2, 3].all(i, v, i == 0 || v == 1)", Value::Bool(false)),
+        ("[5, 7, 8].existsOne(i, v, v % 5 == i)", Value::Bool(true)),
+        (
+            "[2, 4, 6].transformList(i, v, v / 2 + i)",
+            Value::List(vec![Value::Int(1), Value::Int(3), Value::Int(5)]),
+        ),
+        (
+            "{'foo': 'bar'}.transformMap(k, v, k + v)",
+            Value::Map(vec![(
+                Value::String("foo".to_owned()),
+                Value::String("foobar".to_owned()),
+            )]),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    let namespaced = Env::builder().with_container("com.example").build();
+    let mut activation = Activation::new();
+    activation.insert("com.example.y", Value::Int(42));
+    activation.insert("y", Value::String("global".to_owned()));
+    activation.insert("y.z", Value::String("global.z".to_owned()));
+    assert_eq!(
+        namespaced
+            .compile("[0].exists(y, y == 0)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        namespaced
+            .compile("['local'].exists(y, .y == 'global')")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        namespaced
+            .compile("[{'z': 'local'}].exists(y, .y.z == 'global.z')")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    for source in [
+        "[1, 2, 3].exists(e, e / 0 == 17)",
+        "[3, 2, 1, 0].exists_one(n, 12 / n > 1)",
+        "[2, 1, 0].map(n, 4 / n)",
+        "[3, 2, 1, 0].filter(n, 12 / n > 4)",
+        "[1, 2, 3].all(i, v, v / i != 17)",
+        "{'foo': 2, 'bar': 1, 'baz': 0}.transformMap(k, v, 4 / v)",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("divide by zero"),
+            "{source}: expected divide by zero, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
     let env = Env::default();
     let mut activation = Activation::new();

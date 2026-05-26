@@ -7591,632 +7591,632 @@ reason = "Covered by the native parser/evaluator core slice for conditionals, lo
 [[case]]
 id = "macros/exists/list_elem_all_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_elem_some_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_elem_none_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_elem_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_elem_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_elem_exists_error"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/not_map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/map_key_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists/map_key_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_all_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_some_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_none_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_error_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_elem_error_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/all/map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_one_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_one_false"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_none"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_one"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_many"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_all"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/list_no_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/exists_one/map_one"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/map/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/map/list_one"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/map/list_many"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/map/list_error"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/map/map_extract_keys"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_one_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_one_false"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_none"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_some"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_all"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/list_no_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/filter/map_filter_keys"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/nested/filter_all"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros/nested/all_all"
 source = "third_party/cel-spec/tests/simple/testdata/macros.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_all_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_some_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_none_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_elem_exists_error"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/not_map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/map_key_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/exists/map_key_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_all_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_some_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_none_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_type_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_type_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_type_error_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_error_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_elem_error_exhaustive"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/all/map_key"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_one_true"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_one_false"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_none"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_one"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_many"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_all"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/list_no_shortcircuit"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/existsOne/map_one"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/empty_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/one"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/one_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/many"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/many_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/error"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformList/error_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/empty"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/empty_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/one"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/one_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/many"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/many_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/error"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "macros2/transformMap/error_filter"
 source = "third_party/cel-spec/tests/simple/testdata/macros2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["macros"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "math_ext/greatest_int_result/unary_negative"
@@ -9649,65 +9649,65 @@ reason = "Covered by the native parser/evaluator absolute namespace resolution s
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_disambiguation"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_parse_only"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_selector"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_selector_parse_only"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_namespaced_selector"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_namespaced_selector_parse_only"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_namespaced_selector_disambiguation"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "namespace/namespace_shadowing/comprehension_shadowing_nesting"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the CEL comprehension receiver macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "network_ext/ip_type/parse_ipv4"

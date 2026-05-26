@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `1596` pass, `858` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `1596` pass, `858` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `179` requires checker/bindings, `679` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `1695` pass, `759` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `1695` pass, `759` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `179` requires checker/bindings, `580` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric and primitive conversion, CEL type reflection, namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension type-error, string extension scalar/value-error, strings.quote, strings.format, timestamp/duration runtime, string extension search/replace/split/join, numeric receiver string-extension type-errors, floating-point math, math extension, map presence, quoted map field, qualified identifier resolution, and explicit message literal/object field promotion work; rerun for the live worktree state before drafting. |
+| Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric and primitive conversion, CEL type reflection, namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension type-error, string extension scalar/value-error, strings.quote, strings.format, timestamp/duration runtime, string extension search/replace/split/join, numeric receiver string-extension type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map field, qualified identifier resolution, and explicit message literal/object field promotion work; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -52,7 +52,7 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `1596` pass and `858` unsupported.
+3. The current audit baseline of `1695` pass and `759` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive
@@ -60,7 +60,7 @@ corrects:
    encoder extension, string extension type-error, string extension
    scalar/value-error, strings.quote, strings.format, timestamp/duration
    runtime, string extension search/replace/split/join, numeric receiver
-   string-extension type-errors, floating-point math, math extension, map
+   string-extension type-errors, receiver comprehension macros, floating-point math, math extension, map
    presence, quoted map field, qualified identifier resolution, explicit
    message literal, object field, `has()` object presence, parse whitespace,
    and parse line-comment promotions.

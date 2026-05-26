@@ -28,18 +28,18 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 1596 pass, 858 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 1695 pass, 759 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `fields`,
-  `encoders_ext`, `conversions`, `timestamps`, and `string_ext`.
-- Partially passing groups include `comparisons`, `namespace`,
-  `parser`, `plumbing`, `protobuf`, `dynamic`, `proto2`, `proto3`, and
-  `wrappers`.
+  `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`, and
+  `namespace`.
+- Partially passing groups include `comparisons`, `parser`, `plumbing`,
+  `protobuf`, `dynamic`, `proto2`, `proto3`, and `wrappers`.
 - Largest unsupported groups include `protobuf` 382, `dynamic` 178, `proto2`
-  106, `macros` 90, `enums` 85, `optionals` 70, `network_ext` 69, `proto3` 64,
-  `checker`/`type_deduction` 47 each, `comparisons` 41, `block_ext` 37,
-  and `wrappers` 34.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
+  106, `enums` 85, `optionals` 70, `network_ext` 69, `proto3` 64,
+  `checker`/`type_deduction` 47 each, `comparisons` 41, `block_ext` 37, and
+  `wrappers` 34.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, receiver-style comprehension macros, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
@@ -55,7 +55,7 @@ This is a working outline, not the final deliverable.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Finish current core-expression gaps before large protobuf work.
-   - Complete remaining `parser`, `comparisons`, `namespace`, and `plumbing` unsupported cases where they do not require checker/protobuf infrastructure.
+   - Complete remaining `parser`, `comparisons`, and `plumbing` unsupported cases where they do not require checker/protobuf infrastructure.
    - Keep slices small and fully verified.
 
 4. Design checker and canonical AST compatibility.
@@ -69,8 +69,8 @@ This is a working outline, not the final deliverable.
 6. Add protobuf and host data integration.
    - Define descriptor/type-provider strategy, message value representation, enum/object/type values, field selection, wrappers, well-known types, and dynamic JSON/protobuf adaptation.
 
-7. Add macros, comprehensions, optionals, extensions, and advanced libraries.
-   - Macro expansion and comprehension execution should follow checker/runtime architecture rather than being bolted onto the current parser.
+7. Add optionals, extensions, and advanced libraries.
+   - Canonical macro expansion should still be revisited with the checker/AST architecture even though the native runner now covers the current macro corpus through receiver-style runtime evaluation.
 
 ## Preliminary Testing Plan Shape
 

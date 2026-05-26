@@ -6,14 +6,11 @@ third_party/cel-spec/tests/simple/testdata/optionals.textproto	0	0	70	70	0.0
 third_party/cel-spec/tests/simple/testdata/network_ext.textproto	0	0	69	69	0.0
 third_party/cel-spec/tests/simple/testdata/proto3.textproto	21	0	64	85	24.7
 third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	0	0	47	47	0.0
-third_party/cel-spec/tests/simple/testdata/macros2.textproto	0	0	46	46	0.0
-third_party/cel-spec/tests/simple/testdata/macros.textproto	0	0	44	44	0.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	365	0	41	406	89.9
 third_party/cel-spec/tests/simple/testdata/block_ext.textproto	0	0	37	37	0.0
 third_party/cel-spec/tests/simple/testdata/wrappers.textproto	2	0	34	36	5.6
 third_party/cel-spec/tests/simple/testdata/parse.textproto	200	0	19	219	91.3
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	0	0	18	18	0.0
-third_party/cel-spec/tests/simple/testdata/namespace.textproto	5	0	9	14	35.7
 third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	0	0	8	8	0.0
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	4	0	1	5	80.0
 third_party/cel-spec/tests/simple/testdata/basic.textproto	43	0	0	43	100.0
@@ -24,7 +21,10 @@ third_party/cel-spec/tests/simple/testdata/fp_math.textproto	30	0	0	30	100.0
 third_party/cel-spec/tests/simple/testdata/integer_math.textproto	64	0	0	64	100.0
 third_party/cel-spec/tests/simple/testdata/lists.textproto	39	0	0	39	100.0
 third_party/cel-spec/tests/simple/testdata/logic.textproto	30	0	0	30	100.0
+third_party/cel-spec/tests/simple/testdata/macros.textproto	44	0	0	44	100.0
+third_party/cel-spec/tests/simple/testdata/macros2.textproto	46	0	0	46	100.0
 third_party/cel-spec/tests/simple/testdata/math_ext.textproto	199	0	0	199	100.0
+third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
 third_party/cel-spec/tests/simple/testdata/string.textproto	51	0	0	51	100.0
 third_party/cel-spec/tests/simple/testdata/string_ext.textproto	216	0	0	216	100.0
 third_party/cel-spec/tests/simple/testdata/timestamps.textproto	76	0	0	76	100.0

@@ -9,8 +9,9 @@ not a bulk-promotion plan.
 No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
-literal/object field, CEL string format, timestamp/duration runtime, and
-numeric receiver string-extension type-error promotions.
+literal/object field, CEL string format, timestamp/duration runtime, numeric
+receiver string-extension type-error, and comprehension receiver macro
+promotions.
 
 ## Recently Promoted Candidate
 
@@ -27,7 +28,8 @@ The primitive and timestamp/duration conversion cases are now complete; remainin
 
 `namespace/qualified/self_eval_qualified_lookup` was promoted after the
 qualified-identifier evaluator test was extended to cover the exact upstream
-fixture shape. Comprehension namespace resolution remains unsupported.
+fixture shape. Comprehension namespace resolution is now promoted as part of
+the receiver macro slice.
 
 `encoders_ext` is now complete after adding qualified-function dispatch for
 `base64.encode` and `base64.decode`, including unpadded decode support.
@@ -67,7 +69,8 @@ disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
-numeric receiver string-extension type-error candidates have been cleared.
+numeric receiver string-extension type-error, and comprehension receiver macro
+candidates have been cleared.
 There are no remaining promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
