@@ -9,7 +9,7 @@ not a bulk-promotion plan.
 No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, and explicit message
-literal/object field, and CEL string format promotions.
+literal/object field, and CEL string format and timestamp/duration runtime promotions.
 
 ## Recently Promoted Candidate
 
@@ -22,7 +22,7 @@ unsupported would-pass candidates.
 `conversions/int`, `conversions/string`, `conversions/type`, remaining
 `conversions/uint`, `conversions/bool`, and primitive `conversions/identity`
 cases were also promoted after focused spec-derived tests. Unsupported
-conversion cases now remain only for timestamp and duration values.
+The primitive and timestamp/duration conversion cases are now complete; remaining conversion-like failures live under protobuf/default-value feature groups.
 
 `namespace/qualified/self_eval_qualified_lookup` was promoted after the
 qualified-identifier evaluator test was extended to cover the exact upstream
@@ -35,8 +35,7 @@ fixture shape. Comprehension namespace resolution remains unsupported.
 coverage only. `charAt`, ASCII casing, `substring`, `trim`, `reverse`, and the
 matching string extension value-error cases were promoted after focused
 spec-derived tests. `indexOf`, `lastIndexOf`, `replace`, `split`, `join`, and
-their matching search value-error cases were promoted next. `strings.quote` is now promoted. Broader string
-extension formatting functions remain unsupported.
+their matching search value-error cases were promoted next. `strings.quote` is now promoted. Timestamp/duration-dependent formatting cases are now promoted; remaining string extension gaps are parser/runtime edge cases.
 
 `fp_math/fp_math` was promoted after focused tests for double arithmetic,
 IEEE-754 overflow, underflow, signed zero, and the canonical double modulus
@@ -54,7 +53,7 @@ literal cases that only depend on explicitly initialized fields.
 `string_ext/format` is now mostly promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
-errors. Remaining format gaps are timestamp and duration dependent.
+errors. The timestamp/duration runtime slice cleared the remaining format cases that only depended on CEL well-known time values.
 
 ## Recommended Next Promotion Candidates
 
@@ -63,7 +62,7 @@ namespace qualified lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, and explicit message
-literal/object field, and CEL string format candidates have been cleared.
+literal/object field, CEL string format, and timestamp/duration runtime candidates have been cleared.
 There are no remaining promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

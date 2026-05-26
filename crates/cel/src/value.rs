@@ -20,6 +20,28 @@ pub enum Value {
     String(String),
     /// CEL bytes value.
     Bytes(Vec<u8>),
+    /// CEL timestamp value, stored in protobuf `Timestamp` shape.
+    ///
+    /// `seconds` is the UTC Unix epoch offset and `nanos` is the non-negative
+    /// fractional second component. Range validation is performed by the
+    /// evaluator constructors that create timestamp values.
+    Timestamp {
+        /// Seconds since 1970-01-01T00:00:00Z.
+        seconds: i64,
+        /// Nanoseconds within the second.
+        nanos: u32,
+    },
+    /// CEL duration value, stored in protobuf `Duration` shape.
+    ///
+    /// `seconds` and `nanos` are normalized with matching signs when both are
+    /// non-zero. Evaluator helpers use the total-nanosecond interpretation for
+    /// equality, ordering, and arithmetic.
+    Duration {
+        /// Whole seconds in the duration.
+        seconds: i64,
+        /// Fractional nanoseconds in the duration.
+        nanos: i32,
+    },
     /// CEL list value.
     List(Vec<Value>),
     /// CEL map value, preserving insertion order until equality semantics are
@@ -54,6 +76,26 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         }
         (Value::String(left), Value::String(right)) => left == right,
         (Value::Bytes(left), Value::Bytes(right)) => left == right,
+        (
+            Value::Timestamp {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Timestamp {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => left_seconds == right_seconds && left_nanos == right_nanos,
+        (
+            Value::Duration {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Duration {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => left_seconds == right_seconds && left_nanos == right_nanos,
         (Value::Type(left), Value::Type(right)) => left == right,
         (
             Value::Object {

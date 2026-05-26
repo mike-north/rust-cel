@@ -980,10 +980,9 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/eq_literal/not_eq_dyn_duration_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "comparisons/eq_literal/not_eq_dyn_int_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
@@ -1025,10 +1024,9 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/eq_literal/not_eq_dyn_timestamp_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "comparisons/eq_literal/not_eq_list_elem_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
@@ -3521,10 +3519,9 @@ reason = "Covered by the native parser/evaluator primitive conversion slice."
 [[case]]
 id = "conversions/int/timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "conversions/string/int"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
@@ -3990,17 +3987,15 @@ reason = "Covered by the native parser/evaluator primitive conversion slice."
 [[case]]
 id = "conversions/identity/duration"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "conversions/identity/timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/conversions.textproto"
-status = "unsupported"
+status = "pass"
 features = ["conversions"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "dynamic/int32/literal"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
@@ -14778,31 +14773,27 @@ reason = "Covered by the CEL string format extension slice; native probe matched
 [[case]]
 id = "string_ext/format/timestamp support for string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/duration support for string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/list support for string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/map support for string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/map support (all key types)"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
@@ -14890,17 +14881,15 @@ reason = "Covered by the CEL string format extension slice; native probe matched
 [[case]]
 id = "string_ext/format/dyntype support for timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/dyntype support for duration"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/dyntype support for lists"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
@@ -14911,10 +14900,9 @@ reason = "Covered by the CEL string format extension slice; native probe matched
 [[case]]
 id = "string_ext/format/dyntype support for maps"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format/string substitution in a string variable"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
@@ -15058,10 +15046,9 @@ reason = "Covered by the CEL string format extension slice; native probe matched
 [[case]]
 id = "string_ext/format_errors/duration substitution not allowed with decimal clause"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "string_ext/format_errors/string substitution not allowed with octal clause"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
@@ -15429,535 +15416,459 @@ reason = "Covered by the native parser/evaluator string extension scalar receive
 [[case]]
 id = "timestamps/timestamp_conversions/toInt_timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_conversions/toString_timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_conversions/toString_timestamp_nanos"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_conversions/toType_timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_conversions/type_comparison"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_conversions/toString_duration"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_conversions/toType_duration"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_conversions/type_comparison"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getDate"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getDayOfMonth"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getDayOfWeek"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getDayOfYear"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getFullYear"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getHours"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getMilliseconds"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getMinutes"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getMonth"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors/getSeconds"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDate"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfMonth_name_pos"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfMonth_numerical_pos"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfMonth_numerical_neg"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfMonth_name_neg"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfWeek"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getDayOfYear"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getFullYear"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getHours"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getMinutes"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getMonth"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_selectors_tz/getSeconds"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_equality/eq_same"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_equality/eq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_equality/neq_same"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_equality/neq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_equality/eq_same"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_equality/eq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_equality/neq_same"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_equality/neq_diff"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/add_duration_to_time"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/add_time_to_duration"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/add_duration_to_duration"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/add_time_to_duration_nanos_negative"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/add_time_to_duration_nanos_positive"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/subtract_duration_from_time"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/subtract_time_from_time"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_arithmetic/subtract_duration_from_duration"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/leq_timestamp_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/leq_timestamp_false"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/leq_duration_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/leq_duration_false"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/less_timestamp_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/less_duration_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/geq_timestamp_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/geq_timestamp_false"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/geq_duration_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/geq_duration_false"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/greater_timestamp_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/comparisons/greater_duration_true"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_converters/get_hours"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_converters/get_milliseconds"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_converters/get_minutes"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_converters/get_seconds"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/from_string_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/from_string_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/add_duration_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/add_duration_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/add_duration_nanos_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/add_duration_nanos_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/sub_time_duration_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/timestamp_range/sub_time_duration_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/from_string_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/from_string_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/add_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/add_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/sub_under"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "timestamps/duration_range/sub_over"
 source = "third_party/cel-spec/tests/simple/testdata/timestamps.textproto"
-status = "unsupported"
+status = "pass"
 features = ["timestamps"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by the CEL timestamp/duration runtime slice; native probe matched the upstream CEL spec expected result before promotion."
 [[case]]
 id = "type_deductions/constant_literals/bool"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"

@@ -324,6 +324,7 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
         pb::value::value::Kind::StringValue(value) => Some(Value::String(value.clone())),
         pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.clone())),
         pb::value::value::Kind::TypeValue(value) => Some(Value::Type(value.clone())),
+        pb::value::value::Kind::ObjectValue(value) => value_from_any(value),
         pb::value::value::Kind::ListValue(list) => list
             .values
             .iter()
@@ -343,6 +344,58 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
             .map(Value::Map),
         _ => None,
     }
+}
+
+fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
+    match value.type_url.as_str() {
+        "type.googleapis.com/google.protobuf.Duration" => {
+            let (seconds, nanos) = decode_seconds_nanos_message(&value.value)?;
+            Some(Value::Duration { seconds, nanos })
+        }
+        "type.googleapis.com/google.protobuf.Timestamp" => {
+            let (seconds, nanos) = decode_seconds_nanos_message(&value.value)?;
+            u32::try_from(nanos)
+                .ok()
+                .map(|nanos| Value::Timestamp { seconds, nanos })
+        }
+        _ => None,
+    }
+}
+
+fn decode_seconds_nanos_message(bytes: &[u8]) -> Option<(i64, i32)> {
+    let mut index = 0usize;
+    let mut seconds = 0i64;
+    let mut nanos = 0i32;
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field = key >> 3;
+        let wire_type = key & 0x07;
+        if wire_type != 0 {
+            return None;
+        }
+        let value = read_varint(bytes, &mut index)?;
+        match field {
+            1 => seconds = value as i64,
+            2 => nanos = value as i32,
+            _ => {}
+        }
+    }
+    Some((seconds, nanos))
+}
+
+fn read_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {
+    let mut shift = 0u32;
+    let mut value = 0u64;
+    while *index < bytes.len() && shift < 64 {
+        let byte = bytes[*index];
+        *index += 1;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+        shift += 7;
+    }
+    None
 }
 
 fn parse_simple_test_file_metadata(
@@ -592,7 +645,68 @@ fn parse_any_type_url_block(chars: &[char], start: usize) -> Option<(String, usi
     }
 
     let type_url = chars[start + 1..close_bracket].iter().collect::<String>();
-    Some((format!("type_url: \"{type_url}\""), index))
+    let body = chars[open_brace + 1..index - 1].iter().collect::<String>();
+    let replacement = well_known_any_replacement(&type_url, &body)
+        .unwrap_or_else(|| format!("type_url: \"{type_url}\""));
+    Some((replacement, index))
+}
+
+fn well_known_any_replacement(type_url: &str, body: &str) -> Option<String> {
+    match type_url {
+        "type.googleapis.com/google.protobuf.Duration"
+        | "type.googleapis.com/google.protobuf.Timestamp" => {
+            let seconds = parse_int_field(body, "seconds").unwrap_or(0);
+            let nanos = parse_int_field(body, "nanos").unwrap_or(0);
+            let bytes = encode_seconds_nanos_message(seconds, nanos);
+            Some(format!(
+                "type_url: \"{type_url}\" value: \"{}\"",
+                escape_textproto_bytes(&bytes)
+            ))
+        }
+        _ => None,
+    }
+}
+
+fn parse_int_field(body: &str, name: &str) -> Option<i64> {
+    if let Some(index) = body.find(name) {
+        let after_name = &body[index + name.len()..];
+        let after_colon = after_name.trim_start().strip_prefix(':')?.trim_start();
+        let end = after_colon
+            .find(|ch: char| !(ch == '-' || ch == '+' || ch.is_ascii_digit()))
+            .unwrap_or(after_colon.len());
+        if end > 0 {
+            return after_colon[..end].parse::<i64>().ok();
+        }
+    }
+    None
+}
+
+fn encode_seconds_nanos_message(seconds: i64, nanos: i64) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    if seconds != 0 {
+        encode_varint(1 << 3, &mut bytes);
+        encode_varint(seconds as u64, &mut bytes);
+    }
+    if nanos != 0 {
+        encode_varint(2 << 3, &mut bytes);
+        encode_varint(nanos as u64, &mut bytes);
+    }
+    bytes
+}
+
+fn encode_varint(mut value: u64, bytes: &mut Vec<u8>) {
+    while value >= 0x80 {
+        bytes.push((value as u8 & 0x7f) | 0x80);
+        value >>= 7;
+    }
+    bytes.push(value as u8);
+}
+
+fn escape_textproto_bytes(bytes: &[u8]) -> String {
+    bytes
+        .iter()
+        .map(|byte| format!("\\{byte:03o}"))
+        .collect::<String>()
 }
 
 fn open_special_frame(line: &str, stack: &mut Vec<Frame>) -> bool {
@@ -873,6 +987,59 @@ section {
             Some(ExpectedResult::Unknown(expr_ids)) if expr_ids == &[2, 1, 2]
         ));
         assert!(test.bindings.is_empty());
+        assert!(test.unsupported_bindings.is_empty());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_preserves_well_known_duration_object_bindings() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-duration-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("timestamps.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "timestamps"
+section {
+  name: "duration_converters"
+  test {
+    name: "get_milliseconds"
+    expr: "x.getMilliseconds()"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.Duration] {
+              seconds: 123
+              nanos: 321456789
+            }
+          }
+        }
+      }
+    }
+    value: { int64_value: 321 }
+  }
+}
+"#,
+        )
+        .expect("duration textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("duration textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert_eq!(
+            test.bindings["x"],
+            Value::Duration {
+                seconds: 123,
+                nanos: 321_456_789,
+            }
+        );
         assert!(test.unsupported_bindings.is_empty());
 
         let _ = std::fs::remove_dir_all(root);

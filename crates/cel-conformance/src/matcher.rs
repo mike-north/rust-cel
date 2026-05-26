@@ -68,6 +68,20 @@ pub enum ConformanceValue {
     String(String),
     /// CEL bytes.
     Bytes(Vec<u8>),
+    /// CEL timestamp.
+    Timestamp {
+        /// Seconds since 1970-01-01T00:00:00Z.
+        seconds: i64,
+        /// Nanoseconds within the second.
+        nanos: u32,
+    },
+    /// CEL duration.
+    Duration {
+        /// Whole seconds in the duration.
+        seconds: i64,
+        /// Fractional nanoseconds in the duration.
+        nanos: i32,
+    },
     /// CEL list.
     List(Vec<ConformanceValue>),
     /// CEL map. Entry ordering is ignored by conformance equality.
@@ -93,6 +107,8 @@ impl From<Value> for ConformanceValue {
             Value::Double(value) => Self::Double(value),
             Value::String(value) => Self::String(value),
             Value::Bytes(value) => Self::Bytes(value),
+            Value::Timestamp { seconds, nanos } => Self::Timestamp { seconds, nanos },
+            Value::Duration { seconds, nanos } => Self::Duration { seconds, nanos },
             Value::List(values) => Self::List(values.into_iter().map(Self::from).collect()),
             Value::Map(entries) => Self::Map(
                 entries
@@ -226,6 +242,26 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
         }
         (ConformanceValue::String(left), ConformanceValue::String(right)) => left == right,
         (ConformanceValue::Bytes(left), ConformanceValue::Bytes(right)) => left == right,
+        (
+            ConformanceValue::Timestamp {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            ConformanceValue::Timestamp {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => left_seconds == right_seconds && left_nanos == right_nanos,
+        (
+            ConformanceValue::Duration {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            ConformanceValue::Duration {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => left_seconds == right_seconds && left_nanos == right_nanos,
         (ConformanceValue::Type(left), ConformanceValue::Type(right)) => left == right,
         (ConformanceValue::List(left), ConformanceValue::List(right)) => {
             left.len() == right.len()

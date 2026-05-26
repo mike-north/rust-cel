@@ -1583,6 +1583,130 @@ fn octal_byte_escapes_require_three_digits_and_byte_range() {
     );
 }
 
+#[test]
+fn evals_cel_spec_timestamp_duration_core_clauses() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        (
+            "int(timestamp('2009-02-13T23:31:30Z'))",
+            Value::Int(1_234_567_890),
+        ),
+        (
+            "string(timestamp('9999-12-31T23:59:59.999999999Z'))",
+            Value::String("9999-12-31T23:59:59.999999999Z".to_owned()),
+        ),
+        (
+            "type(timestamp('2009-02-13T23:31:30Z'))",
+            Value::Type("google.protobuf.Timestamp".to_owned()),
+        ),
+        (
+            "timestamp(timestamp(1000000000)) == timestamp(1000000000)",
+            Value::Bool(true),
+        ),
+        (
+            "google.protobuf.Timestamp == type(timestamp('2009-02-13T23:31:30Z'))",
+            Value::Bool(true),
+        ),
+        (
+            "string(duration('1000000s'))",
+            Value::String("1000000s".to_owned()),
+        ),
+        (
+            "type(duration('1000000s'))",
+            Value::Type("google.protobuf.Duration".to_owned()),
+        ),
+        (
+            "google.protobuf.Duration == type(duration('1000000s'))",
+            Value::Bool(true),
+        ),
+        (
+            "timestamp('2009-02-13T23:31:30Z').getDayOfMonth()",
+            Value::Int(12),
+        ),
+        (
+            "timestamp('2009-02-13T23:31:30Z').getDayOfWeek('UTC')",
+            Value::Int(5),
+        ),
+        (
+            "timestamp('2009-02-13T23:31:30Z').getHours('02:00')",
+            Value::Int(1),
+        ),
+        (
+            "duration('10000s').getHours()",
+            Value::Int(2),
+        ),
+        (
+            "duration('3730s').getMinutes()",
+            Value::Int(62),
+        ),
+        (
+            "timestamp('2009-02-13T23:00:00Z') + duration('240s') == timestamp('2009-02-13T23:04:00Z')",
+            Value::Bool(true),
+        ),
+        (
+            "timestamp('2009-02-13T23:31:00Z') - timestamp('2009-02-13T23:29:00Z') == duration('120s')",
+            Value::Bool(true),
+        ),
+        (
+            "duration('200s') < duration('300s')",
+            Value::Bool(true),
+        ),
+        (
+            "duration('60s') == duration('3600s')",
+            Value::Bool(false),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    for source in [
+        "timestamp('0000-01-01T00:00:00Z')",
+        "timestamp('9999-12-31T23:59:59.999999999Z') + duration('1ns')",
+        "timestamp('9999-12-31T23:59:59Z') - timestamp('0001-01-01T00:00:00Z')",
+        "duration('320000000000s')",
+        "duration('200000000000s') + duration('200000000000s')",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("range"),
+            "{source}: expected range error, got {error:?}"
+        );
+    }
+}
+
+#[test]
+fn evals_cel_spec_timestamp_duration_formatting_clauses() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        (
+            "'%s'.format([timestamp('2023-02-03T23:31:20Z')])",
+            Value::String("2023-02-03T23:31:20Z".to_owned()),
+        ),
+        (
+            "'%s'.format([duration('6347s')])",
+            Value::String("6347s".to_owned()),
+        ),
+        (
+            "'%s'.format([[\"abc\", 3.14, null, [9, 8, 7, 6], timestamp('2023-02-03T23:31:20Z')]])",
+            Value::String("[abc, 3.14, null, [9, 8, 7, 6], 2023-02-03T23:31:20Z]".to_owned()),
+        ),
+        (
+            "'%s'.format([{'key1': 'xyz', 'key2': duration('7200s'), 'key3': 2.71828, 'key4': true, 'key5': null}])",
+            Value::String("{key1: xyz, key2: 7200s, key3: 2.71828, key4: true, key5: null}".to_owned()),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    let error = eval_error(&env, "'%d'.format([duration('123s')])");
+    assert!(
+        error.contains("was given google.protobuf.Duration"),
+        "expected duration type in format error, got {error:?}"
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

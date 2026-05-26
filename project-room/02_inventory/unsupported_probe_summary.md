@@ -13,8 +13,8 @@ for cases that are still `unsupported` in the real manifest.
 | Probe status | Count | Meaning |
 |---|---:|---|
 | `would_pass` | 0 | No currently unsupported cases matched the upstream expected result at the last probe refresh. |
-| `requires_checker_or_bindings` | 182 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 774 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `requires_checker_or_bindings` | 179 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
+| `parse_or_syntax_gap` | 688 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 
@@ -22,7 +22,7 @@ No would-pass cases remain after the primitive conversion, CEL type reflection,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal, object field selection, `has()` object presence, parse
-whitespace/comment, and CEL string format promotions.
+whitespace/comment, and CEL string format and timestamp/duration runtime promotions.
 
 ## Would-Pass Cases By Source
 
@@ -54,6 +54,6 @@ No source files currently have would-pass unsupported cases.
 The prior `fp_math`, `math_ext`, string extension scalar/value-error, string
 extension search/replace/split/join, strings.quote, strings.format, primitive
 conversion, CEL type reflection, namespace qualified-lookup, base64 encoder
-extension, and explicit message literal/object field slices have been promoted.
+extension, explicit message literal/object field, and timestamp/duration runtime slices have been promoted.
 The next conformance slice needs new parser, checker, binding, or runtime
 behavior before the probe will identify another promotion-only candidate.

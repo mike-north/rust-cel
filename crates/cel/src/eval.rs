@@ -7,11 +7,22 @@
 use std::collections::BTreeMap;
 
 use base64::{engine::general_purpose, Engine as _};
+use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
+use chrono_tz::Tz as ChronoTz;
 use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{ErrorSet, Result, UnknownSet, Value};
+
+const NANOS_PER_SECOND: i128 = 1_000_000_000;
+const NANOS_PER_MILLISECOND: i128 = 1_000_000;
+const TIMESTAMP_MIN_SECONDS: i64 = -62_135_596_800;
+const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
+// CEL conformance bounds durations to +/-10,000 365-day years. This is
+// narrower than protobuf's JSON duration range and is what makes subtracting
+// the minimum timestamp from the maximum timestamp a range error.
+const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 
 /// Variable bindings supplied at evaluation time.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -284,7 +295,7 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
         BinaryOp::Ge => compare_values(left, right, |ordering| ordering.is_ge()),
         BinaryOp::In => eval_in(left, right),
         BinaryOp::Add => eval_add(left, right),
-        BinaryOp::Sub => eval_int_uint_double_op(left, right, NumericOp::Subtract),
+        BinaryOp::Sub => eval_subtract(left, right),
         BinaryOp::Mul => eval_int_uint_double_op(left, right, NumericOp::Multiply),
         BinaryOp::Div => eval_div(left, right),
         BinaryOp::Rem => eval_rem(left, right),
@@ -506,6 +517,35 @@ fn merge_unknown_sets(left: UnknownSet, right: UnknownSet) -> UnknownSet {
 
 fn eval_add(left: Value, right: Value) -> Result<Value> {
     match (left, right) {
+        (
+            Value::Timestamp { seconds, nanos },
+            Value::Duration {
+                seconds: d_seconds,
+                nanos: d_nanos,
+            },
+        )
+        | (
+            Value::Duration {
+                seconds: d_seconds,
+                nanos: d_nanos,
+            },
+            Value::Timestamp { seconds, nanos },
+        ) => make_timestamp_total(
+            timestamp_total_nanos(seconds, nanos) + duration_total_nanos(d_seconds, d_nanos),
+        ),
+        (
+            Value::Duration {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Duration {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => make_duration_total(
+            duration_total_nanos(left_seconds, left_nanos)
+                + duration_total_nanos(right_seconds, right_nanos),
+        ),
         (Value::String(mut left), Value::String(right)) => {
             left.push_str(&right);
             Ok(Value::String(left))
@@ -519,6 +559,47 @@ fn eval_add(left: Value, right: Value) -> Result<Value> {
             Ok(Value::List(left))
         }
         (left, right) => eval_int_uint_double_op(left, right, NumericOp::Add),
+    }
+}
+
+fn eval_subtract(left: Value, right: Value) -> Result<Value> {
+    match (left, right) {
+        (
+            Value::Timestamp { seconds, nanos },
+            Value::Duration {
+                seconds: d_seconds,
+                nanos: d_nanos,
+            },
+        ) => make_timestamp_total(
+            timestamp_total_nanos(seconds, nanos) - duration_total_nanos(d_seconds, d_nanos),
+        ),
+        (
+            Value::Timestamp {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Timestamp {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => make_duration_total(
+            timestamp_total_nanos(left_seconds, left_nanos)
+                - timestamp_total_nanos(right_seconds, right_nanos),
+        ),
+        (
+            Value::Duration {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Duration {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => make_duration_total(
+            duration_total_nanos(left_seconds, left_nanos)
+                - duration_total_nanos(right_seconds, right_nanos),
+        ),
+        (left, right) => eval_int_uint_double_op(left, right, NumericOp::Subtract),
     }
 }
 
@@ -639,6 +720,28 @@ fn compare_values(
         (Value::Bool(left), Value::Bool(right)) => left.cmp(right),
         (Value::String(left), Value::String(right)) => left.cmp(right),
         (Value::Bytes(left), Value::Bytes(right)) => left.cmp(right),
+        (
+            Value::Timestamp {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Timestamp {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => timestamp_total_nanos(*left_seconds, *left_nanos)
+            .cmp(&timestamp_total_nanos(*right_seconds, *right_nanos)),
+        (
+            Value::Duration {
+                seconds: left_seconds,
+                nanos: left_nanos,
+            },
+            Value::Duration {
+                seconds: right_seconds,
+                nanos: right_nanos,
+            },
+        ) => duration_total_nanos(*left_seconds, *left_nanos)
+            .cmp(&duration_total_nanos(*right_seconds, *right_nanos)),
         (Value::Double(left), Value::Double(right)) => left
             .partial_cmp(right)
             .ok_or_else(|| no_overload("cannot order NaN values"))?,
@@ -755,6 +858,9 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         }
         return Some(outcome);
     }
+    if let Some(value) = type_denotation(&path.join(".")) {
+        return Some(EvalResult::Value(value));
+    }
     None
 }
 
@@ -823,6 +929,8 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_double_conversion)
         }
         "dyn" => eval_exactly_one_arg_outcome(name, args, context),
+        "duration" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(eval_duration_conversion),
         "has" => eval_has(args, context),
         "size" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| match value {
@@ -839,6 +947,8 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "string" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_string_conversion)
         }
+        "timestamp" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(eval_timestamp_conversion),
         "type" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_type_reflect)
         }
@@ -947,6 +1057,8 @@ fn type_denotation(name: &str) -> Option<Value> {
             | "list"
             | "map"
             | "type"
+            | "google.protobuf.Duration"
+            | "google.protobuf.Timestamp"
     )
     .then(|| Value::Type(name.to_owned()))
 }
@@ -1008,7 +1120,10 @@ fn eval_unknown_receiver_call(
 }
 
 fn is_supported_receiver(name: &str) -> bool {
-    is_supported_string_receiver(name) || matches!(name, "join")
+    is_supported_string_receiver(name)
+        || is_supported_timestamp_receiver(name)
+        || is_supported_duration_receiver(name)
+        || matches!(name, "join")
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -1032,6 +1147,29 @@ fn is_supported_string_receiver(name: &str) -> bool {
     )
 }
 
+fn is_supported_timestamp_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "getDate"
+            | "getDayOfMonth"
+            | "getDayOfWeek"
+            | "getDayOfYear"
+            | "getFullYear"
+            | "getHours"
+            | "getMilliseconds"
+            | "getMinutes"
+            | "getMonth"
+            | "getSeconds"
+    )
+}
+
+fn is_supported_duration_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "getHours" | "getMilliseconds" | "getMinutes" | "getSeconds"
+    )
+}
+
 fn eval_receiver_call(
     target: Value,
     name: &str,
@@ -1048,6 +1186,33 @@ fn eval_receiver_call(
             Err(error) => return EvalResult::Error(error),
         };
         match eval_string_receiver_method(&target, name, &args) {
+            Ok(value) => EvalResult::Value(value),
+            Err(error) => EvalResult::Error(error),
+        }
+    } else if is_supported_timestamp_receiver(name) || is_supported_duration_receiver(name) {
+        let args = match eval_receiver_args(args, context) {
+            Ok(ReceiverArgs::Values(args)) => args,
+            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+            Err(error) => return EvalResult::Error(error),
+        };
+        let result = match target {
+            Value::Timestamp { seconds, nanos } if is_supported_timestamp_receiver(name) => {
+                eval_timestamp_receiver_method(seconds, nanos, name, &args)
+            }
+            Value::Duration { seconds, nanos } if is_supported_duration_receiver(name) => {
+                eval_duration_receiver_method(seconds, nanos, name, &args)
+            }
+            Value::Timestamp { .. } => Err(no_overload(format!(
+                "{name} receiver method is not defined for timestamps"
+            ))),
+            Value::Duration { .. } => Err(no_overload(format!(
+                "{name} receiver method is not defined for durations"
+            ))),
+            other => Err(no_overload(format!(
+                "{name} receiver must be a timestamp or duration, got {other:?}"
+            ))),
+        };
+        match result {
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
         }
@@ -1096,6 +1261,13 @@ fn eval_receiver_args(
 fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     if is_supported_string_receiver(name) {
         validate_string_receiver_args(name, args)
+    } else if is_supported_timestamp_receiver(name) {
+        validate_timestamp_receiver_args(name, args)
+    } else if is_supported_duration_receiver(name) {
+        match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        }
     } else if name == "join" {
         match args {
             [] | [Value::String(_)] => Ok(()),
@@ -1186,6 +1358,17 @@ fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     }
 }
 
+fn validate_timestamp_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    match args {
+        [] => Ok(()),
+        [Value::String(_)] => Ok(()),
+        [other] => Err(no_overload(format!(
+            "{name} timezone argument must be a string, got {other:?}"
+        ))),
+        _ => Err(no_overload(format!("{name} expects zero or one argument"))),
+    }
+}
+
 fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Result<Value> {
     validate_string_receiver_args(name, args)?;
     match name {
@@ -1226,6 +1409,57 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
         }
         _ => unreachable!("string receiver method is known before evaluation"),
     }
+}
+
+fn eval_timestamp_receiver_method(
+    seconds: i64,
+    nanos: u32,
+    name: &str,
+    args: &[Value],
+) -> Result<Value> {
+    validate_timestamp_receiver_args(name, args)?;
+    let datetime = timestamp_datetime(seconds, nanos)?;
+    let parts = match args {
+        [] => timestamp_parts(datetime),
+        [Value::String(timezone)] => timestamp_parts_with_timezone(datetime, timezone)?,
+        _ => unreachable!("timestamp receiver arguments are validated before evaluation"),
+    };
+    let value = match name {
+        "getDate" => parts.day as i64,
+        "getDayOfMonth" => parts.day as i64 - 1,
+        "getDayOfWeek" => parts.weekday_sunday0 as i64,
+        "getDayOfYear" => parts.ordinal as i64 - 1,
+        "getFullYear" => parts.year as i64,
+        "getHours" => parts.hour as i64,
+        "getMilliseconds" => parts.millisecond as i64,
+        "getMinutes" => parts.minute as i64,
+        "getMonth" => parts.month as i64 - 1,
+        "getSeconds" => parts.second as i64,
+        _ => unreachable!("timestamp receiver method is known before evaluation"),
+    };
+    Ok(Value::Int(value))
+}
+
+fn eval_duration_receiver_method(
+    seconds: i64,
+    nanos: i32,
+    name: &str,
+    args: &[Value],
+) -> Result<Value> {
+    if !args.is_empty() {
+        return Err(no_overload(format!("{name} expects no arguments")));
+    }
+    let total_nanos = duration_total_nanos(seconds, nanos);
+    let value = match name {
+        "getHours" => total_nanos / (3_600 * NANOS_PER_SECOND),
+        "getMinutes" => total_nanos / (60 * NANOS_PER_SECOND),
+        "getSeconds" => total_nanos / NANOS_PER_SECOND,
+        "getMilliseconds" => (total_nanos % NANOS_PER_SECOND).abs() / NANOS_PER_MILLISECOND,
+        _ => unreachable!("duration receiver method is known before evaluation"),
+    };
+    i64::try_from(value)
+        .map(Value::Int)
+        .map_err(|_| ErrorSet::eval("range error: duration selector result out of range"))
 }
 
 fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
@@ -1427,6 +1661,8 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
         Value::String(value) => Ok(value.clone()),
         Value::Bytes(value) => String::from_utf8(value.clone())
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        Value::Timestamp { seconds, nanos } => format_timestamp(*seconds, *nanos),
+        Value::Duration { seconds, nanos } => Ok(format_duration(*seconds, *nanos)),
         Value::Type(value) => Ok(value.clone()),
         Value::List(values) => format_cel_list(values),
         Value::Map(entries) => format_cel_map(entries),
@@ -1595,6 +1831,8 @@ fn cel_format_type_name(value: &Value) -> String {
         Value::Bytes(_) => "bytes".to_owned(),
         Value::List(_) => "list".to_owned(),
         Value::Map(_) => "map".to_owned(),
+        Value::Timestamp { .. } => "google.protobuf.Timestamp".to_owned(),
+        Value::Duration { .. } => "google.protobuf.Duration".to_owned(),
         Value::Object { type_name, .. } => type_name.clone(),
         Value::Type(_) => "type".to_owned(),
     }
@@ -1931,6 +2169,7 @@ fn eval_int_conversion(value: Value) -> Result<Value> {
             .parse::<i64>()
             .map(Value::Int)
             .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
+        Value::Timestamp { seconds, .. } => Ok(Value::Int(seconds)),
         other => Err(no_overload(format!("cannot convert {other:?} to int"))),
     }
 }
@@ -2000,8 +2239,298 @@ fn eval_string_conversion(value: Value) -> Result<Value> {
         Value::Bytes(value) => String::from_utf8(value)
             .map(Value::String)
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
+        Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
         other => Err(no_overload(format!("cannot convert {other:?} to string"))),
     }
+}
+
+fn eval_timestamp_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Timestamp { seconds, nanos } => Ok(Value::Timestamp { seconds, nanos }),
+        Value::Int(seconds) => make_timestamp(seconds, 0),
+        Value::String(value) => parse_timestamp(&value),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to timestamp"
+        ))),
+    }
+}
+
+fn eval_duration_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Duration { seconds, nanos } => Ok(Value::Duration { seconds, nanos }),
+        Value::String(value) => parse_duration(&value),
+        other => Err(no_overload(format!("cannot convert {other:?} to duration"))),
+    }
+}
+
+fn parse_timestamp(value: &str) -> Result<Value> {
+    let parsed = DateTime::parse_from_rfc3339(value)
+        .map_err(|_| ErrorSet::eval("range error: timestamp is outside the supported range"))?;
+    let utc = parsed.with_timezone(&Utc);
+    make_timestamp(utc.timestamp(), utc.timestamp_subsec_nanos())
+}
+
+fn parse_duration(value: &str) -> Result<Value> {
+    let mut input = value.trim();
+    if input.is_empty() {
+        return Err(ErrorSet::eval("duration parse error: empty duration"));
+    }
+
+    let sign = if let Some(rest) = input.strip_prefix('-') {
+        input = rest;
+        -1
+    } else if let Some(rest) = input.strip_prefix('+') {
+        input = rest;
+        1
+    } else {
+        1
+    };
+    if input.is_empty() {
+        return Err(ErrorSet::eval(
+            "duration parse error: missing duration body",
+        ));
+    }
+
+    let mut total = 0i128;
+    let mut index = 0usize;
+    while index < input.len() {
+        let (whole, fraction, next_index) = parse_duration_number(input, index)?;
+        index = next_index;
+        let (unit_nanos, next_index) = parse_duration_unit(input, index)?;
+        index = next_index;
+        let part = whole
+            .checked_mul(unit_nanos)
+            .and_then(|value| value.checked_add(fraction_to_nanos(fraction, unit_nanos)?))
+            .ok_or_else(|| {
+                ErrorSet::eval("range error: duration is outside the supported range")
+            })?;
+        total = total.checked_add(part).ok_or_else(|| {
+            ErrorSet::eval("range error: duration is outside the supported range")
+        })?;
+    }
+
+    make_duration_total(total * sign)
+}
+
+fn parse_duration_number(input: &str, start: usize) -> Result<(i128, Option<&str>, usize)> {
+    let mut index = start;
+    while input[index..]
+        .chars()
+        .next()
+        .is_some_and(|ch| ch.is_ascii_digit())
+    {
+        index += input[index..]
+            .chars()
+            .next()
+            .expect("peeked digit exists")
+            .len_utf8();
+    }
+    if index == start {
+        return Err(ErrorSet::eval("duration parse error: expected digits"));
+    }
+    let whole = input[start..index]
+        .parse::<i128>()
+        .map_err(|_| ErrorSet::eval("range error: duration is outside the supported range"))?;
+    let fraction = if input[index..].starts_with('.') {
+        let fraction_start = index + 1;
+        index = fraction_start;
+        while index < input.len()
+            && input[index..]
+                .chars()
+                .next()
+                .is_some_and(|ch| ch.is_ascii_digit())
+        {
+            index += input[index..]
+                .chars()
+                .next()
+                .expect("peeked digit exists")
+                .len_utf8();
+        }
+        if index == fraction_start {
+            return Err(ErrorSet::eval(
+                "duration parse error: expected fractional digits",
+            ));
+        }
+        Some(&input[fraction_start..index])
+    } else {
+        None
+    };
+    Ok((whole, fraction, index))
+}
+
+fn parse_duration_unit(input: &str, start: usize) -> Result<(i128, usize)> {
+    for (unit, nanos) in [
+        ("ns", 1),
+        ("us", 1_000),
+        ("\u{00b5}s", 1_000),
+        ("ms", 1_000_000),
+        ("s", 1_000_000_000),
+        ("m", 60_000_000_000),
+        ("h", 3_600_000_000_000),
+    ] {
+        if input[start..].starts_with(unit) {
+            return Ok((nanos, start + unit.len()));
+        }
+    }
+    Err(ErrorSet::eval(
+        "duration parse error: expected duration unit",
+    ))
+}
+
+fn fraction_to_nanos(fraction: Option<&str>, unit_nanos: i128) -> Option<i128> {
+    let Some(fraction) = fraction else {
+        return Some(0);
+    };
+    let mut numerator = fraction.parse::<i128>().ok()?;
+    let mut denominator = 10i128.checked_pow(fraction.len() as u32)?;
+    while numerator != 0 && numerator % 10 == 0 {
+        numerator /= 10;
+        denominator /= 10;
+    }
+    numerator.checked_mul(unit_nanos)?.checked_div(denominator)
+}
+
+fn make_timestamp(seconds: i64, nanos: u32) -> Result<Value> {
+    let total = timestamp_total_nanos(seconds, nanos);
+    let min = (TIMESTAMP_MIN_SECONDS as i128) * NANOS_PER_SECOND;
+    let max = (TIMESTAMP_MAX_SECONDS as i128) * NANOS_PER_SECOND + (NANOS_PER_SECOND - 1);
+    if !(min..=max).contains(&total) || timestamp_datetime(seconds, nanos).is_err() {
+        return Err(ErrorSet::eval(
+            "range error: timestamp is outside the supported range",
+        ));
+    }
+    Ok(Value::Timestamp { seconds, nanos })
+}
+
+fn make_timestamp_total(total_nanos: i128) -> Result<Value> {
+    let seconds = total_nanos.div_euclid(NANOS_PER_SECOND);
+    let nanos = total_nanos.rem_euclid(NANOS_PER_SECOND);
+    let seconds = i64::try_from(seconds)
+        .map_err(|_| ErrorSet::eval("range error: timestamp is outside the supported range"))?;
+    let nanos = u32::try_from(nanos).expect("euclidean timestamp nanos remainder fits u32");
+    make_timestamp(seconds, nanos)
+}
+
+fn make_duration_total(total_nanos: i128) -> Result<Value> {
+    let max = (DURATION_MAX_SECONDS as i128) * NANOS_PER_SECOND;
+    if !(-max..=max).contains(&total_nanos) {
+        return Err(ErrorSet::eval(
+            "range error: duration is outside the supported range",
+        ));
+    }
+    let seconds = total_nanos / NANOS_PER_SECOND;
+    let nanos = total_nanos % NANOS_PER_SECOND;
+    Ok(Value::Duration {
+        seconds: i64::try_from(seconds)
+            .map_err(|_| ErrorSet::eval("range error: duration is outside the supported range"))?,
+        nanos: i32::try_from(nanos).expect("duration nanos remainder fits i32"),
+    })
+}
+
+fn timestamp_total_nanos(seconds: i64, nanos: u32) -> i128 {
+    (seconds as i128) * NANOS_PER_SECOND + nanos as i128
+}
+
+fn duration_total_nanos(seconds: i64, nanos: i32) -> i128 {
+    (seconds as i128) * NANOS_PER_SECOND + nanos as i128
+}
+
+fn timestamp_datetime(seconds: i64, nanos: u32) -> Result<DateTime<Utc>> {
+    DateTime::<Utc>::from_timestamp(seconds, nanos)
+        .ok_or_else(|| ErrorSet::eval("range error: timestamp is outside the supported range"))
+}
+
+fn format_timestamp(seconds: i64, nanos: u32) -> Result<String> {
+    Ok(timestamp_datetime(seconds, nanos)?.to_rfc3339_opts(SecondsFormat::AutoSi, true))
+}
+
+fn format_duration(seconds: i64, nanos: i32) -> String {
+    let total = duration_total_nanos(seconds, nanos);
+    let sign = if total < 0 { "-" } else { "" };
+    let absolute = total.abs();
+    let whole = absolute / NANOS_PER_SECOND;
+    let fraction = absolute % NANOS_PER_SECOND;
+    if fraction == 0 {
+        return format!("{sign}{whole}s");
+    }
+
+    let mut fraction = format!("{fraction:09}");
+    while fraction.ends_with('0') {
+        fraction.pop();
+    }
+    format!("{sign}{whole}.{fraction}s")
+}
+
+#[derive(Debug, Clone, Copy)]
+struct TimestampParts {
+    year: i32,
+    month: u32,
+    day: u32,
+    ordinal: u32,
+    weekday_sunday0: u32,
+    hour: u32,
+    minute: u32,
+    second: u32,
+    millisecond: u32,
+}
+
+fn timestamp_parts<Z: chrono::TimeZone>(datetime: DateTime<Z>) -> TimestampParts {
+    TimestampParts {
+        year: datetime.year(),
+        month: datetime.month(),
+        day: datetime.day(),
+        ordinal: datetime.ordinal(),
+        weekday_sunday0: datetime.weekday().num_days_from_sunday(),
+        hour: datetime.hour(),
+        minute: datetime.minute(),
+        second: datetime.second(),
+        millisecond: datetime.timestamp_subsec_millis(),
+    }
+}
+
+fn timestamp_parts_with_timezone(
+    datetime: DateTime<Utc>,
+    timezone: &str,
+) -> Result<TimestampParts> {
+    if let Some(offset) = parse_fixed_timezone(timezone) {
+        return Ok(timestamp_parts(datetime.with_timezone(&offset)));
+    }
+    let tz = timezone
+        .parse::<ChronoTz>()
+        .map_err(|_| ErrorSet::eval(format!("invalid timezone: {timezone}")))?;
+    let local = datetime.with_timezone(&tz);
+    Ok(TimestampParts {
+        year: local.year(),
+        month: local.month(),
+        day: local.day(),
+        ordinal: local.ordinal(),
+        weekday_sunday0: local.weekday().num_days_from_sunday(),
+        hour: local.hour(),
+        minute: local.minute(),
+        second: local.second(),
+        millisecond: local.timestamp_subsec_millis(),
+    })
+}
+
+fn parse_fixed_timezone(timezone: &str) -> Option<FixedOffset> {
+    let (sign, rest) = if let Some(rest) = timezone.strip_prefix('-') {
+        (-1, rest)
+    } else if let Some(rest) = timezone.strip_prefix('+') {
+        (1, rest)
+    } else {
+        (1, timezone)
+    };
+    let (hours, minutes) = rest.split_once(':')?;
+    if hours.len() != 2 || minutes.len() != 2 {
+        return None;
+    }
+    let hours = hours.parse::<i32>().ok()?;
+    let minutes = minutes.parse::<i32>().ok()?;
+    if hours > 23 || minutes > 59 {
+        return None;
+    }
+    FixedOffset::east_opt(sign * (hours * 3_600 + minutes * 60))
 }
 
 fn eval_base64_encode(value: Value) -> Result<Value> {
@@ -2064,6 +2593,8 @@ fn eval_type_reflect(value: Value) -> Result<Value> {
         Value::Double(_) => "double",
         Value::String(_) => "string",
         Value::Bytes(_) => "bytes",
+        Value::Timestamp { .. } => "google.protobuf.Timestamp",
+        Value::Duration { .. } => "google.protobuf.Duration",
         Value::List(_) => "list",
         Value::Map(_) => "map",
         Value::Object { type_name, .. } => return Ok(Value::Type(type_name)),

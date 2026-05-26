@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `1498` pass, `956` unsupported.
+- Conformance audit: `1587` pass, `867` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -39,19 +39,21 @@ The project room is ready for human review under the
   namespace disambiguation, base64 encoder extension, string extension
   type-error cases, floating-point math cases, map presence cases, quoted map
   field cases, qualified identifier resolution cases, string extension
-  scalar/value-error cases, strings.quote, strings.format, string extension
-  search/replace/split/join, math extension cases, explicit message literals,
-  object field selection, `has()` object presence, parse whitespace, and parse
-  line comments were promoted during the current implementation work.
+  scalar/value-error cases, strings.quote, strings.format, timestamp/duration
+  runtime, string extension search/replace/split/join, math extension cases,
+  explicit message literals, object field selection, `has()` object presence,
+  parse whitespace, and parse line comments were promoted during the current
+  implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
   `comparisons/lt_literal`, dynamic `comparisons/lte_literal`, numeric and
   primitive `conversions`, CEL type reflection, namespace qualified-lookup,
   base64 encoder extension, string extension type-error, strings.quote,
-  strings.format, floating-point math, math extension, map presence, quoted map
-  field, and qualified identifier resolution, explicit message literal, object
-  field, and parse whitespace/comment slices.
+  strings.format, timestamp/duration runtime, floating-point math, math
+  extension, map presence, quoted map field, and qualified identifier
+  resolution, explicit message literal, object field, and parse
+  whitespace/comment slices.
   All currently known would-pass candidates are now cleared.
 
 ## Decision Needed
