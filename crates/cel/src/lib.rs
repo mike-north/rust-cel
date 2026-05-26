@@ -107,6 +107,7 @@ pub enum CelErrorKind {
 #[derive(Debug, Default, Clone)]
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
+    container: String,
 }
 
 impl EnvBuilder {
@@ -121,10 +122,18 @@ impl EnvBuilder {
         self
     }
 
+    /// Sets the CEL namespace container used for unqualified identifier
+    /// resolution.
+    pub fn with_container(mut self, container: impl Into<String>) -> Self {
+        self.container = container.into();
+        self
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         Env {
             variables: self.variables,
+            container: self.container,
         }
     }
 }
@@ -133,6 +142,7 @@ impl EnvBuilder {
 #[derive(Debug, Clone)]
 pub struct Env {
     variables: BTreeMap<String, Type>,
+    container: String,
 }
 
 impl Env {
@@ -143,7 +153,7 @@ impl Env {
 
     /// Parses CEL source text into an AST.
     pub fn parse(&self, source: impl Into<String>) -> Result<ParsedAst> {
-        let _ = &self.variables;
+        let _ = (&self.variables, &self.container);
         let source = source.into();
         let expr = parser::parse(&source)?;
         Ok(ParsedAst { source, expr })
@@ -157,6 +167,7 @@ impl Env {
         Ok(CheckedAst {
             parsed: ast,
             output_type: Type::Dyn,
+            container: self.container.clone(),
         })
     }
 
@@ -165,6 +176,13 @@ impl Env {
         let parsed = self.parse(source)?;
         let checked = self.check(parsed)?;
         Ok(Program { ast: checked })
+    }
+
+    /// Returns a copy of this environment that resolves unqualified
+    /// identifiers relative to `container`.
+    pub fn with_container(mut self, container: impl Into<String>) -> Self {
+        self.container = container.into();
+        self
     }
 }
 
@@ -193,6 +211,7 @@ impl ParsedAst {
 pub struct CheckedAst {
     parsed: ParsedAst,
     output_type: Type,
+    container: String,
 }
 
 impl CheckedAst {
@@ -205,6 +224,11 @@ impl CheckedAst {
     pub fn parsed(&self) -> &ParsedAst {
         &self.parsed
     }
+
+    /// Returns the CEL namespace container captured during checking.
+    pub fn container(&self) -> &str {
+        &self.container
+    }
 }
 
 /// Executable CEL program.
@@ -216,13 +240,17 @@ pub struct Program {
 impl Program {
     /// Evaluates the program with the supplied activation.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
-        eval::eval_expr(&self.ast.parsed.expr, activation)
+        eval::eval_expr_with_container(&self.ast.parsed.expr, activation, self.ast.container())
     }
 
     /// Evaluates the program and preserves CEL value, error, and unknown
     /// outcomes distinctly.
     pub fn eval_result(&self, activation: &Activation) -> EvalResult {
-        eval::eval_expr_result(&self.ast.parsed.expr, activation)
+        eval::eval_expr_result_with_container(
+            &self.ast.parsed.expr,
+            activation,
+            self.ast.container(),
+        )
     }
 }
 

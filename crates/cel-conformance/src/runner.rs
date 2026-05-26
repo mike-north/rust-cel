@@ -59,7 +59,11 @@ impl CaseExecutor for NativeCelExecutor {
         let expr = case.expr.as_ref().ok_or_else(|| ExecutionFailure {
             message: "case does not have parsed expression metadata".to_owned(),
         })?;
-        let program = self.env.compile(expr).map_err(|error| ExecutionFailure {
+        let env = case.container.as_deref().map_or_else(
+            || self.env.clone(),
+            |container| self.env.clone().with_container(container),
+        );
+        let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format!("{:?}", error.errors()),
         })?;
         let mut activation = Activation::new();
@@ -262,6 +266,7 @@ mod tests {
             id: "suite/section/case".to_owned(),
             name: "case".to_owned(),
             expr: Some("true".to_owned()),
+            container: None,
             expected,
             bindings: BTreeMap::new(),
             unknown_bindings: BTreeMap::new(),

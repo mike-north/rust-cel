@@ -2,12 +2,12 @@
 
 Sources:
 
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/README.md`
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/lib.rs`
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/parser.rs`
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/eval.rs`
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/value.rs`
-- `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/tests/core_eval.rs`
+- `/Users/mnorth/Development/rust-cel/README.md`
+- `/Users/mnorth/Development/rust-cel/crates/cel/src/lib.rs`
+- `/Users/mnorth/Development/rust-cel/crates/cel/src/parser.rs`
+- `/Users/mnorth/Development/rust-cel/crates/cel/src/eval.rs`
+- `/Users/mnorth/Development/rust-cel/crates/cel/src/value.rs`
+- `/Users/mnorth/Development/rust-cel/crates/cel/tests/core_eval.rs`
 
 The current Rust implementation is no longer only scaffolding. It has a public `Env`/`Program` API, an `Activation`, a value/error/unknown outcome model, a recursive-descent parser for a meaningful CEL subset, and an evaluator for literals, lists, maps, identifiers, unary/binary operators, conditionals, indexing, selects, `in`, `size`, string methods, and unknown/logical-error precedence behavior. Unit tests are concentrated in `core_eval.rs` and cover the current conformance-driven semantics.
 

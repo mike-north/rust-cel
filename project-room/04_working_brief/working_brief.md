@@ -18,8 +18,8 @@ This is not the final roadmap. It is the room-preparation brief for review.
 | Priority | Source group | Use |
 |---:|---|---|
 | 1 | `/Users/mnorth/Development/cel-spec` | Authoritative semantics, canonical protos, conformance corpus |
-| 2 | `/Users/mnorth/.codex/worktrees/c369/rust-cel/conformance/manifest.toml` and conformance tooling | Current implementation status and verification gates |
-| 3 | `/Users/mnorth/.codex/worktrees/c369/rust-cel/crates/cel/src/*` and tests | Current Rust API, parser, evaluator, value model, and behavior |
+| 2 | `/Users/mnorth/Development/rust-cel/conformance/manifest.toml` and conformance tooling | Current implementation status and verification gates |
+| 3 | `/Users/mnorth/Development/rust-cel/crates/cel/src/*` and tests | Current Rust API, parser, evaluator, value model, and behavior |
 | 4 | `/Users/mnorth/Development/cel-go` | Primary API and lifecycle reference |
 | 5 | `/Users/mnorth/Development/cel-cpp` | High-performance evaluator/builder reference |
 | 6 | `/Users/mnorth/Development/cel-java` | Runtime, tracing, unknown, and capability-envelope cross-check |
@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 1047 pass, 1407 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 1050 pass, 1404 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `fields`, and `encoders_ext`.
 - Partially passing groups include `comparisons`, `conversions`, `namespace`,

@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        1047
+        1050
     );
 
     for case_id in [
@@ -280,6 +280,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "conversions/bool/string_true_badcase",
         "conversions/bool/string_false_badcase",
         "namespace/qualified/self_eval_qualified_lookup",
+        "namespace/namespace/self_eval_container_lookup",
+        "namespace/namespace/self_eval_container_lookup_unchecked",
+        "namespace/namespace_shadowing/basic",
         "encoders_ext/encode/hello",
         "encoders_ext/decode/hello",
         "encoders_ext/decode/hello_without_padding",

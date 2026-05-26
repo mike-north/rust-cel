@@ -7,7 +7,7 @@ not a bulk-promotion plan.
 ## Candidate Sections
 
 No would-pass candidate sections remain after the primitive conversion,
-namespace qualified-lookup, and base64 encoder extension promotion.
+namespace qualified-lookup, namespace container resolution, and base64 encoder extension promotion.
 
 ## Recently Promoted Candidate
 
@@ -24,7 +24,7 @@ conversion cases now remain only for timestamp and duration values.
 
 `namespace/qualified/self_eval_qualified_lookup` was promoted after the
 qualified-identifier evaluator test was extended to cover the exact upstream
-fixture shape. Container namespace resolution remains unsupported.
+fixture shape. Leading-dot namespace disambiguation and comprehension namespace resolution remain unsupported.
 
 `encoders_ext` is now complete after adding qualified-function dispatch for
 `base64.encode` and `base64.decode`, including unpadded decode support.
@@ -43,7 +43,7 @@ no-overload error.
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
-namespace qualified lookup, base64 encoder extension, string extension
+namespace qualified lookup, namespace container resolution, base64 encoder extension, string extension
 type-error, string extension scalar/value-error, string extension
 search/replace/split/join, and floating-point math candidates have been
 cleared. There are no remaining promotion-only candidates in the current probe

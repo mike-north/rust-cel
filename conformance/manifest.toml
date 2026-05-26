@@ -9626,23 +9626,23 @@ reason = "Covered by the native evaluator qualified identifier resolution slice.
 [[case]]
 id = "namespace/namespace/self_eval_container_lookup"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator namespace container resolution slice."
 
 [[case]]
 id = "namespace/namespace/self_eval_container_lookup_unchecked"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator namespace container resolution slice."
 
 [[case]]
 id = "namespace/namespace_shadowing/basic"
 source = "third_party/cel-spec/tests/simple/testdata/namespace.textproto"
-status = "unsupported"
+status = "pass"
 features = ["namespace"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native evaluator namespace container resolution slice."
 
 [[case]]
 id = "namespace/namespace_shadowing/disambiguation"

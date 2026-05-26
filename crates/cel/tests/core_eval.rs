@@ -73,6 +73,37 @@ fn evals_bytes_lists_maps_and_bound_identifiers() {
 }
 
 #[test]
+fn namespace_container_lookup_prefers_container_qualified_bindings() {
+    let env = Env::builder().with_container("x").build();
+    let mut activation = Activation::new();
+    activation.insert("x.y", Value::Bool(true));
+    activation.insert("y", Value::String("false".to_owned()));
+
+    // cel-spec namespace.self_eval_container_lookup says `y` resolves as
+    // `x.y` when the environment container is `x`, even when a global `y`
+    // binding is also present.
+    assert_eq!(
+        env.compile("y").unwrap().eval(&activation).unwrap(),
+        Value::Bool(true)
+    );
+}
+
+#[test]
+fn namespace_container_lookup_observes_shadowing_order() {
+    let env = Env::builder().with_container("com.example").build();
+    let mut activation = Activation::new();
+    activation.insert("com.example.y", Value::Bool(true));
+    activation.insert("y", Value::String("string".to_owned()));
+
+    // cel-spec namespace_shadowing.basic covers multi-segment containers and
+    // requires the container-qualified declaration to shadow the global one.
+    assert_eq!(
+        env.compile("y").unwrap().eval(&activation).unwrap(),
+        Value::Bool(true)
+    );
+}
+
+#[test]
 fn unbound_identifier_is_runtime_error() {
     let env = Env::default();
     let error = env

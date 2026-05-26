@@ -113,6 +113,8 @@ pub struct SimpleTestCase {
     pub name: String,
     /// CEL expression text when the upstream file parsed fully.
     pub expr: Option<String>,
+    /// CEL namespace container that controls unqualified identifier lookup.
+    pub container: Option<String>,
     /// Expected result for simple value/error/unknown cases.
     pub expected: Option<ExpectedResult>,
     /// Evaluation bindings that can be represented by the current value slice.
@@ -215,6 +217,7 @@ fn simple_test_file_from_proto(
                 id,
                 name: upstream_test.name.clone(),
                 expr: Some(upstream_test.expr.clone()),
+                container: non_empty(upstream_test.container.clone()),
                 expected: expected_result_from_proto(&upstream_test),
                 bindings,
                 unknown_bindings,
@@ -261,6 +264,10 @@ fn expected_result_from_proto(test: &pb::simple::SimpleTest) -> Option<ExpectedR
             })
         }),
     }
+}
+
+fn non_empty(value: String) -> Option<String> {
+    (!value.is_empty()).then_some(value)
 }
 
 fn bindings_from_proto(
@@ -399,6 +406,7 @@ fn parse_simple_test_file_metadata(
                         id,
                         name,
                         expr: None,
+                        container: None,
                         expected: None,
                         bindings: BTreeMap::new(),
                         unknown_bindings: BTreeMap::new(),
@@ -803,6 +811,28 @@ mod tests {
 
         assert!(skip_check.disable_check);
         assert!(!skip_check.check_only);
+    }
+
+    #[test]
+    fn parser_preserves_namespace_container_metadata() {
+        let root = workspace_root();
+        let corpus = load_corpus(&root).expect("corpus loads");
+        let namespace = corpus
+            .test_files
+            .iter()
+            .find(|file| file.name == "namespace")
+            .expect("namespace file exists");
+        let container_lookup = namespace
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "namespace/namespace/self_eval_container_lookup")
+            .expect("container lookup test exists");
+
+        // cel-spec namespace cases carry a `container` field that controls
+        // identifier resolution; the native runner must not discard it while
+        // loading textproto fixtures.
+        assert_eq!(container_lookup.container.as_deref(), Some("x"));
     }
 
     #[test]
