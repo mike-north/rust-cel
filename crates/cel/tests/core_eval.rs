@@ -977,6 +977,37 @@ fn evals_map_has_and_quoted_field_selectors_from_cel_spec() {
 }
 
 #[test]
+fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
+    let env = Env::default();
+
+    // cel-spec parse.repeat.message_literal selects an explicitly initialized
+    // protobuf field. This slice models explicit message fields without
+    // claiming descriptor/default-value support for missing fields.
+    assert_eq!(
+        eval(
+            &env,
+            "TestAllTypes{single_int32: 5, single_sint64: 30}.single_sint64",
+        ),
+        Value::Int(30)
+    );
+
+    // cel-spec parse.struct_field_names allows reserved identifiers as message
+    // field names as long as the grammar position is a struct field.
+    assert_eq!(
+        eval(&env, "TestAllTypes{as: true, while: false}.as"),
+        Value::Bool(true)
+    );
+
+    // cel-spec parse.whitespace/comments permit whitespace and line comments
+    // between any tokens, including absolute type names and message literals.
+    let spaced = "[ . cel. expr .conformance. proto3. TestAllTypes { single_int64 : int ( 17 ) } . single_int64 ] [ 0 ] == ( 18 - 1 ) && ! false ? 1 : 2";
+    assert_eq!(eval(&env, spaced), Value::Int(1));
+
+    let commented = "[// @\n.// @\ncel.// @\nexpr// @\n.conformance.// @\nproto3.// @\nTestAllTypes// @\n{// @\nsingle_int64// @\n:// @\nint// @\n(// @\n17// @\n)// @\n}// @\n.// @\nsingle_int64// @\n]// @\n[// @\n0// @\n]// @\n==// @\n(// @\n18// @\n-// @\n1// @\n)// @\n&&// @\n!// @\nfalse// @\n?// @\n1// @\n:// @\n2";
+    assert_eq!(eval(&env, commented), Value::Int(1));
+}
+
+#[test]
 fn evals_qualified_identifier_resolution_from_cel_spec() {
     let env = Env::default();
 

@@ -143,6 +143,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
         Expr::AbsoluteIdent(name) => eval_global_identifier(name, context),
         Expr::List(values) => eval_list(values, context),
         Expr::Map(entries) => eval_map(entries, context),
+        Expr::Message { type_name, fields } => eval_message(type_name, fields, context),
         Expr::Unary { op, expr } => {
             eval_outcome(expr, context).and_then_value(|value| eval_unary(*op, value))
         }
@@ -455,6 +456,32 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
     }
 }
 
+fn eval_message(
+    type_name: &str,
+    fields: &[(String, Expr)],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    // Message literals are evaluated as explicit field bags for now. This is
+    // enough for parser, equality, field-read, and `has()` conformance cases
+    // without pretending to implement descriptor-backed defaults or presence.
+    let mut evaluated = Vec::with_capacity(fields.len());
+    let mut unknown = None;
+    for (field, value) in fields {
+        match eval_outcome(value, context) {
+            EvalResult::Value(value) => evaluated.push((field.clone(), value)),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(next) => merge_optional_unknown(&mut unknown, next),
+        }
+    }
+    match unknown {
+        Some(unknown) => EvalResult::Unknown(unknown),
+        None => EvalResult::Value(Value::Object {
+            type_name: type_name.to_owned(),
+            fields: evaluated,
+        }),
+    }
+}
+
 fn is_supported_map_key(value: &Value) -> bool {
     matches!(
         value,
@@ -684,6 +711,10 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
                 values_equal(&key, &Value::String(field.to_owned())).then_some(value)
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
+        Value::Object { fields, .. } => fields
+            .into_iter()
+            .find_map(|(key, value)| (key == field).then_some(value))
+            .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'"))),
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
                 "type 'list_type:<elem_type:<primitive:STRING > > ' does not support field selection",
@@ -928,6 +959,9 @@ fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
                     .iter()
                     .any(|(key, _)| values_equal(key, &Value::String(field.clone()))),
             )),
+            EvalResult::Value(Value::Object { fields, .. }) => {
+                EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
+            }
             EvalResult::Value(other) => EvalResult::Error(no_overload(format!(
                 "has() requires map field selection, got {other:?}"
             ))),
@@ -1770,6 +1804,7 @@ fn eval_type_reflect(value: Value) -> Result<Value> {
         Value::Bytes(_) => "bytes",
         Value::List(_) => "list",
         Value::Map(_) => "map",
+        Value::Object { type_name, .. } => return Ok(Value::Type(type_name)),
         Value::Type(_) => "type",
     };
     Ok(Value::Type(type_name.to_owned()))

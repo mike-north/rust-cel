@@ -8,7 +8,8 @@ not a bulk-promotion plan.
 
 No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
-disambiguation, base64 encoder extension, and math extension promotions.
+disambiguation, base64 encoder extension, math extension, and explicit message
+literal/object field promotions.
 
 ## Recently Promoted Candidate
 
@@ -45,15 +46,20 @@ no-overload error.
 numeric-domain-preserving least/greatest/abs/sign behavior, IEEE-754 predicate
 and rounding functions, and CEL bit operations.
 
+The explicit message literal/object field slice promoted descriptor-free
+message construction, field selection, `has()` presence checks, object
+equality, parse whitespace, parse line-comment, and related dynamic/proto
+literal cases that only depend on explicitly initialized fields.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
 namespace qualified lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
-strings.quote, floating-point math, and math extension candidates have been
-cleared. There are no remaining promotion-only candidates in the current probe
-output.
+strings.quote, floating-point math, math extension, and explicit message
+literal/object field candidates have been cleared. There are no remaining
+promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
 then rerun the probe to find any newly promotable unsupported cases. Promotion

@@ -25,6 +25,17 @@ pub enum Value {
     /// CEL map value, preserving insertion order until equality semantics are
     /// implemented by the evaluator.
     Map(Vec<(Value, Value)>),
+    /// CEL object value for explicitly constructed message literals.
+    ///
+    /// Descriptor-backed defaults and protobuf field presence are not modeled
+    /// yet; the fields here are only the values explicitly present in the
+    /// source message literal.
+    Object {
+        /// Fully-qualified CEL message type name as written in source.
+        type_name: String,
+        /// Explicitly initialized field values, preserving source order.
+        fields: Vec<(String, Value)>,
+    },
     /// CEL runtime type value, represented by the conformance type name such
     /// as `int`, `list`, or `null_type`.
     Type(String),
@@ -44,6 +55,16 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         (Value::String(left), Value::String(right)) => left == right,
         (Value::Bytes(left), Value::Bytes(right)) => left == right,
         (Value::Type(left), Value::Type(right)) => left == right,
+        (
+            Value::Object {
+                type_name: left_type,
+                fields: left_fields,
+            },
+            Value::Object {
+                type_name: right_type,
+                fields: right_fields,
+            },
+        ) => left_type == right_type && object_fields_equal(left_fields, right_fields),
         (Value::List(left), Value::List(right)) => {
             left.len() == right.len()
                 && left
@@ -67,6 +88,23 @@ fn maps_equal(left: &[(Value, Value)], right: &[(Value, Value)]) -> bool {
                 && values_equal(left_key, right_key)
                 && values_equal(left_value, right_value)
             {
+                matched[index] = true;
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn object_fields_equal(left: &[(String, Value)], right: &[(String, Value)]) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+    let mut matched = vec![false; right.len()];
+    'outer: for (left_key, left_value) in left {
+        for (index, (right_key, right_value)) in right.iter().enumerate() {
+            if !matched[index] && left_key == right_key && values_equal(left_value, right_value) {
                 matched[index] = true;
                 continue 'outer;
             }

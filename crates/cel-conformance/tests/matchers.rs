@@ -120,3 +120,33 @@ fn matcher_treats_map_entries_as_order_independent() {
     )
     .expect("map order must not affect conformance equality");
 }
+
+#[test]
+fn matcher_treats_object_fields_as_order_independent() {
+    let expected = ConformanceValue::Object {
+        type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+        fields: vec![
+            ("single_int64".to_owned(), ConformanceValue::Int(1)),
+            (
+                "single_string".to_owned(),
+                ConformanceValue::String("one".to_owned()),
+            ),
+        ],
+    };
+    let actual = ConformanceValue::Object {
+        type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+        fields: vec![
+            (
+                "single_string".to_owned(),
+                ConformanceValue::String("one".to_owned()),
+            ),
+            ("single_int64".to_owned(), ConformanceValue::Int(1)),
+        ],
+    };
+
+    assert_match(
+        &ExpectedResult::Value(expected),
+        &ConformanceOutcome::Value(actual),
+    )
+    .expect("message field order must not affect conformance equality");
+}

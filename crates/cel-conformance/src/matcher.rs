@@ -72,6 +72,13 @@ pub enum ConformanceValue {
     List(Vec<ConformanceValue>),
     /// CEL map. Entry ordering is ignored by conformance equality.
     Map(Vec<(ConformanceValue, ConformanceValue)>),
+    /// CEL object/message value with explicitly initialized fields.
+    Object {
+        /// Source message type name.
+        type_name: String,
+        /// Explicit field values.
+        fields: Vec<(String, ConformanceValue)>,
+    },
     /// CEL type value.
     Type(String),
 }
@@ -93,6 +100,13 @@ impl From<Value> for ConformanceValue {
                     .map(|(key, value)| (Self::from(key), Self::from(value)))
                     .collect(),
             ),
+            Value::Object { type_name, fields } => Self::Object {
+                type_name,
+                fields: fields
+                    .into_iter()
+                    .map(|(field, value)| (field, Self::from(value)))
+                    .collect(),
+            },
             Value::Type(value) => Self::Type(value),
         }
     }
@@ -221,6 +235,16 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
                     .all(|(left, right)| values_equal(left, right))
         }
         (ConformanceValue::Map(left), ConformanceValue::Map(right)) => maps_equal(left, right),
+        (
+            ConformanceValue::Object {
+                type_name: left_type,
+                fields: left_fields,
+            },
+            ConformanceValue::Object {
+                type_name: right_type,
+                fields: right_fields,
+            },
+        ) => left_type == right_type && object_fields_equal(left_fields, right_fields),
         _ => false,
     }
 }
@@ -240,6 +264,27 @@ fn maps_equal(
                 && values_equal(left_key, right_key)
                 && values_equal(left_value, right_value)
             {
+                matched[index] = true;
+                continue 'outer;
+            }
+        }
+        return false;
+    }
+    true
+}
+
+fn object_fields_equal(
+    left: &[(String, ConformanceValue)],
+    right: &[(String, ConformanceValue)],
+) -> bool {
+    if left.len() != right.len() {
+        return false;
+    }
+
+    let mut matched = vec![false; right.len()];
+    'outer: for (left_key, left_value) in left {
+        for (index, (right_key, right_value)) in right.iter().enumerate() {
+            if !matched[index] && left_key == right_key && values_equal(left_value, right_value) {
                 matched[index] = true;
                 continue 'outer;
             }

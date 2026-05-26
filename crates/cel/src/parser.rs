@@ -205,6 +205,16 @@ impl<'a> Parser<'a> {
                 expr = Expr::Call { name, args };
                 continue;
             }
+            if self.consume_char('{') {
+                // CEL parses `Qualified.Type{field: value}` as a message
+                // literal, distinct from a map literal primary. The current
+                // AST records only the spelled type path and field
+                // expressions; descriptor validation is a checker slice.
+                let type_name = message_type_name(&expr)?;
+                let fields = self.parse_message_fields()?;
+                expr = Expr::Message { type_name, fields };
+                continue;
+            }
             if self.consume_char('.') {
                 let field = self.parse_field_name()?;
                 if self.consume_char('(') {
@@ -241,7 +251,7 @@ impl<'a> Parser<'a> {
             Some('.') if self.peek_n(1).is_some_and(|ch| ch.is_ascii_digit()) => {
                 self.parse_number(false)
             }
-            Some('.') if self.peek_n(1).is_some_and(is_ident_start) => self.parse_absolute_ident(),
+            Some('.') => self.parse_absolute_ident(),
             Some(ch) if is_ident_start(ch) => self.parse_ident_or_reserved(),
             Some(ch) => Err(ErrorSet::parse(format!("unexpected character {ch:?}"))),
             None => Err(ErrorSet::parse("expected expression")),
@@ -316,6 +326,28 @@ impl<'a> Parser<'a> {
         Ok(Expr::Map(entries))
     }
 
+    fn parse_message_fields(&mut self) -> Result<Vec<(String, Expr)>> {
+        let mut fields = Vec::new();
+        loop {
+            self.skip_ws();
+            if self.consume_char('}') {
+                break;
+            }
+            let field = self.parse_field_name()?;
+            self.skip_ws();
+            self.expect_char(':')?;
+            let value = self.parse_expr()?;
+            fields.push((field, value));
+            self.skip_ws();
+            if self.consume_char(',') {
+                continue;
+            }
+            self.expect_char('}')?;
+            break;
+        }
+        Ok(fields)
+    }
+
     fn parse_ident_or_reserved(&mut self) -> Result<Expr> {
         let ident = self.parse_raw_ident()?;
         match ident.as_str() {
@@ -331,6 +363,7 @@ impl<'a> Parser<'a> {
         // namespace. The member parser will attach any following `.field`
         // selectors to this absolute root.
         self.expect_char('.')?;
+        self.skip_ws();
         Ok(Expr::AbsoluteIdent(self.parse_raw_ident()?))
     }
 
@@ -622,8 +655,23 @@ impl<'a> Parser<'a> {
     }
 
     fn skip_ws(&mut self) {
-        while self.peek().is_some_and(char::is_whitespace) {
-            self.bump();
+        loop {
+            while self.peek().is_some_and(char::is_whitespace) {
+                self.bump();
+            }
+            if self.source[self.cursor..].starts_with("//") {
+                // cel-spec parse.comments says line comments terminate only
+                // on `\n`; bare `\r` remains part of the comment.
+                self.cursor += 2;
+                while let Some(ch) = self.peek() {
+                    self.bump();
+                    if ch == '\n' {
+                        break;
+                    }
+                }
+                continue;
+            }
+            break;
         }
     }
 
@@ -696,4 +744,30 @@ fn is_ident_start(ch: char) -> bool {
 
 fn is_ident_continue(ch: char) -> bool {
     is_ident_start(ch) || ch.is_ascii_digit()
+}
+
+fn message_type_name(expr: &Expr) -> Result<String> {
+    let mut path = Vec::new();
+    if collect_message_type_path(expr, &mut path) {
+        Ok(path.join("."))
+    } else {
+        Err(ErrorSet::parse("message literal requires a type name"))
+    }
+}
+
+fn collect_message_type_path(expr: &Expr, path: &mut Vec<String>) -> bool {
+    match expr {
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+            path.push(name.clone());
+            true
+        }
+        Expr::Select { target, field } => {
+            if !collect_message_type_path(target, path) {
+                return false;
+            }
+            path.push(field.clone());
+            true
+        }
+        _ => false,
+    }
 }

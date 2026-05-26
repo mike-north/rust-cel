@@ -12,6 +12,13 @@ pub(crate) enum Expr {
     AbsoluteIdent(String),
     List(Vec<Expr>),
     Map(Vec<(Expr, Expr)>),
+    // Message literals are currently descriptor-free: they preserve the type
+    // name and explicit field initializers so evaluator slices can prove CEL
+    // grammar and field-selection behavior before protobuf descriptors land.
+    Message {
+        type_name: String,
+        fields: Vec<(String, Expr)>,
+    },
     Unary {
         op: UnaryOp,
         expr: Box<Expr>,
