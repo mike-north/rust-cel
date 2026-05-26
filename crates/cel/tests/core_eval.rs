@@ -488,6 +488,78 @@ fn evals_dyn_greater_than_or_equal_numeric_literals() {
 }
 
 #[test]
+fn evals_dyn_less_than_numeric_literals() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        ("dyn(1) < 2u", true),
+        ("dyn(1) < 2.0", true),
+        ("dyn(1u) < 2", true),
+        ("dyn(1u) < 2.0", true),
+        ("dyn(1.0) < 2", true),
+        ("dyn(1.0) < 2u", true),
+        ("dyn(1) < 1u", false),
+        ("dyn(1) < 1.0", false),
+        ("dyn(1u) < 1", false),
+        ("dyn(1u) < 1.0", false),
+        ("dyn(1.0) < 1", false),
+        ("dyn(1.0) < 1u", false),
+        ("dyn(1) < 9223372036854775808u", true),
+        ("dyn(-1) < 0u", true),
+        ("dyn(9223372036854775807) < 9223372036854775808.0", false),
+        ("dyn(9223372036854775807) < 9223372036854777857.0", true),
+        ("dyn(9223372036854775807) < -9223372036854777857.0", false),
+        ("dyn(-9223372036854775808) < -9223372036854775809.0", false),
+        ("dyn(1u) < -9223372036854775808", false),
+        ("dyn(9223372036854775808u) < 1", false),
+        ("dyn(18446744073709551615u) < -1.0", false),
+        ("dyn(18446744073709551615u) < 18446744073709590000.0", true),
+        ("dyn(18446744073709553665.0) < 18446744073709551615u", false),
+        ("dyn(9223372036854775808.0) < 9223372036854775807", false),
+        ("dyn(-9223372036854775809.0) < -9223372036854775808", false),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+}
+
+#[test]
+fn evals_dyn_less_than_or_equal_numeric_literals() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        ("dyn(1) <= 2u", true),
+        ("dyn(1) <= 2.0", true),
+        ("dyn(1u) <= 2", true),
+        ("dyn(1u) <= 2.0", true),
+        ("dyn(1.0) <= 2", true),
+        ("dyn(1.0) <= 2u", true),
+        ("dyn(2) <= 1u", false),
+        ("dyn(2) <= 1.0", false),
+        ("dyn(2u) <= 1", false),
+        ("dyn(2u) <= 1.0", false),
+        ("dyn(2.0) <= 1", false),
+        ("dyn(2.0) <= 1u", false),
+        ("dyn(1) <= 9223372036854775808u", true),
+        ("dyn(-1) <= 0u", true),
+        ("dyn(9223372036854775807) <= 9223372036854775808.0", true),
+        ("dyn(-9223372036854775808) <= -9223372036854775809.0", true),
+        ("dyn(-9223372036854775808) <= -9223372036854777857.0", false),
+        ("dyn(1u) <= -9223372036854775808", false),
+        ("dyn(9223372036854775808u) <= 1", false),
+        ("dyn(18446744073709551615u) <= -1.0", false),
+        ("dyn(18446744073709551615u) <= 18446744073709590000.0", true),
+        (
+            "dyn(18446744073709553665.0) <= 18446744073709551615u",
+            false,
+        ),
+        ("dyn(9223372036854775808.0) <= 9223372036854775807", true),
+        ("dyn(-9223372036854775809.0) <= -9223372036854775808", true),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+}
+
+#[test]
 fn evals_membership_selectors_and_string_receiver_methods() {
     let env = Env::default();
     let mut activation = Activation::new();

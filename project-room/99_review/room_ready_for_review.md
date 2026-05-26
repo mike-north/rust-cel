@@ -31,15 +31,17 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `748` pass, `1706` unsupported.
+- Conformance audit: `797` pass, `1657` unsupported.
 - Manifest drift: none detected.
-- Source code changes: `comparisons/bound`, `comparisons/gt_literal`, and
-  `comparisons/gte_literal` dynamic numeric cases were promoted during the
+- Source code changes: `comparisons/bound`, `comparisons/gt_literal`,
+  `comparisons/gte_literal`, `comparisons/lt_literal`, and
+  `comparisons/lte_literal` dynamic numeric cases were promoted during the
   current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
-  `comparisons/gt_literal`, and dynamic `comparisons/gte_literal`. Next compact
-  candidates are the remaining comparison literal-ordering sections.
+  `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
+  `comparisons/lt_literal`, and dynamic `comparisons/lte_literal`. The
+  comparison literal-ordering would-pass candidates are now cleared.
 
 ## Decision Needed
 

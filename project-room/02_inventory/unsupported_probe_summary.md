@@ -12,7 +12,7 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `would_pass` | 111 | Current native executor matched the upstream expected result even though the real manifest still says unsupported. |
+| `would_pass` | 62 | Current native executor matched the upstream expected result even though the real manifest still says unsupported. |
 | `requires_checker_or_bindings` | 276 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
 | `parse_or_syntax_gap` | 1319 | Probe failure appears to involve parser syntax gaps, unimplemented macro/receiver syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
@@ -20,7 +20,6 @@ for cases that are still `unsupported` in the real manifest.
 
 | Feature | Cases |
 |---|---:|
-| `comparisons` | 49 |
 | `fp_math` | 29 |
 | `string_ext` | 18 |
 | `conversions` | 15 |
@@ -29,7 +28,6 @@ for cases that are still `unsupported` in the real manifest.
 
 | Source | Cases |
 |---|---:|
-| `third_party/cel-spec/tests/simple/testdata/comparisons.textproto` | 49 |
 | `third_party/cel-spec/tests/simple/testdata/fp_math.textproto` | 29 |
 | `third_party/cel-spec/tests/simple/testdata/string_ext.textproto` | 18 |
 | `third_party/cel-spec/tests/simple/testdata/conversions.textproto` | 15 |
@@ -57,7 +55,6 @@ for cases that are still `unsupported` in the real manifest.
 
 ## Near-Term Use
 
-The strongest immediate conformance backlog input is the `comparisons`
-would-pass set: it has 49 unsupported cases that already match expected
-results in the current executor. That suggests a reviewable promotion slice may
-be available after adding focused tests and per-case assertions.
+The strongest immediate conformance backlog inputs are now `fp_math`,
+`string_ext`, and `conversions` would-pass sets. Each still needs focused
+spec-derived tests and per-case assertions before any manifest promotion.

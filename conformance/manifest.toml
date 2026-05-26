@@ -1983,177 +1983,177 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_int_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_uint_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_int_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_uint_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_int_big_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_small_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_int_big_lossy_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_int_big_lossy_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_int_small_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_int_small_lossy_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_uint_small_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_big_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_uint_small_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/lt_dyn_uint_big_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_big_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_big_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/lt_literal/not_lt_dyn_small_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than numeric comparison slice."
 
 [[case]]
 id = "comparisons/gt_literal/gt_int"
@@ -2596,170 +2596,170 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_int_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_uint_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_int_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_uint_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_int_big_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_small_int_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_int_big_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_int_small_lossy_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_int_small_lossy_double_less"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_uint_small_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_big_uint_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_uint_small_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_uint_big_double"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/not_lte_dyn_big_double_uint"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_big_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/lte_literal/lte_dyn_small_double_int"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator dynamic less-than-or-equal numeric comparison slice."
 
 [[case]]
 id = "comparisons/gte_literal/gte_int_gt"

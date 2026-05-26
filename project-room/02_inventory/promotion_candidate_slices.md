@@ -8,8 +8,6 @@ not a bulk-promotion plan.
 
 | Candidate section | Feature | Would-pass cases | Suggested slice posture |
 |---|---|---:|---|
-| `comparisons/lt_literal` | `comparisons` | 25 | Good standalone numeric-ordering slice. |
-| `comparisons/lte_literal` | `comparisons` | 24 | Good standalone numeric-ordering slice. |
 | `conversions/identity` | `conversions` | 2 | Very small conversion smoke slice. |
 | `conversions/int` | `conversions` | 8 | Small conversion slice; verify truncation/rounding semantics before promotion. |
 | `conversions/uint` | `conversions` | 5 | Small conversion slice; verify negative/range behavior remains unsupported or separately handled. |
@@ -18,17 +16,20 @@ not a bulk-promotion plan.
 
 ## Recently Promoted Candidate
 
-`comparisons/bound`, `comparisons/gt_literal`, and `comparisons/gte_literal`
-dynamic numeric cases were promoted after room review. They should no longer be
-treated as unsupported would-pass candidates.
+`comparisons/bound`, `comparisons/gt_literal`, `comparisons/gte_literal`,
+`comparisons/lt_literal`, and `comparisons/lte_literal` dynamic numeric cases
+were promoted after room review. They should no longer be treated as
+unsupported would-pass candidates.
 
 ## Recommended Next Promotion Candidates
 
-The next compact candidates are the remaining comparison literal-ordering
-sections:
+The comparison literal-ordering would-pass candidates have been cleared. The
+next compact candidates are now the remaining conversion and extension slices:
 
-- `comparisons/lt_literal` (25 cases)
-- `comparisons/lte_literal` (24 cases)
+- `conversions/identity` (2 cases)
+- `conversions/int` (8 cases)
+- `conversions/uint` (5 cases)
+- `string_ext/type_errors` (18 cases)
 
 Promotion still requires spec-derived Rust tests, manifest updates, per-case
 native runner assertions, and the normal verification loop.

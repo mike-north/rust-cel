@@ -1,6 +1,4 @@
 candidate_section	feature	case_count
-comparisons/lt_literal	comparisons	25
-comparisons/lte_literal	comparisons	24
 conversions/int	conversions	8
 conversions/uint	conversions	5
 conversions/identity	conversions	2
