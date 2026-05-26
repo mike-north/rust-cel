@@ -31,13 +31,14 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `908` pass, `1546` unsupported.
+- Conformance audit: `951` pass, `1503` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric conversion cases, string extension type-error cases,
   floating-point math cases, map presence cases, quoted map field cases,
-  qualified identifier resolution cases, and string extension scalar/value-error
-  cases were promoted during the current implementation work.
+  qualified identifier resolution cases, string extension scalar/value-error
+  cases, and string extension search/replace/split/join cases were promoted
+  during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic

@@ -755,17 +755,21 @@ fn eval_unknown_receiver_call(
     args: &[Expr],
     activation: &Activation,
 ) -> EvalResult {
-    if !is_supported_string_receiver(name) {
+    if !is_supported_receiver(name) {
         return EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")));
     }
-    match eval_string_receiver_args(args, activation) {
-        Ok(StringReceiverArgs::Values(values)) => validate_string_receiver_args(name, &values)
+    match eval_receiver_args(args, activation) {
+        Ok(ReceiverArgs::Values(values)) => validate_receiver_args(name, &values)
             .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(target_unknown)),
-        Ok(StringReceiverArgs::Unknown(arg_unknown)) => {
+        Ok(ReceiverArgs::Unknown(arg_unknown)) => {
             EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
         }
         Err(error) => EvalResult::Error(error),
     }
+}
+
+fn is_supported_receiver(name: &str) -> bool {
+    is_supported_string_receiver(name) || matches!(name, "join")
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -776,8 +780,12 @@ fn is_supported_string_receiver(name: &str) -> bool {
             | "contains"
             | "matches"
             | "charAt"
+            | "indexOf"
+            | "lastIndexOf"
             | "lowerAscii"
             | "upperAscii"
+            | "replace"
+            | "split"
             | "substring"
             | "trim"
             | "reverse"
@@ -794,12 +802,25 @@ fn eval_receiver_call(
         let Value::String(target) = target else {
             return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
         };
-        let args = match eval_string_receiver_args(args, activation) {
-            Ok(StringReceiverArgs::Values(args)) => args,
-            Ok(StringReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        let args = match eval_receiver_args(args, activation) {
+            Ok(ReceiverArgs::Values(args)) => args,
+            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
             Err(error) => return EvalResult::Error(error),
         };
         match eval_string_receiver_method(&target, name, &args) {
+            Ok(value) => EvalResult::Value(value),
+            Err(error) => EvalResult::Error(error),
+        }
+    } else if name == "join" {
+        let Value::List(target) = target else {
+            return EvalResult::Error(no_overload("join receiver must be a list"));
+        };
+        let args = match eval_receiver_args(args, activation) {
+            Ok(ReceiverArgs::Values(args)) => args,
+            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+            Err(error) => return EvalResult::Error(error),
+        };
+        match eval_list_join(target, &args) {
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
         }
@@ -808,15 +829,15 @@ fn eval_receiver_call(
     }
 }
 
-enum StringReceiverArgs {
+enum ReceiverArgs {
     Values(Vec<Value>),
     Unknown(UnknownSet),
 }
 
-fn eval_string_receiver_args(
+fn eval_receiver_args(
     args: &[Expr],
     activation: &Activation,
-) -> std::result::Result<StringReceiverArgs, ErrorSet> {
+) -> std::result::Result<ReceiverArgs, ErrorSet> {
     let mut values = Vec::with_capacity(args.len());
     let mut unknown = None;
     for arg in args {
@@ -827,8 +848,24 @@ fn eval_string_receiver_args(
         }
     }
     match unknown {
-        Some(unknown) => Ok(StringReceiverArgs::Unknown(unknown)),
-        None => Ok(StringReceiverArgs::Values(values)),
+        Some(unknown) => Ok(ReceiverArgs::Unknown(unknown)),
+        None => Ok(ReceiverArgs::Values(values)),
+    }
+}
+
+fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    if is_supported_string_receiver(name) {
+        validate_string_receiver_args(name, args)
+    } else if name == "join" {
+        match args {
+            [] | [Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "join separator must be a string, got {other:?}"
+            ))),
+            _ => Err(no_overload("join expects zero or one argument")),
+        }
+    } else {
+        unreachable!("receiver method is known before validation")
     }
 }
 
@@ -848,6 +885,16 @@ fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
             ))),
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
+        "indexOf" | "lastIndexOf" => match args {
+            [Value::String(_)] | [Value::String(_), Value::Int(_)] => Ok(()),
+            [other] | [Value::String(_), other] => Err(no_overload(format!(
+                "{name} argument must be a string and optional int, got {other:?}"
+            ))),
+            [first, _] => Err(no_overload(format!(
+                "{name} first argument must be a string, got {first:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects one or two arguments"))),
+        },
         "substring" => match args {
             [Value::Int(_)] | [Value::Int(_), Value::Int(_)] => Ok(()),
             [other] | [Value::Int(_), other] => Err(no_overload(format!(
@@ -855,6 +902,32 @@ fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
             ))),
             [first, _] => Err(no_overload(format!(
                 "{name} argument must be an int, got {first:?}"
+            ))),
+            _ => Err(no_overload(format!("{name} expects one or two arguments"))),
+        },
+        "replace" => match args {
+            [Value::String(_), Value::String(_)]
+            | [Value::String(_), Value::String(_), Value::Int(_)] => Ok(()),
+            [first, ..] if !matches!(first, Value::String(_)) => Err(no_overload(format!(
+                "{name} first argument must be a string, got {first:?}"
+            ))),
+            [_, second, ..] if !matches!(second, Value::String(_)) => Err(no_overload(format!(
+                "{name} second argument must be a string, got {second:?}"
+            ))),
+            [_, _, third] => Err(no_overload(format!(
+                "{name} third argument must be an int, got {third:?}"
+            ))),
+            _ => Err(no_overload(format!(
+                "{name} expects two or three arguments"
+            ))),
+        },
+        "split" => match args {
+            [Value::String(_)] | [Value::String(_), Value::Int(_)] => Ok(()),
+            [other] | [Value::String(_), other] => Err(no_overload(format!(
+                "{name} argument must be a string and optional int, got {other:?}"
+            ))),
+            [_, _] => Err(no_overload(format!(
+                "{name} first argument must be a string"
             ))),
             _ => Err(no_overload(format!("{name} expects one or two arguments"))),
         },
@@ -874,8 +947,21 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
         "contains" => Ok(Value::Bool(target.contains(expect_string_arg(&args[0])))),
         "matches" => eval_regex_match(target, expect_string_arg(&args[0])).into_result(),
         "charAt" => eval_string_char_at(target, expect_int_arg(&args[0])),
+        "indexOf" => {
+            let start = args.get(1).map(expect_int_arg).unwrap_or(0);
+            eval_string_index_of(target, expect_string_arg(&args[0]), start)
+        }
+        "lastIndexOf" => {
+            let start = args
+                .get(1)
+                .map(expect_int_arg)
+                .unwrap_or_else(|| target.chars().count() as i64);
+            eval_string_last_index_of(target, expect_string_arg(&args[0]), start)
+        }
         "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase())),
         "upperAscii" => Ok(Value::String(target.to_ascii_uppercase())),
+        "replace" => eval_string_replace(target, args),
+        "split" => eval_string_split(target, args),
         "substring" => {
             let start = expect_int_arg(&args[0]);
             let end = args.get(1).map(expect_int_arg);
@@ -889,11 +975,48 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
     }
 }
 
+fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
+    let target_chars = target.chars().collect::<Vec<_>>();
+    let needle_chars = needle.chars().collect::<Vec<_>>();
+    let start = validate_string_index(start, target_chars.len() as i64)?;
+    if needle_chars.is_empty() {
+        return Ok(Value::Int(start as i64));
+    }
+    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
+        return Ok(Value::Int(-1));
+    };
+    if start > last_start {
+        return Ok(Value::Int(-1));
+    }
+    for index in start..=last_start {
+        if target_chars[index..index + needle_chars.len()] == needle_chars {
+            return Ok(Value::Int(index as i64));
+        }
+    }
+    Ok(Value::Int(-1))
+}
+
+fn eval_string_last_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
+    let target_chars = target.chars().collect::<Vec<_>>();
+    let needle_chars = needle.chars().collect::<Vec<_>>();
+    let start = validate_string_index(start, target_chars.len() as i64)?;
+    if needle_chars.is_empty() {
+        return Ok(Value::Int(start as i64));
+    }
+    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
+        return Ok(Value::Int(-1));
+    };
+    for index in (0..=start.min(last_start)).rev() {
+        if target_chars[index..index + needle_chars.len()] == needle_chars {
+            return Ok(Value::Int(index as i64));
+        }
+    }
+    Ok(Value::Int(-1))
+}
+
 fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
     let char_count = target.chars().count() as i64;
-    if index < 0 || index > char_count {
-        return Err(ErrorSet::eval(format!("index out of range: {index}")));
-    }
+    validate_string_index(index, char_count)?;
     // CEL string extension indices count Unicode scalar values. An index equal
     // to the string length is a successful empty-string result.
     Ok(Value::String(
@@ -905,13 +1028,42 @@ fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
     ))
 }
 
+fn eval_string_replace(target: &str, args: &[Value]) -> Result<Value> {
+    validate_string_receiver_args("replace", args)?;
+    let pattern = expect_string_arg(&args[0]);
+    let replacement = expect_string_arg(&args[1]);
+    let value = match args.get(2).map(expect_int_arg) {
+        Some(count) if count < 0 => target.replace(pattern, replacement),
+        Some(count) => target.replacen(pattern, replacement, count as usize),
+        None => target.replace(pattern, replacement),
+    };
+    Ok(Value::String(value))
+}
+
+fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
+    validate_string_receiver_args("split", args)?;
+    let separator = expect_string_arg(&args[0]);
+    let limit = args.get(1).map(expect_int_arg).unwrap_or(-1);
+    let parts = if limit == 0 {
+        Vec::new()
+    } else if limit < 0 {
+        target.split(separator).collect::<Vec<_>>()
+    } else {
+        target.splitn(limit as usize, separator).collect::<Vec<_>>()
+    };
+    Ok(Value::List(
+        parts
+            .into_iter()
+            .map(|part| Value::String(part.to_owned()))
+            .collect(),
+    ))
+}
+
 fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
     let char_count = target.chars().count() as i64;
     let end = end.unwrap_or(char_count);
     for index in [start, end] {
-        if index < 0 || index > char_count {
-            return Err(ErrorSet::eval(format!("index out of range: {index}")));
-        }
+        validate_string_index(index, char_count)?;
     }
     if end < start {
         return Err(ErrorSet::eval(format!(
@@ -921,6 +1073,30 @@ fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<V
     let start_byte = byte_index_for_char(target, start as usize);
     let end_byte = byte_index_for_char(target, end as usize);
     Ok(Value::String(target[start_byte..end_byte].to_owned()))
+}
+
+fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {
+    if index < 0 || index > char_count {
+        return Err(ErrorSet::eval(format!("index out of range: {index}")));
+    }
+    Ok(index as usize)
+}
+
+fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {
+    validate_receiver_args("join", args)?;
+    let separator = args.first().map(expect_string_arg).unwrap_or("");
+    let mut parts = Vec::with_capacity(target.len());
+    for value in target {
+        match value {
+            Value::String(value) => parts.push(value),
+            other => {
+                return Err(no_overload(format!(
+                    "join receiver must be a list of strings, got element {other:?}"
+                )));
+            }
+        }
+    }
+    Ok(Value::String(parts.join(separator)))
 }
 
 fn byte_index_for_char(value: &str, char_index: usize) -> usize {

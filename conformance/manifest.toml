@@ -13938,198 +13938,198 @@ reason = "Covered by the native parser/evaluator string extension scalar receive
 [[case]]
 id = "string_ext/index_of/empty_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/string_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/nomatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/empty_index#2"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/char_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/string_index#2"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/unicode_char"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/unicode_char_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/unicode_string_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/unicode_string_nomatch_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/char_index#2"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/string_with_space_fullmatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/string_with_space_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/index_of/string_nomatch_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/empty_string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/empty_argument"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string_nomatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/empty_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/char_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/unicode_char"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/unicode_char_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/unicode_string_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string_with_space_string_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string_with_space_string_nomatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string_with_space_string_with_space_nomatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/string_with_space_fullmatch"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/last_index_of/repeated_string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/ascii_casing/lowerascii"
@@ -14176,58 +14176,58 @@ reason = "Covered by the native parser/evaluator string extension scalar receive
 [[case]]
 id = "string_ext/replace/no_placeholder"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/replace/basic"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/replace/chained"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/replace/unicode"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/split/empty"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/split/zero_limit"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/split/one_limit"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/split/unicode_negative_limit"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/substring/start"
@@ -14309,30 +14309,30 @@ reason = "Covered by the native parser/evaluator string extension scalar receive
 [[case]]
 id = "string_ext/join/empty_separator"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/join/dash_separator"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/join/empty_string_empty_separator"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/join/empty_string_dash_separator"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/quote/multiline"
@@ -15163,23 +15163,23 @@ reason = "Covered by the native parser/evaluator string extension value-error sl
 [[case]]
 id = "string_ext/value_errors/indexof_out_of_range"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/value_errors/lastindexof_negative_index"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/value_errors/lastindexof_out_of_range"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator string extension search, replace, split, and join slice."
 
 [[case]]
 id = "string_ext/value_errors/substring_out_of_range"

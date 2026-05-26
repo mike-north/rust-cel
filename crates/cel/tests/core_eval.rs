@@ -891,11 +891,114 @@ fn evals_cel_spec_string_extension_scalar_methods() {
 }
 
 #[test]
+fn evals_cel_spec_string_extension_search_replace_split_and_join() {
+    let env = Env::default();
+
+    // These cases mirror cel-spec string_ext.textproto sections for the
+    // receiver functions that only depend on strings and lists of strings.
+    for (source, expected) in [
+        ("'tacocat'.indexOf('')", Value::Int(0)),
+        ("'tacocat'.indexOf('ac')", Value::Int(1)),
+        ("'tacocat'.indexOf('none') == -1", Value::Bool(true)),
+        ("'tacocat'.indexOf('', 3) == 3", Value::Bool(true)),
+        ("'tacocat'.indexOf('a', 3) == 5", Value::Bool(true)),
+        ("'tacocat'.indexOf('at', 3) == 5", Value::Bool(true)),
+        ("'ta©o©αT'.indexOf('©') == 2", Value::Bool(true)),
+        ("'ta©o©αT'.indexOf('©', 3) == 4", Value::Bool(true)),
+        ("'ta©o©αT'.indexOf('©αT', 3) == 4", Value::Bool(true)),
+        ("'ta©o©αT'.indexOf('©α', 5) == -1", Value::Bool(true)),
+        ("'ijk'.indexOf('k') == 2", Value::Bool(true)),
+        (
+            "'hello wello'.indexOf('hello wello') == 0",
+            Value::Bool(true),
+        ),
+        ("'hello wello'.indexOf('ello', 6) == 7", Value::Bool(true)),
+        (
+            "'hello wello'.indexOf('elbo room!!') == -1",
+            Value::Bool(true),
+        ),
+        ("''.lastIndexOf('@@') == -1", Value::Bool(true)),
+        ("'tacocat'.lastIndexOf('') == 7", Value::Bool(true)),
+        ("'tacocat'.lastIndexOf('at') == 5", Value::Bool(true)),
+        ("'tacocat'.lastIndexOf('none') == -1", Value::Bool(true)),
+        ("'tacocat'.lastIndexOf('', 3) == 3", Value::Bool(true)),
+        ("'tacocat'.lastIndexOf('a', 3) == 1", Value::Bool(true)),
+        ("'ta©o©αT'.lastIndexOf('©') == 4", Value::Bool(true)),
+        ("'ta©o©αT'.lastIndexOf('©', 3) == 2", Value::Bool(true)),
+        ("'ta©o©αT'.lastIndexOf('©α', 4) == 4", Value::Bool(true)),
+        (
+            "'hello wello'.lastIndexOf('ello', 6) == 1",
+            Value::Bool(true),
+        ),
+        ("'hello wello'.lastIndexOf('low') == -1", Value::Bool(true)),
+        (
+            "'hello wello'.lastIndexOf('elbo room!!') == -1",
+            Value::Bool(true),
+        ),
+        (
+            "'hello wello'.lastIndexOf('hello wello') == 0",
+            Value::Bool(true),
+        ),
+        (
+            "'bananananana'.lastIndexOf('nana', 7) == 6",
+            Value::Bool(true),
+        ),
+        (
+            "'12 days 12 hours'.replace('{0}', '2') == '12 days 12 hours'",
+            Value::Bool(true),
+        ),
+        (
+            "'{0} days {0} hours'.replace('{0}', '2') == '2 days 2 hours'",
+            Value::Bool(true),
+        ),
+        (
+            "'{0} days {0} hours'.replace('{0}', '2', 1).replace('{0}', '23') == '2 days 23 hours'",
+            Value::Bool(true),
+        ),
+        (
+            "'1 ©αT taco'.replace('αT', 'o©α') == '1 ©o©α taco'",
+            Value::Bool(true),
+        ),
+        (
+            "'hello world'.split(' ') == ['hello', 'world']",
+            Value::Bool(true),
+        ),
+        (
+            "'hello world events!'.split(' ', 0) == []",
+            Value::Bool(true),
+        ),
+        (
+            "'hello world events!'.split(' ', 1) == ['hello world events!']",
+            Value::Bool(true),
+        ),
+        (
+            "'o©o©o©o'.split('©', -1) == ['o', 'o', 'o', 'o']",
+            Value::Bool(true),
+        ),
+        ("['x', 'y'].join() == 'xy'", Value::Bool(true)),
+        ("['x', 'y'].join('-') == 'x-y'", Value::Bool(true)),
+        ("[].join() == ''", Value::Bool(true)),
+        ("[].join('-') == ''", Value::Bool(true)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+}
+
+#[test]
 fn string_extension_value_errors_match_cel_spec_messages() {
     let env = Env::default();
 
     for (source, expected) in [
         ("'tacocat'.charAt(30) == ''", "index out of range: 30"),
+        ("'tacocat'.indexOf('a', 30) == -1", "index out of range: 30"),
+        (
+            "'tacocat'.lastIndexOf('a', -1) == -1",
+            "index out of range: -1",
+        ),
+        (
+            "'tacocat'.lastIndexOf('a', 30) == -1",
+            "index out of range: 30",
+        ),
         ("'tacocat'.substring(40) == 'cat'", "index out of range: 40"),
         ("'tacocat'.substring(-1) == 'cat'", "index out of range: -1"),
         (

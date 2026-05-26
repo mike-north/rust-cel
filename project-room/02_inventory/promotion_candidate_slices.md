@@ -24,7 +24,9 @@ depend on currently unsupported `double(...)` forms.
 `string_ext/type_errors` cases that already parse were promoted as error-shape
 coverage only. `charAt`, ASCII casing, `substring`, `trim`, `reverse`, and the
 matching string extension value-error cases were promoted after focused
-spec-derived tests. Broader string extension functions remain unsupported.
+spec-derived tests. `indexOf`, `lastIndexOf`, `replace`, `split`, `join`, and
+their matching search value-error cases were promoted next. Broader string
+extension functions remain unsupported.
 
 `fp_math/fp_math` was promoted after focused tests for double arithmetic,
 IEEE-754 overflow, underflow, signed zero, and the canonical double modulus
@@ -33,9 +35,10 @@ no-overload error.
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, numeric conversion, string extension
-type-error, string extension scalar/value-error, and floating-point math
-candidates have been cleared. There are no remaining promotion-only candidates
-in the current probe output.
+type-error, string extension scalar/value-error, string extension
+search/replace/split/join, and floating-point math candidates have been
+cleared. There are no remaining promotion-only candidates in the current probe
+output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
 then rerun the probe to find any newly promotable unsupported cases. Promotion
