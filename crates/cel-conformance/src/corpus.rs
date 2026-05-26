@@ -347,6 +347,11 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
 }
 
 fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
+    if is_protobuf_wrapper_type_url(&value.type_url) {
+        // Wrapper-typed conformance bindings are encoded as Any extensions,
+        // but CEL evaluates the bound value as the wrapper's primitive payload.
+        return descriptor_free_object_from_any(value)?.as_protobuf_wrapper_value();
+    }
     match value.type_url.as_str() {
         "type.googleapis.com/google.protobuf.Duration" => {
             let (seconds, nanos) = decode_seconds_nanos_message(&value.value)?;
@@ -360,6 +365,21 @@ fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value>
         }
         _ => descriptor_free_object_from_any(value),
     }
+}
+
+fn is_protobuf_wrapper_type_url(type_url: &str) -> bool {
+    matches!(
+        type_url,
+        "type.googleapis.com/google.protobuf.BoolValue"
+            | "type.googleapis.com/google.protobuf.BytesValue"
+            | "type.googleapis.com/google.protobuf.DoubleValue"
+            | "type.googleapis.com/google.protobuf.FloatValue"
+            | "type.googleapis.com/google.protobuf.Int32Value"
+            | "type.googleapis.com/google.protobuf.Int64Value"
+            | "type.googleapis.com/google.protobuf.StringValue"
+            | "type.googleapis.com/google.protobuf.UInt32Value"
+            | "type.googleapis.com/google.protobuf.UInt64Value"
+    )
 }
 
 fn descriptor_free_object_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
@@ -1268,6 +1288,107 @@ section {
             }
         );
         assert!(test.unsupported_bindings.is_empty());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_unboxes_well_known_wrapper_object_bindings() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-wrapper-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("dynamic.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "dynamic"
+section {
+  name: "wrappers"
+  test {
+    name: "bindings"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.Int32Value] {
+              value: 2000000
+            }
+          }
+        }
+      }
+    }
+    value: { int64_value: 2000000 }
+  }
+  test {
+    name: "bytes_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.BytesValue] {
+              value: "bar"
+            }
+          }
+        }
+      }
+    }
+    value: { bytes_value: "bar" }
+  }
+  test {
+    name: "uint_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.UInt64Value] {
+              value: 2000000
+            }
+          }
+        }
+      }
+    }
+    value: { uint64_value: 2000000 }
+  }
+  test {
+    name: "empty_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.StringValue] {
+            }
+          }
+        }
+      }
+    }
+    value: { string_value: "" }
+  }
+}
+"#,
+        )
+        .expect("wrapper textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("wrapper textproto parses");
+        let tests = &file.sections[0].tests;
+
+        assert_eq!(tests[0].bindings["x"], Value::Int(2_000_000));
+        assert_eq!(tests[1].bindings["x"], Value::Bytes(b"bar".to_vec()));
+        assert_eq!(tests[2].bindings["x"], Value::Uint(2_000_000));
+        assert_eq!(tests[3].bindings["x"], Value::String(String::new()));
+        assert!(tests
+            .iter()
+            .all(|test| test.unsupported_bindings.is_empty()));
 
         let _ = std::fs::remove_dir_all(root);
     }

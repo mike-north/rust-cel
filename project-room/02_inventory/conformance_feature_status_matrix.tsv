@@ -1,6 +1,6 @@
 feature	pass	xfail	unsupported	total	pass_pct
-protobuf	145	0	338	483	30.0
-dynamic	58	0	168	226	25.7
+protobuf	196	0	287	483	40.6
+dynamic	96	0	130	226	42.5
 proto2	50	0	86	136	36.8
 enums	6	0	79	85	7.1
 optionals	0	0	70	70	0.0
@@ -9,7 +9,7 @@ proto3	35	0	50	85	41.2
 checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
 block_ext	0	0	37	37	0.0
-wrappers	2	0	34	36	5.6
+wrappers	15	0	21	36	41.7
 proto2_ext	0	0	18	18	0.0
 bindings_ext	0	0	8	8	0.0
 comparisons	401	0	5	406	98.8

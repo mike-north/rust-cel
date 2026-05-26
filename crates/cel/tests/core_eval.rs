@@ -835,6 +835,76 @@ fn evals_cel_spec_wrapper_equality_and_unset_fields() {
 }
 
 #[test]
+fn evals_cel_spec_wrapper_literals_as_primitives() {
+    let env = Env::default();
+
+    // cel-spec dynamic.* wrapper cases evaluate wrapper message literals as
+    // their boxed primitive values, including protobuf defaults for empty
+    // wrapper literals and float narrowing for FloatValue.
+    for (source, expected) in [
+        ("google.protobuf.BoolValue{value: true}", Value::Bool(true)),
+        ("google.protobuf.BoolValue{}", Value::Bool(false)),
+        (
+            "google.protobuf.BytesValue{value: b'foo\\123'}",
+            Value::Bytes(b"fooS".to_vec()),
+        ),
+        ("google.protobuf.BytesValue{}", Value::Bytes(Vec::new())),
+        (
+            "google.protobuf.BytesValue{value: b'flambé'}",
+            Value::Bytes("flambé".as_bytes().to_vec()),
+        ),
+        (
+            "google.protobuf.DoubleValue{value: -1.5e3}",
+            Value::Double(-1500.0),
+        ),
+        ("google.protobuf.DoubleValue{}", Value::Double(0.0)),
+        (
+            "google.protobuf.FloatValue{value: -1.5e3}",
+            Value::Double(f64::from(-1500.0f32)),
+        ),
+        ("google.protobuf.FloatValue{}", Value::Double(0.0)),
+        ("google.protobuf.Int32Value{value: -123}", Value::Int(-123)),
+        ("google.protobuf.Int32Value{}", Value::Int(0)),
+        ("google.protobuf.Int64Value{value: -123}", Value::Int(-123)),
+        ("google.protobuf.Int64Value{}", Value::Int(0)),
+        (
+            "google.protobuf.StringValue{value: 'flambé'}",
+            Value::String("flambé".to_owned()),
+        ),
+        (
+            "google.protobuf.StringValue{}",
+            Value::String(String::new()),
+        ),
+        ("google.protobuf.UInt32Value{value: 123u}", Value::Uint(123)),
+        ("google.protobuf.UInt32Value{}", Value::Uint(0)),
+        ("google.protobuf.UInt64Value{value: 123u}", Value::Uint(123)),
+        ("google.protobuf.UInt64Value{}", Value::Uint(0)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    assert_eq!(
+        eval(&env, "google.protobuf.FloatValue{value: 1.333} == 1.333"),
+        Value::Bool(false)
+    );
+
+    for source in [
+        "google.protobuf.Int32Value{value: -123}.value",
+        "google.protobuf.UInt64Value{value: 123u}.value",
+        "google.protobuf.FloatValue{value: 3.1416}.value",
+        "google.protobuf.BoolValue{value: true}.value",
+        "google.protobuf.StringValue{value: 'foo'}.value",
+        "google.protobuf.BytesValue{value: b'foo'}.value",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("no_matching_overload"),
+            "{source}: expected no_matching_overload, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn evals_bound_comparisons_from_activation_values() {
     let env = Env::default();
     let eval_with_x = |source: &str, x: Value| {

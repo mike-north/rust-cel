@@ -65,6 +65,11 @@ The protobuf wrapper equality and unset-field slice promoted wrapper boxed
 primitive equality, empty wrapper primitive defaults, cross-numeric wrapper
 equality, and unset `TestAllTypes.single_*_wrapper` field null selection cases.
 
+The protobuf wrapper literal/binding adaptation slice promoted dynamic wrapper
+literals, wrapper-typed conformance bindings, wrapper field-access error
+shapes, and simple `TestAllTypes.single_any` / `single_value` wrapper
+adaptation cases that do not require a full descriptor-backed JSON layer.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -80,7 +85,8 @@ strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
 descriptor-free object expected-value, message literal container, protobuf
-wrapper equality, and unset wrapper-field candidates have been cleared.
+wrapper equality, protobuf wrapper literal/binding primitive adaptation, and
+unset wrapper-field candidates have been cleared.
 There are no remaining promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

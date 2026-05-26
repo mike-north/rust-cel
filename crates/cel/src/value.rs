@@ -63,6 +63,18 @@ pub enum Value {
     Type(String),
 }
 
+impl Value {
+    /// Returns CEL's primitive view of a protobuf wrapper object.
+    ///
+    /// Protobuf wrapper messages are nullable message types at the protobuf
+    /// boundary, but CEL evaluates explicitly boxed wrapper values as their
+    /// primitive payloads. Empty wrapper literals carry the protobuf default
+    /// for the payload field.
+    pub fn as_protobuf_wrapper_value(&self) -> Option<Self> {
+        protobuf_wrapper_value(self)
+    }
+}
+
 pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
     if let Some((left, right)) = wrapper_comparison_values(left, right) {
         return values_equal(&left, &right);
@@ -145,13 +157,17 @@ fn protobuf_wrapper_value(value: &Value) -> Option<Value> {
 }
 
 fn protobuf_wrapper_payload(type_name: &str, value: &Value) -> Option<Value> {
-    if type_name == "google.protobuf.FloatValue" {
-        match value {
-            Value::Double(value) => Some(Value::Double(f64::from(*value as f32))),
-            other => Some(other.clone()),
+    match (type_name, value) {
+        ("google.protobuf.BytesValue", Value::String(value)) => {
+            Some(Value::Bytes(value.as_bytes().to_vec()))
         }
-    } else {
-        Some(value.clone())
+        ("google.protobuf.FloatValue", Value::Double(value)) => {
+            Some(Value::Double(f64::from(*value as f32)))
+        }
+        ("google.protobuf.UInt32Value" | "google.protobuf.UInt64Value", Value::Int(value)) => {
+            u64::try_from(*value).ok().map(Value::Uint)
+        }
+        _ => Some(value.clone()),
     }
 }
 

@@ -498,9 +498,11 @@ fn eval_message(
     fields: &[(String, Expr)],
     context: EvalContext<'_>,
 ) -> EvalResult {
-    // Message literals are evaluated as explicit field bags for now. This is
-    // enough for parser, equality, field-read, and `has()` conformance cases
-    // without pretending to implement descriptor-backed defaults or presence.
+    // Message literals are evaluated as explicit field bags for now, with the
+    // CEL-specified exception that protobuf wrappers evaluate as boxed
+    // primitives. This supports parser, equality, field-read, wrapper, and
+    // `has()` conformance cases without pretending to implement general
+    // descriptor-backed defaults or presence.
     let mut evaluated = Vec::with_capacity(fields.len());
     let mut unknown = None;
     for (field, value) in fields {
@@ -512,10 +514,13 @@ fn eval_message(
     }
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
-        None => EvalResult::Value(Value::Object {
-            type_name: qualified_message_type_name(type_name, context.container),
-            fields: evaluated,
-        }),
+        None => {
+            let object = Value::Object {
+                type_name: qualified_message_type_name(type_name, context.container),
+                fields: evaluated,
+            };
+            EvalResult::Value(object.as_protobuf_wrapper_value().unwrap_or(object))
+        }
     }
 }
 
@@ -847,6 +852,18 @@ fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
 
 fn eval_select(target: Value, field: &str) -> Result<Value> {
     match target {
+        Value::Bool(_)
+        | Value::Int(_)
+        | Value::Uint(_)
+        | Value::Double(_)
+        | Value::String(_)
+        | Value::Bytes(_)
+            if field == "value" =>
+        {
+            Err(no_overload(format!(
+                "cannot select field {field:?} on primitive wrapper payload"
+            )))
+        }
         Value::Map(entries) => entries
             .into_iter()
             .find_map(|(key, value)| {
@@ -3195,7 +3212,7 @@ fn double_fits_u64(value: f64) -> bool {
 
 fn no_overload(message: impl Into<String>) -> ErrorSet {
     ErrorSet::eval(format!(
-        "no_such_overload: no such overload: no matching overload: {}",
+        "no_such_overload: no_matching_overload: no such overload: no matching overload: {}",
         message.into()
     ))
 }
