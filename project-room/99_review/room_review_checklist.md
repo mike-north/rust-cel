@@ -11,7 +11,7 @@ architecture plan.
 | Source hierarchy | Treat `/Users/mnorth/Development/cel-spec` as authoritative over all implementations. |  | User said `cel-spec` matters most; vendored rust-cel pin matches commit `40e3bde`. |
 | Reference implementation priority | Use `cel-go` as primary API/lifecycle reference, `cel-cpp` as primary performance architecture reference, and `cel-java` as a capability cross-check. |  | This keeps semantics spec-first while borrowing implementation lessons carefully. |
 | Project-room source policy | Keep room pointer-only; do not copy source trees into `00_originals`. |  | `00_originals/README.md` documents this intentional deviation from the generic prompt. |
-| Current status baseline | Use `1051 pass / 1403 unsupported / 0 xfail` from the current audit as the roadmap baseline. |  | `cargo run -p xtask -- conformance-audit` is clean. |
+| Current status baseline | Use `1072 pass / 1382 unsupported / 0 xfail` from the current audit as the roadmap baseline. |  | `cargo run -p xtask -- conformance-audit` is clean. |
 | Stale README handling | Treat current source and conformance audit as current; treat README wording about parser/evaluator not existing as stale. |  | This can become a later docs cleanup, not a blocker for the roadmap. |
 | Performance plan priority | Add Rust benchmark harness early, before major evaluator rewrites. |  | Current tree has no Rust benchmark harness; reference repos include benchmark surfaces. |
 | Slice policy | Continue small conformance-promoting slices with spec-derived tests first and per-case runner assertions. |  | Matches current repo workflow and avoids broad unverifiable changes. |

@@ -778,6 +778,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "strings.quote" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_strings_quote)
+        }
         "bool" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_bool_conversion)
         }
@@ -833,7 +836,7 @@ fn eval_qualified_extension_call(
 }
 
 fn is_supported_qualified_function(name: &str) -> bool {
-    matches!(name, "base64.decode" | "base64.encode")
+    matches!(name, "base64.decode" | "base64.encode" | "strings.quote")
 }
 
 fn type_denotation(name: &str) -> Option<Value> {
@@ -1387,6 +1390,40 @@ fn eval_base64_decode(value: Value) -> Result<Value> {
         Value::String(value) => decode_base64_string(&value).map(Value::Bytes),
         other => Err(no_overload(format!("cannot base64 decode {other:?}"))),
     }
+}
+
+fn eval_strings_quote(value: Value) -> Result<Value> {
+    match value {
+        Value::String(value) => Ok(Value::String(quote_cel_string_literal(&value))),
+        other => Err(no_overload(format!(
+            "cannot quote {other:?} as a CEL string"
+        ))),
+    }
+}
+
+// CEL's strings.quote extension returns the spelling of a double-quoted CEL
+// string literal, preserving printable Unicode while escaping the control and
+// delimiter characters named by the conformance corpus.
+fn quote_cel_string_literal(value: &str) -> String {
+    let mut quoted = String::with_capacity(value.len() + 2);
+    quoted.push('"');
+    for ch in value.chars() {
+        match ch {
+            '\u{0007}' => quoted.push_str("\\a"),
+            '\u{0008}' => quoted.push_str("\\b"),
+            '\u{000c}' => quoted.push_str("\\f"),
+            '\n' => quoted.push_str("\\n"),
+            '\r' => quoted.push_str("\\r"),
+            '\t' => quoted.push_str("\\t"),
+            '\u{000b}' => quoted.push_str("\\v"),
+            '"' => quoted.push_str("\\\""),
+            '\\' => quoted.push_str("\\\\"),
+            ch if ch.is_control() => quoted.push_str(&format!("\\u{:04x}", ch as u32)),
+            ch => quoted.push(ch),
+        }
+    }
+    quoted.push('"');
+    quoted
 }
 
 fn eval_type_reflect(value: Value) -> Result<Value> {

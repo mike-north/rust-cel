@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        1051
+        1072
     );
 
     for case_id in [
@@ -378,6 +378,27 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "string_ext/join/dash_separator",
         "string_ext/join/empty_string_empty_separator",
         "string_ext/join/empty_string_dash_separator",
+        "string_ext/quote/multiline",
+        "string_ext/quote/escaped",
+        "string_ext/quote/backspace",
+        "string_ext/quote/form_feed",
+        "string_ext/quote/carriage_return",
+        "string_ext/quote/horizontal_tab",
+        "string_ext/quote/vertical_tab",
+        "string_ext/quote/double_slash",
+        "string_ext/quote/two_escape_sequences",
+        "string_ext/quote/verbatim",
+        "string_ext/quote/ends_with",
+        "string_ext/quote/starts_with",
+        "string_ext/quote/printable_unicode",
+        "string_ext/quote/mid_string_quote",
+        "string_ext/quote/single_quote_with_double_quote",
+        "string_ext/quote/size_unicode_char",
+        "string_ext/quote/size_unicode_string",
+        "string_ext/quote/unicode",
+        "string_ext/quote/unicode_code_points",
+        "string_ext/quote/unicode_2",
+        "string_ext/quote/empty_quote",
         "string_ext/value_errors/charat_out_of_range",
         "string_ext/value_errors/indexof_out_of_range",
         "string_ext/value_errors/lastindexof_negative_index",

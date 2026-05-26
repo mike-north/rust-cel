@@ -1128,6 +1128,55 @@ fn evals_cel_spec_string_extension_scalar_methods() {
 }
 
 #[test]
+fn evals_cel_spec_strings_quote_extension() {
+    let env = Env::default();
+
+    // These cases mirror the string_ext/quote section and pin CEL's quoted
+    // literal spelling for control characters, quotes, slashes, and printable
+    // Unicode.
+    for (source, expected) in [
+        (r#"strings.quote("first\nsecond")"#, r#""first\nsecond""#),
+        (r#"strings.quote("bell\a")"#, r#""bell\a""#),
+        (r#"strings.quote("\bbackspace")"#, r#""\bbackspace""#),
+        (r#"strings.quote("\fform feed")"#, r#""\fform feed""#),
+        (
+            r#"strings.quote("carriage \r return")"#,
+            r#""carriage \r return""#,
+        ),
+        (
+            r#"strings.quote("horizontal tab\t")"#,
+            r#""horizontal tab\t""#,
+        ),
+        (
+            r#"strings.quote("vertical \v tab")"#,
+            r#""vertical \v tab""#,
+        ),
+        (
+            r#"strings.quote("double \\ slash")"#,
+            r#""double \\ slash""#,
+        ),
+        (r#"strings.quote("ends with \\")"#, r#""ends with \\""#),
+        (r#"strings.quote("\\ starts with")"#, r#""\\ starts with""#),
+        (
+            r#"strings.quote("mid string \" quote")"#,
+            r#""mid string \" quote""#,
+        ),
+        (
+            r#"strings.quote("printable unicode😀")"#,
+            r#""printable unicode😀""#,
+        ),
+        (r#"strings.quote("завтра")"#, r#""завтра""#),
+        (r#"strings.quote("")"#, r#""""#),
+    ] {
+        assert_eq!(
+            eval(&env, source),
+            Value::String(expected.to_owned()),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn evals_cel_spec_string_extension_search_replace_split_and_join() {
     let env = Env::default();
 

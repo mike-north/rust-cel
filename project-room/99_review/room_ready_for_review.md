@@ -31,22 +31,24 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `1051` pass, `1403` unsupported.
+- Conformance audit: `1072` pass, `1382` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
-  namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension
+  namespace qualified-lookup, namespace container resolution, absolute
+  namespace disambiguation, base64 encoder extension, string extension
   type-error cases, floating-point math cases, map presence cases, quoted map
   field cases, qualified identifier resolution cases, string extension
-  scalar/value-error cases, and string extension search/replace/split/join
+  scalar/value-error cases, strings.quote, and string extension search/replace/split/join
   cases were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
   `comparisons/lt_literal`, dynamic `comparisons/lte_literal`, numeric and
   primitive `conversions`, CEL type reflection, namespace qualified-lookup,
-  base64 encoder extension, string extension type-error, floating-point math,
-  map presence, quoted map field, and qualified identifier resolution slices.
+  base64 encoder extension, string extension type-error, strings.quote,
+  floating-point math, map presence, quoted map field, and qualified identifier
+  resolution slices.
   All currently known would-pass candidates are now cleared.
 
 ## Decision Needed

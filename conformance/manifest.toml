@@ -14337,149 +14337,149 @@ reason = "Covered by the native parser/evaluator string extension search, replac
 [[case]]
 id = "string_ext/quote/multiline"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/escaped"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/backspace"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/form_feed"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/carriage_return"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/horizontal_tab"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/vertical_tab"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/double_slash"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/two_escape_sequences"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/verbatim"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/ends_with"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/starts_with"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/printable_unicode"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/mid_string_quote"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/single_quote_with_double_quote"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/size_unicode_char"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/size_unicode_string"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/unicode"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/unicode_code_points"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/unicode_2"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/quote/empty_quote"
 source = "third_party/cel-spec/tests/simple/testdata/string_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["string_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the native parser/evaluator strings.quote extension slice."
 
 [[case]]
 id = "string_ext/format/no-op"
