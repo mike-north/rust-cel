@@ -8,9 +8,6 @@ not a bulk-promotion plan.
 
 | Candidate section | Feature | Would-pass cases | Suggested slice posture |
 |---|---|---:|---|
-| `conversions/identity` | `conversions` | 2 | Very small conversion smoke slice. |
-| `conversions/int` | `conversions` | 8 | Small conversion slice; verify truncation/rounding semantics before promotion. |
-| `conversions/uint` | `conversions` | 5 | Small conversion slice; verify negative/range behavior remains unsupported or separately handled. |
 | `fp_math/fp_math` | `fp_math` | 29 | Medium slice; should be checked carefully for NaN, infinities, signed zero, and overflow expectations before promotion. |
 | `string_ext/type_errors` | `string_ext` | 18 | Error-shape slice only; should not imply string extension functions are implemented. |
 
@@ -21,15 +18,19 @@ not a bulk-promotion plan.
 were promoted after room review. They should no longer be treated as
 unsupported would-pass candidates.
 
+`conversions/identity`, `conversions/int`, and `conversions/uint` numeric cases
+were also promoted after focused spec-derived tests. Unsupported conversion
+cases remain for string/timestamp conversion, range errors, and conversions that
+depend on currently unsupported `double(...)` forms.
+
 ## Recommended Next Promotion Candidates
 
-The comparison literal-ordering would-pass candidates have been cleared. The
-next compact candidates are now the remaining conversion and extension slices:
+The comparison literal-ordering and numeric conversion would-pass candidates
+have been cleared. The next compact candidate is now the extension type-error
+slice, while the `fp_math` slice needs careful review before promotion:
 
-- `conversions/identity` (2 cases)
-- `conversions/int` (8 cases)
-- `conversions/uint` (5 cases)
 - `string_ext/type_errors` (18 cases)
+- `fp_math/fp_math` (29 cases)
 
 Promotion still requires spec-derived Rust tests, manifest updates, per-case
 native runner assertions, and the normal verification loop.

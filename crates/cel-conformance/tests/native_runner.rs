@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        797
+        812
     );
 
     for case_id in [
@@ -154,6 +154,21 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "comparisons/lte_literal/not_lte_dyn_big_double_uint",
         "comparisons/lte_literal/lte_dyn_big_double_int",
         "comparisons/lte_literal/lte_dyn_small_double_int",
+        "conversions/identity/int",
+        "conversions/identity/uint",
+        "conversions/int/uint",
+        "conversions/int/uint_zero",
+        "conversions/int/uint_max_exact",
+        "conversions/int/double_round_neg",
+        "conversions/int/double_truncate",
+        "conversions/int/double_truncate_neg",
+        "conversions/int/double_half_pos",
+        "conversions/int/double_half_neg",
+        "conversions/uint/int",
+        "conversions/uint/int_max",
+        "conversions/uint/double",
+        "conversions/uint/double_truncate",
+        "conversions/uint/double_half",
     ] {
         assert_eq!(
             report.cases.get(case_id),

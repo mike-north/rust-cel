@@ -4,7 +4,7 @@ third_party/cel-spec/tests/simple/testdata/string_ext.textproto	0	0	216	216	0.0
 third_party/cel-spec/tests/simple/testdata/math_ext.textproto	0	0	199	199	0.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	332	0	74	406	81.8
 third_party/cel-spec/tests/simple/testdata/proto2.textproto	0	0	118	118	0.0
-third_party/cel-spec/tests/simple/testdata/conversions.textproto	0	0	109	109	0.0
+third_party/cel-spec/tests/simple/testdata/conversions.textproto	15	0	94	109	13.8
 third_party/cel-spec/tests/simple/testdata/enums.textproto	0	0	85	85	0.0
 third_party/cel-spec/tests/simple/testdata/proto3.textproto	0	0	85	85	0.0
 third_party/cel-spec/tests/simple/testdata/timestamps.textproto	0	0	76	76	0.0

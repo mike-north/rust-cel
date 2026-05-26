@@ -309,6 +309,34 @@ fn conversion_errors_reject_out_of_range_doubles() {
 }
 
 #[test]
+fn evals_numeric_conversions_from_cel_spec() {
+    let env = Env::default();
+
+    for (source, expected) in [
+        ("int(1)", Value::Int(1)),
+        ("uint(1u)", Value::Uint(1)),
+        ("int(42u)", Value::Int(42)),
+        ("int(0u)", Value::Int(0)),
+        ("int(9223372036854775807u)", Value::Int(9223372036854775807)),
+        ("int(-123.456)", Value::Int(-123)),
+        ("int(1.9)", Value::Int(1)),
+        ("int(-7.9)", Value::Int(-7)),
+        ("int(11.5)", Value::Int(11)),
+        ("int(-3.5)", Value::Int(-3)),
+        ("uint(1729)", Value::Uint(1729)),
+        (
+            "uint(9223372036854775807)",
+            Value::Uint(9223372036854775807),
+        ),
+        ("uint(3.14159265)", Value::Uint(3)),
+        ("uint(1.9)", Value::Uint(1)),
+        ("uint(25.5)", Value::Uint(25)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+}
+
+#[test]
 fn map_literals_reject_invalid_and_duplicate_keys() {
     let env = Env::default();
 
