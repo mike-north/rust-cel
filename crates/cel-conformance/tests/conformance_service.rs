@@ -1808,6 +1808,7 @@ fn run_case_through_service(
         check_request.parsed_expr = parse_response.parsed_expr.clone();
         check_request.container = request_container.clone();
         check_request.type_env = type_env_decls(case);
+        check_request.no_std_env = case.type_env.no_std_env;
         let check_response = service.check(check_request);
         assert!(
             check_response.issues.as_ref().is_none(),
@@ -4844,5 +4845,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2476);
+    assert_eq!(passed, 2478);
 }

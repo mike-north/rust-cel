@@ -141,6 +141,42 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_stdlib_disabled_declared_ident"
+    description: "env_config.proto disables the default standard library with stdlib.disabled; explicitly declared identifiers remain available."
+    expr: "x"
+    env {
+      stdlib { disabled: true }
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "x"
+      value { value { int64_value: 7 } }
+    }
+    output { result_value { int64_value: 7 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_disable_standard_declarations_declared_ident"
+    description: "env_config.proto's deprecated disable_standard_cel_declarations flag is equivalent to a no-stdlib environment for explicit declarations."
+    expr: "y"
+    env {
+      disable_standard_cel_declarations: true
+      declarations {
+        name: "y"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "y"
+      value { value { int64_value: 8 } }
+    }
+    output { result_value { int64_value: 8 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

@@ -1,9 +1,10 @@
 use std::collections::BTreeMap;
 
+use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics, Type};
 use thiserror::Error;
 
-use crate::corpus::{Corpus, SimpleTestCase};
+use crate::corpus::{Corpus, SimpleTestCase, TypeEnv};
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
 
@@ -76,7 +77,19 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
-        let program = env.compile(expr).map_err(|error| ExecutionFailure {
+        let parsed = env.parse(expr).map_err(|error| ExecutionFailure {
+            message: format_error_set(&error),
+        })?;
+        if case.type_env.no_std_env {
+            validate_no_std_env_expr(
+                parsed.expr(),
+                &case.type_env,
+                case.container.as_deref().unwrap_or_default(),
+                &[],
+            )
+            .map_err(|message| ExecutionFailure { message })?;
+        }
+        let program = env.compile_ast(parsed).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;
         let deduced_type = native_type_key(program.output_type());
@@ -110,6 +123,217 @@ impl CaseExecutor for NativeCelExecutor {
                 Ok(ConformanceOutcome::Unknown(unknown.expr_ids().to_vec()))
             }
         }
+    }
+}
+
+// Suite no-stdlib metadata removes the standard declaration set. The native
+// evaluator still has built-ins available, so the conformance runner performs
+// a narrow pre-check that only permits literals plus explicitly declared
+// identifiers/functions before compiling with the current runtime.
+fn validate_no_std_env_expr(
+    expr: &Expr,
+    type_env: &TypeEnv,
+    container: &str,
+    locals: &[String],
+) -> Result<(), String> {
+    match expr {
+        Expr::Literal(_) => Ok(()),
+        Expr::Ident(name) => validate_no_std_env_ident(name, false, type_env, container, locals),
+        Expr::AbsoluteIdent(name) => {
+            validate_no_std_env_ident(name, true, type_env, container, locals)
+        }
+        Expr::List(values) => validate_no_std_env_exprs(values, type_env, container, locals),
+        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+            validate_no_std_env_expr(value, type_env, container, locals)
+        }
+        Expr::Map(entries) => {
+            for (key, value) in entries {
+                validate_no_std_env_expr(key, type_env, container, locals)?;
+                validate_no_std_env_expr(value, type_env, container, locals)?;
+            }
+            Ok(())
+        }
+        Expr::Message { fields, .. } => {
+            for (_, value) in fields {
+                validate_no_std_env_expr(value, type_env, container, locals)?;
+            }
+            Ok(())
+        }
+        Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
+            validate_no_std_env_expr(value, type_env, container, locals)
+        }
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            if let Some((absolute, path)) = expr_select_path(expr) {
+                if resolve_declared_reference_name(&path, absolute, container, type_env).is_some() {
+                    return Ok(());
+                }
+            }
+            validate_no_std_env_expr(target, type_env, container, locals)
+        }
+        Expr::Unary { op, expr } => {
+            validate_no_std_env_function(unary_operator_name(*op), type_env)?;
+            validate_no_std_env_expr(expr, type_env, container, locals)
+        }
+        Expr::Binary { op, left, right } => {
+            validate_no_std_env_function(binary_operator_name(*op), type_env)?;
+            validate_no_std_env_expr(left, type_env, container, locals)?;
+            validate_no_std_env_expr(right, type_env, container, locals)
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            validate_no_std_env_function("_?_:_", type_env)?;
+            validate_no_std_env_expr(condition, type_env, container, locals)?;
+            validate_no_std_env_expr(then_expr, type_env, container, locals)?;
+            validate_no_std_env_expr(else_expr, type_env, container, locals)
+        }
+        Expr::Index { target, index } => {
+            validate_no_std_env_function("_[_]", type_env)?;
+            validate_no_std_env_expr(target, type_env, container, locals)?;
+            validate_no_std_env_expr(index, type_env, container, locals)
+        }
+        Expr::Call { name, args } => {
+            validate_no_std_env_function(name, type_env)?;
+            validate_no_std_env_exprs(args, type_env, container, locals)
+        }
+        Expr::ReceiverCall { target, name, args } => {
+            validate_no_std_env_function(name, type_env)?;
+            validate_no_std_env_expr(target, type_env, container, locals)?;
+            validate_no_std_env_exprs(args, type_env, container, locals)
+        }
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => {
+            validate_no_std_env_expr(iter_range, type_env, container, locals)?;
+            validate_no_std_env_expr(accu_init, type_env, container, locals)?;
+            let mut loop_locals = locals.to_vec();
+            loop_locals.push(iter_var.clone());
+            if let Some(iter_var2) = iter_var2 {
+                loop_locals.push(iter_var2.clone());
+            }
+            loop_locals.push(accu_var.clone());
+            validate_no_std_env_expr(loop_condition, type_env, container, &loop_locals)?;
+            validate_no_std_env_expr(loop_step, type_env, container, &loop_locals)?;
+            validate_no_std_env_expr(result, type_env, container, &loop_locals)
+        }
+    }
+}
+
+fn validate_no_std_env_exprs(
+    exprs: &[Expr],
+    type_env: &TypeEnv,
+    container: &str,
+    locals: &[String],
+) -> Result<(), String> {
+    for expr in exprs {
+        validate_no_std_env_expr(expr, type_env, container, locals)?;
+    }
+    Ok(())
+}
+
+fn validate_no_std_env_ident(
+    name: &str,
+    absolute: bool,
+    type_env: &TypeEnv,
+    container: &str,
+    locals: &[String],
+) -> Result<(), String> {
+    if !absolute && locals.iter().any(|local| local == name) {
+        return Ok(());
+    }
+    if resolve_declared_reference_name(name, absolute, container, type_env).is_some() {
+        Ok(())
+    } else {
+        Err(format!(
+            "no_std_env conformance case does not declare identifier {name:?}"
+        ))
+    }
+}
+
+fn validate_no_std_env_function(function: &str, type_env: &TypeEnv) -> Result<(), String> {
+    if type_env.functions.contains_key(function) {
+        Ok(())
+    } else {
+        Err(format!(
+            "no_std_env conformance case does not declare function {function:?}"
+        ))
+    }
+}
+
+fn resolve_declared_reference_name(
+    name: &str,
+    absolute: bool,
+    container: &str,
+    type_env: &TypeEnv,
+) -> Option<String> {
+    if absolute {
+        return type_env
+            .variables
+            .contains_key(name)
+            .then(|| name.to_owned());
+    }
+    namespace_candidates(container, name)
+        .into_iter()
+        .find(|candidate| type_env.variables.contains_key(candidate.as_str()))
+}
+
+fn expr_select_path(expr: &Expr) -> Option<(bool, String)> {
+    match expr {
+        Expr::Ident(name) => Some((false, name.clone())),
+        Expr::AbsoluteIdent(name) => Some((true, name.clone())),
+        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+            let (absolute, mut path) = expr_select_path(target)?;
+            path.push('.');
+            path.push_str(field);
+            Some((absolute, path))
+        }
+        _ => None,
+    }
+}
+
+fn namespace_candidates(container: &str, name: &str) -> Vec<String> {
+    let mut candidates = Vec::new();
+    let mut current = container.trim_matches('.');
+    while !current.is_empty() {
+        candidates.push(format!("{current}.{name}"));
+        current = current.rsplit_once('.').map_or("", |(parent, _)| parent);
+    }
+    candidates.push(name.to_owned());
+    candidates
+}
+
+fn unary_operator_name(op: UnaryOp) -> &'static str {
+    match op {
+        UnaryOp::Not => "!_",
+        UnaryOp::Neg => "-_",
+    }
+}
+
+fn binary_operator_name(op: BinaryOp) -> &'static str {
+    match op {
+        BinaryOp::Or => "_||_",
+        BinaryOp::And => "_&&_",
+        BinaryOp::Eq => "_==_",
+        BinaryOp::Ne => "_!=_",
+        BinaryOp::Lt => "_<_",
+        BinaryOp::Le => "_<=_",
+        BinaryOp::Gt => "_>_",
+        BinaryOp::Ge => "_>=_",
+        BinaryOp::In => "@in",
+        BinaryOp::Add => "_+_",
+        BinaryOp::Sub => "_-_",
+        BinaryOp::Mul => "_*_",
+        BinaryOp::Div => "_/_",
+        BinaryOp::Rem => "_%_",
     }
 }
 
@@ -414,6 +638,61 @@ mod tests {
             "msg".to_owned(),
             Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
         );
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_applies_no_std_env_identifier_declarations() {
+        let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::Int(7),
+            deduced_type: "int".to_owned(),
+        })));
+        case.expr = Some("x".to_owned());
+        case.has_type_env = true;
+        case.type_env.no_std_env = true;
+        case.type_env.variables.insert("x".to_owned(), Type::Int);
+        case.bindings.insert("x".to_owned(), cel::Value::Int(7));
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_no_std_env_standard_definitions() {
+        let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::Int(3),
+            deduced_type: "int".to_owned(),
+        })));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.no_std_env = true;
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(message.contains("no_std_env") && message.contains("_+_"));
+            }
+            status => panic!("expected no_std_env failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_no_std_env_qualified_identifier_declarations() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "int".to_owned(),
+        }));
+        case.expr = Some("pkg.x".to_owned());
+        case.check_only = true;
+        case.has_type_env = true;
+        case.type_env.no_std_env = true;
+        case.type_env
+            .variables
+            .insert("pkg.x".to_owned(), Type::Int);
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
 

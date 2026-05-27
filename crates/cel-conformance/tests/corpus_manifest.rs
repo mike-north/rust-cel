@@ -86,6 +86,18 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/env_stdlib_disabled_declared_ident"),
+        "mined suite-format cases should include no-stdlib environment metadata"
+    );
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_disable_standard_declarations_declared_ident"
+        }),
+        "mined suite-format cases should include deprecated no-stdlib environment metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

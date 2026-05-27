@@ -184,6 +184,12 @@ pub struct TypeEnv {
     /// Suite extension libraries that are already covered by the native
     /// environment's promoted extension subset.
     pub extensions: Vec<String>,
+    /// True when suite metadata disables the standard CEL declarations.
+    ///
+    /// `env_config.proto` supports both the modern `stdlib.disabled` spelling
+    /// and the deprecated `disable_standard_cel_declarations` field. In either
+    /// form, only explicitly declared identifiers and functions may be used.
+    pub no_std_env: bool,
     /// Explicit standard-library subset metadata from suite-format cases.
     ///
     /// An empty subset is equivalent to the default CEL environment and can be
@@ -468,6 +474,7 @@ fn suite_env_metadata(
     add_suite_import_metadata(env, &mut type_env);
     add_suite_extension_metadata(env, &mut type_env);
     add_suite_stdlib_metadata(env, &mut type_env);
+    add_suite_standard_declarations_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.extensions.sort();
     type_env.extensions.dedup();
@@ -478,6 +485,7 @@ fn suite_env_metadata(
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || type_env.stdlib.is_some()
+        || type_env.no_std_env
         || !type_env.unsupported.is_empty();
 
     (non_empty(env.container.clone()), type_env, has_type_env)
@@ -1002,7 +1010,7 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
     // Non-default subsets alter which macros/functions are available, which is
     // not enforceable by the native runner yet, so those fields fail closed.
     if metadata.disabled {
-        type_env.unsupported.push("env.stdlib.disabled".to_owned());
+        type_env.no_std_env = true;
     }
     if metadata.disable_macros {
         type_env
@@ -1030,6 +1038,15 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
             .push("env.stdlib.exclude_functions".to_owned());
     }
     type_env.stdlib = Some(metadata);
+}
+
+fn add_suite_standard_declarations_metadata(
+    env: &pb::env_config::Environment,
+    type_env: &mut TypeEnv,
+) {
+    if env.disable_standard_cel_declarations {
+        type_env.no_std_env = true;
+    }
 }
 
 fn add_suite_import_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
@@ -1063,21 +1080,17 @@ fn add_suite_env_unsupported_features(
     message_type_extension_consumed: bool,
 ) {
     // Suite environments can describe imports, extension libraries, validator
-    // hooks, descriptor sets, and feature toggles. The current native runner
-    // can consume declarations, imports, scoped context-variable metadata,
-    // context-variable descriptor fields, supported extension metadata, default
-    // stdlib metadata, and container metadata, so every other present feature is
-    // surfaced as a precise fail-closed checker reason.
+    // hooks, descriptor sets, feature toggles, and standard-library controls.
+    // The current native runner can consume declarations, imports, scoped
+    // context-variable metadata, context-variable descriptor fields, supported
+    // extension metadata, default stdlib metadata, no-stdlib metadata, and
+    // container metadata, so every other present feature is surfaced as a
+    // precise fail-closed checker reason.
     if !env.validators.is_empty() {
         type_env.unsupported.push("env.validators".to_owned());
     }
     if !env.features.is_empty() {
         type_env.unsupported.push("env.features".to_owned());
-    }
-    if env.disable_standard_cel_declarations {
-        type_env
-            .unsupported
-            .push("env.disable_standard_cel_declarations".to_owned());
     }
     if env.message_type_extension.as_ref().is_some() && !message_type_extension_consumed {
         type_env
@@ -4194,10 +4207,28 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
-    name: "disabled_stdlib_fails_closed"
-    expr: "true"
-    env { stdlib { disabled: true } }
-    output { result_value { bool_value: true } }
+    name: "disabled_stdlib_declares_no_std_env"
+    expr: "x"
+    env {
+      stdlib { disabled: true }
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    output { result_value { int64_value: 7 } }
+  }
+  tests {
+    name: "deprecated_disable_standard_declares_no_std_env"
+    expr: "x"
+    env {
+      disable_standard_cel_declarations: true
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    output { result_value { int64_value: 8 } }
   }
   tests {
     name: "narrowed_stdlib_fails_closed"
@@ -4229,7 +4260,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 24);
+        assert_eq!(file.sections[0].tests.len(), 25);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4496,18 +4527,36 @@ sections {
         ));
 
         let disabled_stdlib = &file.sections[0].tests[21];
+        assert!(
+            disabled_stdlib.type_env.no_std_env,
+            "stdlib.disabled should disable standard CEL declarations"
+        );
+        assert!(
+            disabled_stdlib.type_env.unsupported.is_empty(),
+            "stdlib.disabled should be supported as no_std_env metadata"
+        );
         assert_eq!(
-            disabled_stdlib.type_env.unsupported,
-            vec!["env.stdlib.disabled".to_owned()]
+            disabled_stdlib.type_env.variables.get("x"),
+            Some(&Type::Int)
         );
 
-        let narrowed_stdlib = &file.sections[0].tests[22];
+        let deprecated_disable_standard = &file.sections[0].tests[22];
+        assert!(
+            deprecated_disable_standard.type_env.no_std_env,
+            "disable_standard_cel_declarations should map to no_std_env"
+        );
+        assert!(
+            deprecated_disable_standard.type_env.unsupported.is_empty(),
+            "disable_standard_cel_declarations should be supported as no_std_env metadata"
+        );
+
+        let narrowed_stdlib = &file.sections[0].tests[23];
         assert_eq!(
             narrowed_stdlib.type_env.unsupported,
             vec!["env.stdlib.include_macros".to_owned()]
         );
 
-        let narrowed_stdlib_functions = &file.sections[0].tests[23];
+        let narrowed_stdlib_functions = &file.sections[0].tests[24];
         assert_eq!(
             narrowed_stdlib_functions.type_env.unsupported,
             vec![
