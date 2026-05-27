@@ -26,9 +26,12 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 ## Key Facts
 
-- The room indexed 3213 tracked source paths and intentionally copied no source trees.
+- The room indexed 3214 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
 - Current `rust-cel` audit is clean: 2495 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus forty-one mined suite-format cases covering optional-library behavior, deterministic expression inputs including dependency chains, supported `env.imports`, `env.extensions`, enabled macro-call-tracking and cross-type numeric comparison feature metadata, standard validator metadata, default `env.stdlib`, `stdlib.disable_macros`, per-name stdlib macro subsets, name-level and overload-specific stdlib function subsets, and no-stdlib declaration metadata, result-expression fixture semantics, context-expression and context-message input contexts, context variables, and descriptor-backed `message_type_extension` scalar, map-entry, nested-field, and declared-message field metadata.
+- The `env_config_support_matrix.tsv` denominator now tracks all 13 generated
+  `Environment` fields, separating supported, partial, and metadata-only
+  surfaces with explicit remaining-gap notes.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest

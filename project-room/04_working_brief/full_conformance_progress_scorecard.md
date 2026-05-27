@@ -17,6 +17,7 @@ green while the implementation still has major architecture gaps.
 | Manifest xfail cases | 0 | `conformance/manifest.toml` audit |
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
 | In-process ConformanceService corpus coverage | 2495 / 2495 loaded cases | `conformance_service_runs_full_loaded_corpus` |
+| Env config support matrix coverage | 13 / 13 `Environment` fields tracked | `cargo run -p xtask -- env-config-support` and `env_config_support_matrix.tsv` |
 | Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
 
 ## Progress Axes Toward Full CEL
@@ -35,8 +36,8 @@ green while the implementation still has major architecture gaps.
 
 1. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
    new suite-format and mined-reference cases.
-2. Add a generated or maintained `env_config` support matrix that distinguishes
-   supported, partial, and fail-closed fields.
+2. Maintain the `env_config` support matrix so every `Environment` field has a
+   current support status and remaining-gap note.
 3. Add a checked-metadata coverage table for `CheckedExpr` type-map and
    reference-map categories.
 4. Add descriptor-backed protobuf provider cases that do not depend on

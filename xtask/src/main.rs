@@ -1,21 +1,37 @@
 use std::env;
 use std::process::ExitCode;
 
-use cel_conformance::{audit_workspace, workspace_root};
+use cel_conformance::{audit_workspace, env_config_support_rows, workspace_root};
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("conformance-audit") => conformance_audit(),
+        Some("env-config-support") => env_config_support(),
         Some(command) => {
             eprintln!("unknown xtask command: {command}");
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: cargo run -p xtask -- conformance-audit");
+            eprintln!("usage: cargo run -p xtask -- <conformance-audit|env-config-support>");
             ExitCode::from(2)
         }
     }
+}
+
+fn env_config_support() -> ExitCode {
+    println!("proto\tfield\tstatus\tcurrent_support\tremaining");
+    for row in env_config_support_rows() {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            row.proto,
+            row.field,
+            row.status.as_str(),
+            row.current_support,
+            row.remaining
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn conformance_audit() -> ExitCode {

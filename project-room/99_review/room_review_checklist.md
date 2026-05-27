@@ -21,7 +21,7 @@ architecture plan.
 | Artifact | Path | Status |
 |---|---|---|
 | Pointer policy note | `project-room/00_originals/README.md` | Present |
-| Complete source path index | `project-room/02_inventory/full_file_index.tsv` | Present, 3213 indexed source paths plus header |
+| Complete source path index | `project-room/02_inventory/full_file_index.tsv` | Present, 3214 indexed source paths plus header |
 | Curated source inventory | `project-room/02_inventory/source_inventory.md` | Present |
 | Source summaries | `project-room/03_source_summaries/*.md` | Present, 6 summaries |
 | Working brief | `project-room/04_working_brief/working_brief.md` | Present |

@@ -16,6 +16,7 @@ rust-cel	./crates/cel-conformance/src/manifest.rs	source	high	supporting	current
 rust-cel	./crates/cel-conformance/src/matcher.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/runner.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/service.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/src/support.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/conformance_service.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/corpus_manifest.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/matchers.rs	source	high	supporting	current	pointer only; original file not copied
