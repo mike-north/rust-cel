@@ -250,8 +250,8 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_declared_function_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Supported service type_env function declarations emit deterministic overload IDs from request declaration order.",
-        remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and upstream overload identity preservation remain.",
+        current_support: "Supported service type_env function declarations preserve supplied overload IDs and synthesize deterministic IDs from request declaration order when no overload ID is provided.",
+        remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and complete upstream overload identity coverage remain.",
     },
     CheckedMetadataSupportRow {
         category: "reference_map_descriptor_field_selects",

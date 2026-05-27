@@ -1371,7 +1371,10 @@ fn function_decl(name: &str, decl: &cel::FunctionDecl) -> pb::checked::Decl {
         .enumerate()
         .map(|(index, overload)| {
             let mut pb_overload = pb::checked::decl::function_decl::Overload::new();
-            pb_overload.overload_id = format!("{name}_{index}");
+            pb_overload.overload_id = overload
+                .overload_id()
+                .map(str::to_owned)
+                .unwrap_or_else(|| format!("{name}_{index}"));
             pb_overload.params = overload.params().iter().map(type_to_check_proto).collect();
             pb_overload.result_type =
                 protobuf::MessageField::some(type_to_check_proto(overload.result_type()));
@@ -4795,6 +4798,23 @@ fn conformance_service_applies_type_env_function_declarations() {
 }
 
 #[test]
+fn conformance_service_preserves_declared_function_overload_ids() {
+    let identity = cel::FunctionDecl::new(vec![cel::FunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::String,
+    )
+    .with_overload_id("identity_int_to_string")]);
+
+    assert_eq!(
+        checked_root_overload_ids_with_type_env(
+            "identity(1)",
+            vec![function_decl("identity", &identity)]
+        ),
+        vec!["identity_int_to_string".to_owned()]
+    );
+}
+
+#[test]
 fn conformance_service_no_std_env_still_checks_literals() {
     let service = NativeConformanceService::new();
 
@@ -5151,5 +5171,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2549);
+    assert_eq!(passed, 2550);
 }

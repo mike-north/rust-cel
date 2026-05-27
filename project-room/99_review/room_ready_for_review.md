@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2549` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2550` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Progress axes: loaded-corpus regression and performance-baseline archive
   gates are closed; suite environment schema and checked AST metadata remain
@@ -58,8 +58,8 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2549 loaded corpus cases through
-  service-shaped requests, including supported service `type_env` declarations,
+  and now runs all 2550 loaded corpus cases through
+  service-shaped requests, including supported service `type_env` declarations with explicit declared function overload IDs,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
   mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, comprehensions, and protos libraries, fail-closed import/extension/unknown feature metadata, macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset rejection/name-level and overload-specific function subset rejection/standard validator/no-stdlib metadata,
