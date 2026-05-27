@@ -16805,3 +16805,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed field typing for env.declarations message variables using message_type_extension FileDescriptorSet metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_uses_message_type_extension_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed suite context_message value decoding with scalar, map, and nested message fields from message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_declared_message_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed suite input value decoding for env.declarations message variables using message_type_extension descriptors."

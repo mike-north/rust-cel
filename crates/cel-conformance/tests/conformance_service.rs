@@ -101,9 +101,30 @@ fn value_to_proto(value: &cel::Value) -> pb::value::Value {
                 type_name, fields,
             ));
         }
+        cel::Value::Object { fields, .. } => {
+            // Suite-format message_type_extension descriptors are lowered into
+            // CheckRequest declarations because the conformance service proto
+            // has no descriptor-set field. Evaluation can still prove the same
+            // selection semantics by transporting arbitrary suite message
+            // bindings as their CEL map-shaped field projection.
+            pb_value.set_map_value(generic_object_fields_to_map_value(fields));
+        }
         other => panic!("test helper cannot encode service binding {other:?}"),
     }
     pb_value
+}
+
+fn generic_object_fields_to_map_value(fields: &[(String, cel::Value)]) -> pb::value::MapValue {
+    let mut map = pb::value::MapValue::new();
+    for (field, value) in fields {
+        let mut entry = pb::value::map_value::Entry::new();
+        let mut key = pb::value::Value::new();
+        key.set_string_value(field.clone());
+        entry.key = protobuf::MessageField::some(key);
+        entry.value = protobuf::MessageField::some(value_to_proto(value));
+        map.entries.push(entry);
+    }
+    map
 }
 
 fn duration_any(seconds: i64, nanos: i32) -> Any {
@@ -4921,5 +4942,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2507);
+    assert_eq!(passed, 2509);
 }

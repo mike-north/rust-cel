@@ -252,6 +252,15 @@ fn suite_format_cases_are_manifest_audited() {
         }),
         "mined suite-format cases should include descriptor-backed declared message field coverage"
     );
+    for case_id in [
+        "mined_reference/suite_semantics/context_message_uses_message_type_extension_values",
+        "mined_reference/suite_semantics/message_type_extension_decodes_declared_message_input",
+    ] {
+        assert!(
+            case_ids.iter().any(|id| id == case_id),
+            "mined suite-format cases should cover descriptor-backed runtime message values with {case_id}"
+        );
+    }
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

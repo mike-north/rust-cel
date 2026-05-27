@@ -85,7 +85,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "context_variable",
         status: SupportStatus::Partial,
-        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables.",
+        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, map, and nested textproto values.",
         remaining: "General context message activation and runtime descriptor-backed context providers are not complete.",
     },
     SupportRow {
@@ -120,8 +120,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields are extracted for checker field typing, map-entry fields, nested messages, and declared message variables.",
-        remaining: "Full runtime descriptor provider, descriptor-backed object conversion, enum resolution, and transport-level provider configuration remain.",
+        current_support: "FileDescriptorSet message fields are extracted for checker field typing, map-entry fields, nested messages, declared message variables, and suite textproto Any value decoding for scalar, map, and nested fields.",
+        remaining: "Full runtime descriptor provider, binary descriptor-backed object conversion, enum resolution, and transport-level provider configuration remain.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

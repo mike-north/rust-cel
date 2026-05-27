@@ -1327,7 +1327,7 @@ fn suite_bindings_from_proto(
     for (name, input_value) in input {
         match input_value.kind.as_ref() {
             Some(pb::suite::input_value::Kind::Value(value)) => {
-                if let Some(value) = value_from_proto(value, enum_mode) {
+                if let Some(value) = value_from_proto_with_type_env(value, enum_mode, type_env) {
                     bindings.insert(name.clone(), value);
                 } else {
                     unsupported.push(name.clone());
@@ -1431,7 +1431,7 @@ fn suite_input_context_bindings_from_proto(
         }
         Some(pb::suite::input_context::Input_context_kind::ContextMessage(message)) => {
             suite_flatten_input_context_value(
-                value_from_any(message, enum_mode),
+                value_from_any_with_type_env(message, enum_mode, type_env),
                 "input_context.context_message",
                 bindings,
             )
@@ -1475,7 +1475,8 @@ fn expected_result_from_suite_proto(
         .and_then(|output| output.result_kind.as_ref())
     {
         Some(Result_kind::ResultValue(value)) => {
-            let value = value_from_proto(value, enum_mode).map(ConformanceValue::from)?;
+            let value = value_from_proto_with_type_env(value, enum_mode, type_env)
+                .map(ConformanceValue::from)?;
             if let Some(deduced_type) = deduced_type {
                 Some(ExpectedResult::Typed(TypedExpectedResult {
                     value,
@@ -1917,6 +1918,36 @@ fn value_from_proto(value: &pb::value::Value, enum_mode: EnumValueMode) -> Optio
     }
 }
 
+fn value_from_proto_with_type_env(
+    value: &pb::value::Value,
+    enum_mode: EnumValueMode,
+    type_env: &TypeEnv,
+) -> Option<Value> {
+    match value.kind.as_ref()? {
+        pb::value::value::Kind::ObjectValue(value) => {
+            value_from_any_with_type_env(value, enum_mode, type_env)
+        }
+        pb::value::value::Kind::ListValue(list) => list
+            .values
+            .iter()
+            .map(|value| value_from_proto_with_type_env(value, enum_mode, type_env))
+            .collect::<Option<Vec<_>>>()
+            .map(Value::List),
+        pb::value::value::Kind::MapValue(map) => map
+            .entries
+            .iter()
+            .map(|entry| {
+                Some((
+                    value_from_proto_with_type_env(entry.key.as_ref()?, enum_mode, type_env)?,
+                    value_from_proto_with_type_env(entry.value.as_ref()?, enum_mode, type_env)?,
+                ))
+            })
+            .collect::<Option<Vec<_>>>()
+            .map(Value::Map),
+        _ => value_from_proto(value, enum_mode),
+    }
+}
+
 fn value_from_any(
     value: &protobuf::well_known_types::any::Any,
     enum_mode: EnumValueMode,
@@ -1947,6 +1978,33 @@ fn value_from_any(
             .and_then(|value| value_from_well_known_json_struct(&value)),
         _ => descriptor_free_object_from_any(value, enum_mode),
     }
+}
+
+fn value_from_any_with_type_env(
+    value: &protobuf::well_known_types::any::Any,
+    enum_mode: EnumValueMode,
+    type_env: &TypeEnv,
+) -> Option<Value> {
+    // Suite-format cases can attach FileDescriptorSet metadata to the
+    // environment. Prefer that metadata for arbitrary Any payloads, then fall
+    // back to the older fixture-scoped decoders for the vendored simple corpus.
+    descriptor_backed_object_from_any(value, enum_mode, &type_env.message_fields)
+        .or_else(|| value_from_any(value, enum_mode))
+}
+
+fn descriptor_backed_object_from_any(
+    value: &protobuf::well_known_types::any::Any,
+    enum_mode: EnumValueMode,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<Value> {
+    let type_name = value.type_url.strip_prefix("type.googleapis.com/")?;
+    message_fields.contains_key(type_name).then_some(())?;
+    let body = std::str::from_utf8(&value.value).ok()?;
+    let fields = parse_descriptor_backed_object_fields(type_name, body, message_fields, enum_mode)?;
+    Some(Value::Object {
+        type_name: type_name.to_owned(),
+        fields,
+    })
 }
 
 fn parse_any_well_known_message<M>(value: &protobuf::well_known_types::any::Any) -> Option<M>
@@ -2114,6 +2172,63 @@ fn push_descriptor_free_object_field(
     fields.push((name, value));
 }
 
+fn parse_descriptor_backed_object_fields(
+    type_name: &str,
+    body: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    enum_mode: EnumValueMode,
+) -> Option<Vec<(String, Value)>> {
+    // This is still a textproto importer, not a general protobuf reflection
+    // runtime. It uses descriptor-derived field types so suite fixtures with
+    // arbitrary message names can exercise the same map/nested/scalar behavior
+    // as the hard-coded conformance message bridge.
+    let field_types = message_fields.get(type_name)?;
+    let mut parser = DescriptorFreeObjectParser::new(type_name, body, enum_mode);
+    let mut fields = Vec::new();
+
+    loop {
+        parser.skip_separators();
+        if parser.is_eof() {
+            return Some(fields);
+        }
+
+        let name = parser.parse_field_name()?;
+        let field_type = field_types.get(&name)?;
+        parser.skip_separators();
+        let value = parser.parse_descriptor_backed_field_value(field_type, message_fields)?;
+        push_descriptor_backed_object_field(&mut fields, name, value, field_type);
+    }
+}
+
+fn push_descriptor_backed_object_field(
+    fields: &mut Vec<(String, Value)>,
+    name: String,
+    value: Value,
+    field_type: &Type,
+) {
+    match (field_type, value) {
+        (Type::List(_), Value::List(next_values)) => {
+            if let Some((_, Value::List(existing_values))) =
+                fields.iter_mut().find(|(field, _)| field == &name)
+            {
+                existing_values.extend(next_values);
+                return;
+            }
+            fields.push((name, Value::List(next_values)));
+        }
+        (_, Value::Map(next_entries)) => {
+            if let Some((_, Value::Map(existing_entries))) =
+                fields.iter_mut().find(|(field, _)| field == &name)
+            {
+                existing_entries.extend(next_entries);
+                return;
+            }
+            fields.push((name, Value::Map(next_entries)));
+        }
+        (_, value) => fields.push((name, value)),
+    }
+}
+
 struct DescriptorFreeObjectParser {
     type_name: String,
     chars: Vec<char>,
@@ -2185,6 +2300,113 @@ impl DescriptorFreeObjectParser {
             return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
         }
         None
+    }
+
+    fn parse_descriptor_backed_field_value(
+        &mut self,
+        field_type: &Type,
+        message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    ) -> Option<Value> {
+        if self.consume(':').is_some() {
+            self.skip_separators();
+            if self.peek() == Some('{') {
+                return self.parse_braced_descriptor_value(field_type, message_fields);
+            }
+            if self.peek() == Some('[') {
+                return self.parse_bracketed_descriptor_value(field_type, message_fields);
+            }
+            return self.parse_scalar_descriptor_value(field_type);
+        }
+
+        if self.peek() == Some('{') {
+            return self.parse_braced_descriptor_value(field_type, message_fields);
+        }
+        None
+    }
+
+    fn parse_braced_descriptor_value(
+        &mut self,
+        field_type: &Type,
+        message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    ) -> Option<Value> {
+        let body = self.parse_braced_block()?;
+        match field_type {
+            Type::Message(type_name) => Some(Value::Object {
+                type_name: type_name.clone(),
+                fields: parse_descriptor_backed_object_fields(
+                    type_name,
+                    &body,
+                    message_fields,
+                    self.enum_mode,
+                )?,
+            }),
+            Type::Map(key_type, value_type) => parse_descriptor_backed_map_entry(
+                &body,
+                key_type,
+                value_type,
+                message_fields,
+                self.enum_mode,
+            ),
+            Type::List(element_type) => {
+                let value = descriptor_backed_repeated_element_from_braced_block(
+                    &body,
+                    element_type,
+                    message_fields,
+                    self.enum_mode,
+                )?;
+                Some(Value::List(vec![value]))
+            }
+            _ => None,
+        }
+    }
+
+    fn parse_bracketed_descriptor_value(
+        &mut self,
+        field_type: &Type,
+        message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    ) -> Option<Value> {
+        let Type::List(element_type) = field_type else {
+            return None;
+        };
+        let body = self.parse_bracketed_block()?;
+        let mut parser = DescriptorFreeObjectParser::new(&self.type_name, &body, self.enum_mode);
+        let mut values = Vec::new();
+
+        loop {
+            parser.skip_separators();
+            if parser.is_eof() {
+                return Some(Value::List(values));
+            }
+            values.push(
+                parser.parse_descriptor_backed_standalone_value(element_type, message_fields)?,
+            );
+        }
+    }
+
+    fn parse_descriptor_backed_standalone_value(
+        &mut self,
+        element_type: &Type,
+        message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    ) -> Option<Value> {
+        if self.peek() == Some('{') {
+            let body = self.parse_braced_block()?;
+            return descriptor_backed_repeated_element_from_braced_block(
+                &body,
+                element_type,
+                message_fields,
+                self.enum_mode,
+            );
+        }
+        self.parse_scalar_descriptor_value(element_type)
+    }
+
+    fn parse_scalar_descriptor_value(&mut self, field_type: &Type) -> Option<Value> {
+        let value = if matches!(field_type, Type::Bytes) {
+            self.parse_quoted_bytes().map(Value::Bytes)
+        } else {
+            self.parse_scalar_value()
+        }?;
+        coerce_descriptor_scalar_value(field_type, value)
     }
 
     fn parse_list_value(&mut self, field: &str) -> Option<Value> {
@@ -2582,6 +2804,80 @@ impl DescriptorFreeObjectParser {
     fn is_value_boundary(&self) -> bool {
         self.peek()
             .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '#')
+    }
+}
+
+fn descriptor_backed_repeated_element_from_braced_block(
+    body: &str,
+    element_type: &Type,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    match element_type {
+        Type::Message(type_name) => Some(Value::Object {
+            type_name: type_name.clone(),
+            fields: parse_descriptor_backed_object_fields(
+                type_name,
+                body,
+                message_fields,
+                enum_mode,
+            )?,
+        }),
+        Type::Map(key_type, value_type) => {
+            parse_descriptor_backed_map_entry(body, key_type, value_type, message_fields, enum_mode)
+        }
+        _ => None,
+    }
+}
+
+fn parse_descriptor_backed_map_entry(
+    body: &str,
+    key_type: &Type,
+    value_type: &Type,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let mut parser = DescriptorFreeObjectParser::new("", body, enum_mode);
+    let mut key = None;
+    let mut value = None;
+
+    loop {
+        parser.skip_separators();
+        if parser.is_eof() {
+            return Some(Value::Map(vec![(key?, value?)]));
+        }
+
+        let name = parser.parse_field_name()?;
+        parser.skip_separators();
+        match name.as_str() {
+            "key" => {
+                key = Some(parser.parse_descriptor_backed_field_value(key_type, message_fields)?);
+            }
+            "value" => {
+                value =
+                    Some(parser.parse_descriptor_backed_field_value(value_type, message_fields)?);
+            }
+            _ => return None,
+        }
+    }
+}
+
+fn coerce_descriptor_scalar_value(field_type: &Type, value: Value) -> Option<Value> {
+    match (field_type, value) {
+        (Type::Dyn, value) => Some(value),
+        (Type::Bool, Value::Bool(value)) => Some(Value::Bool(value)),
+        (Type::Int, Value::Int(value)) => Some(Value::Int(value)),
+        (Type::Int, Value::Uint(value)) => i64::try_from(value).ok().map(Value::Int),
+        (Type::Uint, Value::Uint(value)) => Some(Value::Uint(value)),
+        (Type::Uint, Value::Int(value)) => u64::try_from(value).ok().map(Value::Uint),
+        (Type::Double, Value::Double(value)) => Some(Value::Double(value)),
+        (Type::Double, Value::Int(value)) => Some(Value::Double(value as f64)),
+        (Type::Double, Value::Uint(value)) => Some(Value::Double(value as f64)),
+        (Type::String, Value::String(value)) => Some(Value::String(value)),
+        (Type::Bytes, Value::Bytes(value)) => Some(Value::Bytes(value)),
+        (Type::Null, Value::Null) => Some(Value::Null),
+        (Type::Wrapper(inner), value) => coerce_descriptor_scalar_value(inner, value),
+        (_, _) => None,
     }
 }
 
