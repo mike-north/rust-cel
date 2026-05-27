@@ -2061,4 +2061,110 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_binary_map_double_values"
+    description: "message_type_extension descriptors should decode double values inside binary Any map entries for context_message values."
+    expr: "values['low'] == 1.5 && values['high'] == -2.25"
+    env {
+      context_variable { type_name: "example.DoubleMap" }
+      message_type_extension {
+        file {
+          name: "example/double_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "DoubleMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_DOUBLE
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.DoubleMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.DoubleMap"
+        value: "\012\016\012\003\154\157\167\021\000\000\000\000\000\000\370\077\012\017\012\004\150\151\147\150\021\000\000\000\000\000\000\002\300"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_map_float_input"
+    description: "message_type_extension descriptors should decode float values inside binary Any map entries for declared message variables."
+    expr: "holder.values['a'] == 1.25 && holder.values['b'] == -3.5"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.FloatMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/float_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "FloatMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_FLOAT
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.FloatMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.FloatMap"
+            value: "\012\010\012\001\141\025\000\000\240\077\012\010\012\001\142\025\000\000\140\300"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
