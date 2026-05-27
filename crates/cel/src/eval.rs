@@ -828,7 +828,7 @@ fn adapt_conformance_message_field_value(
     match (field, value) {
         ("list_value", Value::List(values)) => Ok(AdaptedMessageField::Store(Value::List(values))),
         ("single_struct", Value::Map(entries)) => {
-            validate_well_known_struct_entries(entries).map(AdaptedMessageField::Store)
+            adapt_conformance_struct_entries(entries).map(AdaptedMessageField::Store)
         }
         ("single_value", value) => {
             adapt_conformance_json_value(value).map(AdaptedMessageField::Store)
@@ -901,12 +901,13 @@ fn adapt_conformance_json_value(value: Value) -> Result<Value> {
     // inputs therefore need the protobuf JSON projection rather than their raw
     // CEL domains when assigning wrappers and other well-known protobuf types.
     match value {
-        Value::Null
-        | Value::Bool(_)
-        | Value::Double(_)
-        | Value::String(_)
-        | Value::List(_)
-        | Value::Map(_) => Ok(value),
+        Value::Null | Value::Bool(_) | Value::Double(_) | Value::String(_) => Ok(value),
+        Value::List(values) => values
+            .into_iter()
+            .map(adapt_conformance_json_value)
+            .collect::<Result<Vec<_>>>()
+            .map(Value::List),
+        Value::Map(entries) => adapt_conformance_struct_entries(entries),
         Value::Int(value) if value.unsigned_abs() <= JSON_SAFE_INTEGER_LIMIT => {
             Ok(Value::Double(value as f64))
         }
@@ -926,6 +927,21 @@ fn adapt_conformance_json_value(value: Value) -> Result<Value> {
         }
         value => Ok(value),
     }
+}
+
+fn adapt_conformance_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> {
+    entries
+        .into_iter()
+        .map(|(key, value)| {
+            if !matches!(key, Value::String(_)) {
+                return Err(ErrorSet::eval(
+                    "bad key type: google.protobuf.Struct requires string keys",
+                ));
+            }
+            Ok((key, adapt_conformance_json_value(value)?))
+        })
+        .collect::<Result<Vec<_>>>()
+        .map(Value::Map)
 }
 
 fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Value> {

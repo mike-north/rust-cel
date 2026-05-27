@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2360
+        2370
     );
 
     for case_id in [
@@ -937,6 +937,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "dynamic/uint64/field_assign_proto3",
         "dynamic/uint64/field_assign_proto3_zero",
         "proto2/literal_wellknown/bool_wrapper",
+        "proto2/literal_wellknown/bytes_wrapper",
         "proto2/literal_wellknown/double_wrapper",
         "proto2/literal_wellknown/float_wrapper",
         "proto2/literal_wellknown/int32_wrapper",
@@ -944,7 +945,12 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "proto2/literal_wellknown/string_wrapper",
         "proto2/literal_wellknown/uint32_wrapper",
         "proto2/literal_wellknown/uint64_wrapper",
+        "proto2/literal_wellknown/any",
+        "proto2/literal_wellknown/duration",
+        "proto2/literal_wellknown/struct",
+        "proto2/literal_wellknown/timestamp",
         "proto3/literal_wellknown/bool_wrapper",
+        "proto3/literal_wellknown/bytes_wrapper",
         "proto3/literal_wellknown/double_wrapper",
         "proto3/literal_wellknown/float_wrapper",
         "proto3/literal_wellknown/int32_wrapper",
@@ -952,6 +958,10 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "proto3/literal_wellknown/string_wrapper",
         "proto3/literal_wellknown/uint32_wrapper",
         "proto3/literal_wellknown/uint64_wrapper",
+        "proto3/literal_wellknown/any",
+        "proto3/literal_wellknown/duration",
+        "proto3/literal_wellknown/struct",
+        "proto3/literal_wellknown/timestamp",
         "dynamic/double/field_read_proto2",
         "dynamic/double/field_read_proto2_zero",
         "dynamic/double/field_read_proto3",

@@ -7,7 +7,7 @@ not a bulk-promotion plan.
 ## Candidate Sections
 
 The current probe found no would-pass cases after the descriptor-free
-expected-object scalar decoding slice.
+well-known field decoding slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
@@ -152,6 +152,11 @@ proto3 `literal_singular` unsigned, fixed, and bytes cases by decoding
 `TestAllTypes` expected-object textproto fields into the same CEL uint and
 bytes domains produced by native message-literal evaluation.
 
+The descriptor-free well-known field decoding slice promoted proto2 and proto3
+`literal_wellknown` Any, duration, timestamp, Struct, and bytes-wrapper cases
+by decoding nested expected-object WKT textproto blocks and projecting
+Struct numeric assignments to JSON number values.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -167,8 +172,8 @@ wrapper equality, protobuf wrapper literal/binding primitive adaptation,
 descriptor-free wrapper field assignment, unset wrapper-field, dynamic
 well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
 strong enum, protobuf presence, proto2 empty-field default, and protobuf
-JSON/null adaptation, and descriptor-free expected-object scalar decoding
-candidates have
+JSON/null adaptation, descriptor-free expected-object scalar decoding, and
+descriptor-free well-known field decoding candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
 `network_ext`, and `enums` are now complete in the manifest.

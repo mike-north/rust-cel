@@ -1033,7 +1033,13 @@ fn descriptor_free_enum_value(enum_type: &str, value: i32, enum_mode: EnumValueM
 }
 
 fn descriptor_free_bytes_field(parent_type_name: &str, field: &str) -> bool {
-    is_conformance_test_all_types(parent_type_name) && matches!(field, "single_bytes")
+    matches!(
+        (parent_type_name, field),
+        (
+            "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes",
+            "single_bytes"
+        ) | ("google.protobuf.BytesValue", "value")
+    )
 }
 
 fn adapt_descriptor_free_conformance_scalar_field_value(
@@ -1078,7 +1084,11 @@ enum DescriptorFreeWrapperFieldKind {
 
 fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<Value> {
     let kind = descriptor_free_wrapper_field_kind(field)?;
-    let fields = parse_descriptor_free_object_fields("", body, EnumValueMode::LegacyInt)?;
+    let fields = parse_descriptor_free_object_fields(
+        descriptor_free_wrapper_type_name(kind),
+        body,
+        EnumValueMode::LegacyInt,
+    )?;
     match fields.as_slice() {
         [] => Some(descriptor_free_wrapper_default(kind)),
         [(name, value)] if name == "value" => {
@@ -1088,12 +1098,27 @@ fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<
     }
 }
 
+fn descriptor_free_wrapper_type_name(kind: DescriptorFreeWrapperFieldKind) -> &'static str {
+    match kind {
+        DescriptorFreeWrapperFieldKind::Bool => "google.protobuf.BoolValue",
+        DescriptorFreeWrapperFieldKind::Bytes => "google.protobuf.BytesValue",
+        DescriptorFreeWrapperFieldKind::Double => "google.protobuf.DoubleValue",
+        DescriptorFreeWrapperFieldKind::Float => "google.protobuf.FloatValue",
+        DescriptorFreeWrapperFieldKind::Int32 => "google.protobuf.Int32Value",
+        DescriptorFreeWrapperFieldKind::Int64 => "google.protobuf.Int64Value",
+        DescriptorFreeWrapperFieldKind::String => "google.protobuf.StringValue",
+        DescriptorFreeWrapperFieldKind::Uint32 => "google.protobuf.UInt32Value",
+        DescriptorFreeWrapperFieldKind::Uint64 => "google.protobuf.UInt64Value",
+    }
+}
+
 fn parse_descriptor_free_message_block_value(
     field: &str,
     body: &str,
     enum_mode: EnumValueMode,
 ) -> Option<Value> {
     parse_descriptor_free_wrapper_block_value(field, body)
+        .or_else(|| parse_descriptor_free_well_known_time_field_block_value(field, body))
         .or_else(|| parse_descriptor_free_well_known_json_field_block_value(field, body))
         .or_else(|| parse_descriptor_free_any_field_block_value(field, body))
         .or_else(|| parse_descriptor_free_conformance_message_block_value(field, body, enum_mode))
@@ -1146,13 +1171,79 @@ fn parse_descriptor_free_any_field_block_value(field: &str, body: &str) -> Optio
     // textproto blocks. Let rust-protobuf decode string escapes in `value`.
     protobuf::text_format::parse_from_str::<PbAny>(body)
         .ok()
-        .map(|value| Value::Object {
-            type_name: "google.protobuf.Any".to_owned(),
-            fields: vec![
-                ("type_url".to_owned(), Value::String(value.type_url)),
-                ("value".to_owned(), Value::Bytes(value.value)),
-            ],
+        .map(value_from_descriptor_free_any)
+        .or_else(|| parse_descriptor_free_any_extension_block_value(body))
+}
+
+fn value_from_descriptor_free_any(value: PbAny) -> Value {
+    Value::Object {
+        type_name: "google.protobuf.Any".to_owned(),
+        fields: vec![
+            ("type_url".to_owned(), Value::String(value.type_url)),
+            ("value".to_owned(), Value::Bytes(value.value)),
+        ],
+    }
+}
+
+fn parse_descriptor_free_any_extension_block_value(body: &str) -> Option<Value> {
+    let body = body.trim_start();
+    let body = body.strip_prefix("[type.googleapis.com/")?;
+    let (type_name, rest) = body.split_once(']')?;
+    if !is_conformance_test_all_types(type_name) {
+        return None;
+    }
+    let mut parser = DescriptorFreeObjectParser::new("", rest, EnumValueMode::LegacyInt);
+    parser.skip_separators();
+    let body = parser.parse_braced_block()?;
+    parser.skip_separators();
+    if !parser.is_eof() {
+        return None;
+    }
+    let fields = parse_descriptor_free_object_fields(type_name, &body, EnumValueMode::LegacyInt)?;
+    Some(Value::Object {
+        type_name: "google.protobuf.Any".to_owned(),
+        fields: vec![
+            (
+                "type_url".to_owned(),
+                Value::String(format!("type.googleapis.com/{type_name}")),
+            ),
+            (
+                "value".to_owned(),
+                Value::Bytes(encode_conformance_test_all_types_fields(&fields)?),
+            ),
+        ],
+    })
+}
+
+fn parse_descriptor_free_well_known_time_field_block_value(
+    field: &str,
+    body: &str,
+) -> Option<Value> {
+    if !matches!(field, "single_duration" | "single_timestamp") {
+        return None;
+    }
+    let fields = parse_descriptor_free_object_fields("", body, EnumValueMode::LegacyInt)?;
+    let seconds = fields
+        .iter()
+        .find_map(|(name, value)| match (name.as_str(), value) {
+            ("seconds", Value::Int(value)) => Some(*value),
+            _ => None,
         })
+        .unwrap_or_default();
+    let nanos = fields
+        .iter()
+        .find_map(|(name, value)| match (name.as_str(), value) {
+            ("nanos", Value::Int(value)) => i32::try_from(*value).ok(),
+            _ => None,
+        })
+        .unwrap_or_default();
+    match field {
+        "single_duration" => Some(Value::Duration { seconds, nanos }),
+        "single_timestamp" => u32::try_from(nanos)
+            .ok()
+            .map(|nanos| Value::Timestamp { seconds, nanos }),
+        _ => None,
+    }
 }
 
 fn parse_descriptor_free_well_known_json_field_block_value(
@@ -1283,6 +1374,40 @@ fn descriptor_free_wrapper_block_payload(
         return Some(Value::Double(-0.0));
     }
     descriptor_free_wrapper_payload(kind, value)
+}
+
+fn encode_conformance_test_all_types_fields(fields: &[(String, Value)]) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for (field, value) in fields {
+        match (field.as_str(), value) {
+            // Descriptor-free Any expected objects only need the field subset
+            // this harness can also decode after native evaluation.
+            ("single_int32", Value::Int(value)) => {
+                i32::try_from(*value).ok()?;
+                write_varint(1 << 3, &mut bytes);
+                write_varint(*value as u64, &mut bytes);
+            }
+            ("single_int64", Value::Int(value)) => {
+                write_varint(2 << 3, &mut bytes);
+                write_varint(*value as u64, &mut bytes);
+            }
+            ("single_string", Value::String(value)) => {
+                write_varint((14 << 3) | 2, &mut bytes);
+                write_varint(value.len() as u64, &mut bytes);
+                bytes.extend_from_slice(value.as_bytes());
+            }
+            _ => return None,
+        }
+    }
+    Some(bytes)
+}
+
+fn write_varint(mut value: u64, bytes: &mut Vec<u8>) {
+    while value >= 0x80 {
+        bytes.push((value as u8 & 0x7f) | 0x80);
+        value >>= 7;
+    }
+    bytes.push(value as u8);
 }
 
 fn block_value_is_negative_zero(body: &str) -> bool {
@@ -2396,6 +2521,186 @@ section {
                                 && bytes_field == "single_bytes"
                                 && bytes_value == &[0xff]
                     )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_well_known_field_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-wkt-object-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("proto3.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "proto3"
+section {
+  name: "literal_wellknown"
+  test {
+    name: "any"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_any: TestAllTypes{single_int32: 1}}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_any {
+            [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+              single_int32: 1
+            }
+          }
+        }
+      }
+    }
+  }
+  test {
+    name: "duration"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_duration: duration('123s')}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_duration {
+            seconds: 123
+          }
+        }
+      }
+    }
+  }
+  test {
+    name: "timestamp"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_timestamp: timestamp('2009-02-13T23:31:30Z')}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_timestamp {
+            seconds: 1234567890
+          }
+        }
+      }
+    }
+  }
+  test {
+    name: "struct"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_struct: {'one': 1, 'two': 2}}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_struct {
+            fields {
+              key: "one"
+              value { number_value: 1.0 }
+            }
+            fields {
+              key: "two"
+              value { number_value: 2.0 }
+            }
+          }
+        }
+      }
+    }
+  }
+  test {
+    name: "bytes_wrapper"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_bytes_wrapper: b'\\301\\103'}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_bytes_wrapper {
+            value: "\301\103"
+          }
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("object textproto parses");
+        let tests = &file.sections[0].tests;
+
+        assert!(matches!(
+            &tests[0].expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [(single_any, ConformanceValue::Object {
+                            type_name: any_type,
+                            fields: any_fields,
+                        })]
+                            if single_any == "single_any"
+                                && any_type == "google.protobuf.Any"
+                                && matches!(
+                                    any_fields.as_slice(),
+                                    [
+                                        (type_url_field, ConformanceValue::String(type_url)),
+                                        (value_field, ConformanceValue::Bytes(value)),
+                                    ]
+                                        if type_url_field == "type_url"
+                                            && type_url
+                                                == "type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes"
+                                            && value_field == "value"
+                                            && value == &[0x08, 0x01]
+                                )
+                    )
+        ));
+        assert!(matches!(
+            &tests[1].expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { fields, .. }))
+                if matches!(
+                    fields.as_slice(),
+                    [(single_duration, ConformanceValue::Duration { seconds: 123, nanos: 0 })]
+                        if single_duration == "single_duration"
+                )
+        ));
+        assert!(matches!(
+            &tests[2].expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { fields, .. }))
+                if matches!(
+                    fields.as_slice(),
+                    [(single_timestamp, ConformanceValue::Timestamp { seconds: 1234567890, nanos: 0 })]
+                        if single_timestamp == "single_timestamp"
+                )
+        ));
+        assert!(matches!(
+            &tests[3].expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { fields, .. }))
+                if matches!(
+                    fields.as_slice(),
+                    [(single_struct, ConformanceValue::Map(entries))]
+                        if single_struct == "single_struct"
+                            && matches!(
+                                entries.as_slice(),
+                                [
+                                    (ConformanceValue::String(one), ConformanceValue::Double(one_value)),
+                                    (ConformanceValue::String(two), ConformanceValue::Double(two_value)),
+                                ]
+                                    if one == "one"
+                                        && *one_value == 1.0
+                                        && two == "two"
+                                        && *two_value == 2.0
+                            )
+                )
+        ));
+        assert!(matches!(
+            &tests[4].expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { fields, .. }))
+                if matches!(
+                    fields.as_slice(),
+                    [(bytes_field, ConformanceValue::Bytes(value))]
+                        if bytes_field == "single_bytes_wrapper"
+                            && value == &[0xc1, 0x43]
+                )
         ));
 
         let _ = std::fs::remove_dir_all(root);

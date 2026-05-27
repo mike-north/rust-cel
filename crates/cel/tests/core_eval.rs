@@ -1652,6 +1652,20 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
             }
         );
         assert_eq!(
+            eval(env, "TestAllTypes{single_struct: {'one': 1, 'two': 2}}"),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "single_struct".to_owned(),
+                    Value::Map(vec![
+                        (Value::String("one".to_owned()), Value::Double(1.0)),
+                        (Value::String("two".to_owned()), Value::Double(2.0)),
+                    ])
+                )],
+            },
+            "google.protobuf.Struct numeric fields use JSON number values"
+        );
+        assert_eq!(
             eval(env, "TestAllTypes{list_value: [1.0, 'one']}"),
             Value::Object {
                 type_name: type_name.to_owned(),

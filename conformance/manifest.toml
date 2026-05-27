@@ -12255,30 +12255,30 @@ reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar 
 [[case]]
 id = "proto2/literal_wellknown/any"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto2/literal_wellknown/duration"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto2/literal_wellknown/timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto2/literal_wellknown/struct"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto2/literal_wellknown/value"
@@ -12346,9 +12346,9 @@ reason = "Covered by the descriptor-free wrapper field-assignment slice; native 
 [[case]]
 id = "proto2/literal_wellknown/bytes_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto2/singular_bind/int32"
@@ -13116,30 +13116,30 @@ reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar 
 [[case]]
 id = "proto3/literal_wellknown/any"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto3/literal_wellknown/duration"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto3/literal_wellknown/timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto3/literal_wellknown/struct"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto3/literal_wellknown/value"
@@ -13207,9 +13207,9 @@ reason = "Covered by the descriptor-free wrapper field-assignment slice; native 
 [[case]]
 id = "proto3/literal_wellknown/bytes_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes well-known field decoding for Any, duration, timestamp, Struct, and bytes wrapper literals."
 
 [[case]]
 id = "proto3/singular_bind/int32"
