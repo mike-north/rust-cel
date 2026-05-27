@@ -1540,4 +1540,158 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_textproto_map_enum_labels"
+    description: "message_type_extension descriptors should decode enum labels inside textproto map-entry values for Any context_message values."
+    expr: "statuses['job'] == example.Status.RUNNING && statuses['other'] == example.Status.STOPPED"
+    env {
+      context_variable { type_name: "example.StatusMap" }
+      message_type_extension {
+        file {
+          name: "example/status_map.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "StatusMap"
+            nested_type {
+              name: "StatusesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_ENUM
+                type_name: ".example.Status"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "statuses"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.StatusMap.StatusesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.StatusMap] {
+          statuses {
+            key: "job"
+            value: RUNNING
+          }
+          statuses {
+            key: "other"
+            value: STOPPED
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_textproto_map_enum_label_input"
+    description: "message_type_extension descriptors should decode enum labels inside textproto map-entry values for declared message variables."
+    expr: "holder.statuses['job'] == example.Status.RUNNING && holder.statuses['other'] == example.Status.STOPPED"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.StatusMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/status_map.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "StatusMap"
+            nested_type {
+              name: "StatusesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_ENUM
+                type_name: ".example.Status"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "statuses"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.StatusMap.StatusesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.StatusMap] {
+              statuses {
+                key: "job"
+                value: RUNNING
+              }
+              statuses {
+                key: "other"
+                value: STOPPED
+              }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

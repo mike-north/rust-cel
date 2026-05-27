@@ -237,6 +237,12 @@ pub struct DescriptorField {
     pub ty: Type,
     /// Original protobuf field kind used for wire-format decoding decisions.
     pub proto_type: field_descriptor_proto::Type,
+    /// Fully-qualified protobuf message type for message fields.
+    ///
+    /// Map fields are repeated message fields whose entry message carries the
+    /// real key/value descriptors. Keeping that entry type lets the textproto
+    /// importer decode descriptor-sensitive map values such as enum labels.
+    pub message_type: Option<String>,
     /// Fully-qualified protobuf enum type for enum fields.
     ///
     /// CEL's suite-format textproto fixtures encode enum fields by label,
@@ -777,12 +783,14 @@ fn descriptor_message_fields_by_number(
         .map(|field| {
             let proto_type = field.type_.as_ref()?.enum_value_or_default();
             let enum_type = descriptor_field_enum_type(field, full_name, proto_type);
+            let message_type = descriptor_field_message_type(field, full_name, proto_type);
             Some((
                 field.number?,
                 DescriptorField {
                     name: field.name().to_owned(),
                     ty: descriptor_field_cel_type(field, full_name, map_entry_types)?,
                     proto_type,
+                    message_type,
                     enum_type,
                 },
             ))
@@ -796,6 +804,16 @@ fn descriptor_field_enum_type(
     proto_type: field_descriptor_proto::Type,
 ) -> Option<String> {
     matches!(proto_type, field_descriptor_proto::Type::TYPE_ENUM)
+        .then(|| descriptor_field_type_name(field.type_name(), scope_name))
+        .flatten()
+}
+
+fn descriptor_field_message_type(
+    field: &FieldDescriptorProto,
+    scope_name: &str,
+    proto_type: field_descriptor_proto::Type,
+) -> Option<String> {
+    matches!(proto_type, field_descriptor_proto::Type::TYPE_MESSAGE)
         .then(|| descriptor_field_type_name(field.type_name(), scope_name))
         .flatten()
 }
@@ -2855,7 +2873,7 @@ impl DescriptorFreeObjectParser {
         if self.consume(':').is_some() {
             self.skip_separators();
             if self.peek() == Some('{') {
-                return self.parse_braced_descriptor_value(field_type, context);
+                return self.parse_braced_descriptor_value(field_type, descriptor_field, context);
             }
             if self.peek() == Some('[') {
                 return self.parse_bracketed_descriptor_value(
@@ -2872,7 +2890,7 @@ impl DescriptorFreeObjectParser {
         }
 
         if self.peek() == Some('{') {
-            return self.parse_braced_descriptor_value(field_type, context);
+            return self.parse_braced_descriptor_value(field_type, descriptor_field, context);
         }
         None
     }
@@ -2880,6 +2898,7 @@ impl DescriptorFreeObjectParser {
     fn parse_braced_descriptor_value(
         &mut self,
         field_type: &Type,
+        descriptor_field: Option<&DescriptorField>,
         context: &DescriptorTextContext<'_>,
     ) -> Option<Value> {
         let body = self.parse_braced_block()?;
@@ -2889,7 +2908,8 @@ impl DescriptorFreeObjectParser {
                 fields: parse_descriptor_backed_object_fields(type_name, &body, context)?,
             }),
             Type::Map(key_type, value_type) => {
-                parse_descriptor_backed_map_entry(&body, key_type, value_type, context)
+                let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
+                parse_descriptor_backed_map_entry(&body, key_type, value_type, entry_type, context)
             }
             Type::List(element_type) => {
                 let value = descriptor_backed_repeated_element_from_braced_block(
@@ -3425,7 +3445,7 @@ fn descriptor_backed_repeated_element_from_braced_block(
             fields: parse_descriptor_backed_object_fields(type_name, body, context)?,
         }),
         Type::Map(key_type, value_type) => {
-            parse_descriptor_backed_map_entry(body, key_type, value_type, context)
+            parse_descriptor_backed_map_entry(body, key_type, value_type, None, context)
         }
         _ => None,
     }
@@ -3435,9 +3455,16 @@ fn parse_descriptor_backed_map_entry(
     body: &str,
     key_type: &Type,
     value_type: &Type,
+    entry_type: Option<&str>,
     context: &DescriptorTextContext<'_>,
 ) -> Option<Value> {
     let mut parser = DescriptorFreeObjectParser::new("", body, context.enum_mode);
+    let key_descriptor = entry_type.and_then(|type_name| {
+        descriptor_field_by_name(context.message_fields_by_number, type_name, "key")
+    });
+    let value_descriptor = entry_type.and_then(|type_name| {
+        descriptor_field_by_name(context.message_fields_by_number, type_name, "value")
+    });
     let mut key = None;
     let mut value = None;
 
@@ -3451,11 +3478,18 @@ fn parse_descriptor_backed_map_entry(
         parser.skip_separators();
         match name.as_str() {
             "key" => {
-                key = Some(parser.parse_descriptor_backed_field_value(key_type, None, context)?);
+                key = Some(parser.parse_descriptor_backed_field_value(
+                    key_type,
+                    key_descriptor,
+                    context,
+                )?);
             }
             "value" => {
-                value =
-                    Some(parser.parse_descriptor_backed_field_value(value_type, None, context)?);
+                value = Some(parser.parse_descriptor_backed_field_value(
+                    value_type,
+                    value_descriptor,
+                    context,
+                )?);
             }
             _ => return None,
         }
@@ -5723,6 +5757,77 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "message_type_extension_textproto_map_enum_labels"
+    expr: "statuses['job'] == example.Status.RUNNING && statuses['other'] == example.Status.STOPPED"
+    env {
+      context_variable { type_name: "example.StatusMap" }
+      message_type_extension {
+        file {
+          name: "example/status_map.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "StatusMap"
+            nested_type {
+              name: "StatusesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_ENUM
+                type_name: ".example.Status"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "statuses"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.StatusMap.StatusesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.StatusMap] {
+          statuses {
+            key: "job"
+            value: RUNNING
+          }
+          statuses {
+            key: "other"
+            value: STOPPED
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -5734,7 +5839,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 46);
+        assert_eq!(file.sections[0].tests.len(), 47);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6306,6 +6411,21 @@ sections {
                 .unsupported_bindings
                 .is_empty(),
             "message_type_extension should decode adjacent textproto assignments as repeated fields"
+        );
+
+        let descriptor_textproto_map_enum = &file.sections[0].tests[46];
+        assert_eq!(
+            descriptor_textproto_map_enum.bindings["statuses"],
+            Value::Map(vec![
+                (Value::String("job".to_owned()), Value::Int(2)),
+                (Value::String("other".to_owned()), Value::Int(3)),
+            ])
+        );
+        assert!(
+            descriptor_textproto_map_enum
+                .unsupported_bindings
+                .is_empty(),
+            "message_type_extension should decode enum labels inside textproto map entries"
         );
 
         let _ = std::fs::remove_dir_all(root);
