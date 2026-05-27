@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2004
+        2016
     );
 
     for case_id in [
@@ -1294,7 +1294,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "proto2/literal_singular/uint32_eq_double",
         "proto2/literal_singular/uint32_eq_int",
         "proto3/empty_field/wkt",
+        "dynamic/list/field_assign_proto2",
         "dynamic/list/field_assign_proto2_empty",
+        "dynamic/list/field_assign_proto3",
         "dynamic/list/field_assign_proto3_empty",
         "dynamic/list/field_read_proto2_unset",
         "dynamic/list/literal",
@@ -1321,7 +1323,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "dynamic/value_bool/literal_no_field_access",
         "dynamic/value_bool/var",
         "dynamic/value_list/field_assign_proto2",
+        "dynamic/value_list/field_assign_proto2_empty",
         "dynamic/value_list/field_assign_proto3",
+        "dynamic/value_list/field_assign_proto3_empty",
         "dynamic/value_list/literal",
         "dynamic/value_list/literal_empty",
         "dynamic/value_list/literal_no_field_access",
@@ -1350,11 +1354,19 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "dynamic/value_string/literal_no_field_access",
         "dynamic/value_string/var",
         "dynamic/value_struct/field_assign_proto2",
+        "dynamic/value_struct/field_assign_proto2_empty",
         "dynamic/value_struct/field_assign_proto3",
+        "dynamic/value_struct/field_assign_proto3_empty",
         "dynamic/value_struct/literal",
         "dynamic/value_struct/literal_empty",
         "dynamic/value_struct/literal_no_field_access",
         "dynamic/value_struct/var",
+        "dynamic/any/field_assign_proto2",
+        "dynamic/any/field_assign_proto3",
+        "dynamic/any/literal",
+        "dynamic/any/literal_empty",
+        "dynamic/any/literal_no_field_access",
+        "dynamic/any/var",
         "proto2/literal_wellknown/value",
         "proto2/set_null/map_jsontype_null_retained",
         "proto2/set_null/repeated_field_jsontype_null_retained",

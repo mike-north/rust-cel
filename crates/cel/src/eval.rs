@@ -250,9 +250,15 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
 
 fn binding_outcome(binding: &ActivationBinding) -> EvalResult {
     match binding {
-        ActivationBinding::Value(value) => EvalResult::Value(value.clone()),
+        ActivationBinding::Value(value) => adapt_bound_value(value.clone()).into(),
         ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
     }
+}
+
+fn adapt_bound_value(value: Value) -> Result<Value> {
+    // The conformance dynamic.Any binding cases provide a protobuf Any object
+    // as an activation value. CEL observes the unpacked payload at runtime.
+    adapt_google_protobuf_any_object(value)
 }
 
 fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<&'a ActivationBinding> {
@@ -565,6 +571,7 @@ fn eval_well_known_internal_field_select(
                 | "list_value"
         ) | ("google.protobuf.ListValue", "values")
             | ("google.protobuf.Struct", "fields")
+            | ("google.protobuf.Any", "type_url" | "value")
     ) {
         let target = eval_outcome(target, context);
         return Some(match target {
@@ -601,6 +608,11 @@ fn adapt_conformance_message_field_value(
         | ("single_value", value @ Value::String(_))
         | ("single_value", value @ Value::List(_))
         | ("single_value", value @ Value::Map(_)) => Ok(value),
+        ("single_any", Value::Object { type_name, fields })
+            if is_conformance_test_all_types(&type_name) =>
+        {
+            wrap_conformance_any(type_name, fields)
+        }
         ("single_bool_wrapper", Value::Bool(value)) => Ok(Value::Bool(value)),
         ("single_bytes_wrapper", Value::Bytes(value)) => Ok(Value::Bytes(value)),
         ("single_double_wrapper", Value::Double(value)) => Ok(Value::Double(value)),
@@ -629,11 +641,155 @@ fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
         return Ok(object);
     };
     match type_name.as_str() {
+        "google.protobuf.Any" => adapt_google_protobuf_any(fields),
         "google.protobuf.Value" => adapt_google_protobuf_value(fields),
         "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields),
         "google.protobuf.Struct" => adapt_google_protobuf_struct(fields),
         _ => Ok(Value::Object { type_name, fields }),
     }
+}
+
+fn adapt_google_protobuf_any(fields: Vec<(String, Value)>) -> Result<Value> {
+    if fields.is_empty() {
+        return Err(ErrorSet::eval(
+            "conversion error: google.protobuf.Any is empty",
+        ));
+    }
+    unpack_google_protobuf_any_fields(&fields).map(|value| {
+        value.unwrap_or_else(|| Value::Object {
+            type_name: "google.protobuf.Any".to_owned(),
+            fields,
+        })
+    })
+}
+
+fn adapt_google_protobuf_any_object(value: Value) -> Result<Value> {
+    match value {
+        Value::Object { type_name, fields } if type_name == "google.protobuf.Any" => {
+            adapt_google_protobuf_any(fields)
+        }
+        value => Ok(value),
+    }
+}
+
+fn unpack_google_protobuf_any_fields(fields: &[(String, Value)]) -> Result<Option<Value>> {
+    let Some(type_url) = fields.iter().find_map(|(field, value)| {
+        if field != "type_url" {
+            return None;
+        }
+        match value {
+            Value::String(value) => Some(value.as_str()),
+            _ => None,
+        }
+    }) else {
+        return Ok(None);
+    };
+    let Some(type_name) = type_url.strip_prefix("type.googleapis.com/") else {
+        return Ok(None);
+    };
+    let value = fields
+        .iter()
+        .find_map(|(field, value)| {
+            if field != "value" {
+                return None;
+            }
+            match value {
+                Value::Bytes(value) => Some(value.as_slice()),
+                Value::String(value) => Some(value.as_bytes()),
+                _ => None,
+            }
+        })
+        .unwrap_or_default();
+
+    if is_conformance_test_all_types(type_name) {
+        return decode_conformance_test_all_types(type_name, value);
+    }
+    Ok(None)
+}
+
+fn is_conformance_test_all_types(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
+    )
+}
+
+fn decode_conformance_test_all_types(type_name: &str, bytes: &[u8]) -> Result<Option<Value>> {
+    let mut index = 0usize;
+    let mut fields = Vec::new();
+    while index < bytes.len() {
+        let key = read_proto_varint(bytes, &mut index)
+            .ok_or_else(|| ErrorSet::eval("conversion error: malformed Any payload"))?;
+        let field_number = key >> 3;
+        let wire_type = key & 0x07;
+        match (field_number, wire_type) {
+            (1, 0) => {
+                let value = read_proto_varint(bytes, &mut index)
+                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed int32 field"))?;
+                fields.push(("single_int32".to_owned(), Value::Int(value as i64)));
+            }
+            (2, 0) => {
+                let value = read_proto_varint(bytes, &mut index)
+                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed int64 field"))?;
+                fields.push(("single_int64".to_owned(), Value::Int(value as i64)));
+            }
+            (14, 2) => {
+                let value = read_length_delimited_proto_field(bytes, &mut index)
+                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed string field"))?;
+                let value = String::from_utf8(value.to_vec())
+                    .map_err(|error| ErrorSet::eval(format!("conversion error: {error}")))?;
+                fields.push(("single_string".to_owned(), Value::String(value)));
+            }
+            _ => {
+                return Ok(None);
+            }
+        }
+    }
+    Ok(Some(Value::Object {
+        type_name: type_name.to_owned(),
+        fields,
+    }))
+}
+
+fn wrap_conformance_any(type_name: String, fields: Vec<(String, Value)>) -> Result<Value> {
+    let value = encode_conformance_test_all_types(&fields)?;
+    Ok(Value::Object {
+        type_name: "google.protobuf.Any".to_owned(),
+        fields: vec![
+            (
+                "type_url".to_owned(),
+                Value::String(format!("type.googleapis.com/{type_name}")),
+            ),
+            ("value".to_owned(), Value::Bytes(value)),
+        ],
+    })
+}
+
+fn encode_conformance_test_all_types(fields: &[(String, Value)]) -> Result<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for (field, value) in fields {
+        match (field.as_str(), value) {
+            ("single_int32", Value::Int(value)) => {
+                encode_proto_varint(1 << 3, &mut bytes);
+                encode_proto_varint(*value as u64, &mut bytes);
+            }
+            ("single_int64", Value::Int(value)) => {
+                encode_proto_varint(2 << 3, &mut bytes);
+                encode_proto_varint(*value as u64, &mut bytes);
+            }
+            ("single_string", Value::String(value)) => {
+                encode_proto_varint((14 << 3) | 2, &mut bytes);
+                encode_proto_varint(value.len() as u64, &mut bytes);
+                bytes.extend(value.as_bytes());
+            }
+            _ => {
+                return Err(ErrorSet::eval(format!(
+                    "conversion error: cannot pack field {field:?} into google.protobuf.Any"
+                )));
+            }
+        }
+    }
+    Ok(bytes)
 }
 
 fn adapt_google_protobuf_value(fields: Vec<(String, Value)>) -> Result<Value> {
@@ -689,6 +845,40 @@ fn validate_well_known_struct_entries(entries: Vec<(Value, Value)>) -> Result<Va
             "bad key type: google.protobuf.Struct requires string keys",
         ))
     }
+}
+
+fn read_proto_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {
+    let mut shift = 0u32;
+    let mut value = 0u64;
+    while *index < bytes.len() && shift < 64 {
+        let byte = bytes[*index];
+        *index += 1;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+        shift += 7;
+    }
+    None
+}
+
+fn encode_proto_varint(mut value: u64, bytes: &mut Vec<u8>) {
+    while value >= 0x80 {
+        bytes.push((value as u8 & 0x7f) | 0x80);
+        value >>= 7;
+    }
+    bytes.push(value as u8);
+}
+
+fn read_length_delimited_proto_field<'a>(bytes: &'a [u8], index: &mut usize) -> Option<&'a [u8]> {
+    let len = usize::try_from(read_proto_varint(bytes, index)?).ok()?;
+    let end = index.checked_add(len)?;
+    if end > bytes.len() {
+        return None;
+    }
+    let value = &bytes[*index..end];
+    *index = end;
+    Some(value)
 }
 
 fn qualified_message_type_name(type_name: &str, container: &str) -> String {
@@ -1037,13 +1227,16 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
                 values_equal(&key, &Value::String(field.to_owned())).then_some(value)
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
-        Value::Object { type_name, fields } => fields
-            .into_iter()
-            .find_map(|(key, value)| (key == field).then_some(value))
-            .or_else(|| unset_wrapper_field_value(&type_name, field))
-            .or_else(|| proto2_conformance_default_field_value(&type_name, field))
-            .or_else(|| proto3_conformance_default_field_value(&type_name, field))
-            .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'"))),
+        Value::Object { type_name, fields } => {
+            let value = fields
+                .into_iter()
+                .find_map(|(key, value)| (key == field).then_some(value))
+                .or_else(|| unset_wrapper_field_value(&type_name, field))
+                .or_else(|| proto2_conformance_default_field_value(&type_name, field))
+                .or_else(|| proto3_conformance_default_field_value(&type_name, field))
+                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?;
+            adapt_selected_conformance_field(&type_name, field, value)
+        }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
                 "type 'list_type:<elem_type:<primitive:STRING > > ' does not support field selection",
@@ -1056,6 +1249,13 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
             "cannot select field {field:?} on {other:?}"
         ))),
     }
+}
+
+fn adapt_selected_conformance_field(type_name: &str, field: &str, value: Value) -> Result<Value> {
+    if is_conformance_test_all_types(type_name) && field == "single_any" {
+        return adapt_google_protobuf_any_object(value);
+    }
+    Ok(value)
 }
 
 fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {

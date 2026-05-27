@@ -10,9 +10,9 @@ No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
-receiver string-extension type-error, comprehension receiver macro, and
-descriptor-free wrapper field-assignment and dynamic well-known JSON
-value/list/struct promotions.
+  receiver string-extension type-error, comprehension receiver macro,
+  descriptor-free wrapper field-assignment, dynamic well-known JSON
+  value/list/struct, and remaining dynamic Any/WKT conversion promotions.
 
 ## Recently Promoted Candidate
 
@@ -90,6 +90,11 @@ The dynamic well-known JSON value slice promoted `google.protobuf.Value`,
 assignments/defaults, internal field-access error shapes, and JSON null
 retention cases.
 
+The remaining dynamic Any/WKT conversion slice promoted `google.protobuf.Any`
+literals and bindings, scoped conformance Any packing/unpacking, WKT field
+assignment cases for `ListValue`, `Value`, and `Struct`, and completed the
+`dynamic` feature group.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -106,9 +111,10 @@ literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
-descriptor-free wrapper field assignment, unset wrapper-field, and dynamic
-well-known JSON value/list/struct candidates have been cleared.
-`comparisons` and `parser` are now complete in the manifest. There are no remaining
+  descriptor-free wrapper field assignment, unset wrapper-field, dynamic
+  well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
+  candidates have been cleared.
+  `comparisons`, `parser`, and `dynamic` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

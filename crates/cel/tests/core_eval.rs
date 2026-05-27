@@ -1208,6 +1208,109 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
 }
 
 #[test]
+fn evals_cel_spec_any_conversion_for_dynamic_messages() {
+    let env = Env::default();
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec dynamic.any requires Any literals and bindings to expose the
+    // contained protobuf message value, not the Any implementation fields.
+    let proto2_message = Value::Object {
+        type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+        fields: vec![("single_int32".to_owned(), Value::Int(150))],
+    };
+    assert_eq!(
+        eval(
+            &env,
+            "google.protobuf.Any{type_url: 'type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes', value: b'\\x08\\x96\\x01'}"
+        ),
+        proto2_message
+    );
+    let field_error = eval_error(
+        &env,
+        "google.protobuf.Any{type_url: 'type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes', value: b'\\x08\\x96\\x01'}.type_url",
+    );
+    assert!(
+        field_error.contains("no_matching_overload"),
+        "expected Any implementation field access to be rejected, got {field_error:?}"
+    );
+    let empty_error = eval_error(&env, "google.protobuf.Any{}");
+    assert!(
+        empty_error.contains("conversion"),
+        "expected empty Any conversion error, got {empty_error:?}"
+    );
+
+    let mut activation = Activation::new();
+    activation.insert(
+        "x",
+        Value::Object {
+            type_name: "google.protobuf.Any".to_owned(),
+            fields: vec![
+                (
+                    "type_url".to_owned(),
+                    Value::String(
+                        "type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                    ),
+                ),
+                ("value".to_owned(), Value::Bytes(vec![0x08, 0x96, 0x01])),
+            ],
+        },
+    );
+    assert_eq!(
+        env.compile("x")
+            .unwrap()
+            .eval(&activation)
+            .expect("Any binding evaluates"),
+        Value::Object {
+            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+            fields: vec![("single_int32".to_owned(), Value::Int(150))],
+        }
+    );
+
+    for (env, type_name) in [
+        (&proto2, "cel.expr.conformance.proto2.TestAllTypes"),
+        (&proto3, "cel.expr.conformance.proto3.TestAllTypes"),
+    ] {
+        assert_eq!(
+            eval(
+                env,
+                "TestAllTypes{single_any: TestAllTypes{single_int32: 150}}"
+            ),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "single_any".to_owned(),
+                    Value::Object {
+                        type_name: "google.protobuf.Any".to_owned(),
+                        fields: vec![
+                            (
+                                "type_url".to_owned(),
+                                Value::String(format!("type.googleapis.com/{type_name}")),
+                            ),
+                            ("value".to_owned(), Value::Bytes(vec![0x08, 0x96, 0x01])),
+                        ],
+                    }
+                )],
+            }
+        );
+        assert_eq!(
+            eval(
+                env,
+                "TestAllTypes{single_any: TestAllTypes{single_int32: 150}}.single_any"
+            ),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![("single_int32".to_owned(), Value::Int(150))],
+            }
+        );
+    }
+}
+
+#[test]
 fn evals_cel_spec_protobuf_dynamic_comparison_edges() {
     let env = Env::default();
 

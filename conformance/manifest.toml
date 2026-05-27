@@ -4846,9 +4846,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/list/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/list/field_assign_proto2_empty"
@@ -4881,9 +4881,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/list/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/list/field_assign_proto3_empty"
@@ -5385,9 +5385,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/value_struct/field_assign_proto2_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/value_struct/field_read_proto2"
@@ -5413,9 +5413,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/value_struct/field_assign_proto3_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/value_struct/field_read_proto3"
@@ -5469,9 +5469,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/value_list/field_assign_proto2_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/value_list/field_read_proto2"
@@ -5497,9 +5497,9 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "dynamic/value_list/field_assign_proto3_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/value_list/field_read_proto3"
@@ -5518,37 +5518,37 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "dynamic/any/literal"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/literal_no_field_access"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/literal_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/var"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/field_read_proto2"
@@ -5560,9 +5560,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "dynamic/any/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the remaining dynamic Any/WKT conversion slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/any/field_read_proto3"

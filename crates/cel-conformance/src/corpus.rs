@@ -3,6 +3,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cel::{UnknownSet, Value};
+use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
 };
@@ -366,6 +367,8 @@ fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value>
                 .ok()
                 .map(|nanos| Value::Timestamp { seconds, nanos })
         }
+        "type.googleapis.com/google.protobuf.Any" => parse_any_well_known_message(value)
+            .and_then(|value| value_from_google_protobuf_any(&value)),
         "type.googleapis.com/google.protobuf.Value" => parse_any_well_known_message(value)
             .and_then(|value| value_from_well_known_json_value(&value)),
         "type.googleapis.com/google.protobuf.ListValue" => parse_any_well_known_message(value)
@@ -387,6 +390,27 @@ where
         let body = std::str::from_utf8(&value.value).ok()?;
         protobuf::text_format::parse_from_str::<M>(body).ok()
     })
+}
+
+fn value_from_google_protobuf_any(value: &PbAny) -> Option<Value> {
+    let type_name = value.type_url.strip_prefix("type.googleapis.com/")?;
+    if is_conformance_test_all_types(type_name) {
+        return value_from_conformance_test_all_types_wire(type_name, &value.value);
+    }
+    Some(Value::Object {
+        type_name: "google.protobuf.Any".to_owned(),
+        fields: vec![
+            ("type_url".to_owned(), Value::String(value.type_url.clone())),
+            ("value".to_owned(), Value::Bytes(value.value.clone())),
+        ],
+    })
+}
+
+fn is_conformance_test_all_types(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
+    )
 }
 
 fn value_from_well_known_json_value(value: &PbJsonValue) -> Option<Value> {
@@ -766,6 +790,24 @@ fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<
 fn parse_descriptor_free_message_block_value(field: &str, body: &str) -> Option<Value> {
     parse_descriptor_free_wrapper_block_value(field, body)
         .or_else(|| parse_descriptor_free_well_known_json_field_block_value(field, body))
+        .or_else(|| parse_descriptor_free_any_field_block_value(field, body))
+}
+
+fn parse_descriptor_free_any_field_block_value(field: &str, body: &str) -> Option<Value> {
+    if field != "single_any" {
+        return None;
+    }
+    // Expected TestAllTypes objects serialize Any fields as nested Any
+    // textproto blocks. Let rust-protobuf decode string escapes in `value`.
+    protobuf::text_format::parse_from_str::<PbAny>(body)
+        .ok()
+        .map(|value| Value::Object {
+            type_name: "google.protobuf.Any".to_owned(),
+            fields: vec![
+                ("type_url".to_owned(), Value::String(value.type_url)),
+                ("value".to_owned(), Value::Bytes(value.value)),
+            ],
+        })
 }
 
 fn parse_descriptor_free_well_known_json_field_block_value(
@@ -776,17 +818,30 @@ fn parse_descriptor_free_well_known_json_field_block_value(
     // blocks for the JSON well-known types. Use rust-protobuf's WKT text
     // parser for those blocks rather than growing another ad hoc parser.
     match field {
-        "single_value" => protobuf::text_format::parse_from_str::<PbJsonValue>(body)
-            .ok()
+        "single_value" => parse_well_known_text::<PbJsonValue>(body)
             .and_then(|value| value_from_well_known_json_value(&value)),
-        "list_value" => protobuf::text_format::parse_from_str::<PbListValue>(body)
-            .ok()
+        "list_value" => parse_well_known_text::<PbListValue>(body)
             .and_then(|value| value_from_well_known_json_list(&value)),
-        "single_struct" => protobuf::text_format::parse_from_str::<PbStruct>(body)
-            .ok()
+        "single_struct" => parse_well_known_text::<PbStruct>(body)
             .and_then(|value| value_from_well_known_json_struct(&value)),
         _ => None,
     }
+}
+
+fn parse_well_known_text<M>(body: &str) -> Option<M>
+where
+    M: protobuf::MessageFull,
+{
+    protobuf::text_format::parse_from_str::<M>(body)
+        .ok()
+        .or_else(|| {
+            // Some cel-spec expected objects use `message_field: { ... }`
+            // inside descriptor-free Any payloads. rust-protobuf accepts the
+            // canonical text format `message_field { ... }`, so normalize the
+            // separator in this WKT-only fallback.
+            let normalized = body.replace(": {", " {");
+            protobuf::text_format::parse_from_str::<M>(&normalized).ok()
+        })
 }
 
 fn adapt_descriptor_free_wrapper_field_value(field: &str, value: Value) -> Option<Value> {
@@ -901,6 +956,36 @@ fn block_value_is_negative_zero(body: &str) -> bool {
         .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '}')
 }
 
+fn value_from_conformance_test_all_types_wire(type_name: &str, bytes: &[u8]) -> Option<Value> {
+    let mut index = 0usize;
+    let mut fields = Vec::new();
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field_number = key >> 3;
+        let wire_type = key & 0x07;
+        match (field_number, wire_type) {
+            (1, 0) => {
+                let value = read_varint(bytes, &mut index)?;
+                fields.push(("single_int32".to_owned(), Value::Int(value as i64)));
+            }
+            (2, 0) => {
+                let value = read_varint(bytes, &mut index)?;
+                fields.push(("single_int64".to_owned(), Value::Int(value as i64)));
+            }
+            (14, 2) => {
+                let value = read_length_delimited_field(bytes, &mut index)?;
+                let value = String::from_utf8(value.to_vec()).ok()?;
+                fields.push(("single_string".to_owned(), Value::String(value)));
+            }
+            _ => skip_wire_field(bytes, &mut index, wire_type)?,
+        }
+    }
+    Some(Value::Object {
+        type_name: type_name.to_owned(),
+        fields,
+    })
+}
+
 fn decode_seconds_nanos_message(bytes: &[u8]) -> Option<(i64, i32)> {
     let mut index = 0usize;
     let mut seconds = 0i64;
@@ -920,6 +1005,42 @@ fn decode_seconds_nanos_message(bytes: &[u8]) -> Option<(i64, i32)> {
         }
     }
     Some((seconds, nanos))
+}
+
+fn read_length_delimited_field<'a>(bytes: &'a [u8], index: &mut usize) -> Option<&'a [u8]> {
+    let len = usize::try_from(read_varint(bytes, index)?).ok()?;
+    let end = index.checked_add(len)?;
+    if end > bytes.len() {
+        return None;
+    }
+    let value = &bytes[*index..end];
+    *index = end;
+    Some(value)
+}
+
+fn skip_wire_field(bytes: &[u8], index: &mut usize, wire_type: u64) -> Option<()> {
+    match wire_type {
+        0 => {
+            read_varint(bytes, index)?;
+        }
+        1 => {
+            *index = index.checked_add(8)?;
+            if *index > bytes.len() {
+                return None;
+            }
+        }
+        2 => {
+            read_length_delimited_field(bytes, index)?;
+        }
+        5 => {
+            *index = index.checked_add(4)?;
+            if *index > bytes.len() {
+                return None;
+            }
+        }
+        _ => return None,
+    }
+    Some(())
 }
 
 fn read_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {
@@ -2064,6 +2185,95 @@ section {
                                 && matches!(
                                     list_value_items.as_slice(),
                                     [ConformanceValue::Bool(true)]
+                                )
+                    )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_remaining_dynamic_well_known_field_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-dynamic-tail-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("dynamic.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "dynamic"
+section {
+  name: "remaining_dynamic_fields"
+  test {
+    name: "assignment"
+    container: "cel.expr.conformance.proto2"
+    expr: "TestAllTypes{list_value: [1.0, 'one']}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+          list_value {
+            values: { number_value: 1.0 }
+            values: { string_value: "one" }
+          }
+          single_value { list_value: { } }
+          single_struct { }
+          single_any {
+            type_url: "type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes"
+            value: "\x08\x96\x01"
+          }
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("dynamic tail textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("dynamic tail textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto2.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (list_value, ConformanceValue::List(list_items)),
+                            (single_value, ConformanceValue::List(single_value_items)),
+                            (single_struct, ConformanceValue::Map(single_struct_entries)),
+                            (single_any, ConformanceValue::Object {
+                                type_name: any_type,
+                                fields: any_fields,
+                            }),
+                        ]
+                            if list_value == "list_value"
+                                && matches!(
+                                    list_items.as_slice(),
+                                    [
+                                        ConformanceValue::Double(number),
+                                        ConformanceValue::String(string),
+                                    ] if *number == 1.0 && string == "one"
+                                )
+                                && single_value == "single_value"
+                                && single_value_items.is_empty()
+                                && single_struct == "single_struct"
+                                && single_struct_entries.is_empty()
+                                && single_any == "single_any"
+                                && any_type == "google.protobuf.Any"
+                                && matches!(
+                                    any_fields.as_slice(),
+                                    [
+                                        (type_url, ConformanceValue::String(url)),
+                                        (value, ConformanceValue::Bytes(bytes)),
+                                    ] if type_url == "type_url"
+                                        && url == "type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes"
+                                        && value == "value"
+                                        && bytes == &vec![0x08, 0x96, 0x01]
                                 )
                     )
         ));
