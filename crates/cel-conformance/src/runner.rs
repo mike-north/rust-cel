@@ -1,10 +1,14 @@
 use std::collections::BTreeMap;
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
-use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type};
+use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type, Value};
+use chrono::{DateTime, Utc};
+use regex::Regex;
 use thiserror::Error;
 
-use crate::corpus::{Corpus, SimpleTestCase, StdlibSubset, TypeEnv};
+use crate::corpus::{
+    Corpus, SimpleTestCase, StdlibSubset, SuiteValidator, TypeEnv, ValidatorConfigValue,
+};
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
 use crate::service::builtin_call_overload_id;
@@ -92,6 +96,8 @@ impl CaseExecutor for NativeCelExecutor {
             validate_stdlib_subset_expr(parsed.expr(), stdlib, &env)
                 .map_err(|message| ExecutionFailure { message })?;
         }
+        validate_suite_validators(parsed.expr(), &case.type_env.validators)
+            .map_err(|message| ExecutionFailure { message })?;
         if case.type_env.no_std_env {
             validate_no_std_env_expr(
                 parsed.expr(),
@@ -422,6 +428,308 @@ fn checked_stdlib_arg_type(env: &Env, expr: &Expr) -> Result<Type, String> {
     env.check(ParsedAst::from_expr("", expr.clone()))
         .map(|checked| checked.output_type().clone())
         .map_err(|error| format_error_set(&error))
+}
+
+const DURATION_VALIDATOR: &str = "cel.validator.duration";
+const REGEX_VALIDATOR: &str = "cel.validator.matches";
+const TIMESTAMP_VALIDATOR: &str = "cel.validator.timestamp";
+const HOMOGENEOUS_LITERALS_VALIDATOR: &str = "cel.validator.homogeneous_literals";
+const COMPREHENSION_NESTING_LIMIT_VALIDATOR: &str = "cel.validator.comprehension_nesting_limit";
+
+// Suite validators are checker-era metadata. The native runner enforces the
+// supported subset as an AST preflight so pass cases cannot silently ignore
+// validation requests that should reject static literals or macro expansion.
+fn validate_suite_validators(expr: &Expr, validators: &[SuiteValidator]) -> Result<(), String> {
+    for validator in validators {
+        match validator.name.as_str() {
+            TIMESTAMP_VALIDATOR => validate_timestamp_literals(expr)?,
+            DURATION_VALIDATOR => validate_duration_literals(expr)?,
+            REGEX_VALIDATOR => validate_regex_literals(expr)?,
+            HOMOGENEOUS_LITERALS_VALIDATOR => validate_homogeneous_aggregate_literals(expr)?,
+            COMPREHENSION_NESTING_LIMIT_VALIDATOR => {
+                validate_comprehension_nesting_limit(expr, validator)?
+            }
+            name => {
+                return Err(format!(
+                    "unsupported suite validator {name:?}; importer should have failed closed"
+                ));
+            }
+        }
+    }
+    Ok(())
+}
+
+fn validate_timestamp_literals(expr: &Expr) -> Result<(), String> {
+    visit_expr(expr, &mut |expr| {
+        if let Expr::Call { name, args } = expr {
+            if name == "timestamp" && args.len() == 1 {
+                match &args[0] {
+                    Expr::Literal(Value::String(value))
+                        if DateTime::parse_from_rfc3339(value).is_err() =>
+                    {
+                        return Err(format!(
+                            "{TIMESTAMP_VALIDATOR} rejects invalid timestamp literal {value:?}"
+                        ));
+                    }
+                    Expr::Literal(Value::Int(seconds))
+                        if DateTime::<Utc>::from_timestamp(*seconds, 0).is_none() =>
+                    {
+                        return Err(format!(
+                            "{TIMESTAMP_VALIDATOR} rejects invalid timestamp literal {seconds}"
+                        ));
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+fn validate_duration_literals(expr: &Expr) -> Result<(), String> {
+    visit_expr(expr, &mut |expr| {
+        if let Expr::Call { name, args } = expr {
+            if name == "duration" && args.len() == 1 {
+                if let Expr::Literal(Value::String(value)) = &args[0] {
+                    if !is_valid_duration_literal(value) {
+                        return Err(format!(
+                            "{DURATION_VALIDATOR} rejects invalid duration literal {value:?}"
+                        ));
+                    }
+                }
+            }
+        }
+        Ok(())
+    })
+}
+
+fn validate_regex_literals(expr: &Expr) -> Result<(), String> {
+    visit_expr(expr, &mut |expr| {
+        let pattern = match expr {
+            Expr::ReceiverCall { name, args, .. } if name == "matches" && args.len() == 1 => {
+                args.first()
+            }
+            Expr::Call { name, args } if name == "matches" && args.len() == 2 => args.get(1),
+            _ => None,
+        };
+        if let Some(Expr::Literal(Value::String(pattern))) = pattern {
+            if Regex::new(pattern).is_err() {
+                return Err(format!(
+                    "{REGEX_VALIDATOR} rejects invalid regex literal {pattern:?}"
+                ));
+            }
+        }
+        Ok(())
+    })
+}
+
+fn validate_homogeneous_aggregate_literals(expr: &Expr) -> Result<(), String> {
+    visit_expr(expr, &mut |expr| {
+        match expr {
+            Expr::List(values) => validate_homogeneous_exprs(values, "list values")?,
+            Expr::Map(entries) => {
+                let keys = entries
+                    .iter()
+                    .map(|(key, _)| key.clone())
+                    .collect::<Vec<_>>();
+                let values = entries
+                    .iter()
+                    .map(|(_, value)| value.clone())
+                    .collect::<Vec<_>>();
+                validate_homogeneous_exprs(&keys, "map keys")?;
+                validate_homogeneous_exprs(&values, "map values")?;
+            }
+            _ => {}
+        }
+        Ok(())
+    })
+}
+
+fn validate_homogeneous_exprs(exprs: &[Expr], label: &str) -> Result<(), String> {
+    let mut expected = None::<String>;
+    for expr in exprs {
+        let Some(actual) = literal_type_key(expr) else {
+            continue;
+        };
+        match expected.as_ref() {
+            Some(expected) if expected != &actual => {
+                return Err(format!(
+                    "{HOMOGENEOUS_LITERALS_VALIDATOR} rejects heterogeneous {label}: expected {expected}, got {actual}"
+                ));
+            }
+            None => expected = Some(actual),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
+fn literal_type_key(expr: &Expr) -> Option<String> {
+    match expr {
+        Expr::Literal(Value::Null) => Some("null".to_owned()),
+        Expr::Literal(Value::Bool(_)) => Some("bool".to_owned()),
+        Expr::Literal(Value::Int(_)) => Some("int".to_owned()),
+        Expr::Literal(Value::Uint(_)) => Some("uint".to_owned()),
+        Expr::Literal(Value::Double(_)) => Some("double".to_owned()),
+        Expr::Literal(Value::String(_)) => Some("string".to_owned()),
+        Expr::Literal(Value::Bytes(_)) => Some("bytes".to_owned()),
+        Expr::Literal(Value::Timestamp { .. }) => Some("timestamp".to_owned()),
+        Expr::Literal(Value::Duration { .. }) => Some("duration".to_owned()),
+        Expr::Literal(Value::Enum { type_name, .. }) => Some(format!("enum:{type_name}")),
+        Expr::Literal(Value::Ip(_)) => Some("net.IP".to_owned()),
+        Expr::Literal(Value::Cidr(_)) => Some("net.CIDR".to_owned()),
+        Expr::Literal(Value::Type(value)) => Some(format!("type:{value}")),
+        Expr::Literal(Value::List(_)) => Some("list".to_owned()),
+        Expr::Literal(Value::Map(_)) => Some("map".to_owned()),
+        Expr::Literal(Value::Object { type_name, .. }) => Some(format!("object:{type_name}")),
+        Expr::Literal(Value::Optional(_)) => Some("optional".to_owned()),
+        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+            literal_type_key(value)
+        }
+        _ => None,
+    }
+}
+
+fn validate_comprehension_nesting_limit(
+    expr: &Expr,
+    validator: &SuiteValidator,
+) -> Result<(), String> {
+    let limit = match validator.config.get("limit") {
+        Some(ValidatorConfigValue::Number(limit)) if *limit >= 0 => *limit as usize,
+        _ => {
+            return Err(format!(
+                "{COMPREHENSION_NESTING_LIMIT_VALIDATOR} requires non-negative integer limit"
+            ));
+        }
+    };
+    let actual = max_comprehension_depth(expr, 0);
+    if actual > limit {
+        return Err(format!(
+            "{COMPREHENSION_NESTING_LIMIT_VALIDATOR} rejects comprehension nesting limit {limit}; got {actual}"
+        ));
+    }
+    Ok(())
+}
+
+fn max_comprehension_depth(expr: &Expr, current: usize) -> usize {
+    let current = if matches!(expr, Expr::Comprehension { .. }) {
+        current + 1
+    } else {
+        current
+    };
+    let mut max_depth = current;
+    for child in expr_children(expr) {
+        max_depth = max_depth.max(max_comprehension_depth(child, current));
+    }
+    max_depth
+}
+
+fn is_valid_duration_literal(input: &str) -> bool {
+    if input.is_empty() {
+        return false;
+    }
+    // CEL duration literals are concatenated decimal parts with explicit units,
+    // for example `1h`, `2.5s`, or `1h30m`. This parser intentionally validates
+    // only syntax; range normalization stays in the evaluator.
+    let bytes = input.as_bytes();
+    let mut index = 0;
+    if matches!(bytes[index], b'+' | b'-') {
+        index += 1;
+        if index == bytes.len() {
+            return false;
+        }
+    }
+    let mut saw_part = false;
+    while index < bytes.len() {
+        let start_digits = index;
+        while index < bytes.len() && bytes[index].is_ascii_digit() {
+            index += 1;
+        }
+        if start_digits == index {
+            return false;
+        }
+        if index < bytes.len() && bytes[index] == b'.' {
+            index += 1;
+            let start_fraction = index;
+            while index < bytes.len() && bytes[index].is_ascii_digit() {
+                index += 1;
+            }
+            if start_fraction == index {
+                return false;
+            }
+        }
+        let Some(unit_len) = duration_unit_len(&input[index..]) else {
+            return false;
+        };
+        index += unit_len;
+        saw_part = true;
+    }
+    saw_part
+}
+
+fn duration_unit_len(input: &str) -> Option<usize> {
+    ["ms", "us", "ns", "h", "m", "s"]
+        .iter()
+        .find_map(|unit| input.starts_with(unit).then_some(unit.len()))
+}
+
+fn visit_expr(
+    expr: &Expr,
+    visitor: &mut impl FnMut(&Expr) -> Result<(), String>,
+) -> Result<(), String> {
+    visitor(expr)?;
+    for child in expr_children(expr) {
+        visit_expr(child, visitor)?;
+    }
+    Ok(())
+}
+
+fn expr_children(expr: &Expr) -> Vec<&Expr> {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Vec::new(),
+        Expr::List(values) => values.iter().collect(),
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => vec![value.as_ref()],
+        Expr::Map(entries) => entries
+            .iter()
+            .flat_map(|(key, value)| [key, value])
+            .collect(),
+        Expr::Message { fields, .. } => fields.iter().map(|(_, value)| value).collect(),
+        Expr::Unary { expr, .. } => vec![expr.as_ref()],
+        Expr::Binary { left, right, .. } => vec![left.as_ref(), right.as_ref()],
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => vec![condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
+        Expr::Index { target, index } => vec![target.as_ref(), index.as_ref()],
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            vec![target.as_ref()]
+        }
+        Expr::Call { args, .. } => args.iter().collect(),
+        Expr::ReceiverCall { target, args, .. } => {
+            let mut children = Vec::with_capacity(args.len() + 1);
+            children.push(target.as_ref());
+            children.extend(args);
+            children
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => vec![
+            iter_range.as_ref(),
+            accu_init.as_ref(),
+            loop_condition.as_ref(),
+            loop_step.as_ref(),
+            result.as_ref(),
+        ],
+    }
 }
 
 fn function_list_contains(names: &[String], actual: &str) -> bool {
@@ -818,7 +1126,10 @@ fn is_plumbing_synthetic_error_result(test: &SimpleTestCase, outcome: &Conforman
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
+    use crate::corpus::{
+        Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection, SuiteValidator,
+        ValidatorConfigValue,
+    };
     use crate::manifest::{Manifest, ManifestEntry};
     use crate::matcher::{
         ConformanceOutcome, ConformanceValue, ExpectedResult, TypedExpectedResult,
@@ -1335,6 +1646,130 @@ mod tests {
                 );
             }
             status => panic!("expected exclude_functions overload failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_suite_timestamp_validator() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some(
+            "timestamp('2024-01-01T00:00:00Z') == timestamp('2024-01-01T00:00:00Z')".to_owned(),
+        );
+        case.has_type_env = true;
+        case.type_env.validators = vec![SuiteValidator::new("cel.validator.timestamp")];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_invalid_suite_timestamp_literal() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr =
+            Some("timestamp('not-a-timestamp') == timestamp('1970-01-01T00:00:00Z')".to_owned());
+        case.has_type_env = true;
+        case.type_env.validators = vec![SuiteValidator::new("cel.validator.timestamp")];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("cel.validator.timestamp")
+                        && message.contains("invalid timestamp literal"),
+                    "expected timestamp validator rejection, got {message}"
+                );
+            }
+            status => panic!("expected timestamp validator failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_invalid_suite_duration_literal() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("duration('not-a-duration') == duration('1s')".to_owned());
+        case.has_type_env = true;
+        case.type_env.validators = vec![SuiteValidator::new("cel.validator.duration")];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("cel.validator.duration")
+                        && message.contains("invalid duration literal"),
+                    "expected duration validator rejection, got {message}"
+                );
+            }
+            status => panic!("expected duration validator failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_invalid_suite_regex_literal() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("'abc'.matches('[')".to_owned());
+        case.has_type_env = true;
+        case.type_env.validators = vec![SuiteValidator::new("cel.validator.matches")];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("cel.validator.matches")
+                        && message.contains("invalid regex literal"),
+                    "expected regex validator rejection, got {message}"
+                );
+            }
+            status => panic!("expected regex validator failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_heterogeneous_aggregate_literals() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1, 'two'].size() == 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.validators = vec![SuiteValidator::new("cel.validator.homogeneous_literals")];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("cel.validator.homogeneous_literals")
+                        && message.contains("heterogeneous list values"),
+                    "expected homogeneous literal validator rejection, got {message}"
+                );
+            }
+            status => panic!("expected homogeneous literal validator failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_nested_comprehension_over_suite_validator_limit() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].exists(x, [2].exists(y, y == x))".to_owned());
+        case.has_type_env = true;
+        case.type_env.validators =
+            vec![
+                SuiteValidator::new("cel.validator.comprehension_nesting_limit")
+                    .with_config("limit", ValidatorConfigValue::Number(1)),
+            ];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("cel.validator.comprehension_nesting_limit")
+                        && message.contains("nesting limit"),
+                    "expected nesting validator rejection, got {message}"
+                );
+            }
+            status => panic!("expected nesting validator failure, got {status:?}"),
         }
     }
 

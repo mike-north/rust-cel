@@ -70,9 +70,11 @@ name = "cel-conformance"
 version = "0.1.0"
 dependencies = [
  "cel",
+ "chrono",
  "protobuf",
  "protobuf-codegen",
  "protoc-bin-vendored",
+ "regex",
  "serde",
  "thiserror",
  "toml",

@@ -231,6 +231,67 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_feature_cross_type_numeric_comparisons"
+    description: "env_config.proto declares cel.feature.cross_type_numeric_comparisons for static heterogeneous numeric comparisons."
+    expr: "1.0 < 2"
+    env {
+      features {
+        name: "cel.feature.cross_type_numeric_comparisons"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_validator_timestamp_literal"
+    description: "env_config.proto validators can request static validation of timestamp literal arguments."
+    expr: "timestamp('2024-01-01T00:00:00Z') == timestamp('2024-01-01T00:00:00Z')"
+    env { validators { name: "cel.validator.timestamp" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_validator_duration_literal"
+    description: "env_config.proto validators can request static validation of duration literal arguments."
+    expr: "duration('1h') == duration('3600s')"
+    env { validators { name: "cel.validator.duration" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_validator_matches_literal"
+    description: "env_config.proto validators can request static validation of regex literals used by matches()."
+    expr: "'abc'.matches('a.*')"
+    env { validators { name: "cel.validator.matches" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_validator_homogeneous_literals"
+    description: "env_config.proto validators can request homogeneous aggregate literal validation."
+    expr: "[1, 2, 3].size() == 3"
+    env { validators { name: "cel.validator.homogeneous_literals" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_validator_comprehension_nesting_limit"
+    description: "env_config.proto validators can request a maximum comprehension nesting limit with primitive scalar config."
+    expr: "[1, 2].exists(x, x == 2)"
+    env {
+      validators {
+        name: "cel.validator.comprehension_nesting_limit"
+        config {
+          key: "limit"
+          value { number_value: 1 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "env_stdlib_disable_macros_keeps_operators"
     description: "env_config.proto stdlib.disable_macros disables macro expansion without disabling standard operators."
     expr: "1 + 2"

@@ -187,6 +187,9 @@ pub struct TypeEnv {
     /// Suite feature flags that the native runner can safely preserve as
     /// metadata without changing the executable environment.
     pub features: Vec<String>,
+    /// Suite AST validators that can be enforced by the native runner over the
+    /// parsed expression tree.
+    pub validators: Vec<SuiteValidator>,
     /// True when suite metadata requests SourceInfo macro-call tracking.
     ///
     /// Macro-call tracking affects parse/check metadata rather than runtime
@@ -207,12 +210,50 @@ pub struct TypeEnv {
     /// preserved as supported metadata. Disabling the whole standard
     /// declaration set, macro subsets, and name-level function subsets are
     /// enforceable by the native conformance runner. Overload-specific
-    /// function subsets still fail closed because they require
-    /// overload-ID-aware dispatch filtering.
+    /// function subsets are enforceable for overload ids covered by the
+    /// service adapter's current built-in overload table.
     pub stdlib: Option<StdlibSubset>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
+}
+
+/// Parsed suite validator metadata from `env.validators`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct SuiteValidator {
+    /// Canonical validator name, for example `cel.validator.timestamp`.
+    pub name: String,
+    /// Primitive scalar configuration values keyed by validator-specific name.
+    pub config: BTreeMap<String, ValidatorConfigValue>,
+}
+
+impl SuiteValidator {
+    /// Builds a validator metadata value with no configuration.
+    pub fn new(name: impl Into<String>) -> Self {
+        Self {
+            name: name.into(),
+            config: BTreeMap::new(),
+        }
+    }
+
+    /// Returns a copy with one configuration key added.
+    pub fn with_config(mut self, name: impl Into<String>, value: ValidatorConfigValue) -> Self {
+        self.config.insert(name.into(), value);
+        self
+    }
+}
+
+/// Primitive scalar value used by suite validator configuration maps.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ValidatorConfigValue {
+    /// Whole numeric config value. Non-whole numbers fail closed during import.
+    Number(i64),
+    /// String config value.
+    String(String),
+    /// Boolean config value.
+    Bool(bool),
+    /// Null config value.
+    Null,
 }
 
 /// Parsed `LibrarySubset` metadata for suite `env.stdlib` declarations.
@@ -491,6 +532,7 @@ fn suite_env_metadata(
     add_suite_import_metadata(env, &mut type_env);
     add_suite_extension_metadata(env, &mut type_env);
     add_suite_feature_metadata(env, &mut type_env);
+    add_suite_validator_metadata(env, &mut type_env);
     add_suite_stdlib_metadata(env, &mut type_env);
     add_suite_standard_declarations_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
@@ -505,6 +547,7 @@ fn suite_env_metadata(
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || !type_env.features.is_empty()
+        || !type_env.validators.is_empty()
         || type_env.macro_call_tracking
         || type_env.stdlib.is_some()
         || type_env.no_std_env
@@ -1007,6 +1050,13 @@ fn is_supported_suite_extension(name: &str) -> bool {
 }
 
 const MACRO_CALL_TRACKING_FEATURE: &str = "cel.feature.macro_call_tracking";
+const CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE: &str = "cel.feature.cross_type_numeric_comparisons";
+
+const DURATION_VALIDATOR: &str = "cel.validator.duration";
+const REGEX_VALIDATOR: &str = "cel.validator.matches";
+const TIMESTAMP_VALIDATOR: &str = "cel.validator.timestamp";
+const HOMOGENEOUS_LITERALS_VALIDATOR: &str = "cel.validator.homogeneous_literals";
+const COMPREHENSION_NESTING_LIMIT_VALIDATOR: &str = "cel.validator.comprehension_nesting_limit";
 
 fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     for feature in &env.features {
@@ -1018,6 +1068,9 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
                     .features
                     .push(MACRO_CALL_TRACKING_FEATURE.to_owned());
             }
+            (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, true) => type_env
+                .features
+                .push(CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE.to_owned()),
             ("", _) => type_env
                 .unsupported
                 .push("env.features:<missing>".to_owned()),
@@ -1033,6 +1086,81 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
         type_env
             .features
             .push(MACRO_CALL_TRACKING_FEATURE.to_owned());
+    }
+}
+
+fn add_suite_validator_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    for validator in &env.validators {
+        let name = validator.name.trim();
+        if name.is_empty() {
+            type_env
+                .unsupported
+                .push("env.validators:<missing>".to_owned());
+            continue;
+        }
+        if !is_supported_suite_validator(name) {
+            type_env.unsupported.push(format!("env.validators:{name}"));
+            continue;
+        }
+        let config = match suite_validator_config(validator) {
+            Ok(config) => config,
+            Err(reason) => {
+                type_env
+                    .unsupported
+                    .push(format!("env.validators:{name}.{reason}"));
+                continue;
+            }
+        };
+        if name == COMPREHENSION_NESTING_LIMIT_VALIDATOR && !config.contains_key("limit") {
+            type_env
+                .unsupported
+                .push(format!("env.validators:{name}.limit"));
+            continue;
+        }
+        type_env.validators.push(SuiteValidator {
+            name: name.to_owned(),
+            config,
+        });
+    }
+}
+
+fn is_supported_suite_validator(name: &str) -> bool {
+    matches!(
+        name,
+        DURATION_VALIDATOR
+            | REGEX_VALIDATOR
+            | TIMESTAMP_VALIDATOR
+            | HOMOGENEOUS_LITERALS_VALIDATOR
+            | COMPREHENSION_NESTING_LIMIT_VALIDATOR
+    )
+}
+
+fn suite_validator_config(
+    validator: &pb::env_config::Validator,
+) -> Result<BTreeMap<String, ValidatorConfigValue>, String> {
+    let mut config = BTreeMap::new();
+    for (key, value) in &validator.config {
+        let value = suite_validator_config_value(value)
+            .ok_or_else(|| format!("config.{key}:unsupported"))?;
+        config.insert(key.clone(), value);
+    }
+    Ok(config)
+}
+
+fn suite_validator_config_value(value: &PbJsonValue) -> Option<ValidatorConfigValue> {
+    match value.kind.as_ref()? {
+        pb_struct_value::Kind::NullValue(_) => Some(ValidatorConfigValue::Null),
+        pb_struct_value::Kind::NumberValue(value) if value.fract() == 0.0 => {
+            Some(ValidatorConfigValue::Number(*value as i64))
+        }
+        pb_struct_value::Kind::StringValue(value) => {
+            Some(ValidatorConfigValue::String(value.clone()))
+        }
+        pb_struct_value::Kind::BoolValue(value) => Some(ValidatorConfigValue::Bool(*value)),
+        pb_struct_value::Kind::NumberValue(_)
+        | pb_struct_value::Kind::StructValue(_)
+        | pb_struct_value::Kind::ListValue(_) => None,
+        _ => None,
     }
 }
 
@@ -1170,13 +1298,10 @@ fn add_suite_env_unsupported_features(
     // hooks, descriptor sets, feature toggles, and standard-library controls.
     // The current native runner can consume declarations, imports, scoped
     // context-variable metadata, context-variable descriptor fields, supported
-    // extension metadata, supported macro-call-tracking feature metadata,
+    // extension metadata, supported feature metadata, supported validators,
     // default stdlib metadata, no-stdlib metadata, and container metadata, so
     // every other present feature is surfaced as a precise fail-closed checker
     // reason.
-    if !env.validators.is_empty() {
-        type_env.unsupported.push("env.validators".to_owned());
-    }
     if env.message_type_extension.as_ref().is_some() && !message_type_extension_consumed {
         type_env
             .unsupported
@@ -4462,11 +4587,66 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "feature_cross_type_numeric_comparisons_metadata"
+    expr: "1.0 < 2"
+    env {
+      features {
+        name: "cel.feature.cross_type_numeric_comparisons"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "validator_timestamp_literal_metadata"
+    expr: "timestamp('2024-01-01T00:00:00Z') == timestamp('2024-01-01T00:00:00Z')"
+    env { validators { name: "cel.validator.timestamp" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "validator_duration_literal_metadata"
+    expr: "duration('1h') == duration('3600s')"
+    env { validators { name: "cel.validator.duration" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "validator_matches_literal_metadata"
+    expr: "'abc'.matches('a.*')"
+    env { validators { name: "cel.validator.matches" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "validator_homogeneous_literals_metadata"
+    expr: "[1, 2, 3].size() == 3"
+    env { validators { name: "cel.validator.homogeneous_literals" } }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "validator_comprehension_nesting_limit_metadata"
+    expr: "[1, 2].exists(x, x == 2)"
+    env {
+      validators {
+        name: "cel.validator.comprehension_nesting_limit"
+        config {
+          key: "limit"
+          value { number_value: 1 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "unknown_feature_fails_closed"
     expr: "true"
     env {
       features {
-        name: "cel.feature.cross_type_numeric_comparisons"
+        name: "cel.feature.example_unknown"
         enabled: true
       }
     }
@@ -4494,7 +4674,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 38);
+        assert_eq!(file.sections[0].tests.len(), 44);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4962,13 +5142,77 @@ sections {
             "deprecated macro-call-tracking metadata should not fail the case closed"
         );
 
-        let unknown_feature = &file.sections[0].tests[36];
+        let cross_type_feature = &file.sections[0].tests[36];
         assert_eq!(
-            unknown_feature.type_env.unsupported,
-            vec!["env.features:cel.feature.cross_type_numeric_comparisons".to_owned()]
+            cross_type_feature.type_env.features,
+            vec!["cel.feature.cross_type_numeric_comparisons".to_owned()]
+        );
+        assert!(
+            cross_type_feature.type_env.unsupported.is_empty(),
+            "enabled cross-type numeric comparison feature metadata should be supported"
         );
 
-        let disabled_macro_tracking = &file.sections[0].tests[37];
+        let validator_timestamp = &file.sections[0].tests[37];
+        assert_eq!(
+            validator_timestamp.type_env.validators[0].name,
+            "cel.validator.timestamp"
+        );
+        assert!(
+            validator_timestamp.type_env.unsupported.is_empty(),
+            "known timestamp validator should be supported metadata"
+        );
+
+        let validator_duration = &file.sections[0].tests[38];
+        assert_eq!(
+            validator_duration.type_env.validators[0].name,
+            "cel.validator.duration"
+        );
+        assert!(
+            validator_duration.type_env.unsupported.is_empty(),
+            "known duration validator should be supported metadata"
+        );
+
+        let validator_matches = &file.sections[0].tests[39];
+        assert_eq!(
+            validator_matches.type_env.validators[0].name,
+            "cel.validator.matches"
+        );
+        assert!(
+            validator_matches.type_env.unsupported.is_empty(),
+            "known regex validator should be supported metadata"
+        );
+
+        let validator_homogeneous = &file.sections[0].tests[40];
+        assert_eq!(
+            validator_homogeneous.type_env.validators[0].name,
+            "cel.validator.homogeneous_literals"
+        );
+        assert!(
+            validator_homogeneous.type_env.unsupported.is_empty(),
+            "known homogeneous-literals validator should be supported metadata"
+        );
+
+        let validator_nesting = &file.sections[0].tests[41];
+        assert_eq!(
+            validator_nesting.type_env.validators[0].name,
+            "cel.validator.comprehension_nesting_limit"
+        );
+        assert_eq!(
+            validator_nesting.type_env.validators[0].config.get("limit"),
+            Some(&ValidatorConfigValue::Number(1))
+        );
+        assert!(
+            validator_nesting.type_env.unsupported.is_empty(),
+            "known comprehension nesting validator should preserve numeric config"
+        );
+
+        let unknown_feature = &file.sections[0].tests[42];
+        assert_eq!(
+            unknown_feature.type_env.unsupported,
+            vec!["env.features:cel.feature.example_unknown".to_owned()]
+        );
+
+        let disabled_macro_tracking = &file.sections[0].tests[43];
         assert_eq!(
             disabled_macro_tracking.type_env.unsupported,
             vec!["env.features:cel.feature.macro_call_tracking:disabled".to_owned()]

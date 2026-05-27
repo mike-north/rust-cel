@@ -115,6 +115,24 @@ fn suite_format_cases_are_manifest_audited() {
     );
     assert!(
         case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons"
+        }),
+        "mined suite-format cases should include cross-type numeric comparison feature metadata"
+    );
+    for case_id in [
+        "mined_reference/suite_semantics/env_validator_timestamp_literal",
+        "mined_reference/suite_semantics/env_validator_duration_literal",
+        "mined_reference/suite_semantics/env_validator_matches_literal",
+        "mined_reference/suite_semantics/env_validator_homogeneous_literals",
+        "mined_reference/suite_semantics/env_validator_comprehension_nesting_limit",
+    ] {
+        assert!(
+            case_ids.iter().any(|id| id == case_id),
+            "mined suite-format cases should include validator metadata case {case_id}"
+        );
+    }
+    assert!(
+        case_ids.iter().any(|id| {
             id == "mined_reference/suite_semantics/env_stdlib_disable_macros_keeps_operators"
         }),
         "mined suite-format cases should include stdlib.disable_macros metadata"

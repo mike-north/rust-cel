@@ -8,7 +8,9 @@ build = "build.rs"
 
 [dependencies]
 cel = { path = "../cel" }
+chrono.workspace = true
 protobuf.workspace = true
+regex.workspace = true
 serde.workspace = true
 thiserror.workspace = true
 toml.workspace = true
@@ -29,6 +31,7 @@ conversions = []
 dynamic = []
 encoders_ext = []
 enums = []
+feature_flags = []
 fields = []
 fp_math = []
 integer_math = []
@@ -50,4 +53,5 @@ string_ext = []
 timestamps = []
 type_deduction = []
 unknowns = []
+validators = []
 wrappers = []

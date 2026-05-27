@@ -16569,6 +16569,48 @@ features = ["suite_format", "macros"]
 reason = "Exercises deprecated env_config.proto enable_macro_call_tracking metadata as equivalent macro-call-tracking feature support."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "comparisons"]
+reason = "Exercises env_config.proto feature metadata for enabled cross-type numeric comparisons on a static heterogeneous numeric relation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_timestamp_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "timestamps"]
+reason = "Exercises env_config.proto timestamp validator metadata with statically valid timestamp literal arguments."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_duration_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "timestamps"]
+reason = "Exercises env_config.proto duration validator metadata with statically valid duration literal arguments."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_matches_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "string"]
+reason = "Exercises env_config.proto regex validator metadata with a statically valid matches() pattern literal."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_homogeneous_literals"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "lists"]
+reason = "Exercises env_config.proto homogeneous aggregate literal validator metadata with a homogeneous list literal."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_comprehension_nesting_limit"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "macros"]
+reason = "Exercises env_config.proto comprehension nesting limit validator metadata with primitive scalar limit configuration."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_disable_macros_keeps_operators"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
