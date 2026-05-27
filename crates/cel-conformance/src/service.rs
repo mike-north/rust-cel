@@ -976,7 +976,7 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
     ) || name.starts_with("math.")
 }
 
-fn builtin_call_overload_id(
+pub(crate) fn builtin_call_overload_id(
     function: &str,
     actual_types: &[Type],
     receiver: bool,

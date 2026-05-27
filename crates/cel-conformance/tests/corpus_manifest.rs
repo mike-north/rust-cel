@@ -150,6 +150,18 @@ fn suite_format_cases_are_manifest_audited() {
         "mined suite-format cases should include operator stdlib.include_functions metadata"
     );
     assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_stdlib_include_overload_add_int"
+        }),
+        "mined suite-format cases should include overload-specific stdlib.include_functions metadata"
+    );
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_string_keeps_int_add"
+        }),
+        "mined suite-format cases should include overload-specific stdlib.exclude_functions metadata"
+    );
+    assert!(
         case_ids
             .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),

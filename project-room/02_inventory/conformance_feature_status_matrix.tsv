@@ -25,7 +25,7 @@ wrappers	36	0	0	36	100.0
 fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
 proto2_ext	18	0	0	18	100.0
-suite_format	23	0	0	23	100.0
+suite_format	25	0	0	25	100.0
 namespace	14	0	0	14	100.0
 bindings_ext	8	0	0	8	100.0
 plumbing	5	0	0	5	100.0

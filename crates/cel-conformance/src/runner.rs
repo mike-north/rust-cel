@@ -1,12 +1,13 @@
 use std::collections::BTreeMap;
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
-use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics, Type};
+use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type};
 use thiserror::Error;
 
 use crate::corpus::{Corpus, SimpleTestCase, StdlibSubset, TypeEnv};
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
+use crate::service::builtin_call_overload_id;
 
 /// Errors produced while dispatching conformance cases.
 #[derive(Debug, Error)]
@@ -88,7 +89,7 @@ impl CaseExecutor for NativeCelExecutor {
                 message: format_error_set(&error),
             })?;
         if let Some(stdlib) = stdlib_restrictions {
-            validate_stdlib_subset_expr(parsed.expr(), stdlib)
+            validate_stdlib_subset_expr(parsed.expr(), stdlib, &env)
                 .map_err(|message| ExecutionFailure { message })?;
         }
         if case.type_env.no_std_env {
@@ -150,72 +151,116 @@ fn stdlib_restricts_functions(stdlib: &StdlibSubset) -> bool {
 // source-level macro calls directly for legacy parser compatibility, so the
 // conformance runner parses without expansion and rejects unavailable macros
 // and functions before compilation.
-fn validate_stdlib_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(), String> {
+fn validate_stdlib_subset_expr(
+    expr: &Expr,
+    stdlib: &StdlibSubset,
+    env: &Env,
+) -> Result<(), String> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_stdlib_subset_exprs(values, stdlib),
+        Expr::List(values) => validate_stdlib_subset_exprs(values, stdlib, env),
         Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
-            validate_stdlib_subset_expr(value, stdlib)
+            validate_stdlib_subset_expr(value, stdlib, env)
         }
         Expr::Map(entries) => {
             for (key, value) in entries {
-                validate_stdlib_subset_expr(key, stdlib)?;
-                validate_stdlib_subset_expr(value, stdlib)?;
+                validate_stdlib_subset_expr(key, stdlib, env)?;
+                validate_stdlib_subset_expr(value, stdlib, env)?;
             }
             Ok(())
         }
         Expr::Message { fields, .. } => {
             for (_, value) in fields {
-                validate_stdlib_subset_expr(value, stdlib)?;
+                validate_stdlib_subset_expr(value, stdlib, env)?;
             }
             Ok(())
         }
         Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
-            validate_stdlib_subset_expr(value, stdlib)
+            validate_stdlib_subset_expr(value, stdlib, env)
         }
         Expr::Unary { op, expr } => {
-            validate_stdlib_function_allowed(unary_operator_name(*op), stdlib)?;
-            validate_stdlib_subset_expr(expr, stdlib)
+            let function = unary_operator_name(*op);
+            validate_stdlib_function_allowed(
+                function,
+                resolve_stdlib_overload_id(env, function, &[expr.as_ref()], false, stdlib)?,
+                stdlib,
+            )?;
+            validate_stdlib_subset_expr(expr, stdlib, env)
         }
         Expr::Binary { op, left, right } => {
-            validate_stdlib_function_allowed(binary_operator_name(*op), stdlib)?;
-            validate_stdlib_subset_expr(left, stdlib)?;
-            validate_stdlib_subset_expr(right, stdlib)
+            let function = binary_operator_name(*op);
+            validate_stdlib_function_allowed(
+                function,
+                resolve_stdlib_overload_id(
+                    env,
+                    function,
+                    &[left.as_ref(), right.as_ref()],
+                    false,
+                    stdlib,
+                )?,
+                stdlib,
+            )?;
+            validate_stdlib_subset_expr(left, stdlib, env)?;
+            validate_stdlib_subset_expr(right, stdlib, env)
         }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
-            validate_stdlib_function_allowed("_?_:_", stdlib)?;
-            validate_stdlib_subset_expr(condition, stdlib)?;
-            validate_stdlib_subset_expr(then_expr, stdlib)?;
-            validate_stdlib_subset_expr(else_expr, stdlib)
+            validate_stdlib_function_allowed(
+                "_?_:_",
+                resolve_stdlib_overload_id(
+                    env,
+                    "_?_:_",
+                    &[condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
+                    false,
+                    stdlib,
+                )?,
+                stdlib,
+            )?;
+            validate_stdlib_subset_expr(condition, stdlib, env)?;
+            validate_stdlib_subset_expr(then_expr, stdlib, env)?;
+            validate_stdlib_subset_expr(else_expr, stdlib, env)
         }
         Expr::Index { target, index } => {
-            validate_stdlib_function_allowed("_[_]", stdlib)?;
-            validate_stdlib_subset_expr(target, stdlib)?;
-            validate_stdlib_subset_expr(index, stdlib)
+            validate_stdlib_function_allowed(
+                "_[_]",
+                resolve_stdlib_overload_id(
+                    env,
+                    "_[_]",
+                    &[target.as_ref(), index.as_ref()],
+                    false,
+                    stdlib,
+                )?,
+                stdlib,
+            )?;
+            validate_stdlib_subset_expr(target, stdlib, env)?;
+            validate_stdlib_subset_expr(index, stdlib, env)
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
-            validate_stdlib_subset_expr(target, stdlib)
+            validate_stdlib_subset_expr(target, stdlib, env)
         }
         Expr::Call { name, args } => {
             if name == "has" {
                 validate_stdlib_macro_allowed("has", stdlib)?;
             } else {
-                validate_stdlib_function_allowed(name, stdlib)?;
+                validate_stdlib_function_call_allowed(name, args, false, stdlib, env)?;
             }
-            validate_stdlib_subset_exprs(args, stdlib)
+            validate_stdlib_subset_exprs(args, stdlib, env)
         }
         Expr::ReceiverCall { target, name, args } => {
             if is_standard_receiver_macro_name(name) {
                 validate_stdlib_macro_allowed(name, stdlib)?;
             } else {
-                validate_stdlib_function_allowed(name, stdlib)?;
+                validate_stdlib_function_allowed(
+                    name,
+                    resolve_stdlib_receiver_overload_id(env, name, target, args, stdlib)?,
+                    stdlib,
+                )?;
             }
-            validate_stdlib_subset_expr(target, stdlib)?;
-            validate_stdlib_subset_exprs(args, stdlib)
+            validate_stdlib_subset_expr(target, stdlib, env)?;
+            validate_stdlib_subset_exprs(args, stdlib, env)
         }
         Expr::Comprehension {
             iter_range,
@@ -225,18 +270,22 @@ fn validate_stdlib_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(),
             result,
             ..
         } => {
-            validate_stdlib_subset_expr(iter_range, stdlib)?;
-            validate_stdlib_subset_expr(accu_init, stdlib)?;
-            validate_stdlib_subset_expr(loop_condition, stdlib)?;
-            validate_stdlib_subset_expr(loop_step, stdlib)?;
-            validate_stdlib_subset_expr(result, stdlib)
+            validate_stdlib_subset_expr(iter_range, stdlib, env)?;
+            validate_stdlib_subset_expr(accu_init, stdlib, env)?;
+            validate_stdlib_subset_expr(loop_condition, stdlib, env)?;
+            validate_stdlib_subset_expr(loop_step, stdlib, env)?;
+            validate_stdlib_subset_expr(result, stdlib, env)
         }
     }
 }
 
-fn validate_stdlib_subset_exprs(exprs: &[Expr], stdlib: &StdlibSubset) -> Result<(), String> {
+fn validate_stdlib_subset_exprs(
+    exprs: &[Expr],
+    stdlib: &StdlibSubset,
+    env: &Env,
+) -> Result<(), String> {
     for expr in exprs {
-        validate_stdlib_subset_expr(expr, stdlib)?;
+        validate_stdlib_subset_expr(expr, stdlib, env)?;
     }
     Ok(())
 }
@@ -262,20 +311,117 @@ fn validate_stdlib_macro_allowed(name: &str, stdlib: &StdlibSubset) -> Result<()
     Ok(())
 }
 
-fn validate_stdlib_function_allowed(name: &str, stdlib: &StdlibSubset) -> Result<(), String> {
+fn validate_stdlib_function_call_allowed(
+    name: &str,
+    args: &[Expr],
+    receiver: bool,
+    stdlib: &StdlibSubset,
+    env: &Env,
+) -> Result<(), String> {
+    let overload_id = if stdlib_function_needs_overload_id(name, stdlib) {
+        let arg_refs = args.iter().collect::<Vec<_>>();
+        resolve_stdlib_overload_id(env, name, &arg_refs, receiver, stdlib)?
+    } else {
+        None
+    };
+    validate_stdlib_function_allowed(name, overload_id, stdlib)
+}
+
+fn resolve_stdlib_receiver_overload_id(
+    env: &Env,
+    name: &str,
+    target: &Expr,
+    args: &[Expr],
+    stdlib: &StdlibSubset,
+) -> Result<Option<&'static str>, String> {
+    if !stdlib_function_needs_overload_id(name, stdlib) {
+        return Ok(None);
+    }
+    let mut arg_refs = Vec::with_capacity(args.len() + 1);
+    arg_refs.push(target);
+    arg_refs.extend(args);
+    resolve_stdlib_overload_id(env, name, &arg_refs, true, stdlib)
+}
+
+fn resolve_stdlib_overload_id(
+    env: &Env,
+    name: &str,
+    args: &[&Expr],
+    receiver: bool,
+    stdlib: &StdlibSubset,
+) -> Result<Option<&'static str>, String> {
+    if !stdlib_function_needs_overload_id(name, stdlib) {
+        return Ok(None);
+    }
+    let actual_types = args
+        .iter()
+        .map(|arg| checked_stdlib_arg_type(env, arg))
+        .collect::<Result<Vec<_>, _>>()?;
+    Ok(builtin_call_overload_id(name, &actual_types, receiver))
+}
+
+fn stdlib_function_needs_overload_id(name: &str, stdlib: &StdlibSubset) -> bool {
+    stdlib.include_function_overloads.contains_key(name)
+        || stdlib.exclude_function_overloads.contains_key(name)
+}
+
+fn validate_stdlib_function_allowed(
+    name: &str,
+    overload_id: Option<&str>,
+    stdlib: &StdlibSubset,
+) -> Result<(), String> {
     if !stdlib.include_functions.is_empty() {
-        return function_list_contains(&stdlib.include_functions, name)
-            .then_some(())
-            .ok_or_else(|| {
-                format!("env.stdlib.include_functions does not include standard function {name:?}")
-            });
+        if !function_list_contains(&stdlib.include_functions, name) {
+            return Err(format!(
+                "env.stdlib.include_functions does not include standard function {name:?}"
+            ));
+        }
+        if let Some(included_overloads) = stdlib.include_function_overloads.get(name) {
+            let overload_id = overload_id.ok_or_else(|| {
+                format!(
+                    "env.stdlib.include_functions cannot resolve overload for standard function {name:?}"
+                )
+            })?;
+            return included_overloads
+                .iter()
+                .any(|included| included == overload_id)
+                .then_some(())
+                .ok_or_else(|| {
+                    format!(
+                        "env.stdlib.include_functions does not include standard overload {overload_id:?} for function {name:?}"
+                    )
+                });
+        }
+        return Ok(());
     }
     if function_list_contains(&stdlib.exclude_functions, name) {
+        if let Some(excluded_overloads) = stdlib.exclude_function_overloads.get(name) {
+            let overload_id = overload_id.ok_or_else(|| {
+                format!(
+                    "env.stdlib.exclude_functions cannot resolve overload for standard function {name:?}"
+                )
+            })?;
+            if excluded_overloads
+                .iter()
+                .any(|excluded| excluded == overload_id)
+            {
+                return Err(format!(
+                    "env.stdlib.exclude_functions rejects standard overload {overload_id:?} for function {name:?}"
+                ));
+            }
+            return Ok(());
+        }
         return Err(format!(
             "env.stdlib.exclude_functions rejects standard function {name:?}"
         ));
     }
     Ok(())
+}
+
+fn checked_stdlib_arg_type(env: &Env, expr: &Expr) -> Result<Type, String> {
+    env.check(ParsedAst::from_expr("", expr.clone()))
+        .map(|checked| checked.output_type().clone())
+        .map_err(|error| format_error_set(&error))
 }
 
 fn function_list_contains(names: &[String], actual: &str) -> bool {
@@ -1033,6 +1179,22 @@ mod tests {
     }
 
     #[test]
+    fn native_runner_does_not_resolve_overloads_for_name_level_include_functions() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("x + 1".to_owned());
+        case.bindings.insert("x".to_owned(), cel::Value::Int(2));
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["_+_".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
     fn native_runner_rejects_stdlib_functions_outside_include_subset() {
         let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
         case.expr = Some("1 + 2".to_owned());
@@ -1056,6 +1218,22 @@ mod tests {
     }
 
     #[test]
+    fn native_runner_does_not_resolve_overloads_for_name_level_exclude_functions() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("x + 1".to_owned());
+        case.bindings.insert("x".to_owned(), cel::Value::Int(2));
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
     fn native_runner_rejects_stdlib_excluded_operator_functions() {
         let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
         case.expr = Some("1 + 2".to_owned());
@@ -1075,6 +1253,88 @@ mod tests {
                 );
             }
             status => panic!("expected exclude_functions failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_include_overload_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["_+_".to_owned()],
+            include_function_overloads: [("_+_".to_owned(), vec!["add_int64".to_owned()])].into(),
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_functions_outside_include_overload_subset() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::String(
+            "ab".to_owned(),
+        ))));
+        case.expr = Some("'a' + 'b'".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["_+_".to_owned()],
+            include_function_overloads: [("_+_".to_owned(), vec!["add_int64".to_owned()])].into(),
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("add_string") && message.contains("include_functions"),
+                    "expected include_functions rejection for add_string, got {message}"
+                );
+            }
+            status => panic!("expected include_functions overload failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_exclude_overload_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["_+_".to_owned()],
+            exclude_function_overloads: [("_+_".to_owned(), vec!["add_string".to_owned()])].into(),
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_excluded_overloads() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["_+_".to_owned()],
+            exclude_function_overloads: [("_+_".to_owned(), vec!["add_int64".to_owned()])].into(),
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("add_int64") && message.contains("exclude_functions"),
+                    "expected exclude_functions rejection for add_int64, got {message}"
+                );
+            }
+            status => panic!("expected exclude_functions overload failure, got {status:?}"),
         }
     }
 

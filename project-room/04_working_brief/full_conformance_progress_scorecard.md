@@ -10,21 +10,21 @@ green while the implementation still has major architecture gaps.
 
 | Measure | Current value | Evidence |
 |---|---:|---|
-| Loaded manifest cases passing | 2487 / 2487 | `cargo run -p xtask -- conformance-audit` |
+| Loaded manifest cases passing | 2489 / 2489 | `cargo run -p xtask -- conformance-audit` |
 | Upstream simple executable cases passing | 2454 / 2454 | Vendored `third_party/cel-spec/tests/simple/testdata` plus one zero-case `unknowns.textproto` file |
-| Mined suite-format cases passing | 33 / 33 | `conformance/suite/testdata/mined_reference.textproto` |
+| Mined suite-format cases passing | 35 / 35 | `conformance/suite/testdata/mined_reference.textproto` |
 | Manifest unsupported cases | 0 | `conformance/manifest.toml` audit |
 | Manifest xfail cases | 0 | `conformance/manifest.toml` audit |
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
-| In-process ConformanceService corpus coverage | 2487 / 2487 loaded cases | `conformance_service_runs_full_loaded_corpus` |
+| In-process ConformanceService corpus coverage | 2489 / 2489 loaded cases | `conformance_service_runs_full_loaded_corpus` |
 | Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
 
 ## Progress Axes Toward Full CEL
 
 | Axis | Current state | Incremental progress metric |
 |---|---|---|
-| Corpus breadth | Upstream simple corpus and 33 mined suite-format cases are green. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
-| Suite-format environment support | Supports declarations, container, imports, recognized extension metadata, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets, name-level stdlib function subsets, enabled macro-call-tracking metadata, context variables, and descriptor-backed message field metadata. Validators, overload-specific stdlib function subsets, and behavioral feature flags still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
+| Corpus breadth | Upstream simple corpus and 35 mined suite-format cases are green. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
+| Suite-format environment support | Supports declarations, container, imports, recognized extension metadata, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets, name-level and overload-specific stdlib function subsets, enabled macro-call-tracking metadata, context variables, and descriptor-backed message field metadata. Validators and behavioral feature flags still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
 | Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata, and many overload IDs. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus missing categories: descriptor-backed field references, checker-owned macro metadata, and full overload resolution. |
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, unknowns, macros, extensions, and fixture-shaped protobuf values pass the loaded corpus. Cost limits, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |

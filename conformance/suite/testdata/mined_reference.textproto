@@ -290,6 +290,40 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_stdlib_include_overload_add_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for a standard operator while leaving other overloads unavailable."
+    expr: "1 + 2"
+    env {
+      stdlib {
+        include_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_exclude_overload_add_string_keeps_int_add"
+    description: "env_config.proto stdlib.exclude_functions can exclude one overload ID without disabling other overloads on the same standard operator."
+    expr: "1 + 2"
+    env {
+      stdlib {
+        exclude_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_string" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
