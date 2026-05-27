@@ -55,6 +55,8 @@ pub enum ConformanceOutcome {
         /// Actual checker output type.
         deduced_type: String,
     },
+    /// Static check error message.
+    CheckError(String),
     /// Evaluation error message.
     EvalError(String),
     /// Unknown expression ids.
@@ -228,10 +230,12 @@ pub fn assert_match(
                 )))
             }
         }
-        (ExpectedResult::EvalError(expected), ConformanceOutcome::EvalError(actual)) => {
+        (ExpectedResult::EvalError(expected), ConformanceOutcome::EvalError(actual))
+        | (ExpectedResult::EvalError(expected), ConformanceOutcome::CheckError(actual)) => {
             match_eval_error(expected, actual)
         }
-        (ExpectedResult::AnyEvalErrors(expected), ConformanceOutcome::EvalError(actual)) => {
+        (ExpectedResult::AnyEvalErrors(expected), ConformanceOutcome::EvalError(actual))
+        | (ExpectedResult::AnyEvalErrors(expected), ConformanceOutcome::CheckError(actual)) => {
             if expected
                 .iter()
                 .any(|expected_messages| match_eval_error(expected_messages, actual).is_ok())

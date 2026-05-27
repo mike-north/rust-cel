@@ -16646,6 +16646,13 @@ features = ["suite_format", "feature_flags", "comparisons", "dynamic"]
 reason = "Exercises env_config.proto feature metadata for disabled cross-type numeric comparisons while preserving CEL-Go documented dynamic numeric comparison behavior."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_static_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "comparisons", "checker"]
+reason = "Exercises env_config.proto feature metadata for disabled cross-type numeric comparisons by requiring a check-time overload error for static heterogeneous numeric operands."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_validator_timestamp_literal"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

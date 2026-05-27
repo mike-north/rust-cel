@@ -4370,6 +4370,28 @@ fn evals_cel_spec_timestamp_duration_formatting_clauses() {
     );
 }
 
+#[test]
+fn checks_cross_type_numeric_comparison_feature_flag() {
+    let default_env = Env::default();
+    assert_eq!(eval(&default_env, "1.0 < 2"), Value::Bool(true));
+
+    let disabled_env = Env::default().with_cross_type_numeric_comparisons(false);
+    assert_eq!(eval(&disabled_env, "dyn(1.0) < 2"), Value::Bool(true));
+
+    let error = disabled_env
+        .check(disabled_env.parse("1.0 < 2").unwrap())
+        .unwrap_err()
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        error.contains("found no matching overload for '_<_' applied to '(double, int)'"),
+        "expected static cross-type check error, got {error:?}"
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

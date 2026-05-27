@@ -45,6 +45,13 @@ impl ErrorSet {
         }
     }
 
+    /// Creates an error set from a single static checking diagnostic.
+    pub fn check(message: impl Into<String>) -> Self {
+        Self {
+            errors: vec![CelError::new(CelErrorKind::Check, message)],
+        }
+    }
+
     /// Creates an error set from a single evaluation diagnostic.
     pub fn eval(message: impl Into<String>) -> Self {
         Self {
@@ -195,12 +202,16 @@ pub struct EnvBuilder {
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
+    cross_type_numeric_comparisons: bool,
 }
 
 impl EnvBuilder {
     /// Creates a new builder with the standard CEL environment selected.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            cross_type_numeric_comparisons: true,
+            ..Self::default()
+        }
     }
 
     /// Adds a variable declaration to the environment under construction.
@@ -287,6 +298,18 @@ impl EnvBuilder {
         self
     }
 
+    /// Enables or disables statically typed numeric comparisons across CEL's
+    /// int, uint, and double domains.
+    ///
+    /// CEL environments can opt out of these checker overloads while still
+    /// allowing dynamic operands to compare at runtime. The default remains
+    /// enabled to preserve the already-promoted conformance corpus until the
+    /// full standard feature model is represented in the public API.
+    pub fn with_cross_type_numeric_comparisons(mut self, enabled: bool) -> Self {
+        self.cross_type_numeric_comparisons = enabled;
+        self
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         Env {
@@ -297,6 +320,7 @@ impl EnvBuilder {
             type_imports: self.type_imports,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
+            cross_type_numeric_comparisons: self.cross_type_numeric_comparisons,
         }
     }
 }
@@ -330,6 +354,7 @@ pub struct Env {
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
+    cross_type_numeric_comparisons: bool,
 }
 
 impl Env {
@@ -376,6 +401,15 @@ impl Env {
             source,
             expr: resolve_type_imports(expr, &self.type_imports),
         };
+        if !self.cross_type_numeric_comparisons {
+            validate_static_cross_type_numeric_comparisons(
+                &parsed.expr,
+                &self.container,
+                &self.variables,
+                &self.functions,
+                &self.message_fields,
+            )?;
+        }
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
@@ -420,6 +454,13 @@ impl Env {
     /// representation changed.
     pub fn with_proto_enum_semantics(mut self, semantics: ProtoEnumSemantics) -> Self {
         self.proto_enum_semantics = semantics;
+        self
+    }
+
+    /// Returns a copy of this environment with statically typed cross-domain
+    /// numeric comparisons enabled or disabled.
+    pub fn with_cross_type_numeric_comparisons(mut self, enabled: bool) -> Self {
+        self.cross_type_numeric_comparisons = enabled;
         self
     }
 
@@ -1606,6 +1647,211 @@ fn infer_binary_type(
             infer_unboxed_numeric_binary_type(&left_type, &right_type)
                 .unwrap_or_else(|| unify_type(left_type, right_type))
         }
+    }
+}
+
+fn validate_static_cross_type_numeric_comparisons(
+    expr: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
+        Expr::List(values) => validate_static_cross_type_numeric_exprs(
+            values,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => validate_static_cross_type_numeric_comparisons(
+            value,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Map(entries) => {
+            for (key, value) in entries {
+                validate_static_cross_type_numeric_comparisons(
+                    key,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+                validate_static_cross_type_numeric_comparisons(
+                    value,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+            }
+            Ok(())
+        }
+        Expr::Message { fields, .. } => {
+            for (_, value) in fields {
+                validate_static_cross_type_numeric_comparisons(
+                    value,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+            }
+            Ok(())
+        }
+        Expr::Unary { expr, .. } => validate_static_cross_type_numeric_comparisons(
+            expr,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Binary { op, left, right } => {
+            validate_static_cross_type_numeric_comparisons(
+                left,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            validate_static_cross_type_numeric_comparisons(
+                right,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            if let Some(function) = relation_function_name(*op) {
+                let left_type = infer_type(left, container, variables, functions, message_fields);
+                let right_type = infer_type(right, container, variables, functions, message_fields);
+                if let (Some(left_domain), Some(right_domain)) =
+                    (numeric_domain(&left_type), numeric_domain(&right_type))
+                {
+                    if left_domain != right_domain {
+                        return Err(ErrorSet::check(format!(
+                            "found no matching overload for '{function}' applied to '({left_domain}, {right_domain})'"
+                        )));
+                    }
+                }
+            }
+            Ok(())
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => validate_static_cross_type_numeric_exprs(
+            [condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Index { target, index } => validate_static_cross_type_numeric_exprs(
+            [target.as_ref(), index.as_ref()],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            validate_static_cross_type_numeric_comparisons(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )
+        }
+        Expr::Call { args, .. } => validate_static_cross_type_numeric_exprs(
+            args,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::ReceiverCall { target, args, .. } => {
+            validate_static_cross_type_numeric_comparisons(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            validate_static_cross_type_numeric_exprs(
+                args,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => validate_static_cross_type_numeric_exprs(
+            [
+                iter_range.as_ref(),
+                accu_init.as_ref(),
+                loop_condition.as_ref(),
+                loop_step.as_ref(),
+                result.as_ref(),
+            ],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+    }
+}
+
+fn validate_static_cross_type_numeric_exprs<'a>(
+    values: impl IntoIterator<Item = &'a Expr>,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    for value in values {
+        validate_static_cross_type_numeric_comparisons(
+            value,
+            container,
+            variables,
+            functions,
+            message_fields,
+        )?;
+    }
+    Ok(())
+}
+
+fn relation_function_name(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::Lt => Some("_<_"),
+        BinaryOp::Le => Some("_<=_"),
+        BinaryOp::Gt => Some("_>_"),
+        BinaryOp::Ge => Some("_>=_"),
+        _ => None,
+    }
+}
+
+fn numeric_domain(value: &Type) -> Option<&'static str> {
+    match wrapper_inner_type(value).unwrap_or(value) {
+        Type::Int => Some("int"),
+        Type::Uint => Some("uint"),
+        Type::Double => Some("double"),
+        _ => None,
     }
 }
 

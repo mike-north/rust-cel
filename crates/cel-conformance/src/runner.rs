@@ -62,6 +62,9 @@ impl CaseExecutor for NativeCelExecutor {
         if let Some(container) = case.container.as_deref() {
             env = env.with_container(container);
         }
+        if case.type_env.cross_type_numeric_comparisons_disabled {
+            env = env.with_cross_type_numeric_comparisons(false);
+        }
         if !case.type_env.unsupported.is_empty() {
             return Err(ExecutionFailure {
                 message: format!(
@@ -114,9 +117,22 @@ impl CaseExecutor for NativeCelExecutor {
             )
             .map_err(|message| ExecutionFailure { message })?;
         }
-        let program = env.compile_ast(parsed).map_err(|error| ExecutionFailure {
-            message: format_error_set(&error),
-        })?;
+        let program = match env.compile_ast(parsed) {
+            Ok(program) => program,
+            Err(error)
+                if error
+                    .errors()
+                    .iter()
+                    .any(|error| error.kind() == cel::ErrorKind::Check) =>
+            {
+                return Ok(ConformanceOutcome::CheckError(format_error_set(&error)));
+            }
+            Err(error) => {
+                return Err(ExecutionFailure {
+                    message: format_error_set(&error),
+                });
+            }
+        };
         let deduced_type = native_type_key(program.output_type());
         if case.check_only {
             return Ok(ConformanceOutcome::TypeOnly { deduced_type });

@@ -73,6 +73,12 @@ fn matcher_accepts_expected_eval_errors() {
         &ConformanceOutcome::EvalError("division by zero".to_owned()),
     )
     .expect("eval error matcher accepts eval errors");
+
+    assert_match(
+        &ExpectedResult::EvalError(vec!["no matching overload".to_owned()]),
+        &ConformanceOutcome::CheckError("found no matching overload".to_owned()),
+    )
+    .expect("eval_error fixtures also model check-time diagnostics");
 }
 
 #[test]

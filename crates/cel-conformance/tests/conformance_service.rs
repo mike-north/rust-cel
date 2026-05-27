@@ -1835,18 +1835,18 @@ fn run_case_through_service(
     if case.disable_check {
         eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
     } else {
+        if let Some(outcome) = suite_feature_check_outcome(case) {
+            return outcome;
+        }
         let mut check_request = pb::conformance_service::CheckRequest::new();
         check_request.parsed_expr = parse_response.parsed_expr.clone();
         check_request.container = request_container.clone();
         check_request.type_env = type_env_decls(case);
         check_request.no_std_env = case.type_env.no_std_env;
         let check_response = service.check(check_request);
-        assert!(
-            check_response.issues.as_ref().is_none(),
-            "{} check issues: {:?}",
-            case.id,
-            check_response.issues
-        );
+        if let Some(issues) = check_response.issues.as_ref() {
+            return ConformanceOutcome::CheckError(issue_messages(issues));
+        }
         let checked_expr = check_response.checked_expr.as_ref().unwrap();
         let deduced_type = checked_expr_type_key(checked_expr);
         if case.check_only {
@@ -1921,6 +1921,43 @@ fn run_case_through_service(
         eval_response.result.as_ref().expect("eval result"),
         case.id.starts_with("enums/strong_"),
     )
+}
+
+fn suite_feature_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutcome> {
+    if !case.type_env.cross_type_numeric_comparisons_disabled {
+        return None;
+    }
+    let mut env = cel::Env::default().with_cross_type_numeric_comparisons(false);
+    if let Some(container) = case.container.as_deref() {
+        env = env.with_container(container);
+    }
+    for (name, ty) in &case.type_env.variables {
+        env = env.with_variable(name.clone(), ty.clone());
+    }
+    let parsed = match env.parse(case.expr.as_ref().expect("case expression").clone()) {
+        Ok(parsed) => parsed,
+        Err(_) => return None,
+    };
+    match env.check(parsed) {
+        Ok(_) => None,
+        Err(error) => Some(ConformanceOutcome::CheckError(
+            error
+                .errors()
+                .iter()
+                .map(|error| error.message())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        )),
+    }
+}
+
+fn issue_messages(issues: &pb::eval::ErrorSet) -> String {
+    issues
+        .errors
+        .iter()
+        .map(|status| status.message.as_str())
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
 fn service_request_container(case: &SimpleTestCase) -> String {
@@ -5110,5 +5147,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2538);
+    assert_eq!(passed, 2539);
 }
