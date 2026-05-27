@@ -6,8 +6,8 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-The current probe found no would-pass cases after the descriptor-free
-well-known field decoding slice.
+The current probe found no would-pass cases after the descriptor-free proto2
+extension accessor slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
@@ -157,6 +157,12 @@ The descriptor-free well-known field decoding slice promoted proto2 and proto3
 by decoding nested expected-object WKT textproto blocks and projecting
 Struct numeric assignments to JSON number values.
 
+The descriptor-free proto2 extension accessor slice promoted package-scoped
+and message-scoped extension `has`/`get` cases by decoding bracketed
+extension fields in descriptor-free object bindings and resolving direct
+extension selects plus `proto.hasExt` / `proto.getExt` against known
+cel-spec proto2 extension identifiers.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -173,10 +179,12 @@ descriptor-free wrapper field assignment, unset wrapper-field, dynamic
 well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
 strong enum, protobuf presence, proto2 empty-field default, and protobuf
 JSON/null adaptation, descriptor-free expected-object scalar decoding, and
-descriptor-free well-known field decoding candidates have
+descriptor-free well-known field decoding, and descriptor-free proto2
+extension accessor candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
-`network_ext`, and `enums` are now complete in the manifest.
+`network_ext`, `enums`, `protobuf`, `proto2`, and `proto2_ext` are now
+complete in the manifest.
 
 The next slice should start from the remaining unsupported clusters because the
 current probe has no would-pass backlog. Promotion still

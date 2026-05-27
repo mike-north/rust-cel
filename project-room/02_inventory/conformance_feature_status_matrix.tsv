@@ -1,15 +1,14 @@
 feature	pass	xfail	unsupported	total	pass_pct
 checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
-protobuf	447	0	36	483	92.5
-proto2	100	0	36	136	73.5
-proto2_ext	0	0	18	18	0.0
 plumbing	4	0	1	5	80.0
+protobuf	483	0	0	483	100.0
 comparisons	406	0	0	406	100.0
 dynamic	226	0	0	226	100.0
 parser	219	0	0	219	100.0
 string_ext	216	0	0	216	100.0
 math_ext	199	0	0	199	100.0
+proto2	136	0	0	136	100.0
 conversions	109	0	0	109	100.0
 macros	90	0	0	90	100.0
 enums	85	0	0	85	100.0
@@ -26,6 +25,7 @@ block_ext	37	0	0	37	100.0
 wrappers	36	0	0	36	100.0
 fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
+proto2_ext	18	0	0	18	100.0
 namespace	14	0	0	14	100.0
 bindings_ext	8	0	0	8	100.0
 encoders_ext	4	0	0	4	100.0

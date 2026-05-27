@@ -28,17 +28,18 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 2370 pass, 84 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 2406 pass, 48 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `network_ext`, `fields`,
   `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`,
   `namespace`, `comparisons`, `parser`, `dynamic`, `bindings_ext`,
-  `optionals`, `block_ext`, `enums`, `wrappers`, and `proto3`.
-- Partially passing groups include `plumbing`, `protobuf`, `proto2`,
-  `proto2_ext`, `checker`, and `type_deduction`.
-- Largest unsupported groups include `checker`/`type_deduction` 47 each,
-  `protobuf` 36, `proto2` 36, `proto2_ext` 18, and `plumbing` 1.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
+  `optionals`, `block_ext`, `enums`, `wrappers`, `protobuf`, `proto2`,
+  `proto2_ext`, and `proto3`.
+- Partially passing groups include `plumbing`, `checker`, and
+  `type_deduction`.
+- Largest unsupported groups are `checker`/`type_deduction` with 47 cases
+  each, plus one `plumbing` error-result case.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
@@ -53,8 +54,8 @@ This is a working outline, not the final deliverable.
    - Add benchmark harness and baseline workloads before major architecture changes.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
-3. Finish current core-expression gaps before large protobuf work.
-   - Complete the remaining parser edge cases and `plumbing` unsupported cases where they do not require checker/protobuf infrastructure.
+3. Finish current core-expression gaps before checker work.
+   - Complete the remaining `plumbing` unsupported case if its synthetic error expectation is still worth matching natively.
    - Keep slices small and fully verified.
 
 4. Design checker and canonical AST compatibility.
@@ -65,8 +66,8 @@ This is a working outline, not the final deliverable.
    - Move from direct recursive evaluation toward a reusable planned representation once benchmarks exist.
    - Include constant folding, regex precompilation, bounded comprehension execution, reusable evaluation state, unknown/error propagation, and cost/iteration limits.
 
-6. Add protobuf and host data integration.
-   - Define descriptor/type-provider strategy, message value representation, enum/object/type values, field selection, wrappers, well-known types, and dynamic JSON/protobuf adaptation.
+6. Add real protobuf and host data integration.
+   - The current conformance pass is descriptor-free and fixture-scoped; define descriptor/type-provider strategy, message value representation, enum/object/type values, field selection, wrappers, well-known types, extensions, and dynamic JSON/protobuf adaptation.
 
 7. Add remaining extensions and advanced libraries.
    - Canonical macro expansion should still be revisited with the checker/AST architecture even though the native runner now covers the current macro corpus through receiver-style runtime evaluation.

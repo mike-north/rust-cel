@@ -1798,6 +1798,95 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
 }
 
 #[test]
+fn evals_cel_spec_proto2_extension_accessors() {
+    let env = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let repeated_ext = Value::List(vec![
+        Value::Object {
+            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+            fields: vec![("single_int64".to_owned(), Value::Int(1))],
+        },
+        Value::Object {
+            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+            fields: vec![("single_bool".to_owned(), Value::Bool(true))],
+        },
+    ]);
+    let empty_test_all_types = Value::Object {
+        type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+        fields: Vec::new(),
+    };
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+            fields: vec![
+                (
+                    "cel.expr.conformance.proto2.int32_ext".to_owned(),
+                    Value::Int(42),
+                ),
+                (
+                    "cel.expr.conformance.proto2.nested_ext".to_owned(),
+                    empty_test_all_types.clone(),
+                ),
+                (
+                    "cel.expr.conformance.proto2.test_all_types_ext".to_owned(),
+                    empty_test_all_types,
+                ),
+                (
+                    "cel.expr.conformance.proto2.nested_enum_ext".to_owned(),
+                    Value::Int(1),
+                ),
+                (
+                    "cel.expr.conformance.proto2.repeated_test_all_types".to_owned(),
+                    repeated_ext.clone(),
+                ),
+                (
+                    "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext"
+                        .to_owned(),
+                    Value::Int(42),
+                ),
+                (
+                    "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext"
+                        .to_owned(),
+                    Value::Int(1),
+                ),
+                (
+                    "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types"
+                        .to_owned(),
+                    repeated_ext,
+                ),
+            ],
+        },
+    );
+
+    // cel-spec proto2/proto2_ext fixtures exercise both quoted direct
+    // extension field selection and the proto extension helper library.
+    for source in [
+        "has(msg.`cel.expr.conformance.proto2.int32_ext`)",
+        "msg.`cel.expr.conformance.proto2.int32_ext` == 42",
+        "msg.`cel.expr.conformance.proto2.nested_enum_ext` == cel.expr.conformance.proto2.TestAllTypes.NestedEnum.BAR",
+        "msg.`cel.expr.conformance.proto2.repeated_test_all_types` == [cel.expr.conformance.proto2.TestAllTypes{single_int64: 1}, cel.expr.conformance.proto2.TestAllTypes{single_bool: true}]",
+        "has(msg.`cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext`)",
+        "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)",
+        "proto.getExt(msg, cel.expr.conformance.proto2.int32_ext) == 42",
+        "proto.getExt(msg, cel.expr.conformance.proto2.nested_ext) == cel.expr.conformance.proto2.TestAllTypes{}",
+        "proto.getExt(msg, cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext) == cel.expr.conformance.proto2.TestAllTypes.NestedEnum.BAR",
+        "proto.getExt(msg, cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types) == [cel.expr.conformance.proto2.TestAllTypes{single_int64: 1}, cel.expr.conformance.proto2.TestAllTypes{single_bool: true}]",
+    ] {
+        assert_eq!(
+            env.compile(source)
+                .unwrap()
+                .eval(&activation)
+                .expect("proto2 extension expression evaluates"),
+            Value::Bool(true),
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn evals_cel_spec_protobuf_dynamic_comparison_edges() {
     let env = Env::default();
 

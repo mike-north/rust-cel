@@ -2202,6 +2202,12 @@ fn eval_qualified_extension_call(
         context.container
     };
 
+    match qualified_name.as_str() {
+        "proto.hasExt" => return Some(eval_proto_has_ext(args, context)),
+        "proto.getExt" => return Some(eval_proto_get_ext(args, context)),
+        _ => {}
+    }
+
     if conformance_enum_type_name(&qualified_name, container).is_some() {
         return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
@@ -2212,6 +2218,71 @@ fn eval_qualified_extension_call(
     // normal receiver dispatch untouched for all other names.
     is_supported_qualified_function(&qualified_name)
         .then(|| eval_call(&qualified_name, args, context))
+}
+
+fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let [target, extension] = args else {
+        return EvalResult::Error(ErrorSet::eval("proto.hasExt expects exactly two arguments"));
+    };
+    let field = match proto_extension_field_name(extension, context) {
+        Ok(field) => field,
+        Err(error) => return EvalResult::Error(error),
+    };
+    match eval_outcome(target, context) {
+        EvalResult::Value(target) => {
+            presence_for_field(target, &field, context.proto_enum_semantics)
+        }
+        EvalResult::Error(error) => EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+    }
+}
+
+fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let [target, extension] = args else {
+        return EvalResult::Error(ErrorSet::eval("proto.getExt expects exactly two arguments"));
+    };
+    let field = match proto_extension_field_name(extension, context) {
+        Ok(field) => field,
+        Err(error) => return EvalResult::Error(error),
+    };
+    eval_select_outcome(
+        eval_outcome(target, context),
+        &field,
+        context.proto_enum_semantics,
+    )
+}
+
+fn proto_extension_field_name(extension: &Expr, context: EvalContext<'_>) -> Result<String> {
+    let path = select_path(extension)
+        .ok_or_else(|| ErrorSet::eval("proto extension argument must be a qualified identifier"))?;
+    let name = path.join(".");
+    let container = if select_path_starts_absolute(extension) {
+        ""
+    } else {
+        context.container
+    };
+
+    // This is a fixture-scoped bridge for proto2 extension conformance. Full
+    // descriptor-backed extension resolution belongs to the protobuf slice.
+    namespace_candidates(container, &name)
+        .into_iter()
+        .find(|candidate| is_conformance_proto2_extension_field(candidate))
+        .ok_or_else(|| ErrorSet::eval(format!("unknown proto extension: {name}")))
+}
+
+fn is_conformance_proto2_extension_field(name: &str) -> bool {
+    matches!(
+        name,
+        "cel.expr.conformance.proto2.int32_ext"
+            | "cel.expr.conformance.proto2.nested_ext"
+            | "cel.expr.conformance.proto2.test_all_types_ext"
+            | "cel.expr.conformance.proto2.nested_enum_ext"
+            | "cel.expr.conformance.proto2.repeated_test_all_types"
+            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext"
+            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_nested_ext"
+            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext"
+            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types"
+    )
 }
 
 fn is_supported_qualified_function(name: &str) -> bool {

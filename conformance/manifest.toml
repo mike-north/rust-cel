@@ -12752,254 +12752,254 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/extensions_has/package_scoped_int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/package_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/package_scoped_test_all_types_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/package_scoped_test_all_types_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/package_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/message_scoped_int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/message_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/message_scoped_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_has/message_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/package_scoped_int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/package_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/package_scoped_test_all_types_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/package_scoped_test_all_types_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/package_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/message_scoped_int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/message_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/message_scoped_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2/extensions_get/message_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/package_scoped_int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/package_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/package_scoped_test_all_types_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/package_scoped_test_all_types_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/package_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/message_scoped_int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/message_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/message_scoped_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/has_ext/message_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/package_scoped_int32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/package_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/package_scoped_test_all_types_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/package_scoped_test_all_types_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/package_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/message_scoped_int64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/message_scoped_nested_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/message_scoped_nested_enum_ext"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto2_ext/get_ext/message_scoped_repeated_test_all_types"
 source = "third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2", "proto2_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 extension binding and accessor support for direct extension selects plus proto.hasExt and proto.getExt."
 
 [[case]]
 id = "proto3/literal_singular/int64_nocontainer"

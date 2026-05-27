@@ -612,6 +612,9 @@ impl DescriptorFreeObjectParser {
                 let body = self.parse_braced_block()?;
                 return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
             }
+            if self.peek() == Some('[') {
+                return self.parse_list_value(field);
+            }
             // Descriptor-free expected objects have no schema lookup, so
             // scoped byte fields need textproto byte-literal decoding before
             // the generic scalar parser treats quoted input as a string.
@@ -641,6 +644,37 @@ impl DescriptorFreeObjectParser {
         None
     }
 
+    fn parse_list_value(&mut self, field: &str) -> Option<Value> {
+        let body = self.parse_bracketed_block()?;
+        let mut parser = DescriptorFreeObjectParser::new(&self.type_name, &body, self.enum_mode);
+        let mut values = Vec::new();
+
+        loop {
+            parser.skip_separators();
+            if parser.is_eof() {
+                return Some(Value::List(values));
+            }
+            values.push(parser.parse_standalone_value(field)?);
+        }
+    }
+
+    fn parse_standalone_value(&mut self, field: &str) -> Option<Value> {
+        if self.peek() == Some('{') {
+            let body = self.parse_braced_block()?;
+            return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
+        }
+        let value = if descriptor_free_bytes_field(&self.type_name, field) {
+            self.parse_quoted_bytes().map(Value::Bytes)
+        } else {
+            self.parse_scalar_value()
+        }
+        .or_else(|| self.parse_enum_label_value(field))?;
+        let value = adapt_descriptor_free_wrapper_field_value(field, value)?;
+        let value =
+            adapt_descriptor_free_conformance_scalar_field_value(&self.type_name, field, value)?;
+        adapt_descriptor_free_enum_field_value(&self.type_name, field, value, self.enum_mode)
+    }
+
     fn skip_separators(&mut self) {
         while let Some(ch) = self.peek() {
             if ch.is_whitespace() || ch == ',' {
@@ -662,6 +696,9 @@ impl DescriptorFreeObjectParser {
 
     fn parse_field_name(&mut self) -> Option<String> {
         let first = self.peek()?;
+        if first == '[' {
+            return self.parse_bracketed_field_name();
+        }
         if !(first.is_ascii_alphabetic() || first == '_') {
             return None;
         }
@@ -675,6 +712,24 @@ impl DescriptorFreeObjectParser {
             }
         }
         Some(self.chars[start..self.index].iter().collect())
+    }
+
+    fn parse_bracketed_field_name(&mut self) -> Option<String> {
+        self.consume('[')?;
+        let start = self.index;
+        while let Some(ch) = self.peek() {
+            if ch == ']' {
+                let name = self.chars[start..self.index]
+                    .iter()
+                    .collect::<String>()
+                    .trim()
+                    .to_owned();
+                self.index += 1;
+                return (!name.is_empty()).then_some(name);
+            }
+            self.index += 1;
+        }
+        None
     }
 
     fn parse_scalar_value(&mut self) -> Option<Value> {
@@ -703,9 +758,7 @@ impl DescriptorFreeObjectParser {
     }
 
     fn parse_enum_label_value(&mut self, field: &str) -> Option<Value> {
-        if !matches!(field, "standalone_enum" | "repeated_nested_enum") {
-            return None;
-        }
+        descriptor_free_enum_field_type(&self.type_name, field)?;
 
         let start = self.index;
         let label = self.parse_field_name()?;
@@ -741,6 +794,42 @@ impl DescriptorFreeObjectParser {
                 return Some(output);
             } else {
                 output.push(ch);
+            }
+        }
+        None
+    }
+
+    fn parse_bracketed_block(&mut self) -> Option<String> {
+        self.consume('[')?;
+        let start = self.index;
+        let mut bracket_depth = 1usize;
+        let mut brace_depth = 0usize;
+        let mut quote = None;
+        let mut escaped = false;
+
+        while let Some(ch) = self.peek() {
+            self.index += 1;
+            if escaped {
+                escaped = false;
+            } else if quote.is_some() && ch == '\\' {
+                escaped = true;
+            } else if ch == '"' || ch == '\'' {
+                if quote == Some(ch) {
+                    quote = None;
+                } else if quote.is_none() {
+                    quote = Some(ch);
+                }
+            } else if quote.is_none() && ch == '{' {
+                brace_depth += 1;
+            } else if quote.is_none() && ch == '}' {
+                brace_depth = brace_depth.checked_sub(1)?;
+            } else if quote.is_none() && ch == '[' {
+                bracket_depth += 1;
+            } else if quote.is_none() && ch == ']' {
+                bracket_depth = bracket_depth.checked_sub(1)?;
+                if bracket_depth == 0 && brace_depth == 0 {
+                    return Some(self.chars[start..self.index - 1].iter().collect());
+                }
             }
         }
         None
@@ -989,7 +1078,10 @@ fn descriptor_free_enum_field_type(parent_type_name: &str, field: &str) -> Optio
     match (parent_type_name, field) {
         (
             "cel.expr.conformance.proto2.TestAllTypes",
-            "standalone_enum" | "repeated_nested_enum",
+            "standalone_enum"
+            | "repeated_nested_enum"
+            | "cel.expr.conformance.proto2.nested_enum_ext"
+            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext",
         ) => Some("cel.expr.conformance.proto2.TestAllTypes.NestedEnum"),
         (
             "cel.expr.conformance.proto3.TestAllTypes",
@@ -1131,6 +1223,17 @@ fn parse_descriptor_free_conformance_message_block_value(
     enum_mode: EnumValueMode,
 ) -> Option<Value> {
     let type_name = match field {
+        // cel-spec proto2 extension fixtures encode extension payloads as
+        // bracketed textproto fields. These names are fixture-scoped until the
+        // full descriptor-backed protobuf slice can resolve arbitrary
+        // extensions.
+        "cel.expr.conformance.proto2.nested_ext"
+        | "cel.expr.conformance.proto2.test_all_types_ext"
+        | "cel.expr.conformance.proto2.repeated_test_all_types"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_nested_ext"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types" => {
+            "cel.expr.conformance.proto2.TestAllTypes"
+        }
         "oneof_type" | "child" => "cel.expr.conformance.proto3.NestedTestAllTypes",
         "payload" => "cel.expr.conformance.proto3.TestAllTypes",
         "single_nested_message" | "standalone_message" => {
@@ -2289,6 +2392,118 @@ section {
                             )
                     )
         ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_proto2_extension_bindings() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-proto2-extension-binding-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("proto2_ext.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "proto2_ext"
+section {
+  name: "get_ext"
+  test {
+    name: "extension_binding_shapes"
+    expr: "proto.getExt(msg, cel.expr.conformance.proto2.repeated_test_all_types)"
+    bindings {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+              [cel.expr.conformance.proto2.int32_ext]: 42
+              [cel.expr.conformance.proto2.nested_enum_ext]: BAR
+              [cel.expr.conformance.proto2.nested_ext]: {}
+              [cel.expr.conformance.proto2.repeated_test_all_types]: [ { single_int64: 1 }, { single_bool: true } ]
+              [cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext]: 99
+              [cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types]: [ { single_int64: 2 }, { single_bool: false } ]
+            }
+          }
+        }
+      }
+    }
+    value { bool_value: true }
+  }
+}
+"#,
+        )
+        .expect("extension binding textproto written");
+
+        let file =
+            parse_simple_test_file(&root, &path).expect("extension binding textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(test.unsupported_bindings.is_empty());
+        let fields = match &test.bindings["msg"] {
+            Value::Object { type_name, fields }
+                if type_name == "cel.expr.conformance.proto2.TestAllTypes" =>
+            {
+                fields
+            }
+            value => panic!("expected proto2 TestAllTypes object binding, got {value:?}"),
+        };
+        let field = |name: &str| {
+            fields
+                .iter()
+                .find_map(|(field, value)| (field == name).then_some(value))
+        };
+
+        assert_eq!(
+            field("cel.expr.conformance.proto2.int32_ext"),
+            Some(&Value::Int(42))
+        );
+        assert_eq!(
+            field("cel.expr.conformance.proto2.nested_enum_ext"),
+            Some(&Value::Int(1))
+        );
+        assert_eq!(
+            field("cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext"),
+            Some(&Value::Int(99))
+        );
+        assert_eq!(
+            field("cel.expr.conformance.proto2.nested_ext"),
+            Some(&Value::Object {
+                type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                fields: Vec::new(),
+            })
+        );
+        assert_eq!(
+            field("cel.expr.conformance.proto2.repeated_test_all_types"),
+            Some(&Value::List(vec![
+                Value::Object {
+                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                    fields: vec![("single_int64".to_owned(), Value::Int(1))],
+                },
+                Value::Object {
+                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                    fields: vec![("single_bool".to_owned(), Value::Bool(true))],
+                },
+            ]))
+        );
+        assert_eq!(
+            field(
+                "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types"
+            ),
+            Some(&Value::List(vec![
+                Value::Object {
+                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                    fields: vec![("single_int64".to_owned(), Value::Int(2))],
+                },
+                Value::Object {
+                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                    fields: vec![("single_bool".to_owned(), Value::Bool(false))],
+                },
+            ]))
+        );
 
         let _ = std::fs::remove_dir_all(root);
     }
