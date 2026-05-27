@@ -417,6 +417,66 @@ fn evals_cel_spec_bindings_extension_macro() {
 }
 
 #[test]
+fn evals_cel_spec_block_extension_macro() {
+    let env = Env::default();
+
+    // cel-spec block_ext.textproto uses test-only macros to expose the
+    // optimizer's cel.block form directly. cel.index(N) addresses the Nth
+    // block slot, while cel.iterVar(D, U) supplies stable synthetic
+    // comprehension variable names.
+    for (source, expected) in [
+        (
+            "cel.block([1, cel.index(0) + 1, cel.index(1) + 1, cel.index(2) + 1], cel.index(3))",
+            Value::Int(4),
+        ),
+        (
+            "cel.block([[1, 2], size(cel.index(0)), 2 + cel.index(1), cel.index(2) + cel.index(1), cel.index(3) + 1], cel.index(4))",
+            Value::Int(7),
+        ),
+        (
+            r#"cel.block([{"a": 2}, cel.index(0)["a"], cel.index(1) * cel.index(1), cel.index(1) + cel.index(2)], cel.index(3))"#,
+            Value::Int(6),
+        ),
+        (
+            "cel.block([{true: false}, {\"a\": 1, 2: cel.index(0), 3: cel.index(0)}], 2 in cel.index(1))",
+            Value::Bool(true),
+        ),
+        (
+            r#"cel.block([{"a": true}, has(cel.index(0).a), cel.index(0)["a"]], cel.index(1) && cel.index(2))"#,
+            Value::Bool(true),
+        ),
+        (
+            "[1, 2].map(cel.iterVar(0, 0), [1, 2, 3].filter(cel.iterVar(1, 0), cel.iterVar(1, 0) == cel.iterVar(0, 0)))",
+            Value::List(vec![
+                Value::List(vec![Value::Int(1)]),
+                Value::List(vec![Value::Int(2)]),
+            ]),
+        ),
+        (
+            "cel.block([[1].exists(cel.iterVar(0, 0), cel.iterVar(0, 0) > 0), size([cel.index(0)]), [2].exists(cel.iterVar(0, 0), cel.iterVar(0, 0) > 1), size([cel.index(2)])], cel.index(1) + cel.index(1) + cel.index(3) + cel.index(3))",
+            Value::Int(4),
+        ),
+        (
+            r#"cel.block(["h" + "e", cel.index(0) + "l", cel.index(1) + "l", cel.index(2) + "o", cel.index(3) + " world"], cel.index(4).matches(cel.index(3)))"#,
+            Value::Bool(true),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    assert_eq!(
+        eval(&env, "cel.block([1 / 0], true)"),
+        Value::Bool(true),
+        "cel.block slots are lazy and unused slots must not be evaluated"
+    );
+    let error = eval_error(&env, "cel.block([1 / 0], cel.index(0))");
+    assert!(
+        error.contains("divide by zero"),
+        "used block slots should report their evaluation error, got {error:?}"
+    );
+}
+
+#[test]
 fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
     let env = Env::default();
     let mut activation = Activation::new();

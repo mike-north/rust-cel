@@ -1,13 +1,4 @@
 case_id	source	features	reason
-block_ext/basic/int_add	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/size_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/size_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/size_3	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/size_4	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/timestamp	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/map_index	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/nested_map_construction	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/nested_list_construction	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/select	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/select_nested_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/select_nested_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
@@ -15,18 +6,6 @@ block_ext/basic/select_nested_message_map_index_1	third_party/cel-spec/tests/sim
 block_ext/basic/select_nested_message_map_index_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/ternary	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/nested_ternary	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/multiple_macros_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/multiple_macros_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/multiple_macros_3	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/nested_macros_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/nested_macros_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/adjacent_macros	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/macro_shadowed_variable_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/macro_shadowed_variable_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/inclusion_list	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/inclusion_map	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/presence_test	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/presence_test_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/presence_test_with_ternary	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/presence_test_with_ternary_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/presence_test_with_ternary_3	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
@@ -35,7 +14,6 @@ block_ext/basic/optional_list	third_party/cel-spec/tests/simple/testdata/block_e
 block_ext/basic/optional_map	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/optional_map_chained	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/optional_message	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-block_ext/basic/call	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 enums/legacy_proto2/literal_global	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 enums/legacy_proto2/literal_nested	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 enums/legacy_proto2/literal_zero	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.

@@ -28,17 +28,17 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 2024 pass, 430 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 2046 pass, 408 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `fields`,
   `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`,
   `namespace`, `comparisons`, `parser`, `dynamic`, and `bindings_ext`.
 - Partially passing groups include `plumbing`, `protobuf`, `proto2`, `proto3`,
-  `enums`, and `wrappers`.
+  `enums`, `wrappers`, and `block_ext`.
 - Largest unsupported groups include `protobuf` 127, `enums` 79, `proto2`
   75, `optionals` 70, `network_ext` 69, `checker`/`type_deduction` 47
-  each, `block_ext` 37, `proto3` 32, `wrappers` 20, and `proto2_ext` 18.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, descriptor-free object expected-value parsing, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
+  each, `proto3` 32, `wrappers` 20, `proto2_ext` 18, and `block_ext` 15.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection, descriptor-free object expected-value parsing, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, and the currently promoted string extension corpus, but the checker remains a placeholder returning `Type::Dyn`.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape

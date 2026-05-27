@@ -4,7 +4,11 @@
 //! boundary in `lib.rs`. Keeping it separate keeps CEL value/error outcome
 //! rules local to evaluation code as the language surface grows.
 
+use std::borrow::Cow;
+use std::cell::RefCell;
 use std::collections::BTreeMap;
+use std::fmt;
+use std::rc::{Rc, Weak};
 
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
@@ -30,10 +34,112 @@ pub struct Activation {
     values: BTreeMap<String, ActivationBinding>,
 }
 
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Clone)]
 enum ActivationBinding {
     Value(Value),
     Unknown(UnknownSet),
+    LazyBlockSlot(Weak<BlockLazyScope>, usize),
+}
+
+impl fmt::Debug for ActivationBinding {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Value(value) => f.debug_tuple("Value").field(value).finish(),
+            Self::Unknown(unknown) => f.debug_tuple("Unknown").field(unknown).finish(),
+            Self::LazyBlockSlot(_, index) => f.debug_tuple("LazyBlockSlot").field(index).finish(),
+        }
+    }
+}
+
+impl PartialEq for ActivationBinding {
+    fn eq(&self, other: &Self) -> bool {
+        match (self, other) {
+            (Self::Value(left), Self::Value(right)) => left == right,
+            (Self::Unknown(left), Self::Unknown(right)) => left == right,
+            (Self::LazyBlockSlot(left_scope, left), Self::LazyBlockSlot(right_scope, right)) => {
+                left == right && left_scope.ptr_eq(right_scope)
+            }
+            _ => false,
+        }
+    }
+}
+
+struct BlockLazyScope {
+    slot_exprs: Vec<Expr>,
+    states: RefCell<Vec<BlockSlotState>>,
+    activation: Activation,
+    container: String,
+    locals: RefCell<BTreeMap<String, ActivationBinding>>,
+}
+
+#[derive(Debug, Clone)]
+enum BlockSlotState {
+    Unevaluated,
+    Evaluating,
+    Evaluated(EvalResult),
+}
+
+impl BlockLazyScope {
+    fn new(slot_exprs: &[Expr], context: EvalContext<'_>) -> Rc<Self> {
+        let scope = Rc::new(Self {
+            slot_exprs: slot_exprs.to_vec(),
+            states: RefCell::new(vec![BlockSlotState::Unevaluated; slot_exprs.len()]),
+            activation: context.activation.clone(),
+            container: context.container.to_owned(),
+            locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
+        });
+
+        // cel.block exposes each list element as a synthetic @indexN variable.
+        // The bindings point back to this scope weakly so the scope is released
+        // after the surrounding block expression finishes.
+        {
+            let mut locals = scope.locals.borrow_mut();
+            let weak_scope = Rc::downgrade(&scope);
+            for index in 0..slot_exprs.len() {
+                locals.insert(
+                    format!("@index{index}"),
+                    ActivationBinding::LazyBlockSlot(weak_scope.clone(), index),
+                );
+            }
+        }
+
+        scope
+    }
+
+    fn resolve(&self, index: usize) -> EvalResult {
+        if index >= self.slot_exprs.len() {
+            return EvalResult::Error(ErrorSet::eval(format!(
+                "cel.block index {index} is outside the block slot range"
+            )));
+        }
+
+        {
+            let mut states = self.states.borrow_mut();
+            match &states[index] {
+                BlockSlotState::Evaluated(outcome) => return outcome.clone(),
+                BlockSlotState::Evaluating => {
+                    return EvalResult::Error(ErrorSet::eval(format!(
+                        "cyclic cel.block slot reference: @index{index}"
+                    )))
+                }
+                BlockSlotState::Unevaluated => states[index] = BlockSlotState::Evaluating,
+            }
+        }
+
+        // Evaluate the slot in the block-local namespace. This gives every
+        // slot access to the other @indexN thunks while still preserving any
+        // activation or outer lexical locals captured at block entry.
+        let outcome = {
+            let locals = self.locals.borrow();
+            eval_outcome(
+                &self.slot_exprs[index],
+                EvalContext::with_locals(&self.activation, &self.container, &locals),
+            )
+        };
+
+        self.states.borrow_mut()[index] = BlockSlotState::Evaluated(outcome.clone());
+        outcome
+    }
 }
 
 impl Activation {
@@ -58,7 +164,9 @@ impl Activation {
     pub fn get(&self, name: &str) -> Option<&Value> {
         match self.values.get(name) {
             Some(ActivationBinding::Value(value)) => Some(value),
-            Some(ActivationBinding::Unknown(_)) | None => None,
+            Some(ActivationBinding::Unknown(_) | ActivationBinding::LazyBlockSlot(_, _)) | None => {
+                None
+            }
         }
     }
 
@@ -252,6 +360,10 @@ fn binding_outcome(binding: &ActivationBinding) -> EvalResult {
     match binding {
         ActivationBinding::Value(value) => adapt_bound_value(value.clone()).into(),
         ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
+        ActivationBinding::LazyBlockSlot(scope, index) => scope.upgrade().map_or_else(
+            || EvalResult::Error(ErrorSet::eval("expired cel.block slot binding")),
+            |scope| scope.resolve(*index),
+        ),
     }
 }
 
@@ -1389,10 +1501,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         let Some(binding) = context.activation.get_binding(&prefix) else {
             continue;
         };
-        let mut outcome = match binding {
-            ActivationBinding::Value(value) => EvalResult::Value(value.clone()),
-            ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
-        };
+        let mut outcome = binding_outcome(binding);
         for field in &path[prefix_len..] {
             outcome = eval_select_outcome(outcome, field);
         }
@@ -1464,7 +1573,11 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "cel.@block" | "cel.block" => eval_cel_block(args, context),
         "cel.bind" => eval_cel_bind(args, context),
+        "cel.index" => eval_cel_index(args, context),
+        "cel.iterVar" => eval_cel_synthetic_variable(args, context, "cel.iterVar", "@it"),
+        "cel.accuVar" => eval_cel_synthetic_variable(args, context, "cel.accuVar", "@ac"),
         "strings.quote" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_strings_quote)
         }
@@ -1529,17 +1642,43 @@ fn eval_qualified_extension_call(
 fn is_supported_qualified_function(name: &str) -> bool {
     matches!(
         name,
-        "base64.decode" | "base64.encode" | "cel.bind" | "strings.quote"
+        "base64.decode"
+            | "base64.encode"
+            | "cel.block"
+            | "cel.bind"
+            | "cel.index"
+            | "cel.iterVar"
+            | "cel.accuVar"
+            | "strings.quote"
     ) || is_supported_math_function(name)
+}
+
+fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let [Expr::List(slots), body] = args else {
+        return EvalResult::Error(ErrorSet::eval(
+            "cel.block expects a list literal and a result expression",
+        ));
+    };
+
+    // cel.block is an optimizer/runtime form rather than a normal function:
+    // the slot list is not evaluated eagerly as an aggregate. Each slot becomes
+    // a lazy @indexN binding and is evaluated at most once when referenced.
+    let scope = BlockLazyScope::new(slots, context);
+    let locals = scope.locals.borrow();
+    eval_outcome(
+        body,
+        EvalContext::with_locals(context.activation, context.container, &locals),
+    )
 }
 
 fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let [name, init, body] = args else {
         return EvalResult::Error(ErrorSet::eval("cel.bind expects exactly three arguments"));
     };
-    let name = match macro_variable_name(name) {
-        Ok(name) => name,
-        Err(error) => return EvalResult::Error(error),
+    let Expr::Ident(name) = name else {
+        return EvalResult::Error(ErrorSet::eval(
+            "cel.bind variable argument must be an identifier",
+        ));
     };
 
     // cel.bind is a macro-style local binding, not an ordinary function call:
@@ -1556,6 +1695,64 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         body,
         EvalContext::with_locals(context.activation, context.container, &locals),
     )
+}
+
+fn eval_cel_index(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let index = match nonnegative_int_macro_arg("cel.index", args, 1) {
+        Ok(index) => index,
+        Err(error) => return EvalResult::Error(error),
+    };
+    eval_identifier(&format!("@index{index}"), context)
+}
+
+fn eval_cel_synthetic_variable(
+    args: &[Expr],
+    context: EvalContext<'_>,
+    function_name: &str,
+    variable_prefix: &str,
+) -> EvalResult {
+    let name = match synthetic_comprehension_variable_name(function_name, variable_prefix, args) {
+        Ok(name) => name,
+        Err(error) => return EvalResult::Error(error),
+    };
+    eval_identifier(&name, context)
+}
+
+fn synthetic_comprehension_variable_name(
+    function_name: &str,
+    variable_prefix: &str,
+    args: &[Expr],
+) -> Result<String> {
+    if args.len() != 2 {
+        return Err(ErrorSet::eval(format!(
+            "{function_name} requires two non-negative int constant args"
+        )));
+    }
+    let depth = nonnegative_int_literal(&args[0], function_name)?;
+    let unique = nonnegative_int_literal(&args[1], function_name)?;
+    Ok(format!("{variable_prefix}:{depth}:{unique}"))
+}
+
+fn nonnegative_int_macro_arg(
+    function_name: &str,
+    args: &[Expr],
+    expected_len: usize,
+) -> Result<i64> {
+    if args.len() != expected_len {
+        return Err(ErrorSet::eval(format!(
+            "{function_name} requires {expected_len} non-negative int constant arg(s)"
+        )));
+    }
+    nonnegative_int_literal(&args[0], function_name)
+}
+
+fn nonnegative_int_literal(expr: &Expr, function_name: &str) -> Result<i64> {
+    match expr {
+        Expr::Literal(Value::Int(value)) if *value >= 0 => Ok(*value),
+        _ => Err(ErrorSet::eval(format!(
+            "{function_name} requires non-negative int constant args"
+        ))),
+    }
 }
 
 fn is_supported_math_function(name: &str) -> bool {
@@ -1727,28 +1924,28 @@ enum QuantifierKind {
 enum ComprehensionSpec<'a> {
     Quantifier {
         kind: QuantifierKind,
-        key_var: Option<&'a str>,
-        value_var: &'a str,
+        key_var: Option<Cow<'a, str>>,
+        value_var: Cow<'a, str>,
         predicate: &'a Expr,
     },
     Filter {
-        var: &'a str,
+        var: Cow<'a, str>,
         predicate: &'a Expr,
     },
     Map {
-        var: &'a str,
+        var: Cow<'a, str>,
         predicate: Option<&'a Expr>,
         transform: &'a Expr,
     },
     TransformList {
-        key_var: &'a str,
-        value_var: &'a str,
+        key_var: Cow<'a, str>,
+        value_var: Cow<'a, str>,
         predicate: Option<&'a Expr>,
         transform: &'a Expr,
     },
     TransformMap {
-        key_var: &'a str,
-        value_var: &'a str,
+        key_var: Cow<'a, str>,
+        value_var: Cow<'a, str>,
         predicate: Option<&'a Expr>,
         transform: &'a Expr,
     },
@@ -1848,13 +2045,28 @@ fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<Comprehe
     }
 }
 
-fn macro_variable_name(expr: &Expr) -> Result<&str> {
+fn macro_variable_name(expr: &Expr) -> Result<Cow<'_, str>> {
     match expr {
-        Expr::Ident(name) => Ok(name),
+        Expr::Ident(name) => Ok(Cow::Borrowed(name)),
+        Expr::ReceiverCall { target, name, args } if is_cel_namespace(target) => {
+            match name.as_str() {
+                "iterVar" => synthetic_comprehension_variable_name("cel.iterVar", "@it", args)
+                    .map(Cow::Owned),
+                "accuVar" => synthetic_comprehension_variable_name("cel.accuVar", "@ac", args)
+                    .map(Cow::Owned),
+                _ => Err(ErrorSet::eval(
+                    "macro variable argument must be an identifier",
+                )),
+            }
+        }
         _ => Err(ErrorSet::eval(
             "macro variable argument must be an identifier",
         )),
     }
+}
+
+fn is_cel_namespace(expr: &Expr) -> bool {
+    matches!(expr, Expr::Ident(name) if name == "cel")
 }
 
 fn eval_comprehension_receiver(
@@ -1873,27 +2085,48 @@ fn eval_comprehension_receiver(
             key_var,
             value_var,
             predicate,
-        } => eval_quantifier_macro(&target, kind, key_var, value_var, predicate, context),
+        } => eval_quantifier_macro(
+            &target,
+            kind,
+            key_var.as_deref(),
+            value_var.as_ref(),
+            predicate,
+            context,
+        ),
         ComprehensionSpec::Filter { var, predicate } => {
-            eval_filter_macro(&target, var, predicate, context)
+            eval_filter_macro(&target, var.as_ref(), predicate, context)
         }
         ComprehensionSpec::Map {
             var,
             predicate,
             transform,
-        } => eval_map_macro(&target, var, predicate, transform, context),
+        } => eval_map_macro(&target, var.as_ref(), predicate, transform, context),
         ComprehensionSpec::TransformList {
             key_var,
             value_var,
             predicate,
             transform,
-        } => eval_transform_list_macro(&target, key_var, value_var, predicate, transform, context),
+        } => eval_transform_list_macro(
+            &target,
+            key_var.as_ref(),
+            value_var.as_ref(),
+            predicate,
+            transform,
+            context,
+        ),
         ComprehensionSpec::TransformMap {
             key_var,
             value_var,
             predicate,
             transform,
-        } => eval_transform_map_macro(&target, key_var, value_var, predicate, transform, context),
+        } => eval_transform_map_macro(
+            &target,
+            key_var.as_ref(),
+            value_var.as_ref(),
+            predicate,
+            transform,
+            context,
+        ),
     }
 }
 

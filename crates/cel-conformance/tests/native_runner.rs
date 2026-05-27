@@ -28,10 +28,32 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2024
+        2046
     );
 
     for case_id in [
+        "block_ext/basic/adjacent_macros",
+        "block_ext/basic/call",
+        "block_ext/basic/inclusion_list",
+        "block_ext/basic/inclusion_map",
+        "block_ext/basic/int_add",
+        "block_ext/basic/macro_shadowed_variable_1",
+        "block_ext/basic/macro_shadowed_variable_2",
+        "block_ext/basic/map_index",
+        "block_ext/basic/multiple_macros_1",
+        "block_ext/basic/multiple_macros_2",
+        "block_ext/basic/multiple_macros_3",
+        "block_ext/basic/nested_list_construction",
+        "block_ext/basic/nested_macros_1",
+        "block_ext/basic/nested_macros_2",
+        "block_ext/basic/nested_map_construction",
+        "block_ext/basic/presence_test",
+        "block_ext/basic/presence_test_2",
+        "block_ext/basic/size_1",
+        "block_ext/basic/size_2",
+        "block_ext/basic/size_3",
+        "block_ext/basic/size_4",
+        "block_ext/basic/timestamp",
         "bindings_ext/bind/bind_nested",
         "bindings_ext/bind/boolean_literal",
         "bindings_ext/bind/macro_exists",

@@ -11,7 +11,7 @@ namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
   receiver string-extension type-error, comprehension receiver macro,
-  bindings extension macro, descriptor-free wrapper field-assignment, dynamic
+  bindings extension macro, block extension macro, descriptor-free wrapper field-assignment, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   promotions.
 
@@ -101,6 +101,12 @@ nested bindings, interaction with receiver comprehension macros, and lexical
 shadowing of activation and container-qualified names. This completed the
 `bindings_ext` feature group.
 
+The block extension macro slice promoted the non-protobuf, non-optional
+`block_ext/basic` cases by adding lazy `cel.block` slots, `cel.index(N)`, and
+the CEL spec test-only `cel.iterVar` / `cel.accuVar` synthetic macro variable
+forms. Remaining `block_ext` unsupported cases depend on message bindings or
+optional syntax.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -115,7 +121,7 @@ extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
-bindings extension macro,
+bindings extension macro, block extension macro,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   descriptor-free wrapper field assignment, unset wrapper-field, dynamic
