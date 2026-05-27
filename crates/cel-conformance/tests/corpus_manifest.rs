@@ -269,6 +269,8 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/message_type_extension_decodes_textproto_repeated_scalar_input",
         "mined_reference/suite_semantics/context_message_decodes_textproto_map_enum_labels",
         "mined_reference/suite_semantics/message_type_extension_decodes_textproto_map_enum_label_input",
+        "mined_reference/suite_semantics/context_message_decodes_binary_map_fixed_width_values",
+        "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_fixed_width_input",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),

@@ -2462,6 +2462,7 @@ fn parse_descriptor_backed_wire_object(
         };
         let value = parse_descriptor_backed_wire_field(
             &field.ty,
+            Some(field),
             Some(field.proto_type),
             wire_type,
             bytes,
@@ -2476,6 +2477,7 @@ fn parse_descriptor_backed_wire_object(
 
 fn parse_descriptor_backed_wire_field(
     field_type: &Type,
+    descriptor_field: Option<&DescriptorField>,
     proto_type: Option<field_descriptor_proto::Type>,
     wire_type: u64,
     bytes: &[u8],
@@ -2488,7 +2490,8 @@ fn parse_descriptor_backed_wire_field(
                 return None;
             }
             let entry = read_length_delimited_field(bytes, index)?;
-            parse_descriptor_backed_wire_map_entry(entry, key_type, value_type, context)
+            let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
+            parse_descriptor_backed_wire_map_entry(entry, key_type, value_type, entry_type, context)
         }
         Type::Message(type_name) => {
             if wire_type != 2 {
@@ -2517,6 +2520,7 @@ fn parse_descriptor_backed_wire_field(
             }
             let value = parse_descriptor_backed_wire_field(
                 element_type,
+                descriptor_field,
                 proto_type,
                 wire_type,
                 bytes,
@@ -2642,9 +2646,19 @@ fn parse_descriptor_backed_wire_map_entry(
     bytes: &[u8],
     key_type: &Type,
     value_type: &Type,
+    entry_type: Option<&str>,
     context: &DescriptorWireContext<'_>,
 ) -> Option<Value> {
     let mut index = 0usize;
+    // Protobuf map entries are ordinary messages on the wire. Use their field
+    // descriptors so fixed-width, zig-zag, and future descriptor-sensitive
+    // key/value kinds decode with the right wire scalar rules.
+    let key_descriptor = entry_type.and_then(|type_name| {
+        descriptor_field_by_name(context.message_fields_by_number, type_name, "key")
+    });
+    let value_descriptor = entry_type.and_then(|type_name| {
+        descriptor_field_by_name(context.message_fields_by_number, type_name, "value")
+    });
     let mut key = None;
     let mut value = None;
 
@@ -2655,12 +2669,24 @@ fn parse_descriptor_backed_wire_map_entry(
         match field_number {
             1 => {
                 key = Some(parse_descriptor_backed_wire_field(
-                    key_type, None, wire_type, bytes, &mut index, context,
+                    key_type,
+                    key_descriptor,
+                    key_descriptor.map(|field| field.proto_type),
+                    wire_type,
+                    bytes,
+                    &mut index,
+                    context,
                 )?);
             }
             2 => {
                 value = Some(parse_descriptor_backed_wire_field(
-                    value_type, None, wire_type, bytes, &mut index, context,
+                    value_type,
+                    value_descriptor,
+                    value_descriptor.map(|field| field.proto_type),
+                    wire_type,
+                    bytes,
+                    &mut index,
+                    context,
                 )?);
             }
             _ => skip_wire_field(bytes, &mut index, wire_type)?,
@@ -5828,6 +5854,53 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "message_type_extension_binary_map_fixed_width_values"
+    expr: "values[1u] == 7u && values[2u] == 9u"
+    env {
+      context_variable { type_name: "example.FixedMap" }
+      message_type_extension {
+        file {
+          name: "example/fixed_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "FixedMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_UINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_FIXED32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.FixedMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.FixedMap"
+        value: "\012\007\010\001\025\007\000\000\000\012\007\010\002\025\011\000\000\000"
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -5839,7 +5912,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 47);
+        assert_eq!(file.sections[0].tests.len(), 48);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6426,6 +6499,21 @@ sections {
                 .unsupported_bindings
                 .is_empty(),
             "message_type_extension should decode enum labels inside textproto map entries"
+        );
+
+        let descriptor_binary_map_fixed = &file.sections[0].tests[47];
+        assert_eq!(
+            descriptor_binary_map_fixed.bindings["values"],
+            Value::Map(vec![
+                (Value::Uint(1), Value::Uint(7)),
+                (Value::Uint(2), Value::Uint(9)),
+            ])
+        );
+        assert!(
+            descriptor_binary_map_fixed
+                .unsupported_bindings
+                .is_empty(),
+            "message_type_extension should decode fixed-width scalar values inside binary map entries"
         );
 
         let _ = std::fs::remove_dir_all(root);

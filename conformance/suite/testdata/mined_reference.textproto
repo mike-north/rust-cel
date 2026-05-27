@@ -1694,4 +1694,110 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_binary_map_fixed_width_values"
+    description: "message_type_extension descriptors should decode fixed-width scalar values inside binary Any map entries for context_message values."
+    expr: "values[1u] == 7u && values[2u] == 9u"
+    env {
+      context_variable { type_name: "example.FixedMap" }
+      message_type_extension {
+        file {
+          name: "example/fixed_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "FixedMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_UINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_FIXED32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.FixedMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.FixedMap"
+        value: "\012\007\010\001\025\007\000\000\000\012\007\010\002\025\011\000\000\000"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_map_fixed_width_input"
+    description: "message_type_extension descriptors should decode fixed-width scalar values inside binary Any map entries for declared message variables."
+    expr: "holder.values[3u] == 11u && holder.values[4u] == 13u"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.FixedMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/fixed_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "FixedMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_UINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_FIXED32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.FixedMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.FixedMap"
+            value: "\012\007\010\003\025\013\000\000\000\012\007\010\004\025\015\000\000\000"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
