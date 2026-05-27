@@ -179,6 +179,9 @@ pub struct TypeEnv {
     /// Descriptor-derived message field types that can be installed before
     /// checking field selections on declared protobuf message variables.
     pub message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    /// Suite extension libraries that are already covered by the native
+    /// environment's promoted extension subset.
+    pub extensions: Vec<String>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
@@ -436,11 +439,15 @@ fn suite_env_metadata(
     let message_type_extension_consumed =
         add_suite_message_type_extension_metadata(env, &mut type_env);
     add_suite_context_variable_metadata(env, &mut type_env);
+    add_suite_extension_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
+    type_env.extensions.sort();
+    type_env.extensions.dedup();
     type_env.unsupported.sort();
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
         || !type_env.message_fields.is_empty()
+        || !type_env.extensions.is_empty()
         || !type_env.unsupported.is_empty();
 
     (non_empty(env.container.clone()), type_env, has_type_env)
@@ -900,6 +907,45 @@ fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
     }
 }
 
+fn add_suite_extension_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    for extension in &env.extensions {
+        let key = suite_extension_key(&extension.name, &extension.version);
+        if is_supported_suite_extension(&extension.name) {
+            type_env.extensions.push(key);
+        } else {
+            type_env.unsupported.push(format!("env.extensions:{key}"));
+        }
+    }
+}
+
+fn suite_extension_key(name: &str, version: &str) -> String {
+    if version.is_empty() {
+        name.to_owned()
+    } else {
+        format!("{name}@{version}")
+    }
+}
+
+fn is_supported_suite_extension(name: &str) -> bool {
+    // The native environment currently enables the promoted CEL extension
+    // subset unconditionally. Suite `env.extensions` entries for those
+    // libraries are therefore metadata, while unknown extension names still
+    // fail closed so future fixtures cannot silently execute under the wrong
+    // environment.
+    matches!(
+        name,
+        "bindings"
+            | "block"
+            | "comprehensions"
+            | "encoders"
+            | "math"
+            | "network"
+            | "optional"
+            | "protos"
+            | "strings"
+    )
+}
+
 fn add_suite_env_unsupported_features(
     env: &pb::env_config::Environment,
     type_env: &mut TypeEnv,
@@ -907,18 +953,15 @@ fn add_suite_env_unsupported_features(
 ) {
     // Suite environments can describe imports, extension libraries, validator
     // hooks, descriptor sets, and feature toggles. The current native runner
-    // can only consume declarations, scoped context-variable metadata,
-    // context-variable descriptor fields, and container metadata, so every
-    // other present feature is surfaced as a precise fail-closed checker
-    // reason.
+    // can consume declarations, scoped context-variable metadata,
+    // context-variable descriptor fields, supported extension metadata, and
+    // container metadata, so every other present feature is surfaced as a
+    // precise fail-closed checker reason.
     if !env.imports.is_empty() {
         type_env.unsupported.push("env.imports".to_owned());
     }
     if env.stdlib.as_ref().is_some() {
         type_env.unsupported.push("env.stdlib".to_owned());
-    }
-    if !env.extensions.is_empty() {
-        type_env.unsupported.push("env.extensions".to_owned());
     }
     if !env.validators.is_empty() {
         type_env.unsupported.push("env.validators".to_owned());
@@ -3739,6 +3782,29 @@ sections {
     output { result_value { int64_value: 2 } }
   }
   tests {
+    name: "known_extension_metadata"
+    expr: "[1, 2].first().value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "2"
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "unknown_extension_fails_closed"
+    expr: "true"
+    env {
+      extensions {
+        name: "example.experimental"
+        version: "v1"
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
+  tests {
     name: "expr_input_references_literal_binding"
     expr: "z"
     input {
@@ -4005,7 +4071,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 16);
+        assert_eq!(file.sections[0].tests.len(), 18);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4048,7 +4114,30 @@ sections {
             "suite expression-valued inputs with deterministic literal expressions should load"
         );
 
-        let dependent_expr_input = &file.sections[0].tests[4];
+        let known_extension = &file.sections[0].tests[4];
+        assert_eq!(
+            known_extension.type_env.extensions,
+            vec!["optional@2".to_owned()]
+        );
+        assert!(
+            known_extension.type_env.unsupported.is_empty(),
+            "recognized suite env.extensions entries should be recorded without failing the case"
+        );
+        assert!(matches!(
+            &known_extension.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(1),
+                deduced_type,
+            })) if deduced_type == "int"
+        ));
+
+        let unknown_extension = &file.sections[0].tests[5];
+        assert_eq!(
+            unknown_extension.type_env.unsupported,
+            vec!["env.extensions:example.experimental@v1".to_owned()]
+        );
+
+        let dependent_expr_input = &file.sections[0].tests[6];
         assert_eq!(dependent_expr_input.bindings["x"], Value::Int(2));
         assert_eq!(dependent_expr_input.bindings["z"], Value::Int(6));
         assert!(
@@ -4060,7 +4149,7 @@ sections {
             Some(ExpectedResult::Value(ConformanceValue::Int(2)))
         ));
 
-        let result_expr = &file.sections[0].tests[5];
+        let result_expr = &file.sections[0].tests[7];
         assert_eq!(result_expr.bindings["x"], Value::Int(4));
         assert!(matches!(
             &result_expr.expected,
@@ -4070,7 +4159,7 @@ sections {
             })) if deduced_type == "int"
         ));
 
-        let context_expr = &file.sections[0].tests[6];
+        let context_expr = &file.sections[0].tests[8];
         assert_eq!(context_expr.bindings["single_int64"], Value::Int(5));
         assert_eq!(context_expr.bindings["single_int32"], Value::Int(7));
         assert!(
@@ -4078,13 +4167,13 @@ sections {
             "suite context_expr values that evaluate to messages should expose fields as top-level bindings"
         );
 
-        let scalar_context_expr = &file.sections[0].tests[7];
+        let scalar_context_expr = &file.sections[0].tests[9];
         assert_eq!(
             scalar_context_expr.unsupported_bindings,
             vec!["input_context".to_owned()]
         );
 
-        let context_message = &file.sections[0].tests[8];
+        let context_message = &file.sections[0].tests[10];
         assert_eq!(context_message.bindings["single_int64"], Value::Int(20));
         assert_eq!(context_message.bindings["single_int32"], Value::Int(3));
         assert!(
@@ -4092,13 +4181,13 @@ sections {
             "suite context_message Any values should expose message fields as top-level bindings"
         );
 
-        let scalar_context_message = &file.sections[0].tests[9];
+        let scalar_context_message = &file.sections[0].tests[11];
         assert_eq!(
             scalar_context_message.unsupported_bindings,
             vec!["input_context.context_message".to_owned()]
         );
 
-        let context_variable = &file.sections[0].tests[10];
+        let context_variable = &file.sections[0].tests[12];
         assert_eq!(
             context_variable.type_env.variables.get("single_int64"),
             Some(&Type::Int)
@@ -4116,13 +4205,13 @@ sections {
             })) if deduced_type == "int"
         ));
 
-        let mixed_context_variable = &file.sections[0].tests[11];
+        let mixed_context_variable = &file.sections[0].tests[13];
         assert_eq!(
             mixed_context_variable.type_env.unsupported,
             vec!["env.context_variable.with_declarations".to_owned()]
         );
 
-        let descriptor_context_variable = &file.sections[0].tests[12];
+        let descriptor_context_variable = &file.sections[0].tests[14];
         assert!(descriptor_context_variable.check_only);
         assert_eq!(
             descriptor_context_variable.type_env.variables.get("score"),
@@ -4149,7 +4238,7 @@ sections {
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "int"
         ));
 
-        let descriptor_map_context_variable = &file.sections[0].tests[13];
+        let descriptor_map_context_variable = &file.sections[0].tests[15];
         assert!(descriptor_map_context_variable.check_only);
         assert_eq!(
             descriptor_map_context_variable
@@ -4170,7 +4259,7 @@ sections {
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
         ));
 
-        let descriptor_nested_context_variable = &file.sections[0].tests[14];
+        let descriptor_nested_context_variable = &file.sections[0].tests[16];
         assert!(descriptor_nested_context_variable.check_only);
         assert_eq!(
             descriptor_nested_context_variable
@@ -4185,7 +4274,7 @@ sections {
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "bool"
         ));
 
-        let descriptor_declared_message = &file.sections[0].tests[15];
+        let descriptor_declared_message = &file.sections[0].tests[17];
         assert!(descriptor_declared_message.check_only);
         assert_eq!(
             descriptor_declared_message.type_env.variables.get("ctx"),

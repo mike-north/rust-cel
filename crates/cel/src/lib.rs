@@ -794,6 +794,16 @@ fn infer_receiver_call_type(
 ) -> Type {
     if matches!(
         qualified_receiver_call_name(target, name).as_deref(),
+        Some("strings.quote")
+    ) && args.len() == 1
+    {
+        // The strings extension's quote helper always returns the CEL source
+        // spelling of a string literal. Argument validation remains in the
+        // evaluator until overload checking is complete.
+        return Type::String;
+    }
+    if matches!(
+        qualified_receiver_call_name(target, name).as_deref(),
         Some("ip.isCanonical")
     ) && args.len() == 1
     {
@@ -803,6 +813,7 @@ fn infer_receiver_call_type(
     let target_type = infer_type(target, container, variables, functions, message_fields);
     match (&target_type, name) {
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
+        (Type::String, "format") if args.len() == 1 => Type::String,
         (target, "family") if is_network_ip_type(target) => Type::Int,
         (
             target,

@@ -1374,6 +1374,8 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool
     );
+    assert_eq!(checked_type(&env, "strings.quote('suite')"), Type::String);
+    assert_eq!(checked_type(&env, "'%s'.format(['suite'])"), Type::String);
 }
 
 #[test]

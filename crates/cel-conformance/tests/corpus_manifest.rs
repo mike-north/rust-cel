@@ -62,6 +62,18 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/optionals/env_extension_optional_list_first"),
+        "mined suite-format cases should include supported optional extension environment metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/optionals/env_extension_strings_quote"),
+        "mined suite-format cases should include supported strings extension environment metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

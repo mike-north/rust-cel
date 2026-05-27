@@ -92,6 +92,32 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "env_extension_optional_list_first"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the optional extension entry should be recognized for supported optional-library cases."
+    expr: "[1, 2].first().value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "2"
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_strings_quote"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the strings extension entry should be recognized for supported strings-library cases."
+    expr: "strings.quote('suite')"
+    env {
+      extensions {
+        name: "strings"
+        version: "latest"
+      }
+    }
+    output { result_value { string_value: "\"suite\"" } }
+    deduced_type { primitive: STRING }
+  }
 }
 sections {
   name: "suite_semantics"
