@@ -2,7 +2,9 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cel::{FunctionDecl, FunctionOverload, Type, UnknownSet, Value};
+use cel::{
+    Activation, Env, FunctionDecl, FunctionOverload, ProtoEnumSemantics, Type, UnknownSet, Value,
+};
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
@@ -363,8 +365,12 @@ fn simple_test_file_from_suite_proto(
             };
             let (container, type_env, has_type_env) =
                 suite_env_metadata(upstream_test.env.as_ref());
-            let (bindings, unknown_bindings, mut unsupported_bindings) =
-                suite_bindings_from_proto(&upstream_test.input, enum_mode);
+            let (bindings, unknown_bindings, mut unsupported_bindings) = suite_bindings_from_proto(
+                &upstream_test.input,
+                enum_mode,
+                container.as_deref(),
+                &type_env,
+            );
             if upstream_test
                 .input_context
                 .as_ref()
@@ -458,6 +464,8 @@ fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_en
 fn suite_bindings_from_proto(
     input: &std::collections::HashMap<String, pb::suite::InputValue>,
     enum_mode: EnumValueMode,
+    container: Option<&str>,
+    type_env: &TypeEnv,
 ) -> (
     BTreeMap<String, Value>,
     BTreeMap<String, UnknownSet>,
@@ -466,6 +474,7 @@ fn suite_bindings_from_proto(
     let mut bindings = BTreeMap::new();
     let unknown_bindings = BTreeMap::new();
     let mut unsupported = Vec::new();
+    let mut expression_inputs = Vec::<(String, String)>::new();
 
     for (name, input_value) in input {
         match input_value.kind.as_ref() {
@@ -476,14 +485,63 @@ fn suite_bindings_from_proto(
                     unsupported.push(name.clone());
                 }
             }
-            Some(pb::suite::input_value::Kind::Expr(_)) | None => {
-                unsupported.push(name.clone());
+            Some(pb::suite::input_value::Kind::Expr(expr)) => {
+                expression_inputs.push((name.clone(), expr.clone()));
             }
+            None => unsupported.push(name.clone()),
+        }
+    }
+
+    expression_inputs.sort_by(|left, right| left.0.cmp(&right.0));
+    for (name, expr) in expression_inputs {
+        match evaluate_suite_input_expr(&expr, &bindings, container, type_env, enum_mode) {
+            Some(value) => {
+                bindings.insert(name, value);
+            }
+            None => unsupported.push(name),
         }
     }
 
     unsupported.sort();
     (bindings, unknown_bindings, unsupported)
+}
+
+fn evaluate_suite_input_expr(
+    expr: &str,
+    bindings: &BTreeMap<String, Value>,
+    container: Option<&str>,
+    type_env: &TypeEnv,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    if !type_env.unsupported.is_empty() {
+        return None;
+    }
+
+    let mut builder = Env::builder();
+    if let Some(container) = container {
+        builder = builder.with_container(container.to_owned());
+    }
+    if enum_mode == EnumValueMode::Strong {
+        builder = builder.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+    }
+    for (name, ty) in &type_env.variables {
+        builder = builder.with_variable(name.clone(), ty.clone());
+    }
+    for (name, decl) in &type_env.functions {
+        builder = builder.with_function(name.clone(), decl.clone());
+    }
+    let env = builder.build();
+
+    // Suite expression-valued inputs are evaluated in the same test
+    // environment as the primary expression. The importer resolves them into
+    // concrete activation bindings so the runner can keep a single simple-case
+    // execution path and still fail closed on unsupported expressions.
+    let program = env.compile(expr).ok()?;
+    let mut activation = Activation::new();
+    for (name, value) in bindings {
+        activation.insert(name.clone(), value.clone());
+    }
+    program.eval(&activation).ok()
 }
 
 fn expected_result_from_suite_proto(
@@ -3134,6 +3192,19 @@ sections {
     }
     output { result_value { int64_value: 2 } }
   }
+  tests {
+    name: "expr_input_references_literal_binding"
+    expr: "z"
+    input {
+      key: "x"
+      value { value { int64_value: 2 } }
+    }
+    input {
+      key: "z"
+      value { expr: "x * 3" }
+    }
+    output { result_value { int64_value: 6 } }
+  }
 }
 "#,
         )
@@ -3145,7 +3216,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 4);
+        assert_eq!(file.sections[0].tests.len(), 5);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3182,7 +3253,19 @@ sections {
         ));
 
         let expr_input = &file.sections[0].tests[3];
-        assert_eq!(expr_input.unsupported_bindings, vec!["y".to_owned()]);
+        assert_eq!(expr_input.bindings["y"], Value::Int(2));
+        assert!(
+            expr_input.unsupported_bindings.is_empty(),
+            "suite expression-valued inputs with deterministic literal expressions should load"
+        );
+
+        let dependent_expr_input = &file.sections[0].tests[4];
+        assert_eq!(dependent_expr_input.bindings["x"], Value::Int(2));
+        assert_eq!(dependent_expr_input.bindings["z"], Value::Int(6));
+        assert!(
+            dependent_expr_input.unsupported_bindings.is_empty(),
+            "suite expression-valued inputs should evaluate against earlier literal bindings"
+        );
         assert!(matches!(
             &expr_input.expected,
             Some(ExpectedResult::Value(ConformanceValue::Int(2)))

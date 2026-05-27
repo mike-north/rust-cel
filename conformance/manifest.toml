@@ -16497,3 +16497,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["optionals"]
 reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers postfix unwrapOpt preserving present optional payloads without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/expression_input_uses_literal_binding"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Exercises suite.proto expression-valued input semantics with a deterministic expression input that depends on a literal binding, without duplicating the upstream simple corpus."

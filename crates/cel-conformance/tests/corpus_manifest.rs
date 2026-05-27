@@ -53,6 +53,12 @@ fn suite_format_cases_are_manifest_audited() {
             .any(|id| id == "mined_reference/optionals/list_unwrap_opt_mixed_present"),
         "mined suite-format cases should include optional library v2 list helpers"
     );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/optionals/expression_input_uses_literal_binding"),
+        "mined suite-format cases should include expression-valued input coverage"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

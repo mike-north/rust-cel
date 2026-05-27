@@ -77,4 +77,19 @@ sections {
       }
     }
   }
+  tests {
+    name: "expression_input_uses_literal_binding"
+    description: "suite.proto allows input values to be CEL expressions evaluated in the test environment; this covers expression input depending on a literal input binding."
+    expr: "y == 7"
+    input {
+      key: "x"
+      value { value { int64_value: 3 } }
+    }
+    input {
+      key: "y"
+      value { expr: "x + 4" }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
