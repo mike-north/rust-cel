@@ -13,7 +13,7 @@ third_party/cel-spec/tests/simple/testdata/optionals.textproto	70	0	0	70	100.0
 third_party/cel-spec/tests/simple/testdata/network_ext.textproto	69	0	0	69	100.0
 third_party/cel-spec/tests/simple/testdata/integer_math.textproto	64	0	0	64	100.0
 third_party/cel-spec/tests/simple/testdata/fields.textproto	60	0	0	60	100.0
-conformance/suite/testdata/mined_reference.textproto	80	0	0	80	100.0
+conformance/suite/testdata/mined_reference.textproto	81	0	0	81	100.0
 third_party/cel-spec/tests/simple/testdata/string.textproto	51	0	0	51	100.0
 third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	47	0	0	47	100.0
 third_party/cel-spec/tests/simple/testdata/macros2.textproto	46	0	0	46	100.0

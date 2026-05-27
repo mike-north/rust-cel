@@ -106,8 +106,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "features",
         status: SupportStatus::Partial,
-        current_support: "Enabled macro-call-tracking and cross-type numeric comparison feature metadata is accepted.",
-        remaining: "Other feature flags and disabled-feature semantics fail closed.",
+        current_support: "Enabled and disabled macro-call-tracking feature metadata is accepted; enabled cross-type numeric comparison metadata is accepted.",
+        remaining: "Unknown feature flags and disabled behavioral feature semantics still fail closed.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

@@ -306,6 +306,19 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_feature_macro_call_tracking_disabled"
+    description: "env_config.proto macro-call-tracking with enabled false should be accepted as explicit no-op metadata."
+    expr: "[1].exists(x, x == 1)"
+    env {
+      features {
+        name: "cel.feature.macro_call_tracking"
+        enabled: false
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "env_enable_macro_call_tracking_legacy"
     description: "env_config.proto's deprecated enable_macro_call_tracking field is equivalent to enabled cel.feature.macro_call_tracking metadata."
     expr: "[1].all(x, x == 1)"

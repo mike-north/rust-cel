@@ -16604,6 +16604,13 @@ features = ["suite_format", "macros"]
 reason = "Exercises env_config.proto feature metadata for enabled macro-call tracking with a parser-expanded receiver macro."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_feature_macro_call_tracking_disabled"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto feature metadata for disabled macro-call tracking as explicit no-op metadata on a parser-expanded receiver macro."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_enable_macro_call_tracking_legacy"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

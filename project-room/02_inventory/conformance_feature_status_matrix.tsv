@@ -7,7 +7,7 @@ string_ext	217	0	0	217	100.0
 math_ext	200	0	0	200	100.0
 proto2	136	0	0	136	100.0
 conversions	110	0	0	110	100.0
-macros	99	0	0	99	100.0
+macros	100	0	0	100	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
 optionals	81	0	0	81	100.0
@@ -16,7 +16,7 @@ network_ext	70	0	0	70	100.0
 checker	80	0	0	80	100.0
 integer_math	64	0	0	64	100.0
 fields	60	0	0	60	100.0
-suite_format	70	0	0	70	100.0
+suite_format	71	0	0	71	100.0
 string	54	0	0	54	100.0
 type_deduction	47	0	0	47	100.0
 basic	43	0	0	43	100.0

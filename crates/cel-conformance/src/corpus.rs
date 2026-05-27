@@ -1238,6 +1238,11 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
             (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, true) => type_env
                 .features
                 .push(CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE.to_owned()),
+            (MACRO_CALL_TRACKING_FEATURE, false) => {
+                // Disabled macro-call tracking explicitly preserves the
+                // default no-tracking behavior; it should not make the suite
+                // case unsupported.
+            }
             ("", _) => type_env
                 .unsupported
                 .push("env.features:<missing>".to_owned()),
@@ -6451,9 +6456,13 @@ sections {
         );
 
         let disabled_macro_tracking = &file.sections[0].tests[43];
-        assert_eq!(
-            disabled_macro_tracking.type_env.unsupported,
-            vec!["env.features:cel.feature.macro_call_tracking:disabled".to_owned()]
+        assert!(
+            disabled_macro_tracking.type_env.unsupported.is_empty(),
+            "disabled macro-call-tracking should be supported as explicit no-op metadata"
+        );
+        assert!(
+            !disabled_macro_tracking.type_env.macro_call_tracking,
+            "disabled macro-call-tracking should not enable macro-call metadata"
         );
 
         let descriptor_textproto_enum = &file.sections[0].tests[44];

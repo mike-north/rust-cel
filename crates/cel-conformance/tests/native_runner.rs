@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2534
+        2535
     );
 
     for case_id in [
@@ -57,6 +57,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/suite_semantics/env_disable_standard_declarations_declared_ident",
         "mined_reference/suite_semantics/expression_input_dependency_chain",
         "mined_reference/suite_semantics/env_feature_macro_call_tracking",
+        "mined_reference/suite_semantics/env_feature_macro_call_tracking_disabled",
         "mined_reference/suite_semantics/env_enable_macro_call_tracking_legacy",
         "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons",
         "mined_reference/suite_semantics/env_validator_timestamp_literal",
