@@ -21,12 +21,12 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2443` pass, `11` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2443` pass, `11` unsupported. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2446` pass, `8` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2446` pass, `8` unsupported. |
 | Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `17` parser/checker gaps and `3` binding/runtime gaps; no would-pass backlog. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
-| Worktree source changes | `git status --short` | Refresh was applied through the wrapper type-deduction promotion; rerun for the live worktree state before drafting. |
+| Worktree source changes | `git status --short` | Refresh was applied through the legacy nullable type-deduction promotion; rerun for the live worktree state before drafting. |
 
 ## Internal Consistency Notes
 
@@ -52,7 +52,7 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `2443` pass and `11` unsupported.
+3. The current audit baseline of `2446` pass and `8` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive
@@ -63,7 +63,7 @@ corrects:
    string-extension type-errors, receiver comprehension macros, floating-point math, math extension, map
    presence, quoted map field, qualified identifier resolution, explicit
    message literal, object field, `has()` object presence, parse whitespace,
-   parse line-comment, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct promotions, remaining dynamic Any/WKT conversion promotions, bindings extension macro promotions, block extension macro promotions, descriptor-free message binding promotions, CEL optional extension promotions, CEL network extension promotions, legacy enum-as-int promotions, protobuf presence promotions, strong enum promotions, proto2 empty-field default promotions, protobuf JSON/null adaptation promotions, descriptor-free expected-object scalar decoding promotions, descriptor-free well-known field decoding promotions, descriptor-free proto2 extension accessor promotions, first scoped type-deduction promotions, check-only type-deduction promotions, and wrapper type-deduction promotions.
+   parse line-comment, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct promotions, remaining dynamic Any/WKT conversion promotions, bindings extension macro promotions, block extension macro promotions, descriptor-free message binding promotions, CEL optional extension promotions, CEL network extension promotions, legacy enum-as-int promotions, protobuf presence promotions, strong enum promotions, proto2 empty-field default promotions, protobuf JSON/null adaptation promotions, descriptor-free expected-object scalar decoding promotions, descriptor-free well-known field decoding promotions, descriptor-free proto2 extension accessor promotions, first scoped type-deduction promotions, check-only type-deduction promotions, wrapper type-deduction promotions, and legacy nullable type-deduction promotions.
 5. The capability-envelope assumptions in `capability_envelope_inputs.md`.
 
 After that acceptance, the next deliverable should be the final planning package

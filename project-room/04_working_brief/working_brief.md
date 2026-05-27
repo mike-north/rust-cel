@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3210 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 2443 pass, 11 unsupported, 0 xfail, and no manifest drift errors.
+- Current `rust-cel` audit is clean: 2446 pass, 8 unsupported, 0 xfail, and no manifest drift errors.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `network_ext`, `fields`,
   `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`,
@@ -37,9 +37,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `proto2_ext`, and `proto3`.
 - Partially passing groups include `plumbing`, `checker`, and
   `type_deduction`.
-- Largest unsupported groups are `checker`/`type_deduction` with 10 cases
+- Largest unsupported groups are `checker`/`type_deduction` with 7 cases
   each, plus one `plumbing` error-result case.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, selected stable fields, indexing, string receiver predicates, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident declarations, and wrapper promotion/null assignability; it still lacks function declarations, overload resolution, canonical AST, and descriptor-backed checking.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, selected stable fields, indexing, string receiver predicates, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident declarations, wrapper promotion/null assignability, and legacy nullable message/well-known type unification; it still lacks function declarations, overload resolution, canonical AST, and descriptor-backed checking.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
@@ -56,7 +56,7 @@ This is a working outline, not the final deliverable.
 
 3. Finish the remaining conformance gaps with narrow slices.
    - Complete the remaining `plumbing` unsupported case if its synthetic error expectation is still worth matching natively.
-   - Continue the checker/type-deduction work with function declarations, overload/type-parameter inference, comprehension element typing, and legacy nullable message/time bindings.
+   - Continue the checker/type-deduction work with function declarations, overload/type-parameter inference, and comprehension element typing.
    - Keep slices small and fully verified.
 
 4. Design the full checker and canonical AST compatibility.

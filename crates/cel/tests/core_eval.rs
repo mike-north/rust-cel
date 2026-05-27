@@ -1240,6 +1240,78 @@ fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
 }
 
 #[test]
+fn checks_cel_spec_type_deduction_legacy_nullable_message_and_time_types() {
+    let env = Env::builder()
+        .with_variable(
+            "msg",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+
+    // cel-spec type_deduction.legacy_nullable_types keeps historical checker
+    // behavior where message and well-known protobuf types remain nullable
+    // candidates in aggregate unification.
+    assert_eq!(
+        checked_type("[msg, null][0]"),
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned())
+    );
+    assert_eq!(
+        checked_type("[msg.single_duration, null][0]"),
+        Type::WellKnown("duration".to_owned())
+    );
+    assert_eq!(
+        checked_type("[msg.single_timestamp, null][0]"),
+        Type::WellKnown("timestamp".to_owned())
+    );
+
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: Vec::new(),
+        },
+    );
+
+    assert_eq!(
+        env.compile("[msg, null][0]")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: Vec::new(),
+        }
+    );
+    assert_eq!(
+        env.compile("[msg.single_duration, null][0]")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Duration {
+            seconds: 0,
+            nanos: 0,
+        }
+    );
+    assert_eq!(
+        env.compile("[msg.single_timestamp, null][0]")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        }
+    );
+}
+
+#[test]
 fn map_literals_reject_invalid_and_duplicate_keys() {
     let env = Env::default();
 

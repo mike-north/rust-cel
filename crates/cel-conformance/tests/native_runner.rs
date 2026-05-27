@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2443
+        2446
     );
 
     for case_id in [
@@ -1740,6 +1740,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "type_deductions/flexible_type_parameter_assignment/optional_none_2",
         "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn",
         "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate",
+        "type_deductions/legacy_nullable_types/null_assignable_to_duration_parameter_candidate",
+        "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate",
+        "type_deductions/legacy_nullable_types/null_assignable_to_timestamp_parameter_candidate",
         "type_deductions/wrappers/wrapper_dyn_promotion",
         "type_deductions/wrappers/wrapper_dyn_promotion_2",
         "type_deductions/wrappers/wrapper_null_assignable",

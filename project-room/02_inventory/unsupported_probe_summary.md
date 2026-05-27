@@ -13,7 +13,6 @@ for cases that are still `unsupported` in the real manifest.
 | Probe status | Count | Meaning |
 |---|---:|---|
 | `parse_or_syntax_gap` | 8 | Remaining `type_deduction` cases mostly require function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata; the `plumbing` case still has a synthetic eval error shape mismatch. |
-| `requires_checker_or_bindings` | 3 | Remaining legacy nullable message/time cases require binding preservation plus checker-backed message and well-known type metadata. |
 
 ## Would-Pass Cases By Feature
 
@@ -70,6 +69,9 @@ type-only `typed_result` matching, and fail-closed handling for unsupported
 The wrapper type-deduction slice then promoted supported `type_env` ident
 declarations, wrapper field metadata, wrapper/primitive unification, wrapper
 null assignability, and wrapper list promotion.
+The legacy nullable type-deduction slice then promoted fallback binding
+preservation, nullable message/well-known unification, and descriptor-free
+proto3 duration/timestamp defaults.
 The next conformance slice should start with one of the remaining unsupported
 checker/type-deduction clusters because the current unsupported probe has no
 would-pass backlog.

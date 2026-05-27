@@ -1,6 +1,6 @@
 feature	pass	xfail	unsupported	total	pass_pct
-checker	37	0	10	47	78.7
-type_deduction	37	0	10	47	78.7
+checker	40	0	7	47	85.1
+type_deduction	40	0	7	47	85.1
 plumbing	4	0	1	5	80.0
 protobuf	483	0	0	483	100.0
 comparisons	406	0	0	406	100.0

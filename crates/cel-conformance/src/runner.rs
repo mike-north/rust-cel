@@ -119,6 +119,7 @@ fn native_type_key(value: &Type) -> String {
         }
         Type::Null => "null".to_owned(),
         Type::Wrapper(inner) => format!("wrapper<{}>", native_type_key(inner)),
+        Type::WellKnown(name) => format!("well_known<{name}>"),
         Type::Message(message) => format!("message<{message}>"),
         Type::Abstract { name, parameters } => {
             let parameters = parameters
@@ -237,7 +238,9 @@ mod tests {
     use super::*;
     use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
     use crate::manifest::{Manifest, ManifestEntry};
-    use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult};
+    use crate::matcher::{
+        ConformanceOutcome, ConformanceValue, ExpectedResult, TypedExpectedResult,
+    };
     use cel::UnknownSet;
 
     #[test]
@@ -342,6 +345,34 @@ mod tests {
         case.type_env.variables.insert(
             "msg".to_owned(),
             Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        );
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_matches_legacy_nullable_time_typed_result() {
+        let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::Duration {
+                seconds: 0,
+                nanos: 0,
+            },
+            deduced_type: "well_known<duration>".to_owned(),
+        })));
+        case.expr = Some("[msg.single_duration, null][0]".to_owned());
+        case.has_type_env = true;
+        case.type_env.variables.insert(
+            "msg".to_owned(),
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        );
+        case.bindings.insert(
+            "msg".to_owned(),
+            cel::Value::Object {
+                type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+                fields: Vec::new(),
+            },
         );
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());

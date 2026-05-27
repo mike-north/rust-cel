@@ -442,6 +442,9 @@ fn type_from_proto(value: &pb::checked::Type) -> Option<Type> {
             Box::new(type_from_proto(map.value_type.as_ref()?)?),
         )),
         Type_kind::MessageType(message) => Some(Type::Message(message.clone())),
+        Type_kind::WellKnown(well_known) => {
+            well_known_type_from_proto(well_known.enum_value_or_default())
+        }
         Type_kind::AbstractType(abstract_type) => Some(Type::Abstract {
             name: abstract_type.name.clone(),
             parameters: abstract_type
@@ -452,7 +455,18 @@ fn type_from_proto(value: &pb::checked::Type) -> Option<Type> {
         }),
         Type_kind::TypeParam(param) => Some(Type::TypeParam(param.clone())),
         Type_kind::Type(inner) => type_from_proto(inner),
-        Type_kind::WellKnown(_) | Type_kind::Function(_) | Type_kind::Error(_) => None,
+        Type_kind::Function(_) | Type_kind::Error(_) => None,
+    }
+}
+
+fn well_known_type_from_proto(value: pb::checked::type_::WellKnownType) -> Option<Type> {
+    use pb::checked::type_::WellKnownType;
+
+    match value {
+        WellKnownType::ANY => Some(Type::WellKnown("any".to_owned())),
+        WellKnownType::TIMESTAMP => Some(Type::WellKnown("timestamp".to_owned())),
+        WellKnownType::DURATION => Some(Type::WellKnown("duration".to_owned())),
+        WellKnownType::WELL_KNOWN_TYPE_UNSPECIFIED => None,
     }
 }
 
@@ -487,23 +501,80 @@ fn bindings_from_proto(
     let mut unsupported = Vec::new();
 
     for (name, expr_value) in &test.bindings {
-        match expr_value.kind.as_ref() {
-            Some(pb::eval::expr_value::Kind::Value(value)) => {
-                if let Some(value) = value_from_proto(value, enum_mode) {
-                    bindings.insert(name.clone(), value);
-                } else {
-                    unsupported.push(name.clone());
-                }
-            }
-            Some(pb::eval::expr_value::Kind::Unknown(unknown)) => {
-                unknown_bindings.insert(name.clone(), UnknownSet::new(unknown.exprs.clone()));
-            }
-            _ => unsupported.push(name.clone()),
+        insert_binding_from_expr_value(
+            name.clone(),
+            expr_value,
+            enum_mode,
+            &mut bindings,
+            &mut unknown_bindings,
+            &mut unsupported,
+        );
+    }
+
+    unsupported.sort();
+    (bindings, unknown_bindings, unsupported)
+}
+
+fn bindings_from_fallback_blocks(
+    blocks: Vec<String>,
+    enum_mode: EnumValueMode,
+) -> (
+    BTreeMap<String, Value>,
+    BTreeMap<String, UnknownSet>,
+    Vec<String>,
+) {
+    let mut bindings = BTreeMap::new();
+    let mut unknown_bindings = BTreeMap::new();
+    let mut unsupported = Vec::new();
+
+    for body in blocks {
+        let Some(name) = parse_quoted_field(&body, "key") else {
+            unsupported.push("<missing binding key>".to_owned());
+            continue;
+        };
+        let Some(value_body) = find_block_body(&body, "value") else {
+            unsupported.push(name);
+            continue;
+        };
+        let normalized = normalize_textproto_for_rust_protobuf(&value_body);
+        match protobuf::text_format::parse_from_str::<pb::eval::ExprValue>(&normalized) {
+            Ok(expr_value) => insert_binding_from_expr_value(
+                name,
+                &expr_value,
+                enum_mode,
+                &mut bindings,
+                &mut unknown_bindings,
+                &mut unsupported,
+            ),
+            Err(_) => unsupported.push(name),
         }
     }
 
     unsupported.sort();
     (bindings, unknown_bindings, unsupported)
+}
+
+fn insert_binding_from_expr_value(
+    name: String,
+    expr_value: &pb::eval::ExprValue,
+    enum_mode: EnumValueMode,
+    bindings: &mut BTreeMap<String, Value>,
+    unknown_bindings: &mut BTreeMap<String, UnknownSet>,
+    unsupported: &mut Vec<String>,
+) {
+    match expr_value.kind.as_ref() {
+        Some(pb::eval::expr_value::Kind::Value(value)) => {
+            if let Some(value) = value_from_proto(value, enum_mode) {
+                bindings.insert(name, value);
+            } else {
+                unsupported.push(name);
+            }
+        }
+        Some(pb::eval::expr_value::Kind::Unknown(unknown)) => {
+            unknown_bindings.insert(name, UnknownSet::new(unknown.exprs.clone()));
+        }
+        _ => unsupported.push(name),
+    }
 }
 
 fn error_set_messages(error_set: &pb::eval::ErrorSet) -> Vec<String> {
@@ -1919,6 +1990,7 @@ fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
         let Some(section_name) = parse_quoted_field(&section_body, "name") else {
             continue;
         };
+        let enum_mode = enum_value_mode_for_section(&section_name);
         let Some(section) = file
             .sections
             .iter_mut()
@@ -1940,6 +2012,13 @@ fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
             let type_env_bodies = extract_block_bodies(&test_body, "type_env");
             test.has_type_env = !type_env_bodies.is_empty();
             test.type_env = type_env_from_fallback_blocks(type_env_bodies);
+            let (bindings, unknown_bindings, unsupported_bindings) = bindings_from_fallback_blocks(
+                extract_block_bodies(&test_body, "bindings"),
+                enum_mode,
+            );
+            test.bindings = bindings;
+            test.unknown_bindings = unknown_bindings;
+            test.unsupported_bindings = unsupported_bindings;
             test.expected = parse_typed_result_from_fallback_block(&test_body);
         }
     }
@@ -2648,6 +2727,32 @@ mod tests {
         assert!(
             wrapper_promotion.type_env.unsupported.is_empty(),
             "simple ident type_env declarations should be available to the native runner"
+        );
+
+        let legacy_message = type_deductions
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| {
+                test.id
+                    == "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate"
+            })
+            .expect("legacy nullable message case exists");
+        assert_eq!(
+            legacy_message.type_env.variables.get("msg"),
+            Some(&cel::Type::Message(
+                "cel.expr.conformance.proto3.TestAllTypes".to_owned()
+            ))
+        );
+        assert!(matches!(
+            &legacy_message.bindings["msg"],
+            Value::Object { type_name, fields }
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && fields.is_empty()
+        ));
+        assert!(
+            legacy_message.unsupported_bindings.is_empty(),
+            "fallback parser should preserve simple object bindings for legacy nullable cases"
         );
     }
 

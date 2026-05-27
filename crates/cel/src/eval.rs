@@ -1965,6 +1965,14 @@ fn proto3_test_all_types_default(
         "single_string" => Some(Value::String(String::new())),
         "single_bytes" => Some(Value::Bytes(Vec::new())),
         "single_value" | "null_value" => Some(Value::Null),
+        "single_duration" => Some(Value::Duration {
+            seconds: 0,
+            nanos: 0,
+        }),
+        "single_timestamp" => Some(Value::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        }),
         "standalone_enum" => Some(conformance_enum_value_for_semantics(
             "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
             0,

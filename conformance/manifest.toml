@@ -15992,7 +15992,7 @@ id = "type_deductions/functions/function_result_type"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter"
@@ -16013,14 +16013,14 @@ id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"
@@ -16132,49 +16132,49 @@ id = "type_deductions/type_parameters/multiple_parameters_generality"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Covered by the legacy nullable type-deduction slice: fallback binding preservation, nullable message/well-known unification, and descriptor-free proto3 duration/timestamp defaults."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_duration_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Covered by the legacy nullable type-deduction slice: fallback binding preservation, nullable message/well-known unification, and descriptor-free proto3 duration/timestamp defaults."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_timestamp_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
+reason = "Covered by the legacy nullable type-deduction slice: fallback binding preservation, nullable message/well-known unification, and descriptor-free proto3 duration/timestamp defaults."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate"

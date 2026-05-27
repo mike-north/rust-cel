@@ -357,9 +357,9 @@ fn infer_value_type(value: &Value) -> Type {
             )),
         ),
         Value::Object { type_name, .. } => Type::Message(type_name.clone()),
-        Value::Timestamp { .. } | Value::Duration { .. } | Value::Ip(_) | Value::Cidr(_) => {
-            Type::Dyn
-        }
+        Value::Timestamp { .. } => Type::WellKnown("timestamp".to_owned()),
+        Value::Duration { .. } => Type::WellKnown("duration".to_owned()),
+        Value::Ip(_) | Value::Cidr(_) => Type::Dyn,
         Value::Optional(Some(value)) => optional_type(infer_value_type(value)),
         Value::Optional(None) => optional_type(Type::TypeParam("_optional_none".to_owned())),
         Value::Type(_) => Type::Dyn,
@@ -485,6 +485,8 @@ fn infer_select_type(target_type: &Type, field: &str) -> Type {
 fn conformance_proto3_test_all_types_field_type(field: &str) -> Type {
     match field {
         "single_int64" | "standalone_enum" => Type::Int,
+        "single_duration" => Type::WellKnown("duration".to_owned()),
+        "single_timestamp" => Type::WellKnown("timestamp".to_owned()),
         "single_int64_wrapper" => Type::Wrapper(Box::new(Type::Int)),
         "single_string_wrapper" => Type::Wrapper(Box::new(Type::String)),
         "repeated_int64" | "repeated_nested_enum" => Type::List(Box::new(Type::Int)),
@@ -513,7 +515,7 @@ fn optional_type(parameter: Type) -> Type {
 fn is_nullable_type(value: &Type) -> bool {
     matches!(
         value,
-        Type::Abstract { .. } | Type::Message(_) | Type::Wrapper(_)
+        Type::Abstract { .. } | Type::Message(_) | Type::Wrapper(_) | Type::WellKnown(_)
     )
 }
 
@@ -639,6 +641,9 @@ pub enum Type {
     Null,
     /// CEL protobuf wrapper type, represented by its wrapped primitive type.
     Wrapper(Box<Type>),
+    /// CEL well-known protobuf type, represented by CEL's canonical
+    /// well-known type name such as `duration` or `timestamp`.
+    WellKnown(String),
     /// CEL protobuf message type, represented by its fully-qualified type
     /// name until descriptor-backed type metadata is available.
     Message(String),

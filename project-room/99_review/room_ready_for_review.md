@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2443` pass, `11` unsupported.
+- Conformance audit: `2446` pass, `8` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -53,7 +53,7 @@ The project room is ready for human review under the
   strings.format, timestamp/duration runtime, numeric receiver string-extension
   type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map
   field, qualified identifier resolution, explicit message literal, object
-  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, protobuf JSON/null adaptation, descriptor-free expected-object scalar decoding, descriptor-free well-known field decoding, descriptor-free proto2 extension accessor, first scoped type-deduction, check-only type-deduction, and wrapper type-deduction slices.
+  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, protobuf JSON/null adaptation, descriptor-free expected-object scalar decoding, descriptor-free well-known field decoding, descriptor-free proto2 extension accessor, first scoped type-deduction, check-only type-deduction, wrapper type-deduction, and legacy nullable type-deduction slices.
   The current probe has no would-pass candidates.
 
 ## Decision Needed
