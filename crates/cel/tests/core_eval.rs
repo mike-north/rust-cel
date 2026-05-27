@@ -1,4 +1,4 @@
-use cel::{Activation, Env, ErrorKind, EvalResult, ProtoEnumSemantics, UnknownSet, Value};
+use cel::{Activation, Env, ErrorKind, EvalResult, ProtoEnumSemantics, Type, UnknownSet, Value};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -1057,6 +1057,78 @@ fn evals_cel_spec_type_reflection_conversions() {
     }
 
     assert!(eval_error(&env, "dyn").contains("unknown variable"));
+}
+
+#[test]
+fn checks_cel_spec_type_deduction_literals_and_initializers() {
+    let env = Env::default();
+    let checked_type = |env: &Env, source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+
+    // cel-spec type_deduction.constant_literals defines the primitive and null
+    // result types that the checker must report for source literals.
+    for (source, expected) in [
+        ("true", Type::Bool),
+        ("42", Type::Int),
+        ("42u", Type::Uint),
+        ("0.1", Type::Double),
+        (r#""test""#, Type::String),
+        (r#"b"test""#, Type::Bytes),
+        ("null", Type::Null),
+    ] {
+        assert_eq!(checked_type(&env, source), expected, "{source}");
+    }
+
+    // cel-spec type_deduction.complex_initializers covers homogeneous list
+    // and map aggregate types plus descriptor-free protobuf message literals.
+    assert_eq!(checked_type(&env, "[1]"), Type::List(Box::new(Type::Int)));
+    assert_eq!(
+        checked_type(&env, "{'abc': 123}"),
+        Type::Map(Box::new(Type::String), Box::new(Type::Int))
+    );
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+    assert_eq!(
+        checked_type(&proto3, "TestAllTypes{single_int64: 1}"),
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned())
+    );
+
+    // These first field/index/function cases use stable TestAllTypes fields
+    // and standard string receiver typing, so they can be checked before the
+    // full declaration and overload registry exists.
+    for (source, expected) in [
+        ("TestAllTypes{single_int64: 1}.single_int64", Type::Int),
+        (
+            "TestAllTypes{}.repeated_int64",
+            Type::List(Box::new(Type::Int)),
+        ),
+        (
+            "TestAllTypes{}.map_bool_int64",
+            Type::Map(Box::new(Type::Bool), Box::new(Type::Int)),
+        ),
+        ("TestAllTypes{}.standalone_enum", Type::Int),
+        (
+            "TestAllTypes{}.repeated_nested_enum",
+            Type::List(Box::new(Type::Int)),
+        ),
+        (
+            "TestAllTypes{}.map_int32_enum",
+            Type::Map(Box::new(Type::Int), Box::new(Type::Int)),
+        ),
+    ] {
+        assert_eq!(checked_type(&proto3, source), expected, "{source}");
+    }
+    assert_eq!(checked_type(&env, "['foo'][0]"), Type::String);
+    assert_eq!(checked_type(&env, "{'abc': 123}['abc']"), Type::Int);
+    assert_eq!(
+        checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
+        Type::Bool
+    );
 }
 
 #[test]
@@ -2296,6 +2368,8 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
             Value::List(Vec::new()),
         ),
         ("TestAllTypes{}.map_string_string", Value::Map(Vec::new())),
+        ("TestAllTypes{}.map_bool_int64", Value::Map(Vec::new())),
+        ("TestAllTypes{}.map_int32_enum", Value::Map(Vec::new())),
         ("TestAllTypes{}.list_value", Value::List(Vec::new())),
         ("TestAllTypes{}.single_struct", Value::Map(Vec::new())),
         ("TestAllTypes{}.single_value", Value::Null),

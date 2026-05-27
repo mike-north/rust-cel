@@ -12,7 +12,7 @@ mod eval;
 mod parser;
 mod value;
 
-use ast::Expr;
+use ast::{BinaryOp, Expr};
 
 pub use eval::{Activation, EvalResult};
 pub use value::{Cidr, Value};
@@ -186,11 +186,14 @@ impl Env {
     /// Applies static checking to a parsed AST.
     pub fn check(&self, ast: ParsedAst) -> Result<CheckedAst> {
         let _ = &self.variables;
-        // The checker slice will replace this placeholder with real CEL type
-        // inference. For now, parsed expressions are executable with `dyn`.
+        // This first checker slice is intentionally expression-local and
+        // descriptor-free. It covers CEL spec type_deduction cases whose types
+        // are stable without declarations, overload resolution, or a protobuf
+        // descriptor pool; later slices can replace it with full inference.
+        let output_type = infer_type(&ast.expr, &self.container);
         Ok(CheckedAst {
             parsed: ast,
-            output_type: Type::Dyn,
+            output_type,
             container: self.container.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
         })
@@ -221,6 +224,166 @@ impl Env {
 impl Default for Env {
     fn default() -> Self {
         EnvBuilder::new().build()
+    }
+}
+
+fn infer_type(expr: &Expr, container: &str) -> Type {
+    match expr {
+        Expr::Literal(value) => infer_value_type(value),
+        Expr::List(values) => Type::List(Box::new(infer_homogeneous_type(
+            values
+                .iter()
+                .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
+                .map(|expr| infer_type(expr, container)),
+        ))),
+        Expr::Map(entries) => {
+            let key_type = infer_homogeneous_type(entries.iter().map(|(key, _)| {
+                let key = match key {
+                    Expr::OptionalMapEntryKey(key) => key.as_ref(),
+                    key => key,
+                };
+                infer_type(key, container)
+            }));
+            let value_type = infer_homogeneous_type(
+                entries
+                    .iter()
+                    .map(|(_, value)| infer_type(value, container)),
+            );
+            Type::Map(Box::new(key_type), Box::new(value_type))
+        }
+        Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
+        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+            infer_select_type(&infer_type(target, container), field)
+        }
+        Expr::Index { target, .. } => match infer_type(target, container) {
+            Type::List(element) => *element,
+            Type::Map(_, value) => *value,
+            _ => Type::Dyn,
+        },
+        Expr::Unary { op, expr } => match op {
+            ast::UnaryOp::Not => Type::Bool,
+            ast::UnaryOp::Neg => infer_type(expr, container),
+        },
+        Expr::Binary { op, left, right } => infer_binary_type(*op, left, right, container),
+        Expr::Conditional {
+            then_expr,
+            else_expr,
+            ..
+        } => unify_type(
+            infer_type(then_expr, container),
+            infer_type(else_expr, container),
+        ),
+        Expr::ReceiverCall { target, name, .. } => {
+            match (infer_type(target, container), name.as_str()) {
+                (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
+                _ => Type::Dyn,
+            }
+        }
+        Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
+        Expr::Ident(_)
+        | Expr::AbsoluteIdent(_)
+        | Expr::Call { .. }
+        | Expr::OptionalListElement(_)
+        | Expr::OptionalMapEntryKey(_)
+        | Expr::OptionalMessageField(_)
+        | Expr::OptionalIndexSelector(_) => Type::Dyn,
+    }
+}
+
+fn infer_value_type(value: &Value) -> Type {
+    match value {
+        Value::Null => Type::Null,
+        Value::Bool(_) => Type::Bool,
+        Value::Int(_) => Type::Int,
+        Value::Uint(_) => Type::Uint,
+        Value::Double(_) => Type::Double,
+        Value::String(_) => Type::String,
+        Value::Bytes(_) => Type::Bytes,
+        Value::Enum { .. } => Type::Int,
+        Value::List(values) => Type::List(Box::new(infer_homogeneous_type(
+            values.iter().map(infer_value_type),
+        ))),
+        Value::Map(entries) => Type::Map(
+            Box::new(infer_homogeneous_type(
+                entries.iter().map(|(key, _)| infer_value_type(key)),
+            )),
+            Box::new(infer_homogeneous_type(
+                entries.iter().map(|(_, value)| infer_value_type(value)),
+            )),
+        ),
+        Value::Object { type_name, .. } => Type::Message(type_name.clone()),
+        Value::Timestamp { .. }
+        | Value::Duration { .. }
+        | Value::Ip(_)
+        | Value::Cidr(_)
+        | Value::Optional(_)
+        | Value::Type(_) => Type::Dyn,
+    }
+}
+
+fn infer_homogeneous_type(types: impl IntoIterator<Item = Type>) -> Type {
+    types.into_iter().reduce(unify_type).unwrap_or(Type::Dyn)
+}
+
+fn unify_type(left: Type, right: Type) -> Type {
+    if left == right {
+        left
+    } else {
+        Type::Dyn
+    }
+}
+
+fn infer_binary_type(op: BinaryOp, left: &Expr, right: &Expr, container: &str) -> Type {
+    match op {
+        BinaryOp::Eq
+        | BinaryOp::Ne
+        | BinaryOp::Lt
+        | BinaryOp::Le
+        | BinaryOp::Gt
+        | BinaryOp::Ge
+        | BinaryOp::In
+        | BinaryOp::Or
+        | BinaryOp::And => Type::Bool,
+        BinaryOp::Add => {
+            let left_type = infer_type(left, container);
+            let right_type = infer_type(right, container);
+            if left_type == Type::String && right_type == Type::String {
+                Type::String
+            } else {
+                unify_type(left_type, right_type)
+            }
+        }
+        BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
+            unify_type(infer_type(left, container), infer_type(right, container))
+        }
+    }
+}
+
+fn infer_select_type(target_type: &Type, field: &str) -> Type {
+    match target_type {
+        Type::Message(type_name) if type_name == "cel.expr.conformance.proto3.TestAllTypes" => {
+            conformance_proto3_test_all_types_field_type(field)
+        }
+        _ => Type::Dyn,
+    }
+}
+
+fn conformance_proto3_test_all_types_field_type(field: &str) -> Type {
+    match field {
+        "single_int64" | "standalone_enum" => Type::Int,
+        "repeated_int64" | "repeated_nested_enum" => Type::List(Box::new(Type::Int)),
+        "map_bool_int64" => Type::Map(Box::new(Type::Bool), Box::new(Type::Int)),
+        "map_int32_enum" => Type::Map(Box::new(Type::Int), Box::new(Type::Int)),
+        _ => Type::Dyn,
+    }
+}
+
+fn qualify_type_name(type_name: &str, container: &str) -> String {
+    let container = container.trim_matches('.');
+    if container.is_empty() || type_name.contains('.') {
+        type_name.to_owned()
+    } else {
+        format!("{container}.{type_name}")
     }
 }
 
@@ -276,6 +439,12 @@ pub struct Program {
 }
 
 impl Program {
+    /// Returns the checker-deduced output type captured when the program was
+    /// compiled.
+    pub fn output_type(&self) -> &Type {
+        self.ast.output_type()
+    }
+
     /// Evaluates the program with the supplied activation.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
         eval::eval_expr_with_container(
@@ -321,6 +490,9 @@ pub enum Type {
     Map(Box<Type>, Box<Type>),
     /// CEL null type.
     Null,
+    /// CEL protobuf message type, represented by its fully-qualified type
+    /// name until descriptor-backed type metadata is available.
+    Message(String),
 }
 
 /// Expression ids that evaluated to unknown.

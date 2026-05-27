@@ -280,13 +280,76 @@ fn expected_result_from_proto(
             .first()
             .map(|unknown| ExpectedResult::Unknown(unknown.exprs.clone())),
         Some(Result_matcher::TypedResult(typed)) => {
+            let deduced_type = type_key_from_proto(&typed.deduced_type)?;
             value_from_proto(&typed.result, enum_mode).map(|value| {
                 ExpectedResult::Typed(TypedExpectedResult {
                     value: ConformanceValue::from(value),
-                    deduced_type: format!("{:?}", typed.deduced_type),
+                    deduced_type,
                 })
             })
         }
+    }
+}
+
+fn type_key_from_proto(value: &pb::checked::Type) -> Option<String> {
+    use pb::checked::type_::{PrimitiveType, Type_kind, WellKnownType};
+
+    match value.type_kind.as_ref()? {
+        Type_kind::Dyn(_) => Some("dyn".to_owned()),
+        Type_kind::Null(_) => Some("null".to_owned()),
+        Type_kind::Primitive(primitive) => match primitive.enum_value_or_default() {
+            PrimitiveType::BOOL => Some("bool".to_owned()),
+            PrimitiveType::INT64 => Some("int".to_owned()),
+            PrimitiveType::UINT64 => Some("uint".to_owned()),
+            PrimitiveType::DOUBLE => Some("double".to_owned()),
+            PrimitiveType::STRING => Some("string".to_owned()),
+            PrimitiveType::BYTES => Some("bytes".to_owned()),
+            PrimitiveType::PRIMITIVE_TYPE_UNSPECIFIED => None,
+        },
+        Type_kind::Wrapper(primitive) => primitive_type_key(primitive.enum_value_or_default())
+            .map(|key| format!("wrapper<{key}>")),
+        Type_kind::WellKnown(well_known) => match well_known.enum_value_or_default() {
+            WellKnownType::ANY => Some("well_known<any>".to_owned()),
+            WellKnownType::TIMESTAMP => Some("well_known<timestamp>".to_owned()),
+            WellKnownType::DURATION => Some("well_known<duration>".to_owned()),
+            WellKnownType::WELL_KNOWN_TYPE_UNSPECIFIED => None,
+        },
+        Type_kind::ListType(list) => {
+            let elem = type_key_from_proto(list.elem_type.as_ref()?)?;
+            Some(format!("list<{elem}>"))
+        }
+        Type_kind::MapType(map) => {
+            let key = type_key_from_proto(map.key_type.as_ref()?)?;
+            let value = type_key_from_proto(map.value_type.as_ref()?)?;
+            Some(format!("map<{key},{value}>"))
+        }
+        Type_kind::MessageType(message) => Some(format!("message<{message}>")),
+        Type_kind::AbstractType(abstract_type) => {
+            let params = abstract_type
+                .parameter_types
+                .iter()
+                .map(type_key_from_proto)
+                .collect::<Option<Vec<_>>>()?
+                .join(",");
+            Some(format!("abstract<{}:{params}>", abstract_type.name))
+        }
+        Type_kind::TypeParam(param) => Some(format!("param<{param}>")),
+        Type_kind::Type(inner) => type_key_from_proto(inner).map(|inner| format!("type<{inner}>")),
+        Type_kind::Function(_) | Type_kind::Error(_) => Some("dyn".to_owned()),
+    }
+}
+
+fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'static str> {
+    use pb::checked::type_::PrimitiveType;
+
+    match value {
+        PrimitiveType::BOOL => Some("bool"),
+        PrimitiveType::INT64 => Some("int"),
+        PrimitiveType::UINT64 => Some("uint"),
+        PrimitiveType::DOUBLE => Some("double"),
+        PrimitiveType::STRING => Some("string"),
+        PrimitiveType::BYTES => Some("bytes"),
+        PrimitiveType::PRIMITIVE_TYPE_UNSPECIFIED => None,
     }
 }
 
@@ -1713,13 +1776,201 @@ fn parse_simple_test_file_metadata(
         sections.push(section);
     }
 
-    Ok(SimpleTestFile {
+    let mut file = SimpleTestFile {
         name: file_name.ok_or_else(|| CorpusError::MissingFileName {
             path: path.to_path_buf(),
         })?,
         source,
         sections,
+    };
+    enrich_metadata_fallback_cases(&mut file, text);
+    Ok(file)
+}
+
+fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
+    if file.name != "type_deductions" {
+        return;
+    }
+
+    // The upstream type_deduction corpus uses typed_result metadata that the
+    // lightweight fallback parser originally skipped. Enrich only this file so
+    // malformed or extension-heavy fixtures elsewhere keep their conservative
+    // metadata behavior.
+    for section_body in extract_block_bodies(text, "section") {
+        let Some(section_name) = parse_quoted_field(&section_body, "name") else {
+            continue;
+        };
+        let Some(section) = file
+            .sections
+            .iter_mut()
+            .find(|section| section.name == section_name)
+        else {
+            continue;
+        };
+        for test_body in extract_block_bodies(&section_body, "test") {
+            let Some(test_name) = parse_quoted_field(&test_body, "name") else {
+                continue;
+            };
+            let Some(test) = section.tests.iter_mut().find(|test| test.name == test_name) else {
+                continue;
+            };
+            test.expr = parse_quoted_field(&test_body, "expr");
+            test.container = parse_quoted_field(&test_body, "container");
+            test.disable_check = parse_bool_field(&test_body, "disable_check").unwrap_or(false);
+            test.check_only = parse_bool_field(&test_body, "check_only").unwrap_or(false);
+            test.expected = parse_typed_result_from_fallback_block(&test_body);
+        }
+    }
+}
+
+fn parse_typed_result_from_fallback_block(test_body: &str) -> Option<ExpectedResult> {
+    let typed_result = find_block_body(test_body, "typed_result")?;
+    let result_body = find_block_body(&typed_result, "result")?;
+    let deduced_type_body = find_block_body(&typed_result, "deduced_type")?;
+    let value = parse_value_text(&result_body)?;
+    let deduced_type = parse_type_key_text(&deduced_type_body)?;
+
+    Some(ExpectedResult::Typed(TypedExpectedResult {
+        value: ConformanceValue::from(value),
+        deduced_type,
+    }))
+}
+
+fn parse_value_text(body: &str) -> Option<Value> {
+    let normalized = normalize_textproto_for_rust_protobuf(body);
+    protobuf::text_format::parse_from_str::<pb::value::Value>(&normalized)
+        .ok()
+        .and_then(|value| value_from_proto(&value, EnumValueMode::LegacyInt))
+}
+
+fn parse_type_key_text(body: &str) -> Option<String> {
+    let normalized = normalize_textproto_for_rust_protobuf(body);
+    protobuf::text_format::parse_from_str::<pb::checked::Type>(&normalized)
+        .ok()
+        .and_then(|value| type_key_from_proto(&value))
+}
+
+fn parse_quoted_field(body: &str, field: &str) -> Option<String> {
+    body.lines().find_map(|line| {
+        let line = strip_comment(line).trim().to_owned();
+        let rest = line.strip_prefix(field)?.trim_start().strip_prefix(':')?;
+        parse_quoted(rest.trim_start())
     })
+}
+
+fn parse_bool_field(body: &str, field: &str) -> Option<bool> {
+    body.lines().find_map(|line| {
+        let line = strip_comment(line).trim().to_owned();
+        let value = line
+            .strip_prefix(field)?
+            .trim_start()
+            .strip_prefix(':')?
+            .trim_start();
+        match value {
+            "true" => Some(true),
+            "false" => Some(false),
+            _ => None,
+        }
+    })
+}
+
+fn extract_block_bodies(input: &str, keyword: &str) -> Vec<String> {
+    let chars = input.chars().collect::<Vec<_>>();
+    let mut bodies = Vec::new();
+    let mut index = 0usize;
+    while index < chars.len() {
+        if !keyword_starts_block(&chars, index, keyword) {
+            index += 1;
+            continue;
+        }
+        let Some(open_brace) = block_open_brace(&chars, index + keyword.len()) else {
+            index += keyword.len();
+            continue;
+        };
+        let Some((body, next_index)) = braced_body_from_chars(&chars, open_brace) else {
+            break;
+        };
+        bodies.push(body);
+        index = next_index;
+    }
+    bodies
+}
+
+fn find_block_body(input: &str, keyword: &str) -> Option<String> {
+    let chars = input.chars().collect::<Vec<_>>();
+    let mut index = 0usize;
+    while index < chars.len() {
+        if keyword_starts_block(&chars, index, keyword) {
+            let open_brace = block_open_brace(&chars, index + keyword.len())?;
+            return braced_body_from_chars(&chars, open_brace).map(|(body, _)| body);
+        }
+        index += 1;
+    }
+    None
+}
+
+fn keyword_starts_block(chars: &[char], index: usize, keyword: &str) -> bool {
+    let keyword_len = keyword.chars().count();
+    if !chars[index..]
+        .iter()
+        .copied()
+        .take(keyword_len)
+        .eq(keyword.chars())
+    {
+        return false;
+    }
+    let before_is_boundary =
+        index == 0 || chars[index - 1].is_whitespace() || matches!(chars[index - 1], '{' | '}');
+    let after = chars.get(index + keyword_len).copied();
+    before_is_boundary && after.is_some_and(|ch| ch.is_whitespace() || ch == ':' || ch == '{')
+}
+
+fn block_open_brace(chars: &[char], mut index: usize) -> Option<usize> {
+    while index < chars.len() && chars[index].is_whitespace() {
+        index += 1;
+    }
+    if chars.get(index) == Some(&':') {
+        index += 1;
+        while index < chars.len() && chars[index].is_whitespace() {
+            index += 1;
+        }
+    }
+    (chars.get(index) == Some(&'{')).then_some(index)
+}
+
+fn braced_body_from_chars(chars: &[char], open_brace: usize) -> Option<(String, usize)> {
+    let mut index = open_brace + 1;
+    let start = index;
+    let mut depth = 1usize;
+    let mut quote = None;
+    let mut escaped = false;
+
+    // Textproto fixture blocks can contain nested message/type blocks and
+    // braces in quoted CEL source strings, so this scanner tracks brace depth
+    // only when it is outside quoted text.
+    while index < chars.len() {
+        let ch = chars[index];
+        if escaped {
+            escaped = false;
+        } else if quote.is_some() && ch == '\\' {
+            escaped = true;
+        } else if ch == '"' || ch == '\'' {
+            if quote == Some(ch) {
+                quote = None;
+            } else if quote.is_none() {
+                quote = Some(ch);
+            }
+        } else if quote.is_none() && ch == '{' {
+            depth += 1;
+        } else if quote.is_none() && ch == '}' {
+            depth -= 1;
+            if depth == 0 {
+                return Some((chars[start..index].iter().collect(), index + 1));
+            }
+        }
+        index += 1;
+    }
+    None
 }
 
 fn normalize_textproto_for_rust_protobuf(text: &str) -> String {
@@ -2187,6 +2438,61 @@ mod tests {
         // identifier resolution; the native runner must not discard it while
         // loading textproto fixtures.
         assert_eq!(container_lookup.container.as_deref(), Some("x"));
+    }
+
+    #[test]
+    fn parser_preserves_type_deduction_typed_result_metadata() {
+        let root = workspace_root();
+        let corpus = load_corpus(&root).expect("corpus loads");
+        let type_deductions = corpus
+            .test_files
+            .iter()
+            .find(|file| file.name == "type_deductions")
+            .expect("type deduction file exists");
+
+        let constant_bool = type_deductions
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "type_deductions/constant_literals/bool")
+            .expect("constant bool case exists");
+        assert_eq!(constant_bool.expr.as_deref(), Some("true"));
+        assert!(matches!(
+            &constant_bool.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Bool(true),
+                deduced_type,
+            })) if deduced_type == "bool"
+        ));
+
+        let map = type_deductions
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "type_deductions/complex_initializers/map")
+            .expect("map initializer case exists");
+        assert_eq!(map.expr.as_deref(), Some("{'abc': 123}"));
+        assert!(matches!(
+            &map.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Map(entries),
+                deduced_type,
+            })) if deduced_type == "map<string,int>"
+                && matches!(
+                    entries.as_slice(),
+                    [(ConformanceValue::String(key), ConformanceValue::Int(123))]
+                        if key == "abc"
+                )
+        ));
+
+        let check_only = type_deductions
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "type_deductions/functions/function_result_type")
+            .expect("check-only function case exists");
+        assert_eq!(check_only.expr.as_deref(), Some("fn('abc', 123)"));
+        assert!(check_only.check_only);
     }
 
     #[test]

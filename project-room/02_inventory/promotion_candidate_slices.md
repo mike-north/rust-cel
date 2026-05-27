@@ -163,6 +163,13 @@ extension fields in descriptor-free object bindings and resolving direct
 extension selects plus `proto.hasExt` / `proto.getExt` against known
 cel-spec proto2 extension identifiers.
 
+The first scoped type-deduction slice promoted constant literals, homogeneous
+list/map initializers, descriptor-free `TestAllTypes` message initializers,
+stable `TestAllTypes` field selections, simple list/map indexing, and the
+string receiver predicate case. This added typed-result metadata preservation
+and expression-local type inference, but it did not add full declaration,
+overload, or descriptor-backed checking.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -180,7 +187,7 @@ well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
 strong enum, protobuf presence, proto2 empty-field default, and protobuf
 JSON/null adaptation, descriptor-free expected-object scalar decoding, and
 descriptor-free well-known field decoding, and descriptor-free proto2
-extension accessor candidates have
+extension accessor, and first scoped type-deduction candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
 `network_ext`, `enums`, `protobuf`, `proto2`, and `proto2_ext` are now

@@ -1,11 +1,11 @@
 use std::collections::BTreeMap;
 
-use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics};
+use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics, Type};
 use thiserror::Error;
 
 use crate::corpus::{Corpus, SimpleTestCase};
 use crate::manifest::{CaseStatus, Manifest};
-use crate::matcher::{ConformanceOutcome, ConformanceValue, MatchError};
+use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
 
 /// Errors produced while dispatching conformance cases.
 #[derive(Debug, Error)]
@@ -69,6 +69,7 @@ impl CaseExecutor for NativeCelExecutor {
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;
+        let deduced_type = native_type_key(program.output_type());
         let mut activation = Activation::new();
         for (name, value) in &case.bindings {
             activation.insert(name.clone(), value.clone());
@@ -77,6 +78,12 @@ impl CaseExecutor for NativeCelExecutor {
             activation.insert_unknown(name.clone(), unknown.clone());
         }
         match program.eval_result(&activation) {
+            EvalResult::Value(value) if matches!(case.expected, Some(ExpectedResult::Typed(_))) => {
+                Ok(ConformanceOutcome::Typed {
+                    value: ConformanceValue::from(value),
+                    deduced_type,
+                })
+            }
             EvalResult::Value(value) => {
                 Ok(ConformanceOutcome::Value(ConformanceValue::from(value)))
             }
@@ -85,6 +92,24 @@ impl CaseExecutor for NativeCelExecutor {
                 Ok(ConformanceOutcome::Unknown(unknown.expr_ids().to_vec()))
             }
         }
+    }
+}
+
+fn native_type_key(value: &Type) -> String {
+    match value {
+        Type::Dyn => "dyn".to_owned(),
+        Type::Bool => "bool".to_owned(),
+        Type::Int => "int".to_owned(),
+        Type::Uint => "uint".to_owned(),
+        Type::Double => "double".to_owned(),
+        Type::String => "string".to_owned(),
+        Type::Bytes => "bytes".to_owned(),
+        Type::List(element) => format!("list<{}>", native_type_key(element)),
+        Type::Map(key, value) => {
+            format!("map<{},{}>", native_type_key(key), native_type_key(value))
+        }
+        Type::Null => "null".to_owned(),
+        Type::Message(message) => format!("message<{message}>"),
     }
 }
 

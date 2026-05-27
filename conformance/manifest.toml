@@ -15857,331 +15857,331 @@ reason = "Covered by the CEL timestamp/duration runtime slice; native probe matc
 [[case]]
 id = "type_deductions/constant_literals/bool"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/int"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/uint"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/double"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/string"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/constant_literals/null"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/complex_initializers/list"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/complex_initializers/map"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/complex_initializers/struct"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/int_field"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/repeated_int_field"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/map_bool_int"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/enum_field"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/repeated_enum_field"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/field_access/enum_map_field"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/indexing/list"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/indexing/map"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/functions/nested_calls"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the first scoped checker slice: typed-result metadata preservation plus expression-local type deduction for literals, initializers, stable TestAllTypes field access, indexing, and string receiver calls."
 
 [[case]]
 id = "type_deductions/functions/function_result_type"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter_order_independent"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameters_do_not_unify"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_none"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_none_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_in_ternary"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_dyn_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_dyn_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_primitive_assignable"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_null_assignable"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_ternary_parameter_assignment"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_ternary_parameter_assignment_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_duration_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_timestamp_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
 
 [[case]]
 id = "wrappers/bool/to_any"

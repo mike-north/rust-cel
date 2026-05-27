@@ -1997,7 +1997,7 @@ fn proto3_test_all_types_default(
         | "repeated_bytes"
         | "repeated_nested_message"
         | "repeated_nested_enum" => Some(Value::List(Vec::new())),
-        "map_string_string" => Some(Value::Map(Vec::new())),
+        "map_bool_int64" | "map_int32_enum" | "map_string_string" => Some(Value::Map(Vec::new())),
         _ => None,
     }
 }
