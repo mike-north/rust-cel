@@ -2386,6 +2386,9 @@ fn parse_descriptor_backed_wire_field(
             })
         }
         Type::List(element_type) => {
+            if wire_type == 2 && descriptor_backed_wire_type_is_packable(element_type) {
+                return parse_descriptor_backed_packed_wire_list(element_type, bytes, index);
+            }
             let value = parse_descriptor_backed_wire_field(
                 element_type,
                 wire_type,
@@ -2398,6 +2401,51 @@ fn parse_descriptor_backed_wire_field(
             Some(Value::List(vec![value]))
         }
         _ => parse_descriptor_backed_wire_scalar(field_type, wire_type, bytes, index),
+    }
+}
+
+fn descriptor_backed_wire_type_is_packable(field_type: &Type) -> bool {
+    // The suite bridge currently preserves CEL types, not exact protobuf
+    // scalar kinds. Support packed varint-compatible fields and fail closed for
+    // fixed-width packed fields until descriptor metadata carries wire kinds.
+    match field_type {
+        Type::Bool | Type::Int | Type::Uint | Type::Null => true,
+        Type::Wrapper(inner) => descriptor_backed_wire_type_is_packable(inner),
+        _ => false,
+    }
+}
+
+fn parse_descriptor_backed_packed_wire_list(
+    element_type: &Type,
+    bytes: &[u8],
+    index: &mut usize,
+) -> Option<Value> {
+    let packed = read_length_delimited_field(bytes, index)?;
+    let mut packed_index = 0usize;
+    let mut values = Vec::new();
+
+    while packed_index < packed.len() {
+        values.push(parse_descriptor_backed_packed_wire_scalar(
+            element_type,
+            packed,
+            &mut packed_index,
+        )?);
+    }
+
+    Some(Value::List(values))
+}
+
+fn parse_descriptor_backed_packed_wire_scalar(
+    element_type: &Type,
+    bytes: &[u8],
+    index: &mut usize,
+) -> Option<Value> {
+    match element_type {
+        Type::Bool | Type::Int | Type::Uint | Type::Null => {
+            parse_descriptor_backed_wire_scalar(element_type, 0, bytes, index)
+        }
+        Type::Wrapper(inner) => parse_descriptor_backed_packed_wire_scalar(inner, bytes, index),
+        _ => None,
     }
 }
 

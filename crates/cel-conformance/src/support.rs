@@ -85,7 +85,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "context_variable",
         status: SupportStatus::Partial,
-        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, map, and nested textproto or binary values.",
+        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, map, nested textproto/binary values plus binary packed repeated varint values.",
         remaining: "General context message activation and runtime descriptor-backed context providers are not complete.",
     },
     SupportRow {
@@ -120,8 +120,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields are extracted for checker field typing, map-entry fields, nested messages, declared message variables, and suite textproto/binary Any value decoding for scalar, map, and nested fields.",
-        remaining: "Full runtime descriptor provider, enum resolution, packed repeated decoding, and transport-level provider configuration remain.",
+        current_support: "FileDescriptorSet message fields are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, map, and nested fields, and binary packed repeated varint fields.",
+        remaining: "Full runtime descriptor provider, enum resolution, fixed-width packed repeated decoding, and transport-level provider configuration remain.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

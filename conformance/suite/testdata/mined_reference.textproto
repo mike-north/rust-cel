@@ -1078,4 +1078,76 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_packed_repeated_fields"
+    description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any context_message values."
+    expr: "values == [1, 2, 3] && size(values) == 3"
+    env {
+      context_variable { type_name: "example.Packed" }
+      message_type_extension {
+        file {
+          name: "example/packed.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Packed"
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.Packed"
+        value: "\012\003\001\002\003"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_packed_repeated_input"
+    description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any values for declared message variables."
+    expr: "msg.values == [1, 2, 3] && msg.values[2] == 3"
+    env {
+      declarations {
+        name: "msg"
+        ident { type { message_type: "example.Packed" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/packed.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Packed"
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.Packed"
+            value: "\012\003\001\002\003"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
