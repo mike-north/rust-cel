@@ -179,6 +179,8 @@ pub struct TypeEnv {
     /// Descriptor-derived message field types that can be installed before
     /// checking field selections on declared protobuf message variables.
     pub message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    /// Imported protobuf type aliases keyed by their CEL simple name.
+    pub imports: BTreeMap<String, String>,
     /// Suite extension libraries that are already covered by the native
     /// environment's promoted extension subset.
     pub extensions: Vec<String>,
@@ -439,6 +441,7 @@ fn suite_env_metadata(
     let message_type_extension_consumed =
         add_suite_message_type_extension_metadata(env, &mut type_env);
     add_suite_context_variable_metadata(env, &mut type_env);
+    add_suite_import_metadata(env, &mut type_env);
     add_suite_extension_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.extensions.sort();
@@ -447,6 +450,7 @@ fn suite_env_metadata(
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
         || !type_env.message_fields.is_empty()
+        || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || !type_env.unsupported.is_empty();
 
@@ -946,6 +950,31 @@ fn is_supported_suite_extension(name: &str) -> bool {
     )
 }
 
+fn add_suite_import_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    for import in &env.imports {
+        let Some((alias, qualified)) = suite_import_alias(&import.name) else {
+            type_env
+                .unsupported
+                .push(format!("env.imports:{}", import.name));
+            continue;
+        };
+        match type_env.imports.get(&alias) {
+            Some(existing) if existing != &qualified => {
+                type_env.unsupported.push(format!("env.imports:{alias}"));
+            }
+            _ => {
+                type_env.imports.insert(alias, qualified);
+            }
+        }
+    }
+}
+
+fn suite_import_alias(type_name: &str) -> Option<(String, String)> {
+    let qualified = type_name.trim().trim_start_matches('.').to_owned();
+    let alias = qualified.rsplit('.').next()?.to_owned();
+    (!qualified.is_empty() && !alias.is_empty()).then_some((alias, qualified))
+}
+
 fn add_suite_env_unsupported_features(
     env: &pb::env_config::Environment,
     type_env: &mut TypeEnv,
@@ -953,13 +982,10 @@ fn add_suite_env_unsupported_features(
 ) {
     // Suite environments can describe imports, extension libraries, validator
     // hooks, descriptor sets, and feature toggles. The current native runner
-    // can consume declarations, scoped context-variable metadata,
+    // can consume declarations, imports, scoped context-variable metadata,
     // context-variable descriptor fields, supported extension metadata, and
     // container metadata, so every other present feature is surfaced as a
     // precise fail-closed checker reason.
-    if !env.imports.is_empty() {
-        type_env.unsupported.push("env.imports".to_owned());
-    }
     if env.stdlib.as_ref().is_some() {
         type_env.unsupported.push("env.stdlib".to_owned());
     }
@@ -1057,6 +1083,9 @@ fn evaluate_suite_expr(
     }
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
+    }
+    for imported_type in type_env.imports.values() {
+        builder = builder.with_type_import(imported_type.clone());
     }
     let env = builder.build();
 
@@ -4060,6 +4089,24 @@ sections {
     }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "import_abbreviates_message_type"
+    expr: "TestAllTypes{single_int64: 7}.single_int64"
+    env {
+      imports { name: "cel.expr.conformance.proto3.TestAllTypes" }
+    }
+    output { result_value { int64_value: 7 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "conflicting_import_alias_fails_closed"
+    expr: "true"
+    env {
+      imports { name: "example.one.TestAllTypes" }
+      imports { name: "example.two.TestAllTypes" }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -4071,7 +4118,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 18);
+        assert_eq!(file.sections[0].tests.len(), 20);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4296,6 +4343,29 @@ sections {
             &descriptor_declared_message.expected,
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "int"
         ));
+
+        let imported_message_type = &file.sections[0].tests[18];
+        assert_eq!(
+            imported_message_type.type_env.imports.get("TestAllTypes"),
+            Some(&"cel.expr.conformance.proto3.TestAllTypes".to_owned())
+        );
+        assert!(
+            imported_message_type.type_env.unsupported.is_empty(),
+            "suite env.imports entries should become type aliases when the imported type has a simple name"
+        );
+        assert!(matches!(
+            &imported_message_type.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(7),
+                deduced_type,
+            })) if deduced_type == "int"
+        ));
+
+        let conflicting_import_alias = &file.sections[0].tests[19];
+        assert_eq!(
+            conflicting_import_alias.type_env.unsupported,
+            vec!["env.imports:TestAllTypes".to_owned()]
+        );
 
         let _ = std::fs::remove_dir_all(root);
     }

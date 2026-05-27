@@ -123,6 +123,16 @@ sections {
   name: "suite_semantics"
   description: "Language-neutral TestSuite fixture semantics from suite.proto that are not expressible in deprecated SimpleTestFile form."
   tests {
+    name: "env_import_abbreviates_message_type"
+    description: "env_config.proto imports abbreviate fully qualified protobuf type names so CEL source can use the simple message type name."
+    expr: "TestAllTypes{single_int64: 7}.single_int64"
+    env {
+      imports { name: "cel.expr.conformance.proto3.TestAllTypes" }
+    }
+    output { result_value { int64_value: 7 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

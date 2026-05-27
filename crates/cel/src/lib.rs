@@ -191,6 +191,7 @@ pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -229,6 +230,20 @@ impl EnvBuilder {
         self
     }
 
+    /// Imports a protobuf type so CEL source can refer to it by simple name.
+    ///
+    /// `env_config.proto` imports abbreviate fully qualified type names such
+    /// as `cel.expr.conformance.proto3.TestAllTypes` to `TestAllTypes`. The
+    /// current native checker resolves those aliases for message literals
+    /// before evaluation while the full descriptor namespace provider is still
+    /// under construction.
+    pub fn with_type_import(mut self, type_name: impl Into<String>) -> Self {
+        if let Some((alias, qualified)) = type_import_alias(type_name.into()) {
+            self.type_imports.insert(alias, qualified);
+        }
+        self
+    }
+
     /// Sets the CEL namespace container used for unqualified identifier
     /// resolution.
     pub fn with_container(mut self, container: impl Into<String>) -> Self {
@@ -253,6 +268,7 @@ impl EnvBuilder {
             variables: self.variables,
             functions: self.functions,
             message_fields: self.message_fields,
+            type_imports: self.type_imports,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
         }
@@ -275,6 +291,7 @@ pub struct Env {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -318,15 +335,20 @@ impl Env {
         // spec type_deduction cases whose types are stable with the current
         // variable declarations, simple function declarations, and expression
         // local inference; later slices can replace it with full inference.
+        let ParsedAst { source, expr } = ast;
+        let parsed = ParsedAst {
+            source,
+            expr: resolve_type_imports(expr, &self.type_imports),
+        };
         let output_type = finalize_inferred_type(infer_type(
-            &ast.expr,
+            &parsed.expr,
             &self.container,
             &self.variables,
             &self.functions,
             &self.message_fields,
         ));
         Ok(CheckedAst {
-            parsed: ast,
+            parsed,
             output_type,
             container: self.container.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
@@ -388,11 +410,137 @@ impl Env {
         self.message_fields.insert(type_name.into(), fields);
         self
     }
+
+    /// Returns a copy of this environment with one additional protobuf type
+    /// import for simple-name message literal resolution.
+    pub fn with_type_import(mut self, type_name: impl Into<String>) -> Self {
+        if let Some((alias, qualified)) = type_import_alias(type_name.into()) {
+            self.type_imports.insert(alias, qualified);
+        }
+        self
+    }
 }
 
 impl Default for Env {
     fn default() -> Self {
         EnvBuilder::new().build()
+    }
+}
+
+fn type_import_alias(type_name: String) -> Option<(String, String)> {
+    let qualified = type_name.trim().trim_start_matches('.').to_owned();
+    let alias = qualified.rsplit('.').next()?.to_owned();
+    (!qualified.is_empty() && !alias.is_empty()).then_some((alias, qualified))
+}
+
+fn resolve_type_imports(expr: Expr, type_imports: &BTreeMap<String, String>) -> Expr {
+    if type_imports.is_empty() {
+        return expr;
+    }
+
+    match expr {
+        Expr::List(values) => Expr::List(
+            values
+                .into_iter()
+                .map(|expr| resolve_type_imports(expr, type_imports))
+                .collect(),
+        ),
+        Expr::OptionalListElement(value) => {
+            Expr::OptionalListElement(Box::new(resolve_type_imports(*value, type_imports)))
+        }
+        Expr::Map(entries) => Expr::Map(
+            entries
+                .into_iter()
+                .map(|(key, value)| {
+                    (
+                        resolve_type_imports(key, type_imports),
+                        resolve_type_imports(value, type_imports),
+                    )
+                })
+                .collect(),
+        ),
+        Expr::OptionalMapEntryKey(key) => {
+            Expr::OptionalMapEntryKey(Box::new(resolve_type_imports(*key, type_imports)))
+        }
+        Expr::Message { type_name, fields } => {
+            let type_name = type_imports.get(&type_name).cloned().unwrap_or(type_name);
+            let fields = fields
+                .into_iter()
+                .map(|(field, value)| (field, resolve_type_imports(value, type_imports)))
+                .collect();
+            Expr::Message { type_name, fields }
+        }
+        Expr::OptionalMessageField(value) => {
+            Expr::OptionalMessageField(Box::new(resolve_type_imports(*value, type_imports)))
+        }
+        Expr::Unary { op, expr } => Expr::Unary {
+            op,
+            expr: Box::new(resolve_type_imports(*expr, type_imports)),
+        },
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op,
+            left: Box::new(resolve_type_imports(*left, type_imports)),
+            right: Box::new(resolve_type_imports(*right, type_imports)),
+        },
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => Expr::Conditional {
+            condition: Box::new(resolve_type_imports(*condition, type_imports)),
+            then_expr: Box::new(resolve_type_imports(*then_expr, type_imports)),
+            else_expr: Box::new(resolve_type_imports(*else_expr, type_imports)),
+        },
+        Expr::Index { target, index } => Expr::Index {
+            target: Box::new(resolve_type_imports(*target, type_imports)),
+            index: Box::new(resolve_type_imports(*index, type_imports)),
+        },
+        Expr::OptionalIndexSelector(index) => {
+            Expr::OptionalIndexSelector(Box::new(resolve_type_imports(*index, type_imports)))
+        }
+        Expr::Select { target, field } => Expr::Select {
+            target: Box::new(resolve_type_imports(*target, type_imports)),
+            field,
+        },
+        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
+            target: Box::new(resolve_type_imports(*target, type_imports)),
+            field,
+        },
+        Expr::Call { name, args } => Expr::Call {
+            name,
+            args: args
+                .into_iter()
+                .map(|expr| resolve_type_imports(expr, type_imports))
+                .collect(),
+        },
+        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
+            target: Box::new(resolve_type_imports(*target, type_imports)),
+            name,
+            args: args
+                .into_iter()
+                .map(|expr| resolve_type_imports(expr, type_imports))
+                .collect(),
+        },
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range: Box::new(resolve_type_imports(*iter_range, type_imports)),
+            accu_var,
+            accu_init: Box::new(resolve_type_imports(*accu_init, type_imports)),
+            loop_condition: Box::new(resolve_type_imports(*loop_condition, type_imports)),
+            loop_step: Box::new(resolve_type_imports(*loop_step, type_imports)),
+            result: Box::new(resolve_type_imports(*result, type_imports)),
+        },
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
     }
 }
 

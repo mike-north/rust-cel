@@ -74,6 +74,12 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/env_import_abbreviates_message_type"),
+        "mined suite-format cases should include environment import metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

@@ -1787,6 +1787,7 @@ fn run_case_through_service(
     service: &NativeConformanceService,
     case: &SimpleTestCase,
 ) -> ConformanceOutcome {
+    let request_container = service_request_container(case);
     let mut parse_request = pb::conformance_service::ParseRequest::new();
     parse_request.cel_source = case.expr.as_ref().expect("case expression").clone();
     parse_request.source_location = case.id.clone();
@@ -1805,7 +1806,7 @@ fn run_case_through_service(
     } else {
         let mut check_request = pb::conformance_service::CheckRequest::new();
         check_request.parsed_expr = parse_response.parsed_expr.clone();
-        check_request.container = case.container.clone().unwrap_or_default();
+        check_request.container = request_container.clone();
         check_request.type_env = type_env_decls(case);
         let check_response = service.check(check_request);
         assert!(
@@ -1821,7 +1822,7 @@ fn run_case_through_service(
         }
         eval_request.set_checked_expr(checked_expr.clone());
         if matches!(case.expected, Some(ExpectedResult::Typed(_))) {
-            eval_request.container = case.container.clone().unwrap_or_default();
+            eval_request.container = request_container.clone();
             for (name, value) in &case.bindings {
                 eval_request
                     .bindings
@@ -1853,7 +1854,7 @@ fn run_case_through_service(
             };
         }
     }
-    eval_request.container = case.container.clone().unwrap_or_default();
+    eval_request.container = request_container;
     for (name, value) in &case.bindings {
         eval_request
             .bindings
@@ -1878,6 +1879,28 @@ fn run_case_through_service(
         eval_response.result.as_ref().expect("eval result"),
         case.id.starts_with("enums/strong_"),
     )
+}
+
+fn service_request_container(case: &SimpleTestCase) -> String {
+    if let Some(container) = &case.container {
+        return container.clone();
+    }
+
+    // CheckRequest has no env_config import field. For suite corpus cases
+    // whose imports all come from one protobuf package, checking with that
+    // package as the request container preserves the same simple-name type
+    // resolution through the upstream-shaped service request.
+    let mut containers = BTreeSet::new();
+    for imported_type in case.type_env.imports.values() {
+        if let Some((container, _)) = imported_type.rsplit_once('.') {
+            containers.insert(container.to_owned());
+        }
+    }
+    if containers.len() == 1 {
+        containers.into_iter().next().unwrap_or_default()
+    } else {
+        String::new()
+    }
 }
 
 fn inbound_x_plus_two_parsed_expr() -> pb::syntax::ParsedExpr {
@@ -4821,5 +4844,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2474);
+    assert_eq!(passed, 2475);
 }

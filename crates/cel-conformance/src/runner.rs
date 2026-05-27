@@ -73,6 +73,9 @@ impl CaseExecutor for NativeCelExecutor {
         for (type_name, fields) in &case.type_env.message_fields {
             env = env.with_message_type_fields(type_name.clone(), fields.clone());
         }
+        for imported_type in case.type_env.imports.values() {
+            env = env.with_type_import(imported_type.clone());
+        }
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;

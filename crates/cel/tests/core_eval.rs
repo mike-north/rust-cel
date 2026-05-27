@@ -1342,6 +1342,16 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&proto3, "TestAllTypes{single_int64: 1}"),
         Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned())
     );
+    let imported_proto3 = Env::builder()
+        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
+        .build();
+    assert_eq!(
+        checked_type(
+            &imported_proto3,
+            "TestAllTypes{single_int64: 1}.single_int64"
+        ),
+        Type::Int
+    );
 
     // These first field/index/function cases use stable TestAllTypes fields
     // and standard string receiver typing, so they can be checked before the
@@ -3011,6 +3021,13 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
             type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
             fields: vec![("as".to_owned(), Value::Bool(true))],
         }
+    );
+    let imported = Env::builder()
+        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
+        .build();
+    assert_eq!(
+        eval(&imported, "TestAllTypes{single_int64: 7}.single_int64"),
+        Value::Int(7)
     );
 
     // cel-spec parse.nest.message_literal and parse.repeat.select exercise

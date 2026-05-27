@@ -339,6 +339,9 @@ fn env_from_type_env(
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
     }
+    for imported_type in type_env.imports.values() {
+        builder = builder.with_type_import(imported_type.clone());
+    }
     builder.build()
 }
 
