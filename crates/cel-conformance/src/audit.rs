@@ -29,6 +29,8 @@ pub enum AuditError {
 /// Result of comparing the manifest with the vendored upstream corpus.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AuditReport {
+    /// Vendored upstream test files that currently define no cases.
+    pub empty_corpus_files: Vec<String>,
     /// Cases present upstream but absent from the manifest.
     pub missing_manifest_entries: Vec<String>,
     /// Cases present in the manifest but absent upstream.
@@ -63,6 +65,12 @@ pub fn audit_workspace(root: &Path) -> Result<AuditReport, AuditError> {
     let manifest = load_manifest(root)?;
 
     let corpus_ids = corpus.case_ids().collect::<BTreeSet<_>>();
+    let empty_corpus_files = corpus
+        .test_files
+        .iter()
+        .filter(|file| file.sections.iter().all(|section| section.tests.is_empty()))
+        .map(|file| file.source.to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
     let mut manifest_ids = BTreeSet::new();
     let mut duplicate_manifest_entries = Vec::new();
     let mut unreasoned_entries = Vec::new();
@@ -102,6 +110,7 @@ pub fn audit_workspace(root: &Path) -> Result<AuditReport, AuditError> {
         })?;
 
     Ok(AuditReport {
+        empty_corpus_files,
         missing_manifest_entries,
         stale_manifest_entries,
         duplicate_manifest_entries,

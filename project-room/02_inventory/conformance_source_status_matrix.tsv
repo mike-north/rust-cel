@@ -28,3 +28,4 @@ third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
 third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	8	0	0	8	100.0
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	5	0	0	5	100.0
 third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	4	0	0	4	100.0
+third_party/cel-spec/tests/simple/testdata/unknowns.textproto	0	0	0	0	n/a

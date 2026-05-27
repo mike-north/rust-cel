@@ -1,6 +1,7 @@
+use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, Env, ErrorKind, EvalResult, FunctionDecl, FunctionOverload, ProtoEnumSemantics,
-    Type, UnknownSet, Value,
+    Activation, Env, ErrorKind, EvalResult, FunctionDecl, FunctionOverload, ParsedAst,
+    ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 
 #[test]
@@ -73,6 +74,42 @@ fn evals_bytes_lists_maps_and_bound_identifiers() {
             Value::String("v".to_owned())
         )])
     );
+}
+
+#[test]
+fn compiles_native_parsed_ast_without_source_text() {
+    let env = Env::default();
+    let parsed = ParsedAst::from_expr(
+        "",
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left: Box::new(Expr::Ident("x".to_owned())),
+            right: Box::new(Expr::Literal(Value::Int(2))),
+        },
+    );
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(3));
+
+    let program = env.compile_ast(parsed).unwrap();
+
+    assert_eq!(program.eval(&activation).unwrap(), Value::Int(5));
+}
+
+#[test]
+fn checks_qualified_select_prefix_declarations() {
+    let env = Env::builder()
+        .with_variable(
+            "a.b",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .build();
+
+    let checked = env.check(env.parse("a.b.single_int64").unwrap()).unwrap();
+
+    // `checked.proto` treats dotted identifiers as the longest select prefix
+    // that resolves to a declaration. Once `a.b` resolves, the remaining
+    // `.single_int64` is ordinary field selection on that message type.
+    assert_eq!(checked.output_type(), &Type::Int);
 }
 
 #[test]
@@ -358,6 +395,132 @@ fn evals_cel_spec_comprehension_macros() {
 }
 
 #[test]
+fn parse_expands_standard_receiver_macros_to_comprehensions() {
+    let env = Env::default();
+    let parsed = env.parse("[1, 2].exists(x, x > 1)").unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned exists macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "x");
+    assert_eq!(iter_var2, &None);
+    assert_eq!(accu_var, "__result__");
+    assert_eq!(
+        iter_range.as_ref(),
+        &Expr::List(vec![
+            Expr::Literal(Value::Int(1)),
+            Expr::Literal(Value::Int(2)),
+        ])
+    );
+    assert_eq!(accu_init.as_ref(), &Expr::Literal(Value::Bool(false)));
+    assert_eq!(
+        loop_condition.as_ref(),
+        &Expr::Unary {
+            op: UnaryOp::Not,
+            expr: Box::new(Expr::Ident("__result__".to_owned())),
+        }
+    );
+    assert!(matches!(
+        loop_step.as_ref(),
+        Expr::Binary {
+            op: BinaryOp::Or,
+            ..
+        }
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
+fn parse_expands_transform_map_to_map_insert_comprehension() {
+    let env = Env::default();
+    let parsed = env
+        .parse("{'foo': 'bar'}.transformMap(k, v, k + v)")
+        .unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned transformMap macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "k");
+    assert_eq!(iter_var2.as_deref(), Some("v"));
+    assert_eq!(accu_var, "__result__");
+    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
+    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
+    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
+    let Expr::Call { name, args } = loop_step.as_ref() else {
+        panic!("expected transformMap loop step to call cel.@mapInsert");
+    };
+    assert_eq!(name, "cel.@mapInsert");
+    assert!(matches!(
+        args.as_slice(),
+        [
+            Expr::Ident(accu),
+            Expr::Ident(key),
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ] if accu == "__result__" && key == "k"
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
+fn parse_with_macros_disabled_preserves_source_level_macro_calls() {
+    let env = Env::default();
+    let parsed = env
+        .parse_with_macros("[1, 2].exists(x, x > 1)", false)
+        .unwrap();
+
+    let Expr::ReceiverCall { target, name, args } = parsed.expr() else {
+        panic!(
+            "expected raw parser shape for disabled receiver macros, got {:?}",
+            parsed.expr()
+        );
+    };
+    assert!(matches!(target.as_ref(), Expr::List(elements) if elements.len() == 2));
+    assert_eq!(name, "exists");
+    assert_eq!(args.len(), 2);
+
+    let parsed = env.parse_with_macros("has(msg.field)", false).unwrap();
+    let Expr::Call { name, args } = parsed.expr() else {
+        panic!(
+            "expected has() to remain a call when macros are disabled, got {:?}",
+            parsed.expr()
+        );
+    };
+    assert_eq!(name, "has");
+    assert_eq!(args.len(), 1);
+}
+
+#[test]
 fn evals_cel_spec_bindings_extension_macro() {
     let env = Env::default();
 
@@ -629,6 +792,15 @@ fn evals_cel_spec_optional_extension_core_forms() {
     ] {
         assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
     }
+
+    // CEL's `has()` macro is a presence test and therefore checks as bool even
+    // though the selected field may have a non-bool payload type.
+    assert_eq!(
+        env.check(env.parse("has({'foo': 1}.foo)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Bool
+    );
 
     for source in [
         "{'null_key': dyn(null)}.?null_key.invalid.hasValue()",
@@ -1058,6 +1230,57 @@ fn evals_cel_spec_type_reflection_conversions() {
     for source in ["type(7) == type(7u)", "type(0.0) != type(-0.0)"] {
         assert_eq!(eval(&env, source), Value::Bool(false), "{source}");
     }
+
+    // checked.proto represents CEL type values as `type<T>`, so the native
+    // checker should preserve the target type instead of collapsing
+    // `type(...)` calls to dyn.
+    assert_eq!(
+        env.check(env.parse("type(1)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Type(Box::new(Type::Int))
+    );
+    assert_eq!(
+        env.check(env.parse("type([1])").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Type(Box::new(Type::List(Box::new(Type::Int))))
+    );
+    // CEL type denotations evaluate as type values, and checked.proto carries
+    // their denoted target type in the `type<T>` wrapper.
+    for (source, expected) in [
+        ("int", Type::Type(Box::new(Type::Int))),
+        ("string", Type::Type(Box::new(Type::String))),
+        (
+            "list",
+            Type::Type(Box::new(Type::List(Box::new(Type::Dyn)))),
+        ),
+        (
+            "map",
+            Type::Type(Box::new(Type::Map(
+                Box::new(Type::Dyn),
+                Box::new(Type::Dyn),
+            ))),
+        ),
+        (
+            "google.protobuf.Timestamp",
+            Type::Type(Box::new(Type::WellKnown("timestamp".to_owned()))),
+        ),
+    ] {
+        assert_eq!(
+            env.check(env.parse(source).unwrap()).unwrap().output_type(),
+            &expected,
+            "{source}"
+        );
+    }
+    let shadowed_int = Env::builder().with_variable("int", Type::String).build();
+    assert_eq!(
+        shadowed_int
+            .check(shadowed_int.parse("int").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
 
     assert!(eval_error(&env, "dyn").contains("unknown variable"));
 }
@@ -2609,6 +2832,14 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
     let namespaced = Env::builder()
         .with_container("cel.expr.conformance.proto3")
         .build();
+    assert_eq!(
+        eval(
+            &namespaced,
+            "TestAllTypes{single_float: 3.1416}.single_float",
+        ),
+        Value::Double(f64::from(f32::from_bits(0x4049_0ff9)))
+    );
+
     // cel-spec parse.struct_field_names compares the object literal result
     // against the fully-qualified protobuf message name from the environment
     // container even when the CEL source uses an unqualified type name.
@@ -2732,6 +2963,18 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
         assert_eq!(
             eval(&env, "type(TestAllTypes{}.standalone_enum)"),
             Value::Type("int".to_owned())
+        );
+        assert_eq!(
+            env.check(env.parse("GlobalEnum.GAZ").unwrap())
+                .unwrap()
+                .output_type(),
+            &Type::Int
+        );
+        assert_eq!(
+            env.check(env.parse("TestAllTypes.NestedEnum.BAR").unwrap())
+                .unwrap()
+                .output_type(),
+            &Type::Int
         );
         assert_eq!(
             eval(&env, "TestAllTypes{}.repeated_nested_enum"),

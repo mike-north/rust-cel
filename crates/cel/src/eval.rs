@@ -375,6 +375,28 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 eval_receiver_call_outcome(eval_outcome(target, context), name, args, context)
             })
         }
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => eval_comprehension(
+            ComprehensionEval {
+                iter_var,
+                iter_var2: iter_var2.as_deref(),
+                iter_range,
+                accu_var,
+                accu_init,
+                loop_condition,
+                loop_step,
+                result,
+            },
+            context,
+        ),
     }
 }
 
@@ -833,6 +855,9 @@ fn adapt_conformance_message_field_value(
         ("single_value", value) => {
             adapt_conformance_json_value(value).map(AdaptedMessageField::Store)
         }
+        ("single_float", Value::Double(value)) => Ok(AdaptedMessageField::Store(Value::Double(
+            f64::from(value as f32),
+        ))),
         ("single_any", Value::Null) => Ok(AdaptedMessageField::Store(Value::Null)),
         (field, Value::Null) if conformance_null_pruned_singular_field(field) => {
             Ok(AdaptedMessageField::Prune)
@@ -2141,6 +2166,7 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
         "cel.@block" | "cel.block" => eval_cel_block(args, context),
+        "cel.@mapInsert" => eval_cel_map_insert(args, context),
         "cel.bind" => eval_cel_bind(args, context),
         "cel.index" => eval_cel_index(args, context),
         "cel.iterVar" => eval_cel_synthetic_variable(args, context, "cel.iterVar", "@it"),
@@ -2370,6 +2396,50 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             &locals,
         ),
     )
+}
+
+fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let [map, key, value] = args else {
+        return EvalResult::Error(ErrorSet::eval(
+            "cel.@mapInsert expects exactly three arguments",
+        ));
+    };
+    let map = match eval_outcome(map, context) {
+        EvalResult::Value(Value::Map(entries)) => entries,
+        EvalResult::Value(other) => {
+            return EvalResult::Error(no_overload(format!(
+                "cel.@mapInsert accumulator must be a map, got {other:?}"
+            )));
+        }
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+    let key = match eval_outcome(key, context) {
+        EvalResult::Value(key) if is_supported_map_key(&key) => key,
+        EvalResult::Value(other) => {
+            return EvalResult::Error(no_overload(format!("unsupported key type for {other:?}")));
+        }
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+    let value = match eval_outcome(value, context) {
+        EvalResult::Value(value) => value,
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+
+    // The internal helper models CEL's immutable map accumulator: inserting an
+    // existing key returns a fresh map with that key's value replaced.
+    let mut next_entries = map;
+    if let Some((_, existing_value)) = next_entries
+        .iter_mut()
+        .find(|(existing_key, _)| values_equal(existing_key, &key))
+    {
+        *existing_value = value;
+    } else {
+        next_entries.push((key, value));
+    }
+    EvalResult::Value(Value::Map(next_entries))
 }
 
 fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
@@ -3472,6 +3542,186 @@ fn eval_transform_map_macro(
         }
     }
     EvalResult::Value(Value::Map(mapped))
+}
+
+struct ComprehensionEval<'a> {
+    iter_var: &'a str,
+    iter_var2: Option<&'a str>,
+    iter_range: &'a Expr,
+    accu_var: &'a str,
+    accu_init: &'a Expr,
+    loop_condition: &'a Expr,
+    loop_step: &'a Expr,
+    result: &'a Expr,
+}
+
+struct CanonicalQuantifier<'a> {
+    kind: QuantifierKind,
+    predicate: &'a Expr,
+}
+
+fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) -> EvalResult {
+    // Canonical protobuf comprehensions are CEL's macro-expanded loop form.
+    // The evaluator keeps this path generic so inbound ParsedExpr/CheckedExpr
+    // requests do not need to be translated back into source-level receiver
+    // macros.
+    let quantifier = canonical_quantifier_macro(&parts);
+    let range = match eval_outcome(parts.iter_range, context) {
+        EvalResult::Value(value) => value,
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+
+    if let Some(quantifier) = quantifier {
+        // CEL quantifier macros defer per-iteration errors and unknowns when a
+        // later iteration can determine the result. The generic comprehension
+        // loop would otherwise stop as soon as the accumulator step evaluates
+        // to an error or unknown.
+        return eval_quantifier_macro(
+            &range,
+            quantifier.kind,
+            parts.iter_var2.map(|_| parts.iter_var),
+            parts.iter_var2.unwrap_or(parts.iter_var),
+            quantifier.predicate,
+            context,
+        );
+    }
+
+    let mut accumulator = match eval_outcome(parts.accu_init, context) {
+        EvalResult::Value(value) => value,
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+    let bindings = match iteration_bindings(
+        &range,
+        parts.iter_var2.map(|_| parts.iter_var),
+        parts.iter_var2.unwrap_or(parts.iter_var),
+    ) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+
+    for mut binding in bindings {
+        binding.insert(0, (parts.accu_var.to_owned(), accumulator.clone()));
+        match eval_bool_with_bindings(parts.loop_condition, context, &binding) {
+            BoolOutcome::Bool(true) => {}
+            BoolOutcome::Bool(false) => break,
+            BoolOutcome::Error(error) => return EvalResult::Error(error),
+            BoolOutcome::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+        accumulator = match eval_outcome_with_bindings(parts.loop_step, context, &binding) {
+            EvalResult::Value(value) => value,
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        };
+    }
+
+    eval_outcome_with_bindings(
+        parts.result,
+        context,
+        &[(parts.accu_var.to_owned(), accumulator)],
+    )
+}
+
+fn canonical_quantifier_macro<'a>(
+    parts: &ComprehensionEval<'a>,
+) -> Option<CanonicalQuantifier<'a>> {
+    if !is_accu_ident(parts.result, parts.accu_var) {
+        return canonical_exists_one_macro(parts);
+    }
+
+    match (parts.accu_init, parts.loop_condition, parts.loop_step) {
+        (
+            Expr::Literal(Value::Bool(false)),
+            Expr::Unary {
+                op: UnaryOp::Not,
+                expr,
+            },
+            Expr::Binary {
+                op: BinaryOp::Or,
+                left,
+                right,
+            },
+        ) if is_accu_ident(expr, parts.accu_var) && is_accu_ident(left, parts.accu_var) => {
+            Some(CanonicalQuantifier {
+                kind: QuantifierKind::Exists,
+                predicate: right,
+            })
+        }
+        (
+            Expr::Literal(Value::Bool(true)),
+            loop_condition,
+            Expr::Binary {
+                op: BinaryOp::And,
+                left,
+                right,
+            },
+        ) if is_accu_ident(loop_condition, parts.accu_var)
+            && is_accu_ident(left, parts.accu_var) =>
+        {
+            Some(CanonicalQuantifier {
+                kind: QuantifierKind::All,
+                predicate: right,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn canonical_exists_one_macro<'a>(
+    parts: &ComprehensionEval<'a>,
+) -> Option<CanonicalQuantifier<'a>> {
+    let (
+        Expr::Literal(Value::Int(0)),
+        Expr::Literal(Value::Bool(true)),
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        },
+        Expr::Binary {
+            op: BinaryOp::Eq,
+            left,
+            right,
+        },
+    ) = (
+        parts.accu_init,
+        parts.loop_condition,
+        parts.loop_step,
+        parts.result,
+    )
+    else {
+        return None;
+    };
+
+    if is_accu_increment(then_expr, parts.accu_var)
+        && is_accu_ident(else_expr, parts.accu_var)
+        && is_accu_ident(left, parts.accu_var)
+        && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+    {
+        Some(CanonicalQuantifier {
+            kind: QuantifierKind::ExistsOne,
+            predicate: condition,
+        })
+    } else {
+        None
+    }
+}
+
+fn is_accu_increment(expr: &Expr, accu_var: &str) -> bool {
+    matches!(
+        expr,
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left,
+            right,
+        } if is_accu_ident(left, accu_var)
+            && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+    )
+}
+
+fn is_accu_ident(expr: &Expr, accu_var: &str) -> bool {
+    matches!(expr, Expr::Ident(name) if name == accu_var)
 }
 
 fn macro_filter_allows(

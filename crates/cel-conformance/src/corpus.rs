@@ -379,7 +379,7 @@ fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'stat
     }
 }
 
-fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
+pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
     let mut type_env = TypeEnv::default();
     for decl in decls {
         merge_type_env_decl(&mut type_env, decl);
@@ -453,7 +453,11 @@ fn merge_function_decl(
             ));
             continue;
         };
-        overloads.push(FunctionOverload::new(params, result_type));
+        let mut native_overload = FunctionOverload::new(params, result_type);
+        if !overload.overload_id.is_empty() {
+            native_overload = native_overload.with_overload_id(overload.overload_id.clone());
+        }
+        overloads.push(native_overload);
     }
 
     let unsupported_prefix = format!("{name}:");
@@ -505,7 +509,7 @@ fn type_from_proto(value: &pb::checked::Type) -> Option<Type> {
                 .collect::<Option<Vec<_>>>()?,
         }),
         Type_kind::TypeParam(param) => Some(Type::TypeParam(param.clone())),
-        Type_kind::Type(inner) => type_from_proto(inner),
+        Type_kind::Type(inner) => Some(Type::Type(Box::new(type_from_proto(inner)?))),
         Type_kind::Function(_) | Type_kind::Error(_) => None,
     }
 }
@@ -1459,6 +1463,11 @@ fn adapt_descriptor_free_conformance_scalar_field_value(
             u64::try_from(value).ok().map(Value::Uint)
         }
         ("single_uint64" | "single_fixed64", Value::Uint(value)) => Some(Value::Uint(value)),
+        // Textproto object extensions are parsed without descriptors, so a
+        // `float` field literal initially looks like a double. Round it through
+        // f32 to match the protobuf wire value that a real descriptor-backed
+        // parser and the service bridge both expose.
+        ("single_float", Value::Double(value)) => Some(Value::Double(f64::from(value as f32))),
         (_, value) => Some(value),
     }
 }
@@ -2763,7 +2772,8 @@ mod tests {
             &[cel::FunctionOverload::new(
                 vec![cel::Type::String, cel::Type::Int],
                 cel::Type::String
-            )]
+            )
+            .with_overload_id("fn_string_int")]
         );
         assert!(
             check_only.type_env.unsupported.is_empty(),
@@ -3321,7 +3331,7 @@ section {
   test {
     name: "unsigned_and_bytes"
     container: "cel.expr.conformance.proto3"
-    expr: "TestAllTypes{single_uint32: 1u, single_uint64: 9999u, single_fixed32: 43u, single_fixed64: 1880u, single_bytes: b'\\377'}"
+    expr: "TestAllTypes{single_uint32: 1u, single_uint64: 9999u, single_fixed32: 43u, single_fixed64: 1880u, single_float: 3.1416, single_bytes: b'\\377'}"
     value {
       object_value {
         [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
@@ -3329,6 +3339,7 @@ section {
           single_uint64: 9999
           single_fixed32: 43
           single_fixed64: 1880
+          single_float: 3.1416
           single_bytes: "\377"
         }
       }
@@ -3353,12 +3364,15 @@ section {
                             (uint64_field, ConformanceValue::Uint(9999)),
                             (fixed32_field, ConformanceValue::Uint(43)),
                             (fixed64_field, ConformanceValue::Uint(1880)),
+                            (float_field, ConformanceValue::Double(float_value)),
                             (bytes_field, ConformanceValue::Bytes(bytes_value)),
                         ]
                             if uint32_field == "single_uint32"
                                 && uint64_field == "single_uint64"
                                 && fixed32_field == "single_fixed32"
                                 && fixed64_field == "single_fixed64"
+                                && float_field == "single_float"
+                                && *float_value == f64::from(f32::from_bits(0x4049_0ff9))
                                 && bytes_field == "single_bytes"
                                 && bytes_value == &[0xff]
                     )

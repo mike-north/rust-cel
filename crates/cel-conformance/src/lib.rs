@@ -9,6 +9,7 @@ pub mod corpus;
 pub mod manifest;
 pub mod matcher;
 pub mod runner;
+pub mod service;
 
 /// Generated Rust protobuf bindings for the CEL conformance protos.
 pub mod pb {
@@ -18,3 +19,4 @@ pub mod pb {
 pub use audit::{audit_workspace, AuditReport};
 pub use corpus::{load_corpus, workspace_root, Corpus, SimpleTestCase, SimpleTestFile};
 pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
+pub use service::NativeConformanceService;

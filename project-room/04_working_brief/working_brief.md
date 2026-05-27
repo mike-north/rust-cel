@@ -26,9 +26,13 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 ## Key Facts
 
-- The room indexed 3210 tracked source paths and intentionally copied no source trees.
+- The room indexed 3212 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
 - Current `rust-cel` audit is clean: 2454 pass, 0 unsupported, 0 xfail, and no manifest drift errors.
+- Audit metadata now reports one zero-case upstream file,
+  `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
+  complete vendored simple corpus is visible even when a file has no manifest
+  entries.
 - Fully passing manifest feature groups include `basic`, `logic`, `lists`,
   `string`, `integer_math`, `fp_math`, `math_ext`, `network_ext`, `fields`,
   `encoders_ext`, `conversions`, `timestamps`, `string_ext`, `macros`,
@@ -36,8 +40,54 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `optionals`, `block_ext`, `enums`, `wrappers`, `protobuf`, `proto2`,
   `proto2_ext`, `proto3`, `checker`, `type_deduction`, and `plumbing`.
 - No manifest feature group is currently partially passing.
-- There are no unsupported cases in the current vendored simple corpus.
-- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, receiver-style comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, selected stable fields, indexing, string receiver predicates, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident and function declarations, declared-function overload result instantiation, receiver map element typing, list-add element propagation, scoped nested-message field metadata, wrapper promotion/null assignability, and legacy nullable message/well-known type unification; it still lacks canonical AST and descriptor-backed checking.
+- There are no unsupported executable cases in the current vendored simple corpus.
+- Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, parser-expanded standard receiver comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, representative proto2/proto3 scalar, repeated, map, wrapper, well-known, enum, and nested-message fields, descriptor-free conformance enum constants, indexing, `type()` conversion and CEL type-denotation output as `type<T>`, string receiver predicates, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident and function declarations, declared-function overload result instantiation, receiver map element typing, list-add element propagation, scoped nested-message field metadata, wrapper promotion/null assignability, and legacy nullable message/well-known type unification; it still lacks complete checked-AST output and descriptor-backed checking.
+- The compatibility bridge has started with a source-backed in-process
+  `NativeConformanceService` over the generated `ParseRequest`,
+  `CheckRequest`, and `EvalRequest` protobufs. It now exercises all 2454
+  non-empty upstream simple corpus cases through upstream-shaped messages,
+  including supported service `type_env` identifier/function declarations,
+  typed-result comparison, the plumbing synthetic error result, CEL optional
+  and network extension cases, and descriptor-free `TestAllTypes` object
+  results for the scalar, enum, wrapper, nested message, proto2 extension, map,
+  timestamp/duration, Any, Struct, Value, and ListValue field subset covered by
+  the pinned service runner. Parse responses now include a canonical
+  `ParsedExpr` tree for the native AST subset, including core operators,
+  selects, calls, list/map/message creation, optional aggregate markers, source
+  line offsets, `has()` presence selects, and canonical comprehension
+  expansion for `exists`, `all`, `existsOne`/`exists_one`, `filter`, `map`,
+  `transformList`, and `transformMap`. The core parser now expands those
+  standard receiver macros into native comprehension nodes by default, while
+  `ParseRequest.disable_macros` uses raw parsing to keep those macro surfaces
+  as calls. Eval can also execute inbound
+  `ParsedExpr`/`CheckedExpr` expression trees, including canonical
+  comprehension loop nodes and internal `cel.@mapInsert` transform-map steps,
+  when no source-cache entry exists. Check can now
+  validate inbound `ParsedExpr` expression trees for that same native AST
+  subset without requiring a prior parse cache entry. Check responses now
+  include native-subset type-map entries
+  plus basic references for calls, declared identifiers, container-qualified
+  message creation, and descriptor-free conformance enum constants, including overload IDs for
+  declared function calls and select references for qualified declaration
+  prefixes, CEL type-denotation references,
+  `has()` test-only presence-select types,
+  comprehension-local type metadata for parser-expanded standard receiver
+  macros, plus built-in overload IDs for the native arithmetic, relation,
+  equality, logical, membership, index, and ternary operator subset, including
+  declared timestamp/duration operator forms and generated comprehension loop
+  predicates, and core standard functions covering size, conversions including
+  `type()` and CEL type-denotation output as `type<T>`, string receiver
+  predicates, and timestamp/duration accessors, plus descriptor-free
+  `TestAllTypes` field-select type entries for representative proto2/proto3
+  scalar, repeated, map, wrapper, well-known, and nested-message fields. The
+  service bridge also maps
+  CEL-Go-declared overload IDs for the supported native extension subset:
+  encoders, strings, math unary/binary/list extrema, optionals, optional
+  select/index operators, and `cel.block`. Full checked-AST conversion,
+  descriptor-backed field metadata, checker-owned macro metadata, and
+  checker-owned overload resolution are not implemented. The next
+  service-bridge gaps are complete checked metadata, descriptor-backed
+  protobuf support, fuller macro metadata integration, and network transport.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
@@ -60,6 +110,10 @@ This is a working outline, not the final deliverable.
 4. Design the full checker and canonical AST compatibility.
    - Align Rust AST/checker output with `ParsedExpr` and `CheckedExpr`.
    - Implement declarations, type map, reference map, overload resolution, and typed function dispatch.
+   - Extend the conformance-service inbound canonical AST checker beyond the
+     native AST subset, then add full checked-AST conversion.
+   - Keep the service-backed corpus runner as a full-pinned-corpus regression
+     gate as each canonical AST or protobuf value bridge slice lands.
 
 5. Design high-performance execution plan.
    - Move from direct recursive evaluation toward a reusable planned representation once benchmarks exist.
@@ -67,9 +121,12 @@ This is a working outline, not the final deliverable.
 
 6. Add real protobuf and host data integration.
    - The current conformance pass is descriptor-free and fixture-scoped; define descriptor/type-provider strategy, message value representation, enum/object/type values, field selection, wrappers, well-known types, extensions, and dynamic JSON/protobuf adaptation.
+   - Continue replacing fixture-scoped service wire helpers with real
+     descriptor-backed conversion now that the service runner covers the pinned
+     simple corpus end to end.
 
-7. Add remaining extensions and advanced libraries.
-   - Canonical macro expansion should still be revisited with the checker/AST architecture even though the native runner now covers the current macro corpus through receiver-style runtime evaluation.
+7. Generalize extensions and advanced libraries beyond the pinned corpus.
+   - Canonical macro handling should still be revisited with the checker/AST architecture even though core parsing and service parse output now expand the standard receiver macros through `transformMap`.
 
 ## Preliminary Testing Plan Shape
 

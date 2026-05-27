@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2454` pass, `0` unsupported.
+- Conformance audit: `2454` pass, `0` unsupported, `1` zero-case upstream file.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -45,6 +45,29 @@ The project room is ready for human review under the
   literals, object field selection, `has()` object presence, parse whitespace,
   parse line comments, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct cases, remaining dynamic Any/WKT conversion cases, bindings extension macro cases, block extension macro cases, descriptor-free message binding cases, CEL optional extension cases, CEL network extension cases, legacy enum-as-int cases, protobuf presence cases, strong enum cases, proto2 empty-field defaults, protobuf JSON/null adaptation cases, descriptor-free expected-object scalar decoding cases, descriptor-free well-known field decoding cases, descriptor-free proto2 extension accessor cases, declared-function type-deduction cases, nested-message type-deduction cases, and the plumbing synthetic error-result case were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
+- Compatibility bridge status: source-backed in-process
+  `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
+  and now runs all 2454 non-empty upstream simple corpus cases through
+  service-shaped requests, including supported service `type_env` declarations,
+  typed-result comparison, proto2 extension bindings, and descriptor-free
+  `TestAllTypes` object values for the pinned corpus field subset. Parse
+  responses now carry canonical `ParsedExpr` trees for the native AST subset,
+  including core operators, aggregate literals, optional aggregate markers, line
+  offsets, and `has()` presence selects. Eval can also consume inbound protobuf
+  expression trees for that subset when no source-cache entry exists, and check
+  can validate inbound `ParsedExpr` trees for the same subset without a prior
+  parse cache entry. Check responses now include native-subset type-map entries
+  plus basic references for calls, declared identifiers, and message creation,
+  including declared function overload IDs and qualified select declaration
+  references, plus built-in overload IDs for the native arithmetic, relation,
+  equality, logical, membership, index, and ternary operator subset, including
+  declared timestamp/duration operator forms, and core standard functions
+  covering size, conversions, string receiver predicates, and
+  timestamp/duration accessors. Full checked-AST conversion,
+  remaining extension-library overload IDs,
+  descriptor-backed field metadata, descriptor-backed protobuf conversion,
+  unsupported service request forms, and network transport are still future
+  slices.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
   `comparisons/lt_literal`, dynamic `comparisons/lte_literal`, numeric and

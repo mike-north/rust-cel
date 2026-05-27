@@ -121,6 +121,7 @@ fn native_type_key(value: &Type) -> String {
             format!("map<{},{}>", native_type_key(key), native_type_key(value))
         }
         Type::Null => "null".to_owned(),
+        Type::Type(inner) => format!("type<{}>", native_type_key(inner)),
         Type::Wrapper(inner) => format!("wrapper<{}>", native_type_key(inner)),
         Type::WellKnown(name) => format!("well_known<{name}>"),
         Type::Message(message) => format!("message<{message}>"),
@@ -223,7 +224,12 @@ pub fn run_corpus(
     Ok(RunReport { cases })
 }
 
-fn assert_expected_match(
+/// Compares one test case's expected result against an implementation outcome.
+///
+/// This keeps corpus-specific matching rules, such as the synthetic plumbing
+/// ErrorSet payload, shared by every runner while preserving the stricter
+/// value-level matcher for ordinary unit tests.
+pub fn assert_expected_match(
     test: &SimpleTestCase,
     outcome: &ConformanceOutcome,
 ) -> Result<(), MatchError> {

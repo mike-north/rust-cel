@@ -7,8 +7,9 @@
 
 use std::collections::BTreeMap;
 
-mod ast;
+pub mod ast;
 mod eval;
+mod macro_expand;
 mod parser;
 mod value;
 
@@ -120,11 +121,32 @@ impl FunctionDecl {
     pub fn overloads(&self) -> &[FunctionOverload] {
         &self.overloads
     }
+
+    /// Returns overload ids whose parameter declarations accept the supplied
+    /// argument types under CEL's gradual type and type-parameter rules.
+    pub fn matching_overload_ids(&self, actual_types: &[Type]) -> Vec<&str> {
+        self.overloads
+            .iter()
+            .filter(|overload| overload.params().len() == actual_types.len())
+            .filter(|overload| {
+                let mut substitutions = BTreeMap::new();
+                overload
+                    .params()
+                    .iter()
+                    .zip(actual_types)
+                    .all(|(expected, actual)| {
+                        match_declared_type(expected, actual, &mut substitutions)
+                    })
+            })
+            .filter_map(FunctionOverload::overload_id)
+            .collect()
+    }
 }
 
 /// One declared CEL function overload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionOverload {
+    overload_id: Option<String>,
     params: Vec<Type>,
     result_type: Type,
 }
@@ -133,9 +155,23 @@ impl FunctionOverload {
     /// Builds an overload from positional parameter types and its result type.
     pub fn new(params: Vec<Type>, result_type: Type) -> Self {
         Self {
+            overload_id: None,
             params,
             result_type,
         }
+    }
+
+    /// Attaches the canonical CEL overload id used in checked expression
+    /// reference maps.
+    pub fn with_overload_id(mut self, overload_id: impl Into<String>) -> Self {
+        self.overload_id = Some(overload_id.into());
+        self
+    }
+
+    /// Returns this overload's canonical CEL overload id, if one was supplied
+    /// by a checker declaration.
+    pub fn overload_id(&self) -> Option<&str> {
+        self.overload_id.as_deref()
     }
 
     /// Returns this overload's positional parameter types.
@@ -230,11 +266,30 @@ impl Env {
         EnvBuilder::new()
     }
 
-    /// Parses CEL source text into an AST.
+    /// Parses CEL source text into an AST with standard receiver macros
+    /// expanded into canonical comprehension nodes.
     pub fn parse(&self, source: impl Into<String>) -> Result<ParsedAst> {
+        self.parse_with_macros(source, true)
+    }
+
+    /// Parses CEL source text into an AST, optionally preserving source-level
+    /// macro calls.
+    ///
+    /// Normal CEL compilation should leave `expand_macros` enabled so parser
+    /// output matches the canonical `cel.expr.Expr.Comprehension` shape used
+    /// by the conformance service and checked ASTs. Compatibility code can
+    /// disable expansion when it must honor `ParseRequest.disable_macros`.
+    pub fn parse_with_macros(
+        &self,
+        source: impl Into<String>,
+        expand_macros: bool,
+    ) -> Result<ParsedAst> {
         let _ = (&self.variables, &self.functions, &self.container);
         let source = source.into();
-        let expr = parser::parse(&source)?;
+        let mut expr = parser::parse(&source)?;
+        if expand_macros {
+            expr = macro_expand::expand_receiver_macros(expr);
+        }
         Ok(ParsedAst { source, expr })
     }
 
@@ -261,6 +316,16 @@ impl Env {
     /// Parses and checks source text, returning a program ready for evaluation.
     pub fn compile(&self, source: impl Into<String>) -> Result<Program> {
         let parsed = self.parse(source)?;
+        self.compile_ast(parsed)
+    }
+
+    /// Checks an existing parsed AST and returns a program ready for
+    /// evaluation.
+    ///
+    /// Compatibility layers use this when they receive a canonical CEL AST and
+    /// translate it into the native expression tree without going through the
+    /// source parser again.
+    pub fn compile_ast(&self, parsed: ParsedAst) -> Result<Program> {
         let checked = self.check(parsed)?;
         Ok(Program { ast: checked })
     }
@@ -306,9 +371,23 @@ fn infer_type(
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
 ) -> Type {
+    if let Some(ty) = infer_declared_path_type(expr, container, variables) {
+        return ty;
+    }
+    if let Some(ty) = infer_type_denotation(expr) {
+        return ty;
+    }
+    if let Some(ty) = infer_conformance_enum_constant_type(expr, container) {
+        return ty;
+    }
+
     match expr {
         Expr::Literal(value) => infer_value_type(value),
         Expr::List(values) => infer_list_type(values, container, variables, functions),
+        Expr::Map(entries) if entries.is_empty() => Type::Map(
+            Box::new(Type::TypeParam("_empty_map_key".to_owned())),
+            Box::new(Type::TypeParam("_empty_map_value".to_owned())),
+        ),
         Expr::Map(entries) => {
             let key_type = infer_homogeneous_type(entries.iter().map(|(key, _)| {
                 let key = match key {
@@ -365,7 +444,45 @@ fn infer_type(
         Expr::ReceiverCall { target, name, args } => {
             infer_receiver_call_type(target, name, args, container, variables, functions)
         }
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_step,
+            result,
+            ..
+        } => infer_comprehension_type(
+            ComprehensionTypeInput {
+                iter_var,
+                iter_var2: iter_var2.as_deref(),
+                iter_range,
+                accu_var,
+                accu_init,
+                loop_step,
+                result,
+            },
+            container,
+            variables,
+            functions,
+        ),
         Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
+        Expr::Call { name, args } if name == "type" && args.len() == 1 => {
+            // checked.proto models type values as `type<T>`, where `T` is the
+            // statically inferred type of the argument passed to `type(...)`.
+            Type::Type(Box::new(infer_type(
+                &args[0], container, variables, functions,
+            )))
+        }
+        Expr::Call { name, args } if name == "has" && args.len() == 1 => {
+            // CEL lowers `has(select)` to a presence test in canonical ASTs.
+            // Its result type is bool regardless of the selected field type.
+            Type::Bool
+        }
+        Expr::Call { name, args } if name == "cel.@mapInsert" => {
+            infer_map_insert_type(args, container, variables, functions)
+        }
         Expr::Call { name, args } if name == "optional.none" && args.is_empty() => {
             optional_type(Type::TypeParam("_optional_none".to_owned()))
         }
@@ -379,14 +496,123 @@ fn infer_type(
             infer_declared_call_type(name, args, container, variables, functions)
                 .unwrap_or(Type::Dyn)
         }
-        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
-            variables.get(name).cloned().unwrap_or(Type::Dyn)
-        }
+        Expr::Ident(_) | Expr::AbsoluteIdent(_) => Type::Dyn,
         Expr::OptionalListElement(_)
         | Expr::OptionalMapEntryKey(_)
         | Expr::OptionalMessageField(_)
         | Expr::OptionalIndexSelector(_) => Type::Dyn,
     }
+}
+
+fn infer_declared_path_type(
+    expr: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+) -> Option<Type> {
+    let (absolute, path) = declared_path(expr)?;
+    lookup_declared_path_type(&path, absolute, container, variables).cloned()
+}
+
+fn lookup_declared_path_type<'a>(
+    path: &str,
+    absolute: bool,
+    container: &str,
+    variables: &'a BTreeMap<String, Type>,
+) -> Option<&'a Type> {
+    if absolute {
+        return variables.get(path);
+    }
+    namespace_candidates(container, path)
+        .into_iter()
+        .find_map(|candidate| variables.get(&candidate))
+}
+
+fn infer_type_denotation(expr: &Expr) -> Option<Type> {
+    let (_, path) = declared_path(expr)?;
+    type_denotation_target(&path).map(|target| Type::Type(Box::new(target)))
+}
+
+fn type_denotation_target(name: &str) -> Option<Type> {
+    // CEL predeclares type denotations as ordinary identifiers once no local,
+    // activation, or type_env declaration shadows the name. Their runtime
+    // value is monomorphic, but checked.proto records the denoted target type.
+    let target = match name {
+        "bool" => Type::Bool,
+        "int" => Type::Int,
+        "uint" => Type::Uint,
+        "double" => Type::Double,
+        "null_type" => Type::Null,
+        "string" => Type::String,
+        "bytes" => Type::Bytes,
+        "list" => Type::List(Box::new(Type::Dyn)),
+        "map" => Type::Map(Box::new(Type::Dyn), Box::new(Type::Dyn)),
+        "type" => Type::Dyn,
+        "optional_type" => optional_type(Type::Dyn),
+        "google.protobuf.Duration" => Type::WellKnown("duration".to_owned()),
+        "google.protobuf.Timestamp" => Type::WellKnown("timestamp".to_owned()),
+        "net.CIDR" | "net.IP" => Type::Dyn,
+        _ => return None,
+    };
+    Some(target)
+}
+
+fn infer_conformance_enum_constant_type(expr: &Expr, container: &str) -> Option<Type> {
+    let (absolute, path) = declared_path(expr)?;
+    conformance_enum_constant_name(&path, absolute, container).map(|_| Type::Int)
+}
+
+fn conformance_enum_constant_name(path: &str, absolute: bool, container: &str) -> Option<String> {
+    // Until descriptor-backed enum declarations exist, mirror the conformance
+    // TestAllTypes enum constants that the evaluator already supports. CEL's
+    // checked type model treats protobuf enum constants as ints.
+    if absolute {
+        return is_conformance_enum_constant_name(path).then(|| path.to_owned());
+    }
+    namespace_candidates(container, path)
+        .into_iter()
+        .find(|candidate| is_conformance_enum_constant_name(candidate))
+}
+
+fn is_conformance_enum_constant_name(name: &str) -> bool {
+    let Some((enum_name, constant)) = name.rsplit_once('.') else {
+        return false;
+    };
+    matches!(
+        (enum_name, constant),
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GOO" | "GAR" | "GAZ"
+        ) | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+                | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "FOO" | "BAR" | "BAZ"
+        )
+    )
+}
+
+fn declared_path(expr: &Expr) -> Option<(bool, String)> {
+    match expr {
+        Expr::Ident(name) => Some((false, name.clone())),
+        Expr::AbsoluteIdent(name) => Some((true, name.clone())),
+        Expr::Select { target, field } => {
+            let (absolute, mut path) = declared_path(target)?;
+            path.push('.');
+            path.push_str(field);
+            Some((absolute, path))
+        }
+        _ => None,
+    }
+}
+
+fn namespace_candidates(container: &str, name: &str) -> Vec<String> {
+    let mut candidates = Vec::new();
+    let mut current = container.trim_matches('.');
+    while !current.is_empty() {
+        candidates.push(format!("{current}.{name}"));
+        current = current.rsplit_once('.').map_or("", |(parent, _)| parent);
+    }
+    candidates.push(name.to_owned());
+    candidates
 }
 
 fn infer_list_type(
@@ -504,6 +730,101 @@ fn single_var_iteration_type(target_type: &Type) -> Option<Type> {
     }
 }
 
+struct ComprehensionTypeInput<'a> {
+    iter_var: &'a str,
+    iter_var2: Option<&'a str>,
+    iter_range: &'a Expr,
+    accu_var: &'a str,
+    accu_init: &'a Expr,
+    loop_step: &'a Expr,
+    result: &'a Expr,
+}
+
+fn infer_comprehension_type(
+    input: ComprehensionTypeInput<'_>,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
+    let range_type = infer_type(input.iter_range, container, variables, functions);
+    let accu_init_type = infer_type(input.accu_init, container, variables, functions);
+    let mut loop_variables = variables.clone();
+    add_comprehension_iteration_types(
+        input.iter_var,
+        input.iter_var2,
+        &range_type,
+        &mut loop_variables,
+    );
+    loop_variables.insert(input.accu_var.to_owned(), accu_init_type.clone());
+    let accu_type = unify_type(
+        accu_init_type,
+        infer_type(input.loop_step, container, &loop_variables, functions),
+    );
+
+    let mut result_variables = variables.clone();
+    result_variables.insert(input.accu_var.to_owned(), accu_type);
+    infer_type(input.result, container, &result_variables, functions)
+}
+
+fn add_comprehension_iteration_types(
+    iter_var: &str,
+    iter_var2: Option<&str>,
+    range_type: &Type,
+    variables: &mut BTreeMap<String, Type>,
+) {
+    match (iter_var2, range_type) {
+        (Some(value_var), Type::List(element)) => {
+            variables.insert(iter_var.to_owned(), Type::Int);
+            variables.insert(value_var.to_owned(), (**element).clone());
+        }
+        (Some(value_var), Type::Map(key, value)) => {
+            variables.insert(iter_var.to_owned(), (**key).clone());
+            variables.insert(value_var.to_owned(), (**value).clone());
+        }
+        (None, Type::List(element)) => {
+            variables.insert(iter_var.to_owned(), (**element).clone());
+        }
+        (None, Type::Map(key, _)) => {
+            variables.insert(iter_var.to_owned(), (**key).clone());
+        }
+        (Some(value_var), _) => {
+            variables.insert(iter_var.to_owned(), Type::Dyn);
+            variables.insert(value_var.to_owned(), Type::Dyn);
+        }
+        (None, _) => {
+            variables.insert(iter_var.to_owned(), Type::Dyn);
+        }
+    }
+}
+
+fn infer_map_insert_type(
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
+    let [map, key, value] = args else {
+        return Type::Dyn;
+    };
+    let key_type = infer_type(key, container, variables, functions);
+    let value_type = infer_type(value, container, variables, functions);
+    match infer_type(map, container, variables, functions) {
+        Type::Map(existing_key, existing_value) => Type::Map(
+            Box::new(merge_map_insert_type(*existing_key, key_type)),
+            Box::new(merge_map_insert_type(*existing_value, value_type)),
+        ),
+        _ => Type::Map(Box::new(key_type), Box::new(value_type)),
+    }
+}
+
+fn merge_map_insert_type(existing: Type, inserted: Type) -> Type {
+    if existing == Type::Dyn {
+        inserted
+    } else {
+        unify_type(existing, inserted)
+    }
+}
+
 fn match_declared_type(
     expected: &Type,
     actual: &Type,
@@ -529,6 +850,9 @@ fn match_declared_type(
         (Type::Map(expected_key, expected_value), Type::Map(actual_key, actual_value)) => {
             match_declared_type(expected_key, actual_key, substitutions)
                 && match_declared_type(expected_value, actual_value, substitutions)
+        }
+        (Type::Type(expected), Type::Type(actual)) => {
+            match_declared_type(expected, actual, substitutions)
         }
         (Type::Wrapper(expected), Type::Wrapper(actual)) => {
             match_declared_type(expected, actual, substitutions)
@@ -567,6 +891,7 @@ fn instantiate_type(value: &Type, substitutions: &BTreeMap<String, Type>) -> Typ
             Box::new(instantiate_type(key, substitutions)),
             Box::new(instantiate_type(value, substitutions)),
         ),
+        Type::Type(inner) => Type::Type(Box::new(instantiate_type(inner, substitutions))),
         Type::Wrapper(inner) => Type::Wrapper(Box::new(instantiate_type(inner, substitutions))),
         Type::Abstract { name, parameters } => Type::Abstract {
             name: name.clone(),
@@ -609,7 +934,7 @@ fn infer_value_type(value: &Value) -> Type {
         Value::Ip(_) | Value::Cidr(_) => Type::Dyn,
         Value::Optional(Some(value)) => optional_type(infer_value_type(value)),
         Value::Optional(None) => optional_type(Type::TypeParam("_optional_none".to_owned())),
-        Value::Type(_) => Type::Dyn,
+        Value::Type(_) => Type::Type(Box::new(Type::Dyn)),
     }
 }
 
@@ -628,6 +953,14 @@ fn unify_type(left: Type, right: Type) -> Type {
             Box::new(unify_type(*left_key, *right_key)),
             Box::new(unify_type(*left_value, *right_value)),
         ),
+        (Type::Type(left), Type::Type(right)) => {
+            let inner = unify_type(*left, *right);
+            if inner == Type::Dyn {
+                Type::Dyn
+            } else {
+                Type::Type(Box::new(inner))
+            }
+        }
         (Type::Wrapper(left), Type::Wrapper(right)) => {
             let inner = unify_type(*left, *right);
             if inner == Type::Dyn {
@@ -721,47 +1054,189 @@ fn wrapper_inner_type(value: &Type) -> Option<&Type> {
     }
 }
 
+const CONFORMANCE_PROTO2_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto2.TestAllTypes";
+const CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE: &str =
+    "cel.expr.conformance.proto2.TestAllTypes.NestedMessage";
+const CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES: &str =
+    "cel.expr.conformance.proto2.NestedTestAllTypes";
+const CONFORMANCE_PROTO3_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto3.TestAllTypes";
+const CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE: &str =
+    "cel.expr.conformance.proto3.TestAllTypes.NestedMessage";
+const CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES: &str =
+    "cel.expr.conformance.proto3.NestedTestAllTypes";
+
 fn infer_select_type(target_type: &Type, field: &str) -> Type {
     match target_type {
-        Type::Message(type_name) if type_name == "cel.expr.conformance.proto3.TestAllTypes" => {
-            conformance_proto3_test_all_types_field_type(field)
+        Type::Message(type_name) if is_conformance_test_all_types(type_name) => {
+            conformance_test_all_types_field_type(type_name, field)
         }
-        Type::Message(type_name)
-            if matches!(
-                type_name.as_str(),
-                "cel.expr.conformance.proto2.TestAllTypes.NestedMessage"
-                    | "cel.expr.conformance.proto3.TestAllTypes.NestedMessage"
-            ) =>
-        {
+        Type::Message(type_name) if is_conformance_test_all_types_nested_message(type_name) => {
             conformance_test_all_types_nested_message_field_type(field)
+        }
+        Type::Message(type_name) if is_conformance_nested_test_all_types(type_name) => {
+            conformance_nested_test_all_types_field_type(type_name, field)
         }
         _ => Type::Dyn,
     }
 }
 
-fn conformance_proto3_test_all_types_field_type(field: &str) -> Type {
+fn is_conformance_test_all_types(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        CONFORMANCE_PROTO2_TEST_ALL_TYPES | CONFORMANCE_PROTO3_TEST_ALL_TYPES
+    )
+}
+
+fn is_conformance_test_all_types_nested_message(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE
+            | CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE
+    )
+}
+
+fn is_conformance_nested_test_all_types(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES | CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES
+    )
+}
+
+fn nested_message_type_name_for_test_all_types(type_name: &str) -> &'static str {
+    match type_name {
+        CONFORMANCE_PROTO2_TEST_ALL_TYPES => CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE,
+        CONFORMANCE_PROTO3_TEST_ALL_TYPES => CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE,
+        _ => unreachable!("checked TestAllTypes type name"),
+    }
+}
+
+fn nested_test_all_types_type_name_for_test_all_types(type_name: &str) -> &'static str {
+    match type_name {
+        CONFORMANCE_PROTO2_TEST_ALL_TYPES => CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES,
+        CONFORMANCE_PROTO3_TEST_ALL_TYPES => CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES,
+        _ => unreachable!("checked TestAllTypes type name"),
+    }
+}
+
+fn test_all_types_name_for_nested_test_all_types(type_name: &str) -> &'static str {
+    match type_name {
+        CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES => CONFORMANCE_PROTO2_TEST_ALL_TYPES,
+        CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES => CONFORMANCE_PROTO3_TEST_ALL_TYPES,
+        _ => unreachable!("checked NestedTestAllTypes type name"),
+    }
+}
+
+fn conformance_test_all_types_field_type(type_name: &str, field: &str) -> Type {
+    // Until the checker has a descriptor-backed type provider, this fixture
+    // table mirrors the stable `cel-spec` TestAllTypes schema. Keeping the
+    // table here lets checked conformance metadata progress without pretending
+    // these names are generally valid protobuf reflection.
     match field {
-        "single_int64" | "standalone_enum" => Type::Int,
-        "single_duration" => Type::WellKnown("duration".to_owned()),
-        "single_timestamp" => Type::WellKnown("timestamp".to_owned()),
-        "single_int64_wrapper" => Type::Wrapper(Box::new(Type::Int)),
-        "single_string_wrapper" => Type::Wrapper(Box::new(Type::String)),
-        "single_nested_message" | "standalone_message" => {
-            Type::Message("cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned())
+        "in" | "optional_bool" => Type::Bool,
+        "optional_string" => Type::String,
+        "standalone_enum" => Type::Int,
+        "standalone_message" => {
+            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
         }
-        "repeated_int64" | "repeated_nested_enum" => Type::List(Box::new(Type::Int)),
-        "repeated_nested_message" => Type::List(Box::new(Type::Message(
-            "cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned(),
-        ))),
-        "map_bool_int64" => Type::Map(Box::new(Type::Bool), Box::new(Type::Int)),
-        "map_int32_enum" => Type::Map(Box::new(Type::Int), Box::new(Type::Int)),
-        _ => Type::Dyn,
+        "oneof_type" => {
+            Type::Message(nested_test_all_types_type_name_for_test_all_types(type_name).to_owned())
+        }
+        "optional_null_value" => Type::Null,
+        _ => {
+            if let Some(value_kind) = field.strip_prefix("single_") {
+                conformance_test_all_types_value_type(type_name, value_kind)
+            } else if let Some(value_kind) = field.strip_prefix("repeated_") {
+                Type::List(Box::new(conformance_test_all_types_value_type(
+                    type_name, value_kind,
+                )))
+            } else if let Some(map_kind) = field.strip_prefix("map_") {
+                conformance_test_all_types_map_field_type(type_name, map_kind)
+            } else {
+                Type::Dyn
+            }
+        }
+    }
+}
+
+fn conformance_test_all_types_value_type(type_name: &str, value_kind: &str) -> Type {
+    match value_kind {
+        "any" => Type::WellKnown("any".to_owned()),
+        "duration" => Type::WellKnown("duration".to_owned()),
+        "timestamp" => Type::WellKnown("timestamp".to_owned()),
+        "struct" => Type::Map(Box::new(Type::String), Box::new(Type::Dyn)),
+        "value" => Type::Dyn,
+        "list_value" => Type::List(Box::new(Type::Dyn)),
+        "null_value" => Type::Null,
+        "field_mask" => Type::List(Box::new(Type::String)),
+        "empty" => Type::Message("google.protobuf.Empty".to_owned()),
+        "nested_message" => {
+            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
+        }
+        "nested_enum" | "enum" => Type::Int,
+        "nested_type" => {
+            Type::Message(nested_test_all_types_type_name_for_test_all_types(type_name).to_owned())
+        }
+        "message" => {
+            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
+        }
+        _ => value_kind
+            .strip_suffix("_wrapper")
+            .and_then(conformance_test_all_types_scalar_type)
+            .map(|wrapped| Type::Wrapper(Box::new(wrapped)))
+            .or_else(|| conformance_test_all_types_scalar_type(value_kind))
+            .unwrap_or(Type::Dyn),
+    }
+}
+
+fn conformance_test_all_types_map_field_type(type_name: &str, map_kind: &str) -> Type {
+    for (key_kind, key_type) in [
+        ("bool", Type::Bool),
+        ("int32", Type::Int),
+        ("int64", Type::Int),
+        ("uint32", Type::Uint),
+        ("uint64", Type::Uint),
+        ("string", Type::String),
+    ] {
+        let Some(value_kind) = map_kind.strip_prefix(key_kind) else {
+            continue;
+        };
+        let Some(value_kind) = value_kind.strip_prefix('_') else {
+            continue;
+        };
+        return Type::Map(
+            Box::new(key_type),
+            Box::new(conformance_test_all_types_value_type(type_name, value_kind)),
+        );
+    }
+
+    Type::Dyn
+}
+
+fn conformance_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
+    match value_kind {
+        "int32" | "int64" | "sint32" | "sint64" | "sfixed32" | "sfixed64" => Some(Type::Int),
+        "uint32" | "uint64" | "fixed32" | "fixed64" => Some(Type::Uint),
+        "float" | "double" => Some(Type::Double),
+        "bool" => Some(Type::Bool),
+        "string" | "string_piece" | "cord" => Some(Type::String),
+        "bytes" => Some(Type::Bytes),
+        _ => None,
     }
 }
 
 fn conformance_test_all_types_nested_message_field_type(field: &str) -> Type {
     match field {
         "bb" => Type::Int,
+        _ => Type::Dyn,
+    }
+}
+
+fn conformance_nested_test_all_types_field_type(type_name: &str, field: &str) -> Type {
+    match field {
+        "child" => Type::Message(type_name.to_owned()),
+        "payload" => {
+            Type::Message(test_all_types_name_for_nested_test_all_types(type_name).to_owned())
+        }
         _ => Type::Dyn,
     }
 }
@@ -796,6 +1271,7 @@ fn finalize_inferred_type(value: Type) -> Type {
             Box::new(finalize_inferred_type(*key)),
             Box::new(finalize_inferred_type(*value)),
         ),
+        Type::Type(inner) => Type::Type(Box::new(finalize_inferred_type(*inner))),
         Type::Wrapper(inner) => Type::Wrapper(Box::new(finalize_inferred_type(*inner))),
         Type::Abstract { name, parameters } => Type::Abstract {
             name,
@@ -814,9 +1290,29 @@ pub struct ParsedAst {
 }
 
 impl ParsedAst {
+    /// Builds a parsed AST from source metadata and a native expression tree.
+    ///
+    /// The source text is retained only for diagnostics and compatibility
+    /// metadata; evaluation uses the supplied expression tree.
+    pub fn from_expr(source: impl Into<String>, expr: Expr) -> Self {
+        Self {
+            source: source.into(),
+            expr,
+        }
+    }
+
     /// Returns the source text that produced this parsed AST.
     pub fn source(&self) -> &str {
         &self.source
+    }
+
+    /// Returns the parsed expression tree.
+    ///
+    /// The tree is exposed so compatibility layers can translate the native
+    /// parse result into canonical CEL protobuf ASTs while the evaluator still
+    /// uses the same Rust-native representation internally.
+    pub fn expr(&self) -> &Expr {
+        &self.expr
     }
 }
 
@@ -909,6 +1405,8 @@ pub enum Type {
     Map(Box<Type>, Box<Type>),
     /// CEL null type.
     Null,
+    /// CEL type value with the target type carried by checked AST metadata.
+    Type(Box<Type>),
     /// CEL protobuf wrapper type, represented by its wrapped primitive type.
     Wrapper(Box<Type>),
     /// CEL well-known protobuf type, represented by CEL's canonical

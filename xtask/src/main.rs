@@ -26,6 +26,7 @@ fn conformance_audit() -> ExitCode {
             for (status, count) in &report.status_counts {
                 println!("  {status:?}: {count}");
             }
+            println!("  empty_corpus_files: {}", report.empty_corpus_files.len());
             println!(
                 "  missing_manifest_entries: {}",
                 report.missing_manifest_entries.len()

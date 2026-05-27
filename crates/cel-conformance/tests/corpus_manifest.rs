@@ -30,6 +30,36 @@ fn manifest_loads_all_upstream_cases() {
 }
 
 #[test]
+fn corpus_tracks_zero_case_upstream_files() {
+    let root = workspace_root();
+    let corpus = load_corpus(&root).expect("corpus loads");
+    let unknowns = corpus
+        .test_files
+        .iter()
+        .find(|file| file.name == "unknowns")
+        .expect("unknowns.textproto remains part of the upstream simple corpus");
+
+    assert_eq!(
+        unknowns.source.to_string_lossy(),
+        "third_party/cel-spec/tests/simple/testdata/unknowns.textproto"
+    );
+    assert!(
+        unknowns.sections.is_empty(),
+        "the current cel-spec unknowns file is intentionally a zero-case file"
+    );
+
+    let audit = audit_workspace(&root).expect("audit runs");
+    assert_eq!(
+        audit.empty_corpus_files,
+        vec!["third_party/cel-spec/tests/simple/testdata/unknowns.textproto"]
+    );
+    assert!(
+        !audit.has_errors(),
+        "zero-case upstream files should be reported without failing the manifest audit"
+    );
+}
+
+#[test]
 fn manifest_entries_are_reasoned_and_sourced() {
     let root = workspace_root();
     let manifest = load_manifest(&root).expect("manifest loads");
