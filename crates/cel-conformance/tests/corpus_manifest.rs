@@ -98,6 +98,12 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/expression_input_dependency_chain"),
+        "mined suite-format cases should include expression-valued input dependency chains"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

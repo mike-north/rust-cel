@@ -1117,7 +1117,7 @@ fn suite_bindings_from_proto(
     let mut bindings = BTreeMap::new();
     let unknown_bindings = BTreeMap::new();
     let mut unsupported = Vec::new();
-    let mut expression_inputs = Vec::<(String, String)>::new();
+    let mut expression_inputs = BTreeMap::<String, String>::new();
 
     for (name, input_value) in input {
         match input_value.kind.as_ref() {
@@ -1129,19 +1129,34 @@ fn suite_bindings_from_proto(
                 }
             }
             Some(pb::suite::input_value::Kind::Expr(expr)) => {
-                expression_inputs.push((name.clone(), expr.clone()));
+                expression_inputs.insert(name.clone(), expr.clone());
             }
             None => unsupported.push(name.clone()),
         }
     }
 
-    expression_inputs.sort_by(|left, right| left.0.cmp(&right.0));
-    for (name, expr) in expression_inputs {
-        match evaluate_suite_expr(&expr, &bindings, container, type_env, enum_mode) {
-            Some(value) => {
-                bindings.insert(name, value);
+    // suite.proto evaluates expression-valued inputs in the same runtime
+    // environment as the test expression. Protobuf maps do not preserve source
+    // order, so resolve these bindings to a fixed point instead of relying on
+    // input iteration order for dependency chains like a = b + 1, b = x + 1.
+    while !expression_inputs.is_empty() {
+        let mut resolved_names = Vec::new();
+        for (name, expr) in &expression_inputs {
+            if let Some(value) =
+                evaluate_suite_expr(expr, &bindings, container, type_env, enum_mode)
+            {
+                bindings.insert(name.clone(), value);
+                resolved_names.push(name.clone());
             }
-            None => unsupported.push(name),
+        }
+
+        if resolved_names.is_empty() {
+            unsupported.extend(expression_inputs.into_keys());
+            break;
+        }
+
+        for name in resolved_names {
+            expression_inputs.remove(&name);
         }
     }
 
@@ -4249,6 +4264,23 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "expression_input_dependency_chain"
+    expr: "a"
+    input {
+      key: "x"
+      value { value { int64_value: 3 } }
+    }
+    input {
+      key: "a"
+      value { expr: "b + 3" }
+    }
+    input {
+      key: "b"
+      value { expr: "x + 4" }
+    }
+    output { result_value { int64_value: 10 } }
+  }
 }
 "#,
         )
@@ -4260,7 +4292,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 25);
+        assert_eq!(file.sections[0].tests.len(), 26);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4565,6 +4597,14 @@ sections {
                 "env.stdlib.exclude_macros".to_owned(),
                 "env.stdlib.include_functions".to_owned(),
             ]
+        );
+
+        let expression_chain = &file.sections[0].tests[25];
+        assert_eq!(expression_chain.bindings["a"], Value::Int(10));
+        assert_eq!(expression_chain.bindings["b"], Value::Int(7));
+        assert!(
+            expression_chain.unsupported_bindings.is_empty(),
+            "suite expression-valued inputs should resolve dependency chains deterministically"
         );
 
         let _ = std::fs::remove_dir_all(root);

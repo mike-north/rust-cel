@@ -177,6 +177,39 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "expression_input_dependency_chain"
+    description: "suite.proto expression-valued inputs are evaluated in the same test environment, so dependency chains must resolve deterministically independent of map ordering."
+    expr: "a"
+    env {
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+      declarations {
+        name: "a"
+        ident { type { primitive: INT64 } }
+      }
+      declarations {
+        name: "b"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "x"
+      value { value { int64_value: 3 } }
+    }
+    input {
+      key: "a"
+      value { expr: "b + 3" }
+    }
+    input {
+      key: "b"
+      value { expr: "x + 4" }
+    }
+    output { result_value { int64_value: 10 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

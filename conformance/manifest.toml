@@ -16548,6 +16548,13 @@ features = ["suite_format", "checker"]
 reason = "Exercises deprecated env_config.proto disable_standard_cel_declarations metadata as no-stdlib checker behavior with an explicit identifier declaration."
 
 [[case]]
+id = "mined_reference/suite_semantics/expression_input_dependency_chain"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto expression-valued input dependency resolution with deterministic bindings evaluated in the same runtime environment."
+
+[[case]]
 id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
