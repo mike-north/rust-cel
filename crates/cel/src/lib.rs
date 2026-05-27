@@ -362,14 +362,8 @@ fn infer_type(
         {
             optional_type(infer_type(&args[0], container, variables, functions))
         }
-        Expr::ReceiverCall { target, name, .. } => {
-            match (
-                infer_type(target, container, variables, functions),
-                name.as_str(),
-            ) {
-                (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
-                _ => Type::Dyn,
-            }
+        Expr::ReceiverCall { target, name, args } => {
+            infer_receiver_call_type(target, name, args, container, variables, functions)
         }
         Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
         Expr::Call { name, args } if name == "optional.none" && args.is_empty() => {
@@ -444,6 +438,70 @@ fn infer_declared_call_type(
     }
 
     (!matched_results.is_empty()).then(|| infer_homogeneous_type(matched_results))
+}
+
+fn infer_receiver_call_type(
+    target: &Expr,
+    name: &str,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
+    let target_type = infer_type(target, container, variables, functions);
+    match (&target_type, name) {
+        (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
+        (_, "map") => infer_map_macro_type(&target_type, args, container, variables, functions),
+        _ => Type::Dyn,
+    }
+}
+
+fn infer_map_macro_type(
+    target_type: &Type,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
+    let (var, transform) = match args {
+        [var, transform] => (var, transform),
+        [var, _predicate, transform] => (var, transform),
+        _ => return Type::Dyn,
+    };
+    let Some(var) = macro_variable_name(var) else {
+        return Type::Dyn;
+    };
+    let Some(iteration_type) = single_var_iteration_type(target_type) else {
+        return Type::Dyn;
+    };
+
+    // CEL receiver `map` introduces a lexical iteration variable scoped only
+    // to the predicate/transform expression. Clone the current declaration
+    // map so the surrounding environment stays unchanged.
+    let mut scoped_variables = variables.clone();
+    scoped_variables.insert(var.to_owned(), iteration_type);
+    Type::List(Box::new(infer_type(
+        transform,
+        container,
+        &scoped_variables,
+        functions,
+    )))
+}
+
+fn macro_variable_name(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Ident(name) => Some(name),
+        _ => None,
+    }
+}
+
+fn single_var_iteration_type(target_type: &Type) -> Option<Type> {
+    match target_type {
+        Type::List(element) => Some((**element).clone()),
+        // CEL map/filter macros with one variable iterate over map keys.
+        Type::Map(key, _) => Some((**key).clone()),
+        _ => None,
+    }
 }
 
 fn match_declared_type(
@@ -668,6 +726,15 @@ fn infer_select_type(target_type: &Type, field: &str) -> Type {
         Type::Message(type_name) if type_name == "cel.expr.conformance.proto3.TestAllTypes" => {
             conformance_proto3_test_all_types_field_type(field)
         }
+        Type::Message(type_name)
+            if matches!(
+                type_name.as_str(),
+                "cel.expr.conformance.proto2.TestAllTypes.NestedMessage"
+                    | "cel.expr.conformance.proto3.TestAllTypes.NestedMessage"
+            ) =>
+        {
+            conformance_test_all_types_nested_message_field_type(field)
+        }
         _ => Type::Dyn,
     }
 }
@@ -679,9 +746,22 @@ fn conformance_proto3_test_all_types_field_type(field: &str) -> Type {
         "single_timestamp" => Type::WellKnown("timestamp".to_owned()),
         "single_int64_wrapper" => Type::Wrapper(Box::new(Type::Int)),
         "single_string_wrapper" => Type::Wrapper(Box::new(Type::String)),
+        "single_nested_message" | "standalone_message" => {
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned())
+        }
         "repeated_int64" | "repeated_nested_enum" => Type::List(Box::new(Type::Int)),
+        "repeated_nested_message" => Type::List(Box::new(Type::Message(
+            "cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned(),
+        ))),
         "map_bool_int64" => Type::Map(Box::new(Type::Bool), Box::new(Type::Int)),
         "map_int32_enum" => Type::Map(Box::new(Type::Int), Box::new(Type::Int)),
+        _ => Type::Dyn,
+    }
+}
+
+fn conformance_test_all_types_nested_message_field_type(field: &str) -> Type {
+    match field {
+        "bb" => Type::Int,
         _ => Type::Dyn,
     }
 }

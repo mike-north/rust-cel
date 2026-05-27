@@ -1243,6 +1243,41 @@ fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
 }
 
 #[test]
+fn checks_cel_spec_type_deduction_nested_message_aliasing() {
+    let env = Env::builder()
+        .with_variable(
+            "msg",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let nested_message =
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned());
+
+    // cel-spec type_deduction.flexible_type_parameter_assignment requires
+    // comprehension variables and list-add overloads to preserve the nested
+    // message element type long enough for the `bb` field to check as int.
+    assert_eq!(
+        checked_type("msg.repeated_nested_message"),
+        Type::List(Box::new(nested_message.clone()))
+    );
+    assert_eq!(checked_type("msg.repeated_nested_message[0].bb"), Type::Int);
+    assert_eq!(
+        checked_type("msg.repeated_nested_message.map(x, x).map(y, y.bb)"),
+        Type::List(Box::new(Type::Int))
+    );
+    assert_eq!(
+        checked_type("([] + msg.repeated_nested_message + [])[0].bb"),
+        Type::Int
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_declared_function_result_types() {
     let tuple_type = |parameters: Vec<Type>| Type::Abstract {
         name: "tuple".to_owned(),

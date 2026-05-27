@@ -1,4 +1,1 @@
 case_id	source	features	probe_status	detail
-plumbing/eval_results/error_result	third_party/cel-spec/tests/simple/testdata/plumbing.textproto	plumbing	parse_or_syntax_gap	expected eval error but got expected messages ["foo"], got "divide by zero; division by zero"
-type_deductions/flexible_type_parameter_assignment/comprehension_type_var_aliasing	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	typed result mismatch: expected type "list<int>", got "dyn"
-type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	typed result mismatch: expected type "int", got "dyn"

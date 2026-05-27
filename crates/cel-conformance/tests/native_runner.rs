@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2451
+        2454
     );
 
     for case_id in [
@@ -36,6 +36,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "enums/strong_proto2/convert_string",
         "enums/strong_proto3/select_neg",
         "enums/strong_proto3/convert_unnamed_to_int",
+        "plumbing/eval_results/error_result",
         "block_ext/basic/adjacent_macros",
         "block_ext/basic/call",
         "block_ext/basic/inclusion_list",
@@ -1731,9 +1732,11 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "type_deductions/indexing/map",
         "type_deductions/functions/function_result_type",
         "type_deductions/functions/nested_calls",
+        "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_aliasing",
         "type_deductions/flexible_type_parameter_assignment/list_parameter",
         "type_deductions/flexible_type_parameter_assignment/list_parameter_order_independent",
         "type_deductions/flexible_type_parameter_assignment/list_parameters_do_not_unify",
+        "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing",
         "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion",
         "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion_2",
         "type_deductions/flexible_type_parameter_assignment/optional_in_ternary",

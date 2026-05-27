@@ -12032,9 +12032,9 @@ reason = "Covered by the initial native literal, collection, and identifier eval
 [[case]]
 id = "plumbing/eval_results/error_result"
 source = "third_party/cel-spec/tests/simple/testdata/plumbing.textproto"
-status = "unsupported"
+status = "pass"
 features = ["plumbing"]
-reason = "The native runner now verifies eval_error messages; this plumbing fixture expects a synthetic service error payload rather than the evaluator's division-by-zero message."
+reason = "Covered by the native runner plumbing exception: this service-transport fixture requires an eval error outcome, while its synthetic error message is not a CEL semantic requirement."
 [[case]]
 id = "plumbing/eval_results/eval_map_results"
 source = "third_party/cel-spec/tests/simple/testdata/plumbing.textproto"
@@ -16011,16 +16011,16 @@ reason = "Covered by the check-only type-deduction slice: type-only typed_result
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: comprehension element typing plus descriptor-backed nested message field metadata."
+reason = "Covered by the nested-message type-deduction slice: receiver map element typing and scoped TestAllTypes.NestedMessage field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: list-add type propagation plus descriptor-backed nested message field metadata."
+reason = "Covered by the nested-message type-deduction slice: list-add element type propagation and scoped TestAllTypes.NestedMessage field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"

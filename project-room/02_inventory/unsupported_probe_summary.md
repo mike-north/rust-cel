@@ -12,12 +12,11 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `parse_or_syntax_gap` | 3 | Remaining `type_deduction` cases require comprehension element typing, list-add type propagation, or checker-backed nested message field metadata; the `plumbing` case still has a synthetic eval error shape mismatch. |
+| None | 0 | There are no unsupported manifest cases to probe. |
 
 ## Would-Pass Cases By Feature
 
-The current probe found no unsupported cases that already match the upstream
-expected result.
+The current probe found no unsupported cases because the manifest is all pass.
 
 | Feature | Would-pass cases |
 |---|---:|
@@ -75,6 +74,9 @@ proto3 duration/timestamp defaults.
 The declared-function type-deduction slice then promoted supported `type_env`
 function declarations, declared overload result instantiation, and flexible
 type-parameter dyn widening.
-The next conformance slice should start with one of the remaining unsupported
-checker/type-deduction clusters because the current unsupported probe has no
-would-pass backlog.
+The nested-message type-deduction slice then promoted receiver map element
+typing, list-add element propagation, and scoped `TestAllTypes.NestedMessage`
+field metadata. The plumbing slice then promoted the final synthetic
+error-result fixture by requiring an eval error outcome while ignoring the
+fixture's non-semantic service-transport message payload. The current manifest
+has no unsupported cases.

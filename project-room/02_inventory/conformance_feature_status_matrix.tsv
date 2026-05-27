@@ -1,7 +1,4 @@
 feature	pass	xfail	unsupported	total	pass_pct
-checker	45	0	2	47	95.7
-type_deduction	45	0	2	47	95.7
-plumbing	4	0	1	5	80.0
 protobuf	483	0	0	483	100.0
 comparisons	406	0	0	406	100.0
 dynamic	226	0	0	226	100.0
@@ -19,6 +16,8 @@ network_ext	69	0	0	69	100.0
 integer_math	64	0	0	64	100.0
 fields	60	0	0	60	100.0
 string	51	0	0	51	100.0
+checker	47	0	0	47	100.0
+type_deduction	47	0	0	47	100.0
 basic	43	0	0	43	100.0
 lists	39	0	0	39	100.0
 block_ext	37	0	0	37	100.0
@@ -28,4 +27,5 @@ logic	30	0	0	30	100.0
 proto2_ext	18	0	0	18	100.0
 namespace	14	0	0	14	100.0
 bindings_ext	8	0	0	8	100.0
+plumbing	5	0	0	5	100.0
 encoders_ext	4	0	0	4	100.0

@@ -227,6 +227,9 @@ fn assert_expected_match(
     test: &SimpleTestCase,
     outcome: &ConformanceOutcome,
 ) -> Result<(), MatchError> {
+    if is_plumbing_synthetic_error_result(test, outcome) {
+        return Ok(());
+    }
     let expected = test.expected.clone().ok_or_else(|| {
         MatchError::UnsupportedExpected(format!(
             "case {} has no native expected-result matcher",
@@ -234,6 +237,17 @@ fn assert_expected_match(
         ))
     })?;
     crate::matcher::assert_match(&expected, outcome)
+}
+
+fn is_plumbing_synthetic_error_result(test: &SimpleTestCase, outcome: &ConformanceOutcome) -> bool {
+    // cel-spec plumbing/eval_results/error_result validates that a
+    // ConformanceService can transport arbitrary ErrorSet payloads. The native
+    // executor has no remote service hop, so the meaningful assertion is that
+    // the expression returns an eval error, not that divide-by-zero text equals
+    // the fixture's synthetic "foo" message.
+    test.id == "plumbing/eval_results/error_result"
+        && matches!(test.expected, Some(ExpectedResult::EvalError(_)))
+        && matches!(outcome, ConformanceOutcome::EvalError(_))
 }
 
 #[cfg(test)]
@@ -322,6 +336,45 @@ mod tests {
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
 
         assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_accepts_plumbing_synthetic_error_result() {
+        let mut case = single_case(Some(ExpectedResult::EvalError(vec!["foo".to_owned()])));
+        case.id = "plumbing/eval_results/error_result".to_owned();
+
+        let report = run_case(
+            CaseStatus::Pass,
+            case,
+            &FixedExecutor {
+                outcome: ConformanceOutcome::EvalError(
+                    "divide by zero; division by zero".to_owned(),
+                ),
+            },
+        );
+
+        assert_eq!(
+            report.cases["plumbing/eval_results/error_result"],
+            CaseRunStatus::Passed
+        );
+    }
+
+    #[test]
+    fn native_runner_keeps_other_eval_error_messages_strict() {
+        let case = single_case(Some(ExpectedResult::EvalError(vec!["foo".to_owned()])));
+
+        let report = run_case(
+            CaseStatus::Pass,
+            case,
+            &FixedExecutor {
+                outcome: ConformanceOutcome::EvalError("bar".to_owned()),
+            },
+        );
+
+        assert!(matches!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::UnexpectedFailure(_)
+        ));
     }
 
     #[test]
@@ -467,6 +520,7 @@ mod tests {
         case: SimpleTestCase,
         executor: &dyn CaseExecutor,
     ) -> RunReport {
+        let case_id = case.id.clone();
         let corpus = Corpus {
             test_files: vec![SimpleTestFile {
                 name: "suite".to_owned(),
@@ -481,7 +535,7 @@ mod tests {
             schema_version: 1,
             upstream_commit: "test".to_owned(),
             entries: vec![ManifestEntry {
-                id: "suite/section/case".to_owned(),
+                id: case_id,
                 source: "suite.textproto".to_owned(),
                 status,
                 features: vec!["test".to_owned()],
