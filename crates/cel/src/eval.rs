@@ -760,6 +760,9 @@ fn eval_message(
         match eval_outcome(value_expr, context) {
             EvalResult::Value(value) if optional => match optional_parts(value) {
                 Some(Some(value)) => {
+                    if let Err(error) = ensure_unique_message_field(&evaluated, field) {
+                        return EvalResult::Error(error);
+                    }
                     match adapt_conformance_message_field_value(
                         &type_name,
                         field,
@@ -781,6 +784,9 @@ fn eval_message(
                 }
             },
             EvalResult::Value(value) => {
+                if let Err(error) = ensure_unique_message_field(&evaluated, field) {
+                    return EvalResult::Error(error);
+                }
                 match adapt_conformance_message_field_value(
                     &type_name,
                     field,
@@ -811,6 +817,16 @@ fn eval_message(
             }
         }
     }
+}
+
+fn ensure_unique_message_field(fields: &[(String, Value)], field: &str) -> Result<()> {
+    // CEL aggregate literals reject duplicate message field names. Optional
+    // message fields that evaluate to optional.none() are skipped before this
+    // check because they do not initialize a field.
+    if fields.iter().any(|(existing, _)| existing == field) {
+        return Err(ErrorSet::eval(format!("duplicate message field: {field}")));
+    }
+    Ok(())
 }
 
 fn eval_well_known_internal_field_select(

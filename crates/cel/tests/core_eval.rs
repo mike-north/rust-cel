@@ -1856,6 +1856,19 @@ fn map_literals_reject_invalid_and_duplicate_keys() {
 }
 
 #[test]
+fn message_literals_reject_duplicate_field_names() {
+    let env = Env::default();
+
+    // CEL's aggregate literal rules reject duplicate message field names, just
+    // as map literals reject duplicate keys.
+    let error = eval_error(&env, "TestAllTypes{single_int64: 1, single_int64: 2}");
+    assert!(
+        error.contains("duplicate message field"),
+        "expected duplicate field error, got {error:?}"
+    );
+}
+
+#[test]
 fn evals_equality_comparisons_indexing_and_size() {
     let env = Env::default();
 

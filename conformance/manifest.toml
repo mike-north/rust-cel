@@ -17106,3 +17106,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed unsigned varint decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_literal_rejects_duplicate_field_names"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "protobuf"]
+reason = "Exercises CEL aggregate literal rejection for duplicate message field names."

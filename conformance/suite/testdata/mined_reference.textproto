@@ -2575,4 +2575,17 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "message_literal_rejects_duplicate_field_names"
+    description: "CEL aggregate literal rules reject duplicate message field names."
+    expr: "TestAllTypes{single_int64: 1, single_int64: 2}"
+    env { container: "cel.expr.conformance.proto3" }
+    output {
+      eval_error {
+        errors {
+          message: "duplicate message field"
+        }
+      }
+    }
+  }
 }

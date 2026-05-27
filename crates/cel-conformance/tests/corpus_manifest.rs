@@ -306,6 +306,12 @@ fn suite_format_cases_are_manifest_audited() {
             "mined suite-format cases should cover descriptor-backed runtime message values with {case_id}"
         );
     }
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/message_literal_rejects_duplicate_field_names"
+        }),
+        "mined suite-format cases should include aggregate literal duplicate-field rejection"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(
