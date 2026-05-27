@@ -230,10 +230,20 @@ pub struct DescriptorField {
     pub name: String,
     /// CEL type derived from the protobuf field descriptor.
     pub ty: Type,
+    /// Original protobuf field kind used for wire-format decoding decisions.
+    pub proto_type: field_descriptor_proto::Type,
 }
 
 type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
 type DescriptorFieldsByNumber = BTreeMap<String, BTreeMap<i32, DescriptorField>>;
+
+// Shared descriptor state for the binary Any bridge. Keeping it together makes
+// recursive message and map decoding use the same fail-closed descriptor view.
+struct DescriptorWireContext<'a> {
+    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &'a BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    enum_mode: EnumValueMode,
+}
 
 /// Parsed suite validator metadata from `env.validators`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -701,11 +711,13 @@ fn descriptor_message_fields_by_number(
         .field
         .iter()
         .map(|field| {
+            let proto_type = field.type_.as_ref()?.enum_value_or_default();
             Some((
                 field.number?,
                 DescriptorField {
                     name: field.name().to_owned(),
                     ty: descriptor_field_cel_type(field, full_name, map_entry_types)?,
+                    proto_type,
                 },
             ))
         })
@@ -2321,6 +2333,11 @@ fn parse_descriptor_backed_wire_object(
     let fields_by_number = message_fields_by_number.get(type_name)?;
     let mut index = 0usize;
     let mut fields = Vec::new();
+    let context = DescriptorWireContext {
+        message_fields,
+        message_fields_by_number,
+        enum_mode,
+    };
 
     while index < bytes.len() {
         let key = read_varint(bytes, &mut index)?;
@@ -2332,12 +2349,11 @@ fn parse_descriptor_backed_wire_object(
         };
         let value = parse_descriptor_backed_wire_field(
             &field.ty,
+            Some(field.proto_type),
             wire_type,
             bytes,
             &mut index,
-            message_fields,
-            message_fields_by_number,
-            enum_mode,
+            &context,
         )?;
         push_descriptor_backed_object_field(&mut fields, field.name.clone(), value, &field.ty);
     }
@@ -2347,12 +2363,11 @@ fn parse_descriptor_backed_wire_object(
 
 fn parse_descriptor_backed_wire_field(
     field_type: &Type,
+    proto_type: Option<field_descriptor_proto::Type>,
     wire_type: u64,
     bytes: &[u8],
     index: &mut usize,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
-    enum_mode: EnumValueMode,
+    context: &DescriptorWireContext<'_>,
 ) -> Option<Value> {
     match field_type {
         Type::Map(key_type, value_type) => {
@@ -2360,14 +2375,7 @@ fn parse_descriptor_backed_wire_field(
                 return None;
             }
             let entry = read_length_delimited_field(bytes, index)?;
-            parse_descriptor_backed_wire_map_entry(
-                entry,
-                key_type,
-                value_type,
-                message_fields,
-                message_fields_by_number,
-                enum_mode,
-            )
+            parse_descriptor_backed_wire_map_entry(entry, key_type, value_type, context)
         }
         Type::Message(type_name) => {
             if wire_type != 2 {
@@ -2379,44 +2387,71 @@ fn parse_descriptor_backed_wire_field(
                 fields: parse_descriptor_backed_wire_object(
                     type_name,
                     message,
-                    message_fields,
-                    message_fields_by_number,
-                    enum_mode,
+                    context.message_fields,
+                    context.message_fields_by_number,
+                    context.enum_mode,
                 )?,
             })
         }
         Type::List(element_type) => {
-            if wire_type == 2 && descriptor_backed_wire_type_is_packable(element_type) {
-                return parse_descriptor_backed_packed_wire_list(element_type, bytes, index);
+            if wire_type == 2 && descriptor_backed_wire_type_is_packable(element_type, proto_type) {
+                return parse_descriptor_backed_packed_wire_list(
+                    element_type,
+                    proto_type,
+                    bytes,
+                    index,
+                );
             }
             let value = parse_descriptor_backed_wire_field(
                 element_type,
+                proto_type,
                 wire_type,
                 bytes,
                 index,
-                message_fields,
-                message_fields_by_number,
-                enum_mode,
+                context,
             )?;
             Some(Value::List(vec![value]))
         }
-        _ => parse_descriptor_backed_wire_scalar(field_type, wire_type, bytes, index),
+        _ => parse_descriptor_backed_wire_scalar(field_type, proto_type, wire_type, bytes, index),
     }
 }
 
-fn descriptor_backed_wire_type_is_packable(field_type: &Type) -> bool {
-    // The suite bridge currently preserves CEL types, not exact protobuf
-    // scalar kinds. Support packed varint-compatible fields and fail closed for
-    // fixed-width packed fields until descriptor metadata carries wire kinds.
+fn descriptor_backed_wire_type_is_packable(
+    field_type: &Type,
+    proto_type: Option<field_descriptor_proto::Type>,
+) -> bool {
+    // Packed repeated decoding must use the protobuf scalar kind rather than
+    // the CEL type: fixed32/fixed64 share CEL uint but use fixed-width wire data.
+    if let Some(proto_type) = proto_type {
+        return matches!(
+            proto_type,
+            field_descriptor_proto::Type::TYPE_DOUBLE
+                | field_descriptor_proto::Type::TYPE_FLOAT
+                | field_descriptor_proto::Type::TYPE_INT64
+                | field_descriptor_proto::Type::TYPE_UINT64
+                | field_descriptor_proto::Type::TYPE_INT32
+                | field_descriptor_proto::Type::TYPE_FIXED64
+                | field_descriptor_proto::Type::TYPE_FIXED32
+                | field_descriptor_proto::Type::TYPE_BOOL
+                | field_descriptor_proto::Type::TYPE_UINT32
+                | field_descriptor_proto::Type::TYPE_ENUM
+                | field_descriptor_proto::Type::TYPE_SFIXED32
+                | field_descriptor_proto::Type::TYPE_SFIXED64
+                | field_descriptor_proto::Type::TYPE_SINT32
+                | field_descriptor_proto::Type::TYPE_SINT64
+        );
+    }
+
     match field_type {
-        Type::Bool | Type::Int | Type::Uint | Type::Null => true,
-        Type::Wrapper(inner) => descriptor_backed_wire_type_is_packable(inner),
+        Type::Bool | Type::Int | Type::Uint | Type::Double | Type::Null => true,
+        Type::Wrapper(inner) => descriptor_backed_wire_type_is_packable(inner, None),
         _ => false,
     }
 }
 
 fn parse_descriptor_backed_packed_wire_list(
     element_type: &Type,
+    proto_type: Option<field_descriptor_proto::Type>,
     bytes: &[u8],
     index: &mut usize,
 ) -> Option<Value> {
@@ -2427,6 +2462,7 @@ fn parse_descriptor_backed_packed_wire_list(
     while packed_index < packed.len() {
         values.push(parse_descriptor_backed_packed_wire_scalar(
             element_type,
+            proto_type,
             packed,
             &mut packed_index,
         )?);
@@ -2437,25 +2473,63 @@ fn parse_descriptor_backed_packed_wire_list(
 
 fn parse_descriptor_backed_packed_wire_scalar(
     element_type: &Type,
+    proto_type: Option<field_descriptor_proto::Type>,
     bytes: &[u8],
     index: &mut usize,
 ) -> Option<Value> {
+    if let Some(proto_type) = proto_type {
+        let wire_type = descriptor_backed_packed_scalar_wire_type(proto_type)?;
+        return parse_descriptor_backed_wire_scalar(
+            element_type,
+            Some(proto_type),
+            wire_type,
+            bytes,
+            index,
+        );
+    }
+
     match element_type {
         Type::Bool | Type::Int | Type::Uint | Type::Null => {
-            parse_descriptor_backed_wire_scalar(element_type, 0, bytes, index)
+            parse_descriptor_backed_wire_scalar(element_type, None, 0, bytes, index)
         }
-        Type::Wrapper(inner) => parse_descriptor_backed_packed_wire_scalar(inner, bytes, index),
+        Type::Double => parse_descriptor_backed_wire_scalar(element_type, None, 1, bytes, index),
+        Type::Wrapper(inner) => {
+            parse_descriptor_backed_packed_wire_scalar(inner, proto_type, bytes, index)
+        }
         _ => None,
     }
+}
+
+fn descriptor_backed_packed_scalar_wire_type(
+    proto_type: field_descriptor_proto::Type,
+) -> Option<u64> {
+    Some(match proto_type {
+        field_descriptor_proto::Type::TYPE_DOUBLE
+        | field_descriptor_proto::Type::TYPE_FIXED64
+        | field_descriptor_proto::Type::TYPE_SFIXED64 => 1,
+        field_descriptor_proto::Type::TYPE_FLOAT
+        | field_descriptor_proto::Type::TYPE_FIXED32
+        | field_descriptor_proto::Type::TYPE_SFIXED32 => 5,
+        field_descriptor_proto::Type::TYPE_INT64
+        | field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_BOOL
+        | field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_ENUM
+        | field_descriptor_proto::Type::TYPE_SINT32
+        | field_descriptor_proto::Type::TYPE_SINT64 => 0,
+        field_descriptor_proto::Type::TYPE_STRING
+        | field_descriptor_proto::Type::TYPE_GROUP
+        | field_descriptor_proto::Type::TYPE_MESSAGE
+        | field_descriptor_proto::Type::TYPE_BYTES => return None,
+    })
 }
 
 fn parse_descriptor_backed_wire_map_entry(
     bytes: &[u8],
     key_type: &Type,
     value_type: &Type,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
-    enum_mode: EnumValueMode,
+    context: &DescriptorWireContext<'_>,
 ) -> Option<Value> {
     let mut index = 0usize;
     let mut key = None;
@@ -2468,24 +2542,12 @@ fn parse_descriptor_backed_wire_map_entry(
         match field_number {
             1 => {
                 key = Some(parse_descriptor_backed_wire_field(
-                    key_type,
-                    wire_type,
-                    bytes,
-                    &mut index,
-                    message_fields,
-                    message_fields_by_number,
-                    enum_mode,
+                    key_type, None, wire_type, bytes, &mut index, context,
                 )?);
             }
             2 => {
                 value = Some(parse_descriptor_backed_wire_field(
-                    value_type,
-                    wire_type,
-                    bytes,
-                    &mut index,
-                    message_fields,
-                    message_fields_by_number,
-                    enum_mode,
+                    value_type, None, wire_type, bytes, &mut index, context,
                 )?);
             }
             _ => skip_wire_field(bytes, &mut index, wire_type)?,
@@ -2497,10 +2559,25 @@ fn parse_descriptor_backed_wire_map_entry(
 
 fn parse_descriptor_backed_wire_scalar(
     field_type: &Type,
+    proto_type: Option<field_descriptor_proto::Type>,
     wire_type: u64,
     bytes: &[u8],
     index: &mut usize,
 ) -> Option<Value> {
+    if let Some(proto_type) = proto_type {
+        match proto_type {
+            field_descriptor_proto::Type::TYPE_STRING
+            | field_descriptor_proto::Type::TYPE_BYTES
+            | field_descriptor_proto::Type::TYPE_GROUP
+            | field_descriptor_proto::Type::TYPE_MESSAGE => {}
+            _ => {
+                return parse_descriptor_backed_proto_wire_scalar(
+                    proto_type, wire_type, bytes, index,
+                );
+            }
+        }
+    }
+
     match field_type {
         Type::Bool if wire_type == 0 => Some(Value::Bool(read_varint(bytes, index)? != 0)),
         Type::Int if wire_type == 0 => Some(Value::Int(read_varint(bytes, index)? as i64)),
@@ -2520,9 +2597,85 @@ fn parse_descriptor_backed_wire_scalar(
             Some(Value::Bytes(value.to_vec()))
         }
         Type::Null if wire_type == 0 => (read_varint(bytes, index)? == 0).then_some(Value::Null),
-        Type::Wrapper(inner) => parse_descriptor_backed_wire_scalar(inner, wire_type, bytes, index),
+        Type::Wrapper(inner) => {
+            parse_descriptor_backed_wire_scalar(inner, proto_type, wire_type, bytes, index)
+        }
         _ => None,
     }
+}
+
+fn parse_descriptor_backed_proto_wire_scalar(
+    proto_type: field_descriptor_proto::Type,
+    wire_type: u64,
+    bytes: &[u8],
+    index: &mut usize,
+) -> Option<Value> {
+    // Interpret the wire payload through the original protobuf field kind, then
+    // lower into the CEL value domain expected by suite-format object fixtures.
+    match proto_type {
+        field_descriptor_proto::Type::TYPE_DOUBLE if wire_type == 1 => Some(Value::Double(
+            f64::from_le_bytes(read_fixed_64(bytes, index)?),
+        )),
+        field_descriptor_proto::Type::TYPE_FLOAT if wire_type == 5 => Some(Value::Double(
+            f64::from(f32::from_le_bytes(read_fixed_32(bytes, index)?)),
+        )),
+        field_descriptor_proto::Type::TYPE_INT64 | field_descriptor_proto::Type::TYPE_INT32
+            if wire_type == 0 =>
+        {
+            Some(Value::Int(read_varint(bytes, index)? as i64))
+        }
+        field_descriptor_proto::Type::TYPE_UINT64 | field_descriptor_proto::Type::TYPE_UINT32
+            if wire_type == 0 =>
+        {
+            Some(Value::Uint(read_varint(bytes, index)?))
+        }
+        field_descriptor_proto::Type::TYPE_FIXED64 if wire_type == 1 => Some(Value::Uint(
+            u64::from_le_bytes(read_fixed_64(bytes, index)?),
+        )),
+        field_descriptor_proto::Type::TYPE_FIXED32 if wire_type == 5 => Some(Value::Uint(
+            u64::from(u32::from_le_bytes(read_fixed_32(bytes, index)?)),
+        )),
+        field_descriptor_proto::Type::TYPE_BOOL if wire_type == 0 => {
+            Some(Value::Bool(read_varint(bytes, index)? != 0))
+        }
+        field_descriptor_proto::Type::TYPE_ENUM if wire_type == 0 => {
+            Some(Value::Int(read_varint(bytes, index)? as i64))
+        }
+        field_descriptor_proto::Type::TYPE_SFIXED32 if wire_type == 5 => Some(Value::Int(
+            i64::from(i32::from_le_bytes(read_fixed_32(bytes, index)?)),
+        )),
+        field_descriptor_proto::Type::TYPE_SFIXED64 if wire_type == 1 => {
+            Some(Value::Int(i64::from_le_bytes(read_fixed_64(bytes, index)?)))
+        }
+        field_descriptor_proto::Type::TYPE_SINT32 | field_descriptor_proto::Type::TYPE_SINT64
+            if wire_type == 0 =>
+        {
+            Some(Value::Int(decode_zig_zag(read_varint(bytes, index)?)))
+        }
+        field_descriptor_proto::Type::TYPE_STRING
+        | field_descriptor_proto::Type::TYPE_GROUP
+        | field_descriptor_proto::Type::TYPE_MESSAGE
+        | field_descriptor_proto::Type::TYPE_BYTES
+        | field_descriptor_proto::Type::TYPE_DOUBLE
+        | field_descriptor_proto::Type::TYPE_FLOAT
+        | field_descriptor_proto::Type::TYPE_INT64
+        | field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_FIXED64
+        | field_descriptor_proto::Type::TYPE_FIXED32
+        | field_descriptor_proto::Type::TYPE_BOOL
+        | field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_ENUM
+        | field_descriptor_proto::Type::TYPE_SFIXED32
+        | field_descriptor_proto::Type::TYPE_SFIXED64
+        | field_descriptor_proto::Type::TYPE_SINT32
+        | field_descriptor_proto::Type::TYPE_SINT64 => None,
+    }
+}
+
+fn decode_zig_zag(value: u64) -> i64 {
+    // sint32/sint64 use protobuf zig-zag encoding to preserve small negatives.
+    ((value >> 1) as i64) ^ (-((value & 1) as i64))
 }
 
 struct DescriptorFreeObjectParser {

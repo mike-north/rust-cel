@@ -4942,5 +4942,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2513);
+    assert_eq!(passed, 2515);
 }
