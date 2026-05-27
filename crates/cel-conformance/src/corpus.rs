@@ -506,13 +506,14 @@ fn descriptor_message_context_fields(
 ) -> Option<BTreeMap<String, Type>> {
     let full_name = descriptor_message_full_name(package_name, parent_name, message.name());
     if full_name == target_name {
+        let map_entry_types = descriptor_map_entry_types(message, &full_name);
         return message
             .field
             .iter()
             .map(|field| {
                 Some((
                     field.name().to_owned(),
-                    descriptor_field_cel_type(field, &full_name)?,
+                    descriptor_field_cel_type(field, &full_name, &map_entry_types)?,
                 ))
             })
             .collect();
@@ -526,6 +527,40 @@ fn descriptor_message_context_fields(
         }
     }
     None
+}
+
+fn descriptor_map_entry_types(
+    message: &DescriptorProto,
+    parent_name: &str,
+) -> BTreeMap<String, (Type, Type)> {
+    let mut map_entries = BTreeMap::new();
+    for nested in &message.nested_type {
+        // Protobuf map fields are encoded as repeated message fields whose
+        // nested entry message has map_entry=true. Only those canonical entry
+        // messages become CEL maps; ordinary repeated messages stay CEL lists.
+        if !nested
+            .options
+            .as_ref()
+            .is_some_and(|options| options.map_entry())
+        {
+            continue;
+        }
+        let nested_name = descriptor_message_full_name("", parent_name, nested.name());
+        let key = nested
+            .field
+            .iter()
+            .find(|field| field.name() == "key")
+            .and_then(|field| descriptor_singular_field_cel_type(field, &nested_name));
+        let value = nested
+            .field
+            .iter()
+            .find(|field| field.name() == "value")
+            .and_then(|field| descriptor_singular_field_cel_type(field, &nested_name));
+        if let (Some(key), Some(value)) = (key, value) {
+            map_entries.insert(nested_name, (key, value));
+        }
+    }
+    map_entries
 }
 
 fn descriptor_message_full_name(
@@ -544,9 +579,36 @@ fn descriptor_message_full_name(
     }
 }
 
-fn descriptor_field_cel_type(field: &FieldDescriptorProto, scope_name: &str) -> Option<Type> {
-    let field_type = field.type_.as_ref()?.enum_value_or_default();
-    let scalar_type = match field_type {
+fn descriptor_field_cel_type(
+    field: &FieldDescriptorProto,
+    scope_name: &str,
+    map_entry_types: &BTreeMap<String, (Type, Type)>,
+) -> Option<Type> {
+    let singular_type = descriptor_singular_field_cel_type(field, scope_name)?;
+
+    if matches!(
+        field
+            .label
+            .as_ref()
+            .map(|label| label.enum_value_or_default()),
+        Some(field_descriptor_proto::Label::LABEL_REPEATED)
+    ) {
+        if let Some(type_name) = descriptor_field_type_name(field.type_name(), scope_name) {
+            if let Some((key, value)) = map_entry_types.get(&type_name) {
+                return Some(Type::Map(Box::new(key.clone()), Box::new(value.clone())));
+            }
+        }
+        Some(Type::List(Box::new(singular_type)))
+    } else {
+        Some(singular_type)
+    }
+}
+
+fn descriptor_singular_field_cel_type(
+    field: &FieldDescriptorProto,
+    scope_name: &str,
+) -> Option<Type> {
+    Some(match field.type_.as_ref()?.enum_value_or_default() {
         field_descriptor_proto::Type::TYPE_DOUBLE | field_descriptor_proto::Type::TYPE_FLOAT => {
             Type::Double
         }
@@ -568,19 +630,7 @@ fn descriptor_field_cel_type(field: &FieldDescriptorProto, scope_name: &str) -> 
             Type::Message(descriptor_field_type_name(field.type_name(), scope_name)?)
         }
         field_descriptor_proto::Type::TYPE_GROUP => return None,
-    };
-
-    if matches!(
-        field
-            .label
-            .as_ref()
-            .map(|label| label.enum_value_or_default()),
-        Some(field_descriptor_proto::Label::LABEL_REPEATED)
-    ) {
-        Some(Type::List(Box::new(scalar_type)))
-    } else {
-        Some(scalar_type)
-    }
+    })
 }
 
 fn descriptor_field_type_name(type_name: &str, scope_name: &str) -> Option<String> {
@@ -3821,6 +3871,47 @@ sections {
     }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "context_variable_message_type_extension_map_field"
+    expr: "labels['tier']"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            nested_type {
+              name: "LabelsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "labels"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.LabelsEntry"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: STRING }
+  }
 }
 "#,
         )
@@ -3832,7 +3923,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 13);
+        assert_eq!(file.sections[0].tests.len(), 14);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3974,6 +4065,27 @@ sections {
         assert!(matches!(
             &descriptor_context_variable.expected,
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "int"
+        ));
+
+        let descriptor_map_context_variable = &file.sections[0].tests[13];
+        assert!(descriptor_map_context_variable.check_only);
+        assert_eq!(
+            descriptor_map_context_variable
+                .type_env
+                .variables
+                .get("labels"),
+            Some(&Type::Map(Box::new(Type::String), Box::new(Type::String)))
+        );
+        assert!(
+            descriptor_map_context_variable
+                .type_env
+                .unsupported
+                .is_empty(),
+            "message_type_extension map_entry fields should become CEL map variables"
+        );
+        assert!(matches!(
+            &descriptor_map_context_variable.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
         ));
 
         let _ = std::fs::remove_dir_all(root);

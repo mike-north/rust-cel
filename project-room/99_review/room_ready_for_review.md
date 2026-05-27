@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2469` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2470` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -47,18 +47,18 @@ The project room is ready for human review under the
   Suite-format deterministic input-expression, result-expression,
   context-expression input-context, context-message input-context, and
   context-variable checker cases, including descriptor-backed
-  `message_type_extension` field metadata, were also added to the mined
-  conformance pack.
+  `message_type_extension` scalar and map-entry field metadata, were also
+  added to the mined conformance pack.
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2469 loaded corpus cases through
+  and now runs all 2470 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
   mined suite-format optional-extension, result-expression, context-expression,
-  context-message, and context-variable cases, including the descriptor-backed
-  suite `message_type_extension` case. Parse
+  context-message, and context-variable cases, including descriptor-backed
+  suite `message_type_extension` scalar and map-entry metadata. Parse
   responses now carry canonical `ParsedExpr` trees for the native AST subset,
   including core operators, aggregate literals, optional aggregate markers, line
   offsets, and `has()` presence selects. Eval can also consume inbound protobuf
@@ -84,7 +84,7 @@ The project room is ready for human review under the
   strings.format, timestamp/duration runtime, numeric receiver string-extension
   type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map
   field, qualified identifier resolution, explicit message literal, object
-  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, mined optional-library v2 list helpers, suite-format input/result/context-expression/context-message/context-variable/message-type-extension cases, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, protobuf JSON/null adaptation, descriptor-free expected-object scalar decoding, descriptor-free well-known field decoding, descriptor-free proto2 extension accessor, first scoped type-deduction, check-only type-deduction, wrapper type-deduction, legacy nullable type-deduction, declared-function type-deduction, nested-message type-deduction, and plumbing synthetic error-result slices.
+  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, mined optional-library v2 list helpers, suite-format input/result/context-expression/context-message/context-variable/message-type-extension/map-entry cases, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, protobuf JSON/null adaptation, descriptor-free expected-object scalar decoding, descriptor-free well-known field decoding, descriptor-free proto2 extension accessor, first scoped type-deduction, check-only type-deduction, wrapper type-deduction, legacy nullable type-deduction, declared-function type-deduction, nested-message type-deduction, and plumbing synthetic error-result slices.
   The current probe has no unsupported cases.
 
 ## Decision Needed

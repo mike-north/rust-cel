@@ -89,6 +89,11 @@ fn suite_format_cases_are_manifest_audited() {
             == "mined_reference/suite_semantics/context_variable_uses_message_type_extension"),
         "mined suite-format cases should include descriptor-backed context variable coverage"
     );
+    assert!(
+        case_ids.iter().any(|id| id
+            == "mined_reference/suite_semantics/context_variable_message_type_extension_map_field"),
+        "mined suite-format cases should include descriptor-backed map-entry context variable coverage"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

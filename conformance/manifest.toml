@@ -16539,3 +16539,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises env_config.proto message_type_extension descriptors by deriving context_variable checker fields from an inline FileDescriptorSet."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_message_type_extension_map_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed context_variable map fields by translating protobuf map_entry descriptors into CEL map types."

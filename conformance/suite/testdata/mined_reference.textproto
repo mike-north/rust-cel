@@ -206,4 +206,46 @@ sections {
     }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "context_variable_message_type_extension_map_field"
+    description: "message_type_extension descriptors encode protobuf map fields as repeated map_entry messages, which should become CEL map types for context variables."
+    expr: "labels['tier']"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            nested_type {
+              name: "LabelsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "labels"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.LabelsEntry"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: STRING }
+  }
 }
