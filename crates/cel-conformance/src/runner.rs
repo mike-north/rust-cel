@@ -66,12 +66,13 @@ impl CaseExecutor for NativeCelExecutor {
             env = env.with_cross_type_numeric_comparisons(false);
         }
         if !case.type_env.unsupported.is_empty() {
-            return Err(ExecutionFailure {
-                message: format!(
-                    "unsupported type_env declarations: {:?}",
-                    case.type_env.unsupported
-                ),
-            });
+            // Suite environment metadata is part of static configuration, so
+            // fail-closed unsupported entries are reported as check errors when
+            // the fixture expects a rejection instead of a harness failure.
+            return Ok(ConformanceOutcome::CheckError(format!(
+                "unsupported type_env declarations: {:?}",
+                case.type_env.unsupported
+            )));
         }
         for (name, ty) in &case.type_env.variables {
             env = env.with_variable(name.clone(), ty.clone());

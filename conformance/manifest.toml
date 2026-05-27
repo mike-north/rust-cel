@@ -16576,11 +16576,25 @@ features = ["suite_format", "proto2_ext", "type_deduction"]
 reason = "Exercises env_config.proto extension metadata and typed result deduction for proto.getExt over a proto2 extension binding."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_unknown_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto extension metadata for an unknown extension library."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "protobuf"]
 reason = "Exercises env_config.proto import metadata by abbreviating a fully qualified protobuf message type to its simple CEL source name."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_import_conflict_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto import metadata when two imports conflict on the same simple alias."
 
 [[case]]
 id = "mined_reference/suite_semantics/env_default_stdlib_metadata"
@@ -16651,6 +16665,20 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "feature_flags", "comparisons", "checker"]
 reason = "Exercises env_config.proto feature metadata for disabled cross-type numeric comparisons by requiring a check-time overload error for static heterogeneous numeric operands."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_unknown_enabled_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises fail-closed env_config.proto feature metadata for an unknown enabled feature flag."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_unknown_disabled_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises fail-closed env_config.proto feature metadata for an unknown disabled feature flag."
 
 [[case]]
 id = "mined_reference/suite_semantics/env_validator_timestamp_literal"

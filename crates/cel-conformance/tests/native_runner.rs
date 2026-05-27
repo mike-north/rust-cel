@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2545
+        2549
     );
 
     for case_id in [
@@ -53,7 +53,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/optionals/env_extension_comprehensions_transform_list",
         "mined_reference/optionals/env_extension_protos_has_ext",
         "mined_reference/optionals/env_extension_protos_get_ext",
+        "mined_reference/optionals/env_extension_unknown_rejects",
         "mined_reference/suite_semantics/env_import_abbreviates_message_type",
+        "mined_reference/suite_semantics/env_import_conflict_rejects",
         "mined_reference/suite_semantics/env_default_stdlib_metadata",
         "mined_reference/suite_semantics/env_stdlib_disabled_declared_ident",
         "mined_reference/suite_semantics/env_disable_standard_declarations_declared_ident",
@@ -64,6 +66,8 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons",
         "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_dynamic",
         "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_static_error",
+        "mined_reference/suite_semantics/env_feature_unknown_enabled_rejects",
+        "mined_reference/suite_semantics/env_feature_unknown_disabled_rejects",
         "mined_reference/suite_semantics/env_validator_timestamp_literal",
         "mined_reference/suite_semantics/env_validator_duration_literal",
         "mined_reference/suite_semantics/env_validator_matches_literal",

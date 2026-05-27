@@ -1941,7 +1941,8 @@ fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutc
 }
 
 fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
-    case.type_env.cross_type_numeric_comparisons_disabled
+    !case.type_env.unsupported.is_empty()
+        || case.type_env.cross_type_numeric_comparisons_disabled
         || case.type_env.no_std_env
         || !case.type_env.validators.is_empty()
         || case.type_env.stdlib.as_ref().is_some_and(|stdlib| {
@@ -5150,5 +5151,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2545);
+    assert_eq!(passed, 2549);
 }

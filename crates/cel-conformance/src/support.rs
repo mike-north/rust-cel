@@ -64,8 +64,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "imports",
         status: SupportStatus::Partial,
-        current_support: "Simple protobuf type-name abbreviations are preserved and installed as type imports.",
-        remaining: "Import conflicts and malformed names fail closed; broader type-provider import behavior waits for descriptor-backed providers.",
+        current_support: "Simple protobuf type-name abbreviations are preserved and installed as type imports; conflicting aliases fail closed.",
+        remaining: "Malformed names fail closed; broader type-provider import behavior waits for descriptor-backed providers.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
@@ -78,8 +78,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "extensions",
         status: SupportStatus::Partial,
-        current_support: "Promoted native extension libraries are accepted as metadata: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings.",
-        remaining: "Version-specific extension semantics and unpromoted extension libraries fail closed.",
+        current_support: "Promoted native extension libraries are accepted as metadata: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries fail closed.",
+        remaining: "Version-specific extension semantics for promoted libraries remain incomplete.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
@@ -106,8 +106,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "features",
         status: SupportStatus::Partial,
-        current_support: "Enabled and disabled macro-call-tracking feature metadata is accepted; enabled cross-type numeric comparison metadata is accepted, and disabled cross-type metadata preserves dynamic numeric comparison behavior while rejecting static heterogeneous numeric relations.",
-        remaining: "Unknown feature flags and future feature semantics still fail closed.",
+        current_support: "Enabled and disabled macro-call-tracking feature metadata is accepted; enabled cross-type numeric comparison metadata is accepted, disabled cross-type metadata preserves dynamic numeric comparison behavior while rejecting static heterogeneous numeric relations, and unknown feature flags fail closed.",
+        remaining: "Future feature semantics remain unsupported until modeled explicitly.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

@@ -267,6 +267,24 @@ sections {
     output { result_value { int64_value: 42 } }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "env_extension_unknown_rejects"
+    description: "env_config.proto extension metadata must fail closed for unknown extension libraries so cases cannot silently run under the default environment."
+    expr: "true"
+    env {
+      extensions {
+        name: "example.experimental"
+        version: "v1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:example.experimental@v1"
+        }
+      }
+    }
+  }
 }
 sections {
   name: "suite_semantics"
@@ -280,6 +298,22 @@ sections {
     }
     output { result_value { int64_value: 7 } }
     deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_import_conflict_rejects"
+    description: "env_config.proto imports must fail closed when two qualified type names claim the same simple alias."
+    expr: "true"
+    env {
+      imports { name: "example.one.TestAllTypes" }
+      imports { name: "example.two.TestAllTypes" }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.imports:TestAllTypes"
+        }
+      }
+    }
   }
   tests {
     name: "env_default_stdlib_metadata"
@@ -432,6 +466,42 @@ sections {
       eval_error {
         errors {
           message: "found no matching overload for '_<_' applied to '(double, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_feature_unknown_enabled_rejects"
+    description: "env_config.proto feature flags must fail closed when an unknown feature is enabled."
+    expr: "true"
+    env {
+      features {
+        name: "cel.feature.example_unknown"
+        enabled: true
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.features:cel.feature.example_unknown"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_feature_unknown_disabled_rejects"
+    description: "env_config.proto feature flags must fail closed when an unknown feature is disabled because the flag may still change environment semantics."
+    expr: "true"
+    env {
+      features {
+        name: "cel.feature.example_unknown"
+        enabled: false
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.features:cel.feature.example_unknown:disabled"
         }
       }
     }
