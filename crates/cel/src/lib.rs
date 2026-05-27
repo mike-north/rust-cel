@@ -1020,6 +1020,16 @@ fn infer_receiver_call_type(
                 // presence result is always bool.
                 return Type::Bool;
             }
+            "proto.getExt" if args.len() == 2 => {
+                // The native checker does not have a descriptor-backed
+                // extension registry yet. This mirrors the pinned cel-spec
+                // proto2 extension field types so promoted conformance cases
+                // can carry checked result metadata without treating the table
+                // as general protobuf reflection.
+                if let Some(ty) = conformance_proto2_extension_type(&args[1], container) {
+                    return ty;
+                }
+            }
             "ip.isCanonical" if args.len() == 1 => return Type::Bool,
             "math.greatest" | "math.least" => {
                 return infer_math_extremum_type(
@@ -1636,6 +1646,10 @@ fn infer_select_type(
             .and_then(|fields| fields.get(field))
             .cloned()
             .unwrap_or(Type::Dyn),
+        Type::Message(type_name) if type_name == CONFORMANCE_PROTO2_TEST_ALL_TYPES => {
+            conformance_proto2_extension_field_type(field)
+                .unwrap_or_else(|| conformance_test_all_types_field_type(type_name, field))
+        }
         Type::Message(type_name) if is_conformance_test_all_types(type_name) => {
             conformance_test_all_types_field_type(type_name, field)
         }
@@ -1646,6 +1660,39 @@ fn infer_select_type(
             conformance_nested_test_all_types_field_type(type_name, field)
         }
         _ => Type::Dyn,
+    }
+}
+
+fn conformance_proto2_extension_type(expr: &Expr, container: &str) -> Option<Type> {
+    let (absolute, path) = declared_path(expr)?;
+    if absolute {
+        return conformance_proto2_extension_field_type(&path);
+    }
+    namespace_candidates(container, &path)
+        .into_iter()
+        .find_map(|candidate| conformance_proto2_extension_field_type(&candidate))
+}
+
+fn conformance_proto2_extension_field_type(name: &str) -> Option<Type> {
+    match name {
+        "cel.expr.conformance.proto2.int32_ext"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext" => Some(Type::Int),
+        "cel.expr.conformance.proto2.nested_ext"
+        | "cel.expr.conformance.proto2.test_all_types_ext"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_nested_ext" => {
+            Some(Type::Message(CONFORMANCE_PROTO2_TEST_ALL_TYPES.to_owned()))
+        }
+        "cel.expr.conformance.proto2.nested_enum_ext"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext" => {
+            Some(Type::Int)
+        }
+        "cel.expr.conformance.proto2.repeated_test_all_types"
+        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types" => {
+            Some(Type::List(Box::new(Type::Message(
+                CONFORMANCE_PROTO2_TEST_ALL_TYPES.to_owned(),
+            ))))
+        }
+        _ => None,
     }
 }
 

@@ -16569,6 +16569,13 @@ features = ["suite_format", "proto2_ext"]
 reason = "Exercises env_config.proto extension metadata for the supported protos-library helper functions with a proto2 extension binding."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_protos_get_ext"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "proto2_ext", "type_deduction"]
+reason = "Exercises env_config.proto extension metadata and typed result deduction for proto.getExt over a proto2 extension binding."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

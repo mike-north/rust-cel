@@ -234,6 +234,39 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "env_extension_protos_get_ext"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; proto.getExt should expose the extension field value and type."
+    expr: "proto.getExt(msg, cel.expr.conformance.proto2.int32_ext)"
+    env {
+      extensions {
+        name: "protos"
+        version: "latest"
+      }
+      declarations {
+        name: "msg"
+        ident {
+          type {
+            message_type: "cel.expr.conformance.proto2.TestAllTypes"
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+              [cel.expr.conformance.proto2.int32_ext]: 42
+            }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 42 } }
+    deduced_type { primitive: INT64 }
+  }
 }
 sections {
   name: "suite_semantics"

@@ -79,6 +79,7 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/optionals/env_extension_block_index",
         "mined_reference/optionals/env_extension_comprehensions_transform_list",
         "mined_reference/optionals/env_extension_protos_has_ext",
+        "mined_reference/optionals/env_extension_protos_get_ext",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),
