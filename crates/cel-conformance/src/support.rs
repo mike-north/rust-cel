@@ -71,7 +71,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "stdlib",
         status: SupportStatus::Partial,
-        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, macro subsets, and function subsets for covered overload IDs are enforced.",
+        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, macro subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes.",
         remaining: "Full overload-aware dispatch filtering and unsupported declaration forms are not complete.",
     },
     SupportRow {

@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2539` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2545` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Progress axes: loaded-corpus regression and performance-baseline archive
   gates are closed; suite environment schema and checked AST metadata remain
@@ -58,11 +58,11 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2539 loaded corpus cases through
+  and now runs all 2545 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
-  mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, comprehensions, and protos libraries/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset/name-level and overload-specific function subset/standard validator/no-stdlib metadata,
+  mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, comprehensions, and protos libraries/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset rejection/name-level and overload-specific function subset rejection/standard validator/no-stdlib metadata,
   result-expression, context-expression, context-message, and context-variable
   cases, including descriptor-backed
   suite `message_type_extension` scalar, enum-label, repeated textproto scalar, map-entry enum-label, binary map signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, enum constant, map-entry, nested-field,
@@ -91,7 +91,7 @@ The project room is ready for human review under the
   primitive `conversions`, CEL type reflection, namespace qualified-lookup,
   base64 encoder extension, string extension type-error, strings.quote,
   strings.format, supported suite import and extension metadata, timestamp/duration runtime, numeric receiver string-extension
-  type-errors, receiver comprehension macros, floating-point math, math extension, supported suite import metadata, map presence, quoted map
+  type-errors, receiver comprehension macros, floating-point math, math extension, supported suite import metadata, stdlib subset rejection metadata, map presence, quoted map
   field, qualified identifier resolution, explicit message literal, object
   field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, mined optional-library v2 list helpers, suite-format input/result/context-expression/context-message/context-variable/message-type-extension/map-entry/nested/declared-message/runtime-value cases, descriptor-backed binary map varint, fixed-width, signed, bytes, and floating-point value cases, suite-format cross-type numeric comparison feature and standard validator metadata, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, protobuf JSON/null adaptation, descriptor-free expected-object scalar decoding, descriptor-free well-known field decoding, descriptor-free proto2 extension accessor, first scoped type-deduction, check-only type-deduction, wrapper type-deduction, legacy nullable type-deduction, declared-function type-deduction, nested-message type-deduction, and plumbing synthetic error-result slices.
   The current probe has no unsupported cases.

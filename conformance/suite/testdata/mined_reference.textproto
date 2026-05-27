@@ -649,6 +649,110 @@ sections {
     deduced_type { primitive: STRING }
   }
   tests {
+    name: "env_stdlib_include_macro_rejects_unlisted_all"
+    description: "env_config.proto stdlib.include_macros rejects standard macros outside the explicit allow-list."
+    expr: "[1, 2].all(x, x > 0)"
+    env { stdlib { include_macros: "exists" } }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_macros does not include standard macro \"all\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_exclude_macro_rejects_exists"
+    description: "env_config.proto stdlib.exclude_macros rejects the named standard macro while leaving the rest of the environment intact."
+    expr: "[1, 2].exists(x, x == 2)"
+    env { stdlib { exclude_macros: "exists" } }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.exclude_macros rejects standard macro \"exists\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_function_rejects_add"
+    description: "env_config.proto stdlib.include_functions rejects standard functions that are not in the explicit allow-list."
+    expr: "1 + 2"
+    env {
+      stdlib {
+        include_functions { name: "size" }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard function \"_+_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_exclude_function_rejects_size"
+    description: "env_config.proto stdlib.exclude_functions rejects the named standard function."
+    expr: "size([1, 2])"
+    env {
+      stdlib {
+        exclude_functions { name: "size" }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.exclude_functions rejects standard function \"size\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_add_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID and reject another overload on the same standard operator."
+    expr: "'a' + 'b'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"add_string\" for function \"_+_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_exclude_overload_rejects_add_int"
+    description: "env_config.proto stdlib.exclude_functions can reject one overload ID while preserving the function name."
+    expr: "1 + 2"
+    env {
+      stdlib {
+        exclude_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.exclude_functions rejects standard overload \"add_int64\" for function \"_+_\""
+        }
+      }
+    }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

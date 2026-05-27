@@ -103,19 +103,22 @@ impl CaseExecutor for NativeCelExecutor {
                 message: format_error_set(&error),
             })?;
         if let Some(stdlib) = stdlib_restrictions {
-            validate_stdlib_subset_expr(parsed.expr(), stdlib, &env)
-                .map_err(|message| ExecutionFailure { message })?;
+            if let Err(message) = validate_stdlib_subset_expr(parsed.expr(), stdlib, &env) {
+                return Ok(ConformanceOutcome::CheckError(message));
+            }
         }
-        validate_suite_validators(parsed.expr(), &case.type_env.validators)
-            .map_err(|message| ExecutionFailure { message })?;
+        if let Err(message) = validate_suite_validators(parsed.expr(), &case.type_env.validators) {
+            return Ok(ConformanceOutcome::CheckError(message));
+        }
         if case.type_env.no_std_env {
-            validate_no_std_env_expr(
+            if let Err(message) = validate_no_std_env_expr(
                 parsed.expr(),
                 &case.type_env,
                 case.container.as_deref().unwrap_or_default(),
                 &[],
-            )
-            .map_err(|message| ExecutionFailure { message })?;
+            ) {
+                return Ok(ConformanceOutcome::CheckError(message));
+            }
         }
         let program = match env.compile_ast(parsed) {
             Ok(program) => program,

@@ -4,7 +4,7 @@ use cel_conformance::matcher::{
     assert_match, ConformanceOutcome, ConformanceValue, ExpectedResult,
 };
 use cel_conformance::pb;
-use cel_conformance::runner::assert_expected_match;
+use cel_conformance::runner::{assert_expected_match, CaseExecutor, NativeCelExecutor};
 use cel_conformance::NativeConformanceService;
 use cel_conformance::{load_corpus, workspace_root, SimpleTestCase};
 use protobuf::well_known_types::any::Any;
@@ -1835,7 +1835,7 @@ fn run_case_through_service(
     if case.disable_check {
         eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
     } else {
-        if let Some(outcome) = suite_feature_check_outcome(case) {
+        if let Some(outcome) = suite_metadata_check_outcome(case) {
             return outcome;
         }
         let mut check_request = pb::conformance_service::CheckRequest::new();
@@ -1923,32 +1923,35 @@ fn run_case_through_service(
     )
 }
 
-fn suite_feature_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutcome> {
-    if !case.type_env.cross_type_numeric_comparisons_disabled {
+fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutcome> {
+    if !case_needs_service_suite_metadata_preflight(case) {
         return None;
     }
-    let mut env = cel::Env::default().with_cross_type_numeric_comparisons(false);
-    if let Some(container) = case.container.as_deref() {
-        env = env.with_container(container);
+
+    // CheckRequest has no env_config field for suite-only controls such as
+    // stdlib subsets or feature toggles. Run the same native static preflight
+    // first so rejected suite environments surface as CheckError outcomes
+    // instead of silently evaluating under the default service environment.
+    match NativeCelExecutor::new().execute(case) {
+        Ok(ConformanceOutcome::CheckError(message)) => {
+            Some(ConformanceOutcome::CheckError(message))
+        }
+        _ => None,
     }
-    for (name, ty) in &case.type_env.variables {
-        env = env.with_variable(name.clone(), ty.clone());
-    }
-    let parsed = match env.parse(case.expr.as_ref().expect("case expression").clone()) {
-        Ok(parsed) => parsed,
-        Err(_) => return None,
-    };
-    match env.check(parsed) {
-        Ok(_) => None,
-        Err(error) => Some(ConformanceOutcome::CheckError(
-            error
-                .errors()
-                .iter()
-                .map(|error| error.message())
-                .collect::<Vec<_>>()
-                .join("\n"),
-        )),
-    }
+}
+
+fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
+    case.type_env.cross_type_numeric_comparisons_disabled
+        || case.type_env.no_std_env
+        || !case.type_env.validators.is_empty()
+        || case.type_env.stdlib.as_ref().is_some_and(|stdlib| {
+            stdlib.disabled
+                || stdlib.disable_macros
+                || !stdlib.include_macros.is_empty()
+                || !stdlib.exclude_macros.is_empty()
+                || !stdlib.include_functions.is_empty()
+                || !stdlib.exclude_functions.is_empty()
+        })
 }
 
 fn issue_messages(issues: &pb::eval::ErrorSet) -> String {
@@ -5147,5 +5150,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2539);
+    assert_eq!(passed, 2545);
 }
