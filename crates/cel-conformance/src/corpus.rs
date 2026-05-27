@@ -380,13 +380,20 @@ fn simple_test_file_from_suite_proto(
                 unsupported_bindings.push("input_context".to_owned());
                 unsupported_bindings.sort();
             }
+            let expected = expected_result_from_suite_proto(
+                &upstream_test,
+                enum_mode,
+                &bindings,
+                container.as_deref(),
+                &type_env,
+            );
 
             section.tests.push(SimpleTestCase {
                 id,
                 name: upstream_test.name.clone(),
                 expr: Some(upstream_test.expr.clone()),
                 container,
-                expected: expected_result_from_suite_proto(&upstream_test, enum_mode),
+                expected,
                 bindings,
                 unknown_bindings,
                 unsupported_bindings,
@@ -494,7 +501,7 @@ fn suite_bindings_from_proto(
 
     expression_inputs.sort_by(|left, right| left.0.cmp(&right.0));
     for (name, expr) in expression_inputs {
-        match evaluate_suite_input_expr(&expr, &bindings, container, type_env, enum_mode) {
+        match evaluate_suite_expr(&expr, &bindings, container, type_env, enum_mode) {
             Some(value) => {
                 bindings.insert(name, value);
             }
@@ -506,7 +513,7 @@ fn suite_bindings_from_proto(
     (bindings, unknown_bindings, unsupported)
 }
 
-fn evaluate_suite_input_expr(
+fn evaluate_suite_expr(
     expr: &str,
     bindings: &BTreeMap<String, Value>,
     container: Option<&str>,
@@ -532,10 +539,11 @@ fn evaluate_suite_input_expr(
     }
     let env = builder.build();
 
-    // Suite expression-valued inputs are evaluated in the same test
-    // environment as the primary expression. The importer resolves them into
-    // concrete activation bindings so the runner can keep a single simple-case
-    // execution path and still fail closed on unsupported expressions.
+    // Suite expression fields, both variable inputs and expected-result
+    // expressions, are evaluated in the same test environment as the primary
+    // expression. The importer resolves them into concrete values so the
+    // runner can keep a single simple-case execution path and still fail
+    // closed on unsupported expressions.
     let program = env.compile(expr).ok()?;
     let mut activation = Activation::new();
     for (name, value) in bindings {
@@ -547,6 +555,9 @@ fn evaluate_suite_input_expr(
 fn expected_result_from_suite_proto(
     test: &pb::suite::TestCase,
     enum_mode: EnumValueMode,
+    bindings: &BTreeMap<String, Value>,
+    container: Option<&str>,
+    type_env: &TypeEnv,
 ) -> Option<ExpectedResult> {
     use pb::suite::test_output::Result_kind;
 
@@ -567,7 +578,19 @@ fn expected_result_from_suite_proto(
                 Some(ExpectedResult::Value(value))
             }
         }
-        Some(Result_kind::ResultExpr(_)) => None,
+        Some(Result_kind::ResultExpr(expr)) => {
+            let value = ConformanceValue::from(evaluate_suite_expr(
+                expr, bindings, container, type_env, enum_mode,
+            )?);
+            if let Some(deduced_type) = deduced_type {
+                Some(ExpectedResult::Typed(TypedExpectedResult {
+                    value,
+                    deduced_type,
+                }))
+            } else {
+                Some(ExpectedResult::Value(value))
+            }
+        }
         Some(Result_kind::EvalError(error_set)) => {
             Some(ExpectedResult::EvalError(error_set_messages(error_set)))
         }
@@ -3205,6 +3228,22 @@ sections {
     }
     output { result_value { int64_value: 6 } }
   }
+  tests {
+    name: "result_expr_references_literal_binding"
+    expr: "x + 3"
+    env {
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "x"
+      value { value { int64_value: 4 } }
+    }
+    output { result_expr: "x + 3" }
+    deduced_type { primitive: INT64 }
+  }
 }
 "#,
         )
@@ -3216,7 +3255,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 5);
+        assert_eq!(file.sections[0].tests.len(), 6);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3269,6 +3308,16 @@ sections {
         assert!(matches!(
             &expr_input.expected,
             Some(ExpectedResult::Value(ConformanceValue::Int(2)))
+        ));
+
+        let result_expr = &file.sections[0].tests[5];
+        assert_eq!(result_expr.bindings["x"], Value::Int(4));
+        assert!(matches!(
+            &result_expr.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(7),
+                deduced_type,
+            })) if deduced_type == "int"
         ));
 
         let _ = std::fs::remove_dir_all(root);

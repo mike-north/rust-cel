@@ -1,5 +1,5 @@
 name: "mined_reference"
-description: "Language-neutral cases mined from CEL reference implementation optional-library tests."
+description: "Language-neutral cases mined from CEL reference implementations and CEL suite-format semantics."
 sections {
   name: "optionals"
   description: "Optional extension behavior present in reference libraries but not duplicated exactly in the upstream simple corpus."
@@ -91,5 +91,26 @@ sections {
     }
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
+  }
+}
+sections {
+  name: "suite_semantics"
+  description: "Language-neutral TestSuite fixture semantics from suite.proto that are not expressible in deprecated SimpleTestFile form."
+  tests {
+    name: "result_expr_uses_literal_binding"
+    description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
+    expr: "x + 3"
+    env {
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "x"
+      value { value { int64_value: 4 } }
+    }
+    output { result_expr: "x + 3" }
+    deduced_type { primitive: INT64 }
   }
 }
