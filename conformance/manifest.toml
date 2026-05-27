@@ -16875,3 +16875,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed enum constant resolution with enum-field decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_enum_label"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum label decoding for suite textproto context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_textproto_enum_label_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum label decoding for env.declarations message input values encoded as suite textproto Any messages."
