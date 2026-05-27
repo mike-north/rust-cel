@@ -21,10 +21,10 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2454` pass, `0` unsupported, `1` zero-case upstream file, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2454` pass, `0` unsupported. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2456` pass, `0` unsupported, `1` zero-case upstream file, no drift errors, and no duplicate canonical mined cases. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2456` pass, `0` unsupported. |
 | Source file table reconciliation | `conformance_source_status_matrix.tsv` | Includes the zero-case `unknowns.textproto` source file with `0` total cases. |
-| Compatibility bridge reconciliation | `conformance_service.rs` | Service-backed corpus runner covers all 2454 non-empty upstream simple cases, including supported service `type_env` declarations, typed-result comparison, proto2 extension bindings, and descriptor-free `TestAllTypes` object values for the pinned corpus field subset. |
+| Compatibility bridge reconciliation | `conformance_service.rs` | Service-backed corpus runner covers all 2456 loaded cases, including supported service `type_env` declarations, typed-result comparison, proto2 extension bindings, descriptor-free `TestAllTypes` object values for the pinned corpus field subset, and mined suite-format optional-extension cases. |
 | Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | No unsupported cases remain to probe. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
@@ -32,7 +32,7 @@ drafting; it records the state that needs human review.
 
 ## Internal Consistency Notes
 
-- The `full_file_index.tsv` file indexes 3212 tracked paths plus a header.
+- The `full_file_index.tsv` file indexes 3213 tracked paths plus a header.
 - `manifest_case_features.tsv` is feature-expanded and intentionally has more
   rows than `manifest_cases.tsv` because multi-feature cases appear once per
   feature.
@@ -54,8 +54,8 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `2454` pass, `0` unsupported, and one zero-case
-   upstream file.
+3. The current audit baseline of `2456` pass, `0` unsupported, one zero-case
+   upstream file, and no duplicate canonical mined cases.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive

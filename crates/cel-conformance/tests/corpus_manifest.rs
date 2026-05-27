@@ -30,6 +30,37 @@ fn manifest_loads_all_upstream_cases() {
 }
 
 #[test]
+fn suite_format_cases_are_manifest_audited() {
+    let root = workspace_root();
+    let corpus = load_corpus(&root).expect("corpus loads");
+    let case_ids = corpus.case_ids().collect::<Vec<_>>();
+
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/optionals/of_non_zero_int_zero_has_value"),
+        "mined suite-format cases should be part of the loaded conformance corpus"
+    );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/optionals/of_non_zero_int_nonzero_has_value"),
+        "mined suite-format cases should be part of the loaded conformance corpus"
+    );
+
+    let audit = audit_workspace(&root).expect("audit runs");
+    assert!(
+        audit.duplicate_canonical_cases.is_empty(),
+        "mined conformance cases must not duplicate existing canonical cases: {:?}",
+        audit.duplicate_canonical_cases
+    );
+    assert!(
+        !audit.has_errors(),
+        "suite-format corpus cases should be manifest-audited without errors"
+    );
+}
+
+#[test]
 fn corpus_tracks_zero_case_upstream_files() {
     let root = workspace_root();
     let corpus = load_corpus(&root).expect("corpus loads");

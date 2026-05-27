@@ -722,8 +722,64 @@ fn infer_receiver_call_type(
         (target, "ip") if is_network_cidr_type(target) => network_ip_type(),
         (target, "masked") if is_network_cidr_type(target) => network_cidr_type(),
         (target, "prefixLength") if is_network_cidr_type(target) => Type::Int,
+        (target, "hasValue") if args.is_empty() && optional_parameter(target).is_some() => {
+            Type::Bool
+        }
+        (target, "value") if args.is_empty() => {
+            optional_parameter(target).cloned().unwrap_or(Type::Dyn)
+        }
+        (target, "or") if args.len() == 1 && optional_parameter(target).is_some() => unify_type(
+            target_type.clone(),
+            infer_type(&args[0], container, variables, functions),
+        ),
+        (target, "orValue") if args.len() == 1 => optional_parameter(target)
+            .map(|parameter| {
+                unify_type(
+                    parameter.clone(),
+                    infer_type(&args[0], container, variables, functions),
+                )
+            })
+            .unwrap_or(Type::Dyn),
+        (target, "optMap") if optional_parameter(target).is_some() => {
+            infer_optional_map_receiver_type(target, args, container, variables, functions, false)
+        }
+        (target, "optFlatMap") if optional_parameter(target).is_some() => {
+            infer_optional_map_receiver_type(target, args, container, variables, functions, true)
+        }
         (_, "map") => infer_map_macro_type(&target_type, args, container, variables, functions),
         _ => Type::Dyn,
+    }
+}
+
+fn infer_optional_map_receiver_type(
+    target_type: &Type,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    flat_map: bool,
+) -> Type {
+    let (var, body) = match args {
+        [Expr::Ident(var), body] => (var, body),
+        _ => return Type::Dyn,
+    };
+    let Some(parameter) = optional_parameter(target_type) else {
+        return Type::Dyn;
+    };
+    // `optMap` and `optFlatMap` introduce a lexical payload variable scoped to
+    // the transform body, mirroring the evaluator's macro-like optional
+    // receiver behavior without general overload inference.
+    let mut scoped_variables = variables.clone();
+    scoped_variables.insert(var.clone(), parameter.clone());
+    let body_type = infer_type(body, container, &scoped_variables, functions);
+    if flat_map {
+        if optional_parameter(&body_type).is_some() {
+            body_type
+        } else {
+            Type::Dyn
+        }
+    } else {
+        optional_type(body_type)
     }
 }
 
@@ -1322,6 +1378,13 @@ fn optional_type(parameter: Type) -> Type {
     Type::Abstract {
         name: "optional_type".to_owned(),
         parameters: vec![parameter],
+    }
+}
+
+fn optional_parameter(value: &Type) -> Option<&Type> {
+    match value {
+        Type::Abstract { name, parameters } if name == "optional_type" => parameters.first(),
+        _ => None,
     }
 }
 

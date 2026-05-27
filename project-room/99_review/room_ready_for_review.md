@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2454` pass, `0` unsupported, `1` zero-case upstream file.
+- Conformance audit: `2456` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -47,7 +47,7 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2454 non-empty upstream simple corpus cases through
+  and now runs all 2456 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset. Parse

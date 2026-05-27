@@ -6,6 +6,7 @@ rust-cel	./Cargo.lock	source	medium	supporting	current	pointer only; original fi
 rust-cel	./Cargo.toml	config	medium	supporting	current	pointer only; original file not copied
 rust-cel	./README.md	doc	high	supporting	current	pointer only; original file not copied
 rust-cel	./conformance/manifest.toml	config	high	supporting	current	pointer only; original file not copied
+rust-cel	./conformance/suite/testdata/mined_reference.textproto	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/Cargo.toml	config	medium	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/build.rs	source	medium	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/audit.rs	source	high	supporting	current	pointer only; original file not copied

@@ -1481,6 +1481,24 @@ fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
     );
     assert_eq!(checked_type("[optional.of(1), null][0]"), optional_int);
     assert_eq!(checked_type("([].map(x, x))[0].foo"), Type::Dyn);
+
+    // Reference optional libraries type `hasValue` as bool, `value` as the
+    // optional payload type, and short-circuiting fallback receivers according
+    // to the optional payloads they can produce.
+    assert_eq!(
+        checked_type("optional.ofNonZeroValue(0).hasValue()"),
+        Type::Bool
+    );
+    assert_eq!(checked_type("optional.of(1).value()"), Type::Int);
+    assert_eq!(
+        checked_type("optional.none().or(optional.of(1))"),
+        optional_int.clone()
+    );
+    assert_eq!(checked_type("optional.of(1).orValue(2)"), Type::Int);
+    assert_eq!(
+        checked_type("optional.of(1).optMap(x, x + 1)"),
+        optional_int
+    );
 }
 
 #[test]

@@ -4755,7 +4755,7 @@ fn conformance_service_rejects_inbound_id_only_parsed_expr() {
 }
 
 #[test]
-fn conformance_service_runs_full_simple_corpus() {
+fn conformance_service_runs_full_loaded_corpus() {
     let root = workspace_root();
     let corpus = load_corpus(&root).expect("corpus loads");
     let service = NativeConformanceService::new();
@@ -4773,5 +4773,5 @@ fn conformance_service_runs_full_simple_corpus() {
         }
     }
 
-    assert_eq!(passed, 2454);
+    assert_eq!(passed, 2456);
 }

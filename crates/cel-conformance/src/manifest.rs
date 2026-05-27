@@ -28,7 +28,7 @@ pub enum ManifestError {
     },
 }
 
-/// Status manifest for every upstream conformance case.
+/// Status manifest for every loaded conformance case.
 #[derive(Debug, Clone, Deserialize)]
 pub struct Manifest {
     /// Manifest schema version.

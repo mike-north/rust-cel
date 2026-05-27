@@ -1,0 +1,20 @@
+name: "mined_reference"
+description: "Language-neutral cases mined from CEL reference implementation optional-library tests."
+sections {
+  name: "optionals"
+  description: "Optional extension behavior present in reference libraries but not duplicated exactly in the upstream simple corpus."
+  tests {
+    name: "of_non_zero_int_zero_has_value"
+    description: "cel-go documents optional.ofNonZeroValue(0) as optional.none(); cel-java asserts zero values return an empty optional."
+    expr: "optional.ofNonZeroValue(0).hasValue()"
+    output { result_value { bool_value: false } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "of_non_zero_int_nonzero_has_value"
+    description: "cel-java asserts non-zero constants return a present optional; cel-cpp checks optional.ofNonZeroValue(1) typing."
+    expr: "optional.ofNonZeroValue(1).hasValue()"
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+}

@@ -39,6 +39,10 @@ fn conformance_audit() -> ExitCode {
                 "  duplicate_manifest_entries: {}",
                 report.duplicate_manifest_entries.len()
             );
+            println!(
+                "  duplicate_canonical_cases: {}",
+                report.duplicate_canonical_cases.len()
+            );
             println!("  unreasoned_entries: {}", report.unreasoned_entries.len());
             println!(
                 "  missing_source_files: {}",

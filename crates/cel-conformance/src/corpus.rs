@@ -14,6 +14,8 @@ use crate::pb;
 
 /// Relative path to the upstream simple conformance corpus.
 pub const SIMPLE_TESTDATA_DIR: &str = "third_party/cel-spec/tests/simple/testdata";
+/// Relative path to rust-cel's mined suite-format conformance corpus.
+pub const SUITE_TESTDATA_DIR: &str = "conformance/suite/testdata";
 
 /// Errors produced while loading the vendored CEL conformance corpus.
 #[derive(Debug, Error)]
@@ -79,10 +81,10 @@ fn enum_value_mode_for_section(section: &str) -> EnumValueMode {
     }
 }
 
-/// Complete loaded `tests/simple/testdata` corpus.
+/// Complete loaded conformance corpus.
 #[derive(Debug, Clone)]
 pub struct Corpus {
-    /// Parsed upstream simple test files.
+    /// Parsed upstream and mined conformance test files.
     pub test_files: Vec<SimpleTestFile>,
 }
 
@@ -183,16 +185,33 @@ pub fn workspace_root() -> PathBuf {
         .to_path_buf()
 }
 
-/// Loads all vendored upstream simple conformance files.
+/// Loads vendored upstream simple files and rust-cel mined suite files.
 pub fn load_corpus(root: &Path) -> Result<Corpus, CorpusError> {
-    let corpus_dir = root.join(SIMPLE_TESTDATA_DIR);
+    let simple_dir = root.join(SIMPLE_TESTDATA_DIR);
+    let mut paths = textproto_paths(&simple_dir)?;
+    let mut test_files = Vec::with_capacity(paths.len());
+    for path in paths {
+        test_files.push(parse_simple_test_file(root, &path)?);
+    }
+
+    let suite_dir = root.join(SUITE_TESTDATA_DIR);
+    paths = optional_textproto_paths(&suite_dir)?;
+    test_files.reserve(paths.len());
+    for path in paths {
+        test_files.push(load_test_suite_file(root, &path)?);
+    }
+
+    Ok(Corpus { test_files })
+}
+
+fn textproto_paths(corpus_dir: &Path) -> Result<Vec<PathBuf>, CorpusError> {
     let mut paths = Vec::new();
-    for entry in fs::read_dir(&corpus_dir).map_err(|source| CorpusError::Io {
-        path: corpus_dir.clone(),
+    for entry in fs::read_dir(corpus_dir).map_err(|source| CorpusError::Io {
+        path: corpus_dir.to_path_buf(),
         source,
     })? {
         let entry = entry.map_err(|source| CorpusError::Io {
-            path: corpus_dir.clone(),
+            path: corpus_dir.to_path_buf(),
             source,
         })?;
         let path = entry.path();
@@ -201,12 +220,15 @@ pub fn load_corpus(root: &Path) -> Result<Corpus, CorpusError> {
         }
     }
     paths.sort();
+    Ok(paths)
+}
 
-    let mut test_files = Vec::with_capacity(paths.len());
-    for path in paths {
-        test_files.push(parse_simple_test_file(root, &path)?);
+fn optional_textproto_paths(corpus_dir: &Path) -> Result<Vec<PathBuf>, CorpusError> {
+    if corpus_dir.exists() {
+        textproto_paths(corpus_dir)
+    } else {
+        Ok(Vec::new())
     }
-    Ok(Corpus { test_files })
 }
 
 /// Loads a suite-format conformance file into the runner's simple-case model.

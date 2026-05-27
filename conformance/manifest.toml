@@ -16434,3 +16434,17 @@ source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
 status = "pass"
 features = ["protobuf", "wrappers"]
 reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
+
+[[case]]
+id = "mined_reference/optionals/of_non_zero_int_zero_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library tests and docs; covers optional.ofNonZeroValue zero-int filtering without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/of_non_zero_int_nonzero_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library tests; covers optional.ofNonZeroValue non-zero int presence without duplicating the upstream simple corpus."
