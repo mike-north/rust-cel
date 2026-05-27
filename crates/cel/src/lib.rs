@@ -702,6 +702,12 @@ fn infer_type(
             // Its result type is bool regardless of the selected field type.
             Type::Bool
         }
+        Expr::Call { name, args } if name == "size" && args.len() == 1 => {
+            // CEL's standard `size` overloads all return int for strings,
+            // bytes, lists, and maps. Argument validation remains in the
+            // evaluator until the checker has a complete overload registry.
+            Type::Int
+        }
         Expr::Call { name, args } if name == "cel.@mapInsert" => {
             infer_map_insert_type(args, container, variables, functions, message_fields)
         }
@@ -960,6 +966,11 @@ fn infer_receiver_call_type(
 
     let target_type = infer_type(target, container, variables, functions, message_fields);
     match (&target_type, name) {
+        (Type::String | Type::Bytes | Type::List(_) | Type::Map(_, _), "size")
+            if args.is_empty() =>
+        {
+            Type::Int
+        }
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
         (Type::String, "format") if args.len() == 1 => Type::String,
         (target, "family") if is_network_ip_type(target) => Type::Int,

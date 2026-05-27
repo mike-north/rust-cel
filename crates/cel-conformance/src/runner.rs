@@ -77,9 +77,10 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
-        let stdlib_restrictions = case.type_env.stdlib.as_ref().filter(|stdlib| {
-            stdlib_restricts_macros(stdlib) || !stdlib.exclude_functions.is_empty()
-        });
+        let stdlib_restrictions =
+            case.type_env.stdlib.as_ref().filter(|stdlib| {
+                stdlib_restricts_macros(stdlib) || stdlib_restricts_functions(stdlib)
+            });
         let expand_macros = stdlib_restrictions.is_none();
         let parsed = env
             .parse_with_macros(expr, expand_macros)
@@ -140,8 +141,12 @@ fn stdlib_restricts_macros(stdlib: &StdlibSubset) -> bool {
     stdlib.disable_macros || !stdlib.include_macros.is_empty() || !stdlib.exclude_macros.is_empty()
 }
 
-// Suite stdlib subsets can remove macros or functions while leaving the rest
-// of the standard environment available. The native evaluator can execute
+fn stdlib_restricts_functions(stdlib: &StdlibSubset) -> bool {
+    !stdlib.include_functions.is_empty() || !stdlib.exclude_functions.is_empty()
+}
+
+// Suite stdlib subsets can remove macros or whole functions while leaving the
+// rest of the standard environment available. The native evaluator can execute
 // source-level macro calls directly for legacy parser compatibility, so the
 // conformance runner parses without expansion and rejects unavailable macros
 // and functions before compilation.
@@ -168,8 +173,12 @@ fn validate_stdlib_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(),
         Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
             validate_stdlib_subset_expr(value, stdlib)
         }
-        Expr::Unary { expr, .. } => validate_stdlib_subset_expr(expr, stdlib),
-        Expr::Binary { left, right, .. } => {
+        Expr::Unary { op, expr } => {
+            validate_stdlib_function_allowed(unary_operator_name(*op), stdlib)?;
+            validate_stdlib_subset_expr(expr, stdlib)
+        }
+        Expr::Binary { op, left, right } => {
+            validate_stdlib_function_allowed(binary_operator_name(*op), stdlib)?;
             validate_stdlib_subset_expr(left, stdlib)?;
             validate_stdlib_subset_expr(right, stdlib)
         }
@@ -178,11 +187,13 @@ fn validate_stdlib_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(),
             then_expr,
             else_expr,
         } => {
+            validate_stdlib_function_allowed("_?_:_", stdlib)?;
             validate_stdlib_subset_expr(condition, stdlib)?;
             validate_stdlib_subset_expr(then_expr, stdlib)?;
             validate_stdlib_subset_expr(else_expr, stdlib)
         }
         Expr::Index { target, index } => {
+            validate_stdlib_function_allowed("_[_]", stdlib)?;
             validate_stdlib_subset_expr(target, stdlib)?;
             validate_stdlib_subset_expr(index, stdlib)
         }
@@ -252,6 +263,13 @@ fn validate_stdlib_macro_allowed(name: &str, stdlib: &StdlibSubset) -> Result<()
 }
 
 fn validate_stdlib_function_allowed(name: &str, stdlib: &StdlibSubset) -> Result<(), String> {
+    if !stdlib.include_functions.is_empty() {
+        return function_list_contains(&stdlib.include_functions, name)
+            .then_some(())
+            .ok_or_else(|| {
+                format!("env.stdlib.include_functions does not include standard function {name:?}")
+            });
+    }
     if function_list_contains(&stdlib.exclude_functions, name) {
         return Err(format!(
             "env.stdlib.exclude_functions rejects standard function {name:?}"
@@ -978,6 +996,82 @@ mod tests {
                 assert!(
                     message.contains("size") && message.contains("exclude_functions"),
                     "expected exclude_functions rejection for size(), got {message}"
+                );
+            }
+            status => panic!("expected exclude_functions failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_include_function_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(1))));
+        case.expr = Some("size([1])".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_include_operator_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("'same' == 'same'".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["_==_".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_functions_outside_include_subset() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("_+_") && message.contains("include_functions"),
+                    "expected include_functions rejection for _+_, got {message}"
+                );
+            }
+            status => panic!("expected include_functions failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_excluded_operator_functions() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["_+_".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("_+_") && message.contains("exclude_functions"),
+                    "expected exclude_functions rejection for _+_, got {message}"
                 );
             }
             status => panic!("expected exclude_functions failure, got {status:?}"),

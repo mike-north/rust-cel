@@ -16597,6 +16597,20 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.exclude_functions metadata while preserving ordinary standard-operator evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard size function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_operator_equals"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard equality operator."
+
+[[case]]
 id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
