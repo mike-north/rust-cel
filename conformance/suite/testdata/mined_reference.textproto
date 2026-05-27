@@ -922,4 +922,160 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_binary_message_type_extension"
+    description: "message_type_extension descriptors should decode binary Any context_message values, including multiple protobuf map entries."
+    expr: "score + count == 12 && labels['tier'] == 'gold' && labels['region'] == 'west' && nested.enabled"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+            nested_type {
+              name: "LabelsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "labels"
+              number: 3
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.LabelsEntry"
+            }
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 4
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.Context"
+        value: "\010\007\020\005\032\014\012\004tier\022\004gold\032\016\012\006region\022\004west\042\002\010\001"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_declared_input"
+    description: "message_type_extension descriptors should decode binary Any values with repeated map entries for declared message variables."
+    expr: "ctx.score == 7 && ctx.labels['tier'] == 'gold' && ctx.labels['region'] == 'west' && ctx.nested.enabled"
+    env {
+      declarations {
+        name: "ctx"
+        ident { type { message_type: "example.Context" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            nested_type {
+              name: "LabelsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "labels"
+              number: 2
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.LabelsEntry"
+            }
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "ctx"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.Context"
+            value: "\010\007\022\014\012\004tier\022\004gold\022\016\012\006region\022\004west\032\002\010\001"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

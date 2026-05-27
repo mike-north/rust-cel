@@ -179,6 +179,11 @@ pub struct TypeEnv {
     /// Descriptor-derived message field types that can be installed before
     /// checking field selections on declared protobuf message variables.
     pub message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    /// Descriptor-derived message fields keyed by protobuf field number.
+    ///
+    /// The text-format suite importer needs field names for checker metadata,
+    /// while binary `Any` payloads need field numbers to decode wire values.
+    pub message_fields_by_number: BTreeMap<String, BTreeMap<i32, DescriptorField>>,
     /// Imported protobuf type aliases keyed by their CEL simple name.
     pub imports: BTreeMap<String, String>,
     /// Suite extension libraries that are already covered by the native
@@ -217,6 +222,18 @@ pub struct TypeEnv {
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
 }
+
+/// Descriptor-backed protobuf field metadata for suite-format fixtures.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DescriptorField {
+    /// Field name as exposed through CEL selection.
+    pub name: String,
+    /// CEL type derived from the protobuf field descriptor.
+    pub ty: Type,
+}
+
+type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
+type DescriptorFieldsByNumber = BTreeMap<String, BTreeMap<i32, DescriptorField>>;
 
 /// Parsed suite validator metadata from `env.validators`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -544,6 +561,7 @@ fn suite_env_metadata(
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
         || !type_env.message_fields.is_empty()
+        || !type_env.message_fields_by_number.is_empty()
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || !type_env.features.is_empty()
@@ -563,11 +581,15 @@ fn add_suite_message_type_extension_metadata(
     let Some(message_type_extension) = env.message_type_extension.as_ref() else {
         return false;
     };
-    let message_fields = suite_message_fields_from_descriptor_set(message_type_extension);
+    let (message_fields, message_fields_by_number) =
+        suite_message_fields_from_descriptor_set(message_type_extension);
     if message_fields.is_empty() {
         false
     } else {
         type_env.message_fields.extend(message_fields);
+        type_env
+            .message_fields_by_number
+            .extend(message_fields_by_number);
         true
     }
 }
@@ -603,18 +625,25 @@ fn add_suite_context_variable_metadata(env: &pb::env_config::Environment, type_e
 
 fn suite_message_fields_from_descriptor_set(
     descriptor_set: &FileDescriptorSet,
-) -> BTreeMap<String, BTreeMap<String, Type>> {
+) -> (DescriptorFieldsByName, DescriptorFieldsByNumber) {
     // TestSuite environments may carry runtime descriptors for message types
     // that are not part of the pinned conformance protos. The importer records
     // their field metadata directly and leaves full descriptor-pool resolution
     // to the protobuf slice.
     let mut message_fields = BTreeMap::new();
+    let mut message_fields_by_number = BTreeMap::new();
     for file in &descriptor_set.file {
         for message in &file.message_type {
-            collect_descriptor_message_fields(file.package(), "", message, &mut message_fields);
+            collect_descriptor_message_fields(
+                file.package(),
+                "",
+                message,
+                &mut message_fields,
+                &mut message_fields_by_number,
+            );
         }
     }
-    message_fields
+    (message_fields, message_fields_by_number)
 }
 
 fn collect_descriptor_message_fields(
@@ -622,15 +651,27 @@ fn collect_descriptor_message_fields(
     parent_name: &str,
     message: &DescriptorProto,
     message_fields: &mut BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &mut BTreeMap<String, BTreeMap<i32, DescriptorField>>,
 ) {
     let full_name = descriptor_message_full_name(package_name, parent_name, message.name());
     let map_entry_types = descriptor_map_entry_types(message, &full_name);
     if let Some(fields) = descriptor_message_fields(message, &full_name, &map_entry_types) {
         message_fields.insert(full_name.clone(), fields);
     };
+    if let Some(fields_by_number) =
+        descriptor_message_fields_by_number(message, &full_name, &map_entry_types)
+    {
+        message_fields_by_number.insert(full_name.clone(), fields_by_number);
+    }
 
     for nested in &message.nested_type {
-        collect_descriptor_message_fields("", &full_name, nested, message_fields);
+        collect_descriptor_message_fields(
+            "",
+            &full_name,
+            nested,
+            message_fields,
+            message_fields_by_number,
+        );
     }
 }
 
@@ -646,6 +687,26 @@ fn descriptor_message_fields(
             Some((
                 field.name().to_owned(),
                 descriptor_field_cel_type(field, full_name, map_entry_types)?,
+            ))
+        })
+        .collect()
+}
+
+fn descriptor_message_fields_by_number(
+    message: &DescriptorProto,
+    full_name: &str,
+    map_entry_types: &BTreeMap<String, (Type, Type)>,
+) -> Option<BTreeMap<i32, DescriptorField>> {
+    message
+        .field
+        .iter()
+        .map(|field| {
+            Some((
+                field.number?,
+                DescriptorField {
+                    name: field.name().to_owned(),
+                    ty: descriptor_field_cel_type(field, full_name, map_entry_types)?,
+                },
             ))
         })
         .collect()
@@ -1988,19 +2049,37 @@ fn value_from_any_with_type_env(
     // Suite-format cases can attach FileDescriptorSet metadata to the
     // environment. Prefer that metadata for arbitrary Any payloads, then fall
     // back to the older fixture-scoped decoders for the vendored simple corpus.
-    descriptor_backed_object_from_any(value, enum_mode, &type_env.message_fields)
-        .or_else(|| value_from_any(value, enum_mode))
+    descriptor_backed_object_from_any(
+        value,
+        enum_mode,
+        &type_env.message_fields,
+        &type_env.message_fields_by_number,
+    )
+    .or_else(|| value_from_any(value, enum_mode))
 }
 
 fn descriptor_backed_object_from_any(
     value: &protobuf::well_known_types::any::Any,
     enum_mode: EnumValueMode,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
 ) -> Option<Value> {
     let type_name = value.type_url.strip_prefix("type.googleapis.com/")?;
     message_fields.contains_key(type_name).then_some(())?;
-    let body = std::str::from_utf8(&value.value).ok()?;
-    let fields = parse_descriptor_backed_object_fields(type_name, body, message_fields, enum_mode)?;
+    let fields = std::str::from_utf8(&value.value)
+        .ok()
+        .and_then(|body| {
+            parse_descriptor_backed_object_fields(type_name, body, message_fields, enum_mode)
+        })
+        .or_else(|| {
+            parse_descriptor_backed_wire_object(
+                type_name,
+                &value.value,
+                message_fields,
+                message_fields_by_number,
+                enum_mode,
+            )
+        })?;
     Some(Value::Object {
         type_name: type_name.to_owned(),
         fields,
@@ -2226,6 +2305,175 @@ fn push_descriptor_backed_object_field(
             fields.push((name, Value::Map(next_entries)));
         }
         (_, value) => fields.push((name, value)),
+    }
+}
+
+fn parse_descriptor_backed_wire_object(
+    type_name: &str,
+    bytes: &[u8],
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    enum_mode: EnumValueMode,
+) -> Option<Vec<(String, Value)>> {
+    // This is a conformance-suite bridge for binary Any fixtures, not the
+    // general protobuf provider. It deliberately fails closed for descriptor
+    // shapes the currently promoted suite cases do not cover.
+    let fields_by_number = message_fields_by_number.get(type_name)?;
+    let mut index = 0usize;
+    let mut fields = Vec::new();
+
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field_number = i32::try_from(key >> 3).ok()?;
+        let wire_type = key & 0x07;
+        let Some(field) = fields_by_number.get(&field_number) else {
+            skip_wire_field(bytes, &mut index, wire_type)?;
+            continue;
+        };
+        let value = parse_descriptor_backed_wire_field(
+            &field.ty,
+            wire_type,
+            bytes,
+            &mut index,
+            message_fields,
+            message_fields_by_number,
+            enum_mode,
+        )?;
+        push_descriptor_backed_object_field(&mut fields, field.name.clone(), value, &field.ty);
+    }
+
+    Some(fields)
+}
+
+fn parse_descriptor_backed_wire_field(
+    field_type: &Type,
+    wire_type: u64,
+    bytes: &[u8],
+    index: &mut usize,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    match field_type {
+        Type::Map(key_type, value_type) => {
+            if wire_type != 2 {
+                return None;
+            }
+            let entry = read_length_delimited_field(bytes, index)?;
+            parse_descriptor_backed_wire_map_entry(
+                entry,
+                key_type,
+                value_type,
+                message_fields,
+                message_fields_by_number,
+                enum_mode,
+            )
+        }
+        Type::Message(type_name) => {
+            if wire_type != 2 {
+                return None;
+            }
+            let message = read_length_delimited_field(bytes, index)?;
+            Some(Value::Object {
+                type_name: type_name.clone(),
+                fields: parse_descriptor_backed_wire_object(
+                    type_name,
+                    message,
+                    message_fields,
+                    message_fields_by_number,
+                    enum_mode,
+                )?,
+            })
+        }
+        Type::List(element_type) => {
+            let value = parse_descriptor_backed_wire_field(
+                element_type,
+                wire_type,
+                bytes,
+                index,
+                message_fields,
+                message_fields_by_number,
+                enum_mode,
+            )?;
+            Some(Value::List(vec![value]))
+        }
+        _ => parse_descriptor_backed_wire_scalar(field_type, wire_type, bytes, index),
+    }
+}
+
+fn parse_descriptor_backed_wire_map_entry(
+    bytes: &[u8],
+    key_type: &Type,
+    value_type: &Type,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let mut index = 0usize;
+    let mut key = None;
+    let mut value = None;
+
+    while index < bytes.len() {
+        let field_key = read_varint(bytes, &mut index)?;
+        let field_number = field_key >> 3;
+        let wire_type = field_key & 0x07;
+        match field_number {
+            1 => {
+                key = Some(parse_descriptor_backed_wire_field(
+                    key_type,
+                    wire_type,
+                    bytes,
+                    &mut index,
+                    message_fields,
+                    message_fields_by_number,
+                    enum_mode,
+                )?);
+            }
+            2 => {
+                value = Some(parse_descriptor_backed_wire_field(
+                    value_type,
+                    wire_type,
+                    bytes,
+                    &mut index,
+                    message_fields,
+                    message_fields_by_number,
+                    enum_mode,
+                )?);
+            }
+            _ => skip_wire_field(bytes, &mut index, wire_type)?,
+        }
+    }
+
+    Some(Value::Map(vec![(key?, value?)]))
+}
+
+fn parse_descriptor_backed_wire_scalar(
+    field_type: &Type,
+    wire_type: u64,
+    bytes: &[u8],
+    index: &mut usize,
+) -> Option<Value> {
+    match field_type {
+        Type::Bool if wire_type == 0 => Some(Value::Bool(read_varint(bytes, index)? != 0)),
+        Type::Int if wire_type == 0 => Some(Value::Int(read_varint(bytes, index)? as i64)),
+        Type::Uint if wire_type == 0 => Some(Value::Uint(read_varint(bytes, index)?)),
+        Type::Double if wire_type == 1 => Some(Value::Double(f64::from_le_bytes(read_fixed_64(
+            bytes, index,
+        )?))),
+        Type::Double if wire_type == 5 => Some(Value::Double(f64::from(f32::from_le_bytes(
+            read_fixed_32(bytes, index)?,
+        )))),
+        Type::String if wire_type == 2 => {
+            let value = read_length_delimited_field(bytes, index)?;
+            String::from_utf8(value.to_vec()).ok().map(Value::String)
+        }
+        Type::Bytes if wire_type == 2 => {
+            let value = read_length_delimited_field(bytes, index)?;
+            Some(Value::Bytes(value.to_vec()))
+        }
+        Type::Null if wire_type == 0 => (read_varint(bytes, index)? == 0).then_some(Value::Null),
+        Type::Wrapper(inner) => parse_descriptor_backed_wire_scalar(inner, wire_type, bytes, index),
+        _ => None,
     }
 }
 
@@ -3431,6 +3679,20 @@ fn read_length_delimited_field<'a>(bytes: &'a [u8], index: &mut usize) -> Option
         return None;
     }
     let value = &bytes[*index..end];
+    *index = end;
+    Some(value)
+}
+
+fn read_fixed_32(bytes: &[u8], index: &mut usize) -> Option<[u8; 4]> {
+    let end = index.checked_add(4)?;
+    let value = bytes.get(*index..end)?.try_into().ok()?;
+    *index = end;
+    Some(value)
+}
+
+fn read_fixed_64(bytes: &[u8], index: &mut usize) -> Option<[u8; 8]> {
+    let end = index.checked_add(8)?;
+    let value = bytes.get(*index..end)?.try_into().ok()?;
     *index = end;
     Some(value)
 }

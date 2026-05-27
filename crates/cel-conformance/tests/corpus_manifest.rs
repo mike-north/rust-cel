@@ -255,6 +255,8 @@ fn suite_format_cases_are_manifest_audited() {
     for case_id in [
         "mined_reference/suite_semantics/context_message_uses_message_type_extension_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_declared_message_input",
+        "mined_reference/suite_semantics/context_message_decodes_binary_message_type_extension",
+        "mined_reference/suite_semantics/message_type_extension_decodes_binary_declared_input",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),
