@@ -32,6 +32,14 @@ pub enum CorpusError {
         /// File with the missing name.
         path: PathBuf,
     },
+    /// A textproto fixture could not be decoded with the generated bindings.
+    #[error("failed to parse {path}: {message}")]
+    ParseTextproto {
+        /// File that failed to parse.
+        path: PathBuf,
+        /// Parser diagnostic from `rust-protobuf`.
+        message: String,
+    },
     /// A test appeared before a section name was parsed.
     #[error("{path} contains test {test_name:?} before a section name")]
     MissingSectionName {
@@ -201,6 +209,26 @@ pub fn load_corpus(root: &Path) -> Result<Corpus, CorpusError> {
     Ok(Corpus { test_files })
 }
 
+/// Loads a suite-format conformance file into the runner's simple-case model.
+///
+/// The upstream `TestSuite` proto is a newer, more general fixture shape than
+/// `SimpleTestFile`. This importer intentionally supports the common
+/// language-neutral subset first and marks unsupported input/environment forms
+/// in the same fail-closed metadata used by the native runner.
+pub fn load_test_suite_file(root: &Path, path: &Path) -> Result<SimpleTestFile, CorpusError> {
+    let text = fs::read_to_string(path).map_err(|source| CorpusError::Io {
+        path: path.to_path_buf(),
+        source,
+    })?;
+    let normalized_text = normalize_textproto_for_rust_protobuf(&text);
+    let parsed = protobuf::text_format::parse_from_str::<pb::suite::TestSuite>(&normalized_text)
+        .map_err(|error| CorpusError::ParseTextproto {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        })?;
+    simple_test_file_from_suite_proto(root, path, parsed)
+}
+
 fn parse_simple_test_file(root: &Path, path: &Path) -> Result<SimpleTestFile, CorpusError> {
     let text = fs::read_to_string(path).map_err(|source| CorpusError::Io {
         path: path.to_path_buf(),
@@ -276,6 +304,205 @@ fn simple_test_file_from_proto(
         source,
         sections,
     })
+}
+
+fn simple_test_file_from_suite_proto(
+    root: &Path,
+    path: &Path,
+    parsed: pb::suite::TestSuite,
+) -> Result<SimpleTestFile, CorpusError> {
+    let source = path.strip_prefix(root).unwrap_or(path).to_path_buf();
+
+    if parsed.name.is_empty() {
+        return Err(CorpusError::MissingFileName {
+            path: path.to_path_buf(),
+        });
+    }
+
+    let mut sections = Vec::<SimpleTestSection>::with_capacity(parsed.sections.len());
+    let mut id_counts = BTreeMap::<String, usize>::new();
+
+    for upstream_section in parsed.sections {
+        let mut section = SimpleTestSection {
+            name: upstream_section.name,
+            tests: Vec::with_capacity(upstream_section.tests.len()),
+        };
+        let enum_mode = enum_value_mode_for_section(&section.name);
+        for upstream_test in upstream_section.tests {
+            let base_id = format!("{}/{}/{}", parsed.name, section.name, upstream_test.name);
+            let next_count = id_counts
+                .entry(base_id.clone())
+                .and_modify(|count| *count += 1)
+                .or_insert(1);
+            let id = if *next_count == 1 {
+                base_id
+            } else {
+                format!("{base_id}#{next_count}")
+            };
+            let (container, type_env, has_type_env) =
+                suite_env_metadata(upstream_test.env.as_ref());
+            let (bindings, unknown_bindings, mut unsupported_bindings) =
+                suite_bindings_from_proto(&upstream_test.input, enum_mode);
+            if upstream_test
+                .input_context
+                .as_ref()
+                .and_then(|context| context.input_context_kind.as_ref())
+                .is_some()
+            {
+                unsupported_bindings.push("input_context".to_owned());
+                unsupported_bindings.sort();
+            }
+
+            section.tests.push(SimpleTestCase {
+                id,
+                name: upstream_test.name.clone(),
+                expr: Some(upstream_test.expr.clone()),
+                container,
+                expected: expected_result_from_suite_proto(&upstream_test, enum_mode),
+                bindings,
+                unknown_bindings,
+                unsupported_bindings,
+                disable_check: upstream_test.disable_check,
+                check_only: suite_test_is_check_only(&upstream_test),
+                has_type_env,
+                type_env,
+            });
+        }
+        sections.push(section);
+    }
+
+    Ok(SimpleTestFile {
+        name: parsed.name,
+        source,
+        sections,
+    })
+}
+
+fn suite_env_metadata(
+    env: Option<&pb::env_config::Environment>,
+) -> (Option<String>, TypeEnv, bool) {
+    let Some(env) = env else {
+        return (None, TypeEnv::default(), false);
+    };
+
+    let mut type_env = type_env_from_proto(&env.declarations);
+    add_suite_env_unsupported_features(env, &mut type_env);
+    type_env.unsupported.sort();
+    let has_type_env = !env.declarations.is_empty() || !type_env.unsupported.is_empty();
+
+    (non_empty(env.container.clone()), type_env, has_type_env)
+}
+
+fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    // Suite environments can describe imports, extension libraries, validator
+    // hooks, descriptor sets, and feature toggles. The current native runner
+    // can only consume declarations plus container metadata, so every other
+    // present feature is surfaced as a precise fail-closed checker reason.
+    if !env.imports.is_empty() {
+        type_env.unsupported.push("env.imports".to_owned());
+    }
+    if env.stdlib.as_ref().is_some() {
+        type_env.unsupported.push("env.stdlib".to_owned());
+    }
+    if !env.extensions.is_empty() {
+        type_env.unsupported.push("env.extensions".to_owned());
+    }
+    if env.context_variable.as_ref().is_some() {
+        type_env.unsupported.push("env.context_variable".to_owned());
+    }
+    if !env.validators.is_empty() {
+        type_env.unsupported.push("env.validators".to_owned());
+    }
+    if !env.features.is_empty() {
+        type_env.unsupported.push("env.features".to_owned());
+    }
+    if env.disable_standard_cel_declarations {
+        type_env
+            .unsupported
+            .push("env.disable_standard_cel_declarations".to_owned());
+    }
+    if env.message_type_extension.as_ref().is_some() {
+        type_env
+            .unsupported
+            .push("env.message_type_extension".to_owned());
+    }
+    if env.enable_macro_call_tracking {
+        type_env
+            .unsupported
+            .push("env.enable_macro_call_tracking".to_owned());
+    }
+}
+
+fn suite_bindings_from_proto(
+    input: &std::collections::HashMap<String, pb::suite::InputValue>,
+    enum_mode: EnumValueMode,
+) -> (
+    BTreeMap<String, Value>,
+    BTreeMap<String, UnknownSet>,
+    Vec<String>,
+) {
+    let mut bindings = BTreeMap::new();
+    let unknown_bindings = BTreeMap::new();
+    let mut unsupported = Vec::new();
+
+    for (name, input_value) in input {
+        match input_value.kind.as_ref() {
+            Some(pb::suite::input_value::Kind::Value(value)) => {
+                if let Some(value) = value_from_proto(value, enum_mode) {
+                    bindings.insert(name.clone(), value);
+                } else {
+                    unsupported.push(name.clone());
+                }
+            }
+            Some(pb::suite::input_value::Kind::Expr(_)) | None => {
+                unsupported.push(name.clone());
+            }
+        }
+    }
+
+    unsupported.sort();
+    (bindings, unknown_bindings, unsupported)
+}
+
+fn expected_result_from_suite_proto(
+    test: &pb::suite::TestCase,
+    enum_mode: EnumValueMode,
+) -> Option<ExpectedResult> {
+    use pb::suite::test_output::Result_kind;
+
+    let deduced_type = test.deduced_type.as_ref().and_then(type_key_from_proto);
+    match test
+        .output
+        .as_ref()
+        .and_then(|output| output.result_kind.as_ref())
+    {
+        Some(Result_kind::ResultValue(value)) => {
+            let value = value_from_proto(value, enum_mode).map(ConformanceValue::from)?;
+            if let Some(deduced_type) = deduced_type {
+                Some(ExpectedResult::Typed(TypedExpectedResult {
+                    value,
+                    deduced_type,
+                }))
+            } else {
+                Some(ExpectedResult::Value(value))
+            }
+        }
+        Some(Result_kind::ResultExpr(_)) => None,
+        Some(Result_kind::EvalError(error_set)) => {
+            Some(ExpectedResult::EvalError(error_set_messages(error_set)))
+        }
+        Some(Result_kind::Unknown(unknown)) => Some(ExpectedResult::Unknown(unknown.exprs.clone())),
+        None => deduced_type.map(|deduced_type| ExpectedResult::TypeOnly { deduced_type }),
+    }
+}
+
+fn suite_test_is_check_only(test: &pb::suite::TestCase) -> bool {
+    test.deduced_type.as_ref().is_some()
+        && test
+            .output
+            .as_ref()
+            .and_then(|output| output.result_kind.as_ref())
+            .is_none()
 }
 
 fn expected_result_from_proto(
@@ -2823,6 +3050,123 @@ mod tests {
             legacy_message.unsupported_bindings.is_empty(),
             "fallback parser should preserve simple object bindings for legacy nullable cases"
         );
+    }
+
+    #[test]
+    fn parser_decodes_test_suite_common_cases() {
+        let root =
+            std::env::temp_dir().join(format!("rust-cel-suite-corpus-test-{}", std::process::id()));
+        let suite_dir = root.join("suite_inputs");
+        std::fs::create_dir_all(&suite_dir).expect("suite input directory created");
+        let path = suite_dir.join("common.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "suite"
+sections {
+  name: "common"
+  tests {
+    name: "typed_value"
+    expr: "x + 1"
+    env {
+      container: "cel.expr.conformance.proto3"
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    input {
+      key: "x"
+      value { value { int64_value: 41 } }
+    }
+    output { result_value { int64_value: 42 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "check_only"
+    expr: "x"
+    env {
+      declarations {
+        name: "x"
+        ident { type { primitive: STRING } }
+      }
+    }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "eval_error"
+    expr: "1 / 0"
+    disable_check: true
+    output {
+      eval_error {
+        errors { message: "division by zero" }
+      }
+    }
+  }
+  tests {
+    name: "expr_input"
+    expr: "y"
+    input {
+      key: "y"
+      value { expr: "1 + 1" }
+    }
+    output { result_value { int64_value: 2 } }
+  }
+}
+"#,
+        )
+        .expect("suite textproto written");
+
+        let file = load_test_suite_file(&root, &path).expect("suite textproto parses");
+
+        assert_eq!(file.name, "suite");
+        assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
+        assert_eq!(file.sections.len(), 1);
+        assert_eq!(file.sections[0].name, "common");
+        assert_eq!(file.sections[0].tests.len(), 4);
+
+        let typed_value = &file.sections[0].tests[0];
+        assert_eq!(typed_value.id, "suite/common/typed_value");
+        assert_eq!(typed_value.expr.as_deref(), Some("x + 1"));
+        assert_eq!(
+            typed_value.container.as_deref(),
+            Some("cel.expr.conformance.proto3")
+        );
+        assert_eq!(typed_value.bindings["x"], Value::Int(41));
+        assert!(typed_value.has_type_env);
+        assert_eq!(typed_value.type_env.variables.get("x"), Some(&Type::Int));
+        assert!(matches!(
+            &typed_value.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(42),
+                deduced_type,
+            })) if deduced_type == "int"
+        ));
+
+        let check_only = &file.sections[0].tests[1];
+        assert!(check_only.check_only);
+        assert_eq!(check_only.type_env.variables.get("x"), Some(&Type::String));
+        assert!(matches!(
+            &check_only.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
+        ));
+
+        let eval_error = &file.sections[0].tests[2];
+        assert!(eval_error.disable_check);
+        assert!(matches!(
+            &eval_error.expected,
+            Some(ExpectedResult::EvalError(messages))
+                if messages.iter().any(|message| message == "division by zero")
+        ));
+
+        let expr_input = &file.sections[0].tests[3];
+        assert_eq!(expr_input.unsupported_bindings, vec!["y".to_owned()]);
+        assert!(matches!(
+            &expr_input.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Int(2)))
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
     }
 
     #[test]
