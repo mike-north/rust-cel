@@ -87,15 +87,18 @@ impl NativeConformanceService {
         request: pb::conformance_service::ParseRequest,
     ) -> pb::conformance_service::ParseResponse {
         let env = Env::default();
-        let parsed_ast =
-            match env.parse_with_macros(request.cel_source.clone(), !request.disable_macros) {
-                Ok(parsed_ast) => parsed_ast,
-                Err(error) => {
-                    let mut response = pb::conformance_service::ParseResponse::new();
-                    response.issues = MessageField::some(error_set_from_cel_errors(&error));
-                    return response;
-                }
-            };
+        // ParseRequest responses need SourceInfo.macro_calls for any macro
+        // replacement. Keep the native AST in source form here and let the
+        // protobuf AST builder perform service-local expansion so it can retain
+        // the original call expression in source metadata.
+        let parsed_ast = match env.parse_with_macros(request.cel_source.clone(), false) {
+            Ok(parsed_ast) => parsed_ast,
+            Err(error) => {
+                let mut response = pb::conformance_service::ParseResponse::new();
+                response.issues = MessageField::some(error_set_from_cel_errors(&error));
+                return response;
+            }
+        };
 
         let mut ast_builder = ProtoAstBuilder::new(&self.next_expr_id, !request.disable_macros);
         let root = match ast_builder.expr(parsed_ast.expr()) {
@@ -133,6 +136,7 @@ impl NativeConformanceService {
         response.parsed_expr = MessageField::some(parsed_expr(
             root,
             ast_builder.positions,
+            ast_builder.macro_calls,
             request.syntax_version,
             request.source_location,
             parsed_ast.source(),
@@ -1585,6 +1589,7 @@ struct ProtoAstBuilder<'a> {
     next_expr_id: &'a AtomicI64,
     expand_macros: bool,
     positions: HashMap<i64, i32>,
+    macro_calls: HashMap<i64, pb::syntax::Expr>,
 }
 
 impl<'a> ProtoAstBuilder<'a> {
@@ -1593,6 +1598,7 @@ impl<'a> ProtoAstBuilder<'a> {
             next_expr_id,
             expand_macros,
             positions: HashMap::new(),
+            macro_calls: HashMap::new(),
         }
     }
 
@@ -1667,9 +1673,13 @@ impl<'a> ProtoAstBuilder<'a> {
                 // rewrite: CEL's `has(x.y)` presence macro becomes a
                 // test-only select. ParseRequest.disable_macros leaves it as a
                 // normal call below, which matches the conformance-service
-                // contract while larger macro expansion remains future work.
+                // contract. The original call is kept in SourceInfo.macro_calls
+                // so unparser and checked-AST consumers can reconstruct source
+                // macro syntax.
                 if let Expr::Select { target, field } = &args[0] {
                     pb_expr.set_select_expr(self.select_expr(target, field, true)?);
+                    let macro_call = self.macro_call_expr(name.clone(), None, args.iter())?;
+                    self.macro_calls.insert(id, macro_call);
                 }
             }
             Expr::Call { name, args } => {
@@ -1681,6 +1691,9 @@ impl<'a> ProtoAstBuilder<'a> {
                         self.receiver_macro_comprehension_expr(target, name, args)
                     {
                         pb_expr.set_comprehension_expr(self.comprehension_expr(&comprehension)?);
+                        let macro_call =
+                            self.macro_call_expr(name.clone(), Some(target.as_ref()), args.iter())?;
+                        self.macro_calls.insert(id, macro_call);
                     } else {
                         pb_expr.set_call_expr(self.call_expr(
                             name.clone(),
@@ -1809,6 +1822,22 @@ impl<'a> ProtoAstBuilder<'a> {
         Ok(call)
     }
 
+    fn macro_call_expr<'b>(
+        &mut self,
+        function: String,
+        target: Option<&Expr>,
+        args: impl IntoIterator<Item = &'b Expr>,
+    ) -> Result<pb::syntax::Expr, String> {
+        let previous_expand_macros = self.expand_macros;
+        self.expand_macros = false;
+        let call = self.call_expr(function, target, args);
+        self.expand_macros = previous_expand_macros;
+
+        let mut expr = pb::syntax::Expr::new();
+        expr.set_call_expr(call?);
+        Ok(expr)
+    }
+
     fn comprehension_expr(
         &mut self,
         expr: &Expr,
@@ -1868,6 +1897,7 @@ impl<'a> ProtoAstBuilder<'a> {
 fn parsed_expr(
     root: pb::syntax::Expr,
     positions: HashMap<i64, i32>,
+    macro_calls: HashMap<i64, pb::syntax::Expr>,
     syntax_version: String,
     source_location: String,
     source: &str,
@@ -1876,6 +1906,7 @@ fn parsed_expr(
     source_info.syntax_version = syntax_version;
     source_info.location = source_location;
     source_info.positions = positions;
+    source_info.macro_calls = macro_calls;
     source_info.line_offsets = source
         .chars()
         .enumerate()

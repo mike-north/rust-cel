@@ -2334,6 +2334,33 @@ fn conformance_service_parse_expands_has_macro_to_presence_select() {
         );
     };
     assert_eq!(operand.name, "msg");
+
+    let source_info = parse_response
+        .parsed_expr
+        .as_ref()
+        .expect("parsed expr")
+        .source_info
+        .as_ref()
+        .expect("source info");
+    let macro_call = source_info
+        .macro_calls
+        .get(&root.id)
+        .expect("has() macro call metadata");
+    let Expr_kind::CallExpr(call) = macro_call.expr_kind.as_ref().expect("macro call kind") else {
+        panic!("expected has() macro call metadata, got {macro_call:?}");
+    };
+    assert_eq!(call.function, "has");
+    assert!(call.target.as_ref().is_none());
+    assert_eq!(call.args.len(), 1);
+    let Expr_kind::SelectExpr(macro_select) = call.args[0].expr_kind.as_ref().expect("arg kind")
+    else {
+        panic!(
+            "expected has() macro argument select, got {:?}",
+            call.args[0]
+        );
+    };
+    assert!(!macro_select.test_only);
+    assert_eq!(macro_select.field, "single_int64");
 }
 
 #[test]
@@ -2407,6 +2434,18 @@ fn conformance_service_parse_disable_macros_keeps_has_as_call() {
     };
     assert!(!select.test_only);
     assert_eq!(select.field, "single_int64");
+    assert!(
+        parse_response
+            .parsed_expr
+            .as_ref()
+            .expect("parsed expr")
+            .source_info
+            .as_ref()
+            .expect("source info")
+            .macro_calls
+            .is_empty(),
+        "disable_macros parse should not report macro replacements"
+    );
 }
 
 #[test]
@@ -2439,6 +2478,31 @@ fn conformance_service_parse_expands_exists_macro_to_comprehension() {
             root.expr_kind
         );
     };
+    let source_info = parse_response
+        .parsed_expr
+        .as_ref()
+        .expect("parsed expr")
+        .source_info
+        .as_ref()
+        .expect("source info");
+    let macro_call = source_info
+        .macro_calls
+        .get(&root.id)
+        .expect("exists() macro call metadata");
+    let Expr_kind::CallExpr(call) = macro_call.expr_kind.as_ref().expect("macro call kind") else {
+        panic!("expected exists() macro call metadata, got {macro_call:?}");
+    };
+    assert_eq!(call.function, "exists");
+    assert!(call.target.as_ref().is_some());
+    assert_eq!(call.args.len(), 2);
+    let Expr_kind::IdentExpr(iter_var) = call.args[0].expr_kind.as_ref().expect("var kind") else {
+        panic!(
+            "expected exists() iterator variable, got {:?}",
+            call.args[0]
+        );
+    };
+    assert_eq!(iter_var.name, "x");
+
     assert_eq!(comprehension.iter_var, "x");
     assert_eq!(comprehension.iter_var2, "");
     assert_eq!(comprehension.accu_var, "__result__");
@@ -3079,6 +3143,18 @@ fn conformance_service_parse_disable_macros_keeps_exists_as_receiver_call() {
     assert_eq!(call.function, "exists");
     assert!(call.target.as_ref().is_some());
     assert_eq!(call.args.len(), 2);
+    assert!(
+        parse_response
+            .parsed_expr
+            .as_ref()
+            .expect("parsed expr")
+            .source_info
+            .as_ref()
+            .expect("source info")
+            .macro_calls
+            .is_empty(),
+        "disable_macros parse should not report macro replacements"
+    );
 }
 
 #[test]

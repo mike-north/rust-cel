@@ -56,10 +56,11 @@ This is not the final roadmap. It is the room-preparation brief for review.
   selects, calls, list/map/message creation, optional aggregate markers, source
   line offsets, `has()` presence selects, and canonical comprehension
   expansion for `exists`, `all`, `existsOne`/`exists_one`, `filter`, `map`,
-  `transformList`, and `transformMap`. The core parser now expands those
+  `transformList`, and `transformMap`, with `SourceInfo.macro_calls` entries
+  for expanded `has()` and standard receiver macros. The core parser now expands those
   standard receiver macros into native comprehension nodes by default, while
   `ParseRequest.disable_macros` uses raw parsing to keep those macro surfaces
-  as calls. Eval can also execute inbound
+  as calls and report no macro replacements. Eval can also execute inbound
   `ParsedExpr`/`CheckedExpr` expression trees, including canonical
   comprehension loop nodes and internal `cel.@mapInsert` transform-map steps,
   when no source-cache entry exists. Check can now
@@ -87,7 +88,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
   descriptor-backed field metadata, checker-owned macro metadata, and
   checker-owned overload resolution are not implemented. The next
   service-bridge gaps are complete checked metadata, descriptor-backed
-  protobuf support, fuller macro metadata integration, and network transport.
+  protobuf support, checker-owned macro metadata integration, and network transport.
 - No Rust benchmark harness or performance gate exists yet.
 
 ## Preliminary Roadmap Shape
