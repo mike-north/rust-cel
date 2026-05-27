@@ -18,7 +18,7 @@ green while the implementation still has major architecture gaps.
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
 | In-process ConformanceService corpus coverage | 2495 / 2495 loaded cases | `conformance_service_runs_full_loaded_corpus` |
 | Env config support matrix coverage | 13 / 13 `Environment` fields tracked | `cargo run -p xtask -- env-config-support` and `env_config_support_matrix.tsv` |
-| Checked metadata coverage matrix | 18 categories tracked: 7 supported, 10 partial, 1 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
+| Checked metadata coverage matrix | 18 categories tracked: 8 supported, 10 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
 | Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
 
 ## Progress Axes Toward Full CEL
@@ -27,7 +27,7 @@ green while the implementation still has major architecture gaps.
 |---|---|---|
 | Corpus breadth | Upstream simple corpus and 41 mined suite-format cases are green. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
 | Suite-format environment support | Supports declarations, container, imports, recognized extension metadata, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets, name-level and overload-specific stdlib function subsets, enabled macro-call-tracking and cross-type numeric comparison feature metadata, standard validator metadata, context variables, and descriptor-backed message field metadata. Other behavioral feature flags and advanced environment options still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
-| Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata, and many overload IDs. The matrix currently tracks 18 categories: 7 supported, 10 partial, and 1 missing descriptor-field-reference category. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus missing categories: descriptor-backed field references, checker-owned macro metadata, and full overload resolution. |
+| Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata, and many overload IDs. The matrix currently tracks 18 categories: 8 supported, 10 partial, and 0 missing. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus remaining partial categories: checker-owned macro metadata, descriptor-provider-backed field types, and full overload resolution. |
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, unknowns, macros, extensions, and fixture-shaped protobuf values pass the loaded corpus. Cost limits, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases. No upstream-driver-compatible process/service target exists yet. | Add a cross-process ConformanceService binary and run upstream-style drivers against it. |
@@ -39,8 +39,8 @@ green while the implementation still has major architecture gaps.
    new suite-format and mined-reference cases.
 2. Maintain the `env_config` support matrix so every `Environment` field has a
    current support status and remaining-gap note.
-3. Use the checked-metadata coverage table to drive descriptor-field-reference,
-   macro metadata, and overload-resolution slices.
+3. Use the checked-metadata coverage table to drive macro metadata,
+   descriptor-provider, and overload-resolution slices.
 4. Add descriptor-backed protobuf provider cases that do not depend on
    conformance-specific `TestAllTypes` shortcuts.
 5. Run and archive initial Criterion baselines, then set performance regression

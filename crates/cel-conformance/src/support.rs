@@ -255,9 +255,9 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     },
     CheckedMetadataSupportRow {
         category: "reference_map_descriptor_field_selects",
-        status: SupportStatus::Missing,
-        current_support: "Field select types can be inferred for descriptor-derived message fields, but select references are not emitted as field references.",
-        remaining: "Emit checker-owned descriptor field references once message fields come from a descriptor-backed provider.",
+        status: SupportStatus::Supported,
+        current_support: "Descriptor-derived field selections follow checked.proto reference placement: reference_map entries attach to the declared message base or qualified declaration prefix, while field selects are represented by type_map entries.",
+        remaining: "No remaining reference-map placement gap for this subset.",
     },
 ];
 
@@ -344,17 +344,19 @@ mod tests {
     }
 
     #[test]
-    fn checked_metadata_support_matrix_exposes_known_gaps() {
+    fn checked_metadata_support_matrix_exposes_current_partial_gaps() {
         let rows = checked_metadata_support_rows();
 
         let descriptor_fields = rows
             .iter()
             .find(|row| row.category == "reference_map_descriptor_field_selects")
             .expect("descriptor field select row");
-        assert_eq!(descriptor_fields.status, SupportStatus::Missing);
+        assert_eq!(descriptor_fields.status, SupportStatus::Supported);
         assert!(
-            descriptor_fields.remaining.contains("field references"),
-            "descriptor field row should keep field-reference gap visible"
+            descriptor_fields
+                .current_support
+                .contains("declared message base"),
+            "descriptor field row should describe checked.proto reference placement"
         );
 
         let overloads = rows

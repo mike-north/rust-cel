@@ -33,8 +33,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `Environment` fields, separating supported, partial, and metadata-only
   surfaces with explicit remaining-gap notes.
 - The `checked_metadata_support_matrix.tsv` denominator now tracks 18
-  checked-AST metadata categories: 7 supported, 10 partial, and 1 missing
-  descriptor-field-reference category.
+  checked-AST metadata categories: 8 supported, 10 partial, and 0 missing.
+  Remaining checked-metadata work is in the partial categories, especially
+  checker-owned macro metadata, descriptor-provider-backed field types, and
+  overload resolution.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest

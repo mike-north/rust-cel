@@ -2118,6 +2118,45 @@ fn select_expr_id_by_path(expr: &pb::syntax::Expr, path: &str) -> Option<i64> {
     }
 }
 
+fn ident_expr_id_by_name(expr: &pb::syntax::Expr, name: &str) -> Option<i64> {
+    use pb::syntax::expr::create_struct::entry::Key_kind;
+    use pb::syntax::expr::Expr_kind;
+
+    match expr.expr_kind.as_ref()? {
+        Expr_kind::IdentExpr(ident) => (ident.name == name).then_some(expr.id),
+        Expr_kind::SelectExpr(select) => select
+            .operand
+            .as_ref()
+            .and_then(|operand| ident_expr_id_by_name(operand, name)),
+        Expr_kind::CallExpr(call) => call
+            .target
+            .as_ref()
+            .and_then(|target| ident_expr_id_by_name(target, name))
+            .or_else(|| {
+                call.args
+                    .iter()
+                    .find_map(|arg| ident_expr_id_by_name(arg, name))
+            }),
+        Expr_kind::ListExpr(list) => list
+            .elements
+            .iter()
+            .find_map(|element| ident_expr_id_by_name(element, name)),
+        Expr_kind::StructExpr(value) => value.entries.iter().find_map(|entry| {
+            let key_match = match entry.key_kind.as_ref() {
+                Some(Key_kind::MapKey(key)) => ident_expr_id_by_name(key, name),
+                Some(Key_kind::FieldKey(_)) | None | Some(_) => None,
+            };
+            key_match.or_else(|| {
+                entry
+                    .value
+                    .as_ref()
+                    .and_then(|value| ident_expr_id_by_name(value, name))
+            })
+        }),
+        Expr_kind::ConstExpr(_) | Expr_kind::ComprehensionExpr(_) | _ => None,
+    }
+}
+
 fn expr_select_path(expr: &pb::syntax::Expr) -> Option<String> {
     use pb::syntax::expr::Expr_kind;
 
@@ -4380,6 +4419,39 @@ fn conformance_service_references_qualified_select_declarations() {
             .name,
         "a.b"
     );
+}
+
+#[test]
+fn conformance_service_references_declared_message_base_for_field_selects() {
+    let checked_expr = checked_expr_with_type_env(
+        "msg.single_nested_message.bb",
+        vec![ident_decl(
+            "msg",
+            &cel::Type::Message(PROTO3_TEST_ALL_TYPES.to_owned()),
+        )],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    let message_ident_id = ident_expr_id_by_name(root, "msg").expect("msg ident id");
+    assert_eq!(
+        checked_expr
+            .reference_map
+            .get(&message_ident_id)
+            .expect("message base reference")
+            .name,
+        "msg"
+    );
+
+    // checked.proto requires references to attach to the declared value or
+    // qualified declaration prefix. Descriptor-backed field selections are
+    // represented by type_map entries rather than their own field references.
+    for path in ["msg.single_nested_message", "msg.single_nested_message.bb"] {
+        let select_id = select_expr_id_by_path(root, path).unwrap_or_else(|| panic!("{path} id"));
+        assert!(
+            !checked_expr.reference_map.contains_key(&select_id),
+            "{path} field select should not have a reference-map entry"
+        );
+    }
 }
 
 #[test]
