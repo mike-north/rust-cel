@@ -36,6 +36,9 @@ The project room is ready for human review under the
 
 - Conformance audit: `2534` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
+- Progress axes: loaded-corpus regression and performance-baseline archive
+  gates are closed; suite environment schema and checked AST metadata remain
+  open.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
   namespace qualified-lookup, namespace container resolution, absolute

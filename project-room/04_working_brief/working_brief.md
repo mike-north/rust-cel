@@ -44,8 +44,8 @@ This is not the final roadmap. It is the room-preparation brief for review.
   full-conformance axis open.
 - The generated progress report now separates raw admitted-case counts from
   full-conformance axes: the loaded-corpus regression gate is closed at
-  2534/2534, while suite environment schema, checked AST metadata, and the
-  performance-baseline archive gate remain open.
+  2534/2534 and the performance-baseline archive gate is closed at 1/1, while
+  suite environment schema and checked AST metadata remain open.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest
@@ -134,9 +134,11 @@ This is not the final roadmap. It is the room-preparation brief for review.
 - An initial Criterion benchmark harness exists for parse, compile, and eval
   baselines over conformance-derived workloads covering arithmetic,
   aggregates, strings/regex, macros, unknowns, optionals, network values,
-  protobuf-shaped objects, and eval errors. It has a smoke test and compiles
-  with `cargo bench -p cel --bench conformance_baselines --no-run`, but no
-  measured baseline artifacts or regression thresholds exist yet.
+  protobuf-shaped objects, and eval errors. It has a smoke test, compiles with
+  `cargo bench -p cel --bench conformance_baselines --no-run`, and now has one
+  accepted local baseline artifact plus a review threshold policy. Automated
+  threshold enforcement and broader protobuf/allocation workloads still do not
+  exist.
 
 ## Preliminary Roadmap Shape
 
@@ -148,7 +150,7 @@ This is a working outline, not the final deliverable.
 
 2. Establish performance testing early.
    - Keep benchmark workloads compiling before major architecture changes.
-   - Capture baseline measurements and threshold policy before evaluator rewrites.
+   - Maintain baseline measurements and add automated threshold enforcement before evaluator rewrites.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Preserve the all-pass conformance baseline while broadening real capability.
@@ -183,8 +185,8 @@ This is a working outline, not the final deliverable.
 - Native conformance runner tests for promoted case IDs and aggregate count.
 - `cargo run -p xtask -- conformance-audit` as the manifest drift gate.
 - Full workspace test, clippy, fmt, and diff checks before each checkpoint.
-- Add measured performance baselines before claiming high-performance progress.
-- Add benchmark regression thresholds once Rust baselines stabilize.
+- Keep measured performance baselines current before claiming high-performance progress.
+- Add automated benchmark regression thresholds once Rust baselines stabilize.
 
 ## Preliminary Architecture Shape
 
@@ -197,7 +199,8 @@ This is a working outline, not the final deliverable.
 
 ## Unsupported Or Conflicting Claims
 
-- "High-performance" has no current quantitative target or Rust benchmark baseline.
+- "High-performance" has an initial Rust benchmark baseline, but no automated
+  regression threshold gate or final quantitative target.
 - `rust-cel` README appears stale where it implies parser/evaluator work has not begun.
 - The final public API compatibility target is not selected: Go-like, C++-style builder/runtime, Java-style runtime API, or a Rust-first hybrid.
 

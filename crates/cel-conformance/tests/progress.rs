@@ -22,6 +22,7 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.checked_metadata.supported, 9);
     assert_eq!(progress.checked_metadata.partial, 9);
     assert_eq!(progress.checked_metadata.missing, 0);
+    assert_eq!(progress.performance_baselines_archived, 1);
 }
 
 #[test]
@@ -42,7 +43,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should quantify checked metadata categories that are fully supported"
     );
     assert!(
-        report.contains("performance_baselines_archived\t0"),
+        report.contains("performance_baselines_archived\t1"),
         "report should keep performance baseline readiness visible"
     );
     assert!(
@@ -62,7 +63,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should expose remaining CheckedExpr metadata work"
     );
     assert!(
-        report.contains("performance_baseline_archive_gate\t0\t1\t0.0\topen"),
-        "report should expose that performance evidence is not archived yet"
+        report.contains("performance_baseline_archive_gate\t1\t1\t100.0\tclosed"),
+        "report should expose that performance evidence has an archived baseline"
     );
 }

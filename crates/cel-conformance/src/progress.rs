@@ -1,4 +1,5 @@
 use std::fmt::Write;
+use std::fs;
 use std::path::Path;
 
 use crate::audit::{audit_workspace, AuditError};
@@ -92,7 +93,7 @@ pub fn conformance_progress(root: &Path) -> Result<ConformanceProgress, AuditErr
         checked_metadata: support_progress(
             checked_metadata_support_rows().iter().map(|row| row.status),
         ),
-        performance_baselines_archived: 0,
+        performance_baselines_archived: count_archived_performance_baselines(root),
     })
 }
 
@@ -243,6 +244,30 @@ fn support_progress(statuses: impl Iterator<Item = SupportStatus>) -> SupportPro
         }
     }
     progress
+}
+
+fn count_archived_performance_baselines(root: &Path) -> usize {
+    let baseline_dir = root.join("crates/cel/benches/baselines");
+    let Ok(entries) = fs::read_dir(baseline_dir) else {
+        return 0;
+    };
+
+    entries
+        .filter_map(Result::ok)
+        .filter(|entry| {
+            let path = entry.path();
+            path.extension().and_then(|extension| extension.to_str()) == Some("tsv")
+        })
+        .filter(|entry| {
+            // Count only accepted Criterion summaries with the stable schema
+            // expected by the progress report and project-room scorecard.
+            fs::read_to_string(entry.path()).is_ok_and(|contents| {
+                contents
+                    .lines()
+                    .any(|line| line == "group\tworkload\tmean_ns\tci95_low_ns\tci95_high_ns")
+            })
+        })
+        .count()
 }
 
 fn write_metric(output: &mut String, name: &str, current: usize, total: usize) {

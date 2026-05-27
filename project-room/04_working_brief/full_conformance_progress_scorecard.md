@@ -21,7 +21,7 @@ green while the implementation still has major architecture gaps.
 | Env config closed fields | 5 / 13 (38.5%) | `cargo run -p xtask -- conformance-progress` |
 | Checked metadata coverage matrix | 18 categories tracked: 9 supported, 9 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
 | Checked metadata supported categories | 9 / 18 (50.0%) | `cargo run -p xtask -- conformance-progress` |
-| Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
+| Measured performance baselines | 1 archived baseline run | Accepted local Criterion baseline and review threshold policy are archived in `crates/cel/benches/baselines/` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -35,7 +35,7 @@ into one percentage because the denominators measure different kinds of work.
 | Loaded corpus regression gate | 2534 / 2534 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
 | Suite environment schema | 5 / 13 (38.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
 | Checked AST metadata | 9 / 18 (50.0%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
-| Performance baseline archive gate | 0 / 1 (0.0%) | Open | Archive at least one accepted Criterion baseline result set and define the threshold policy. |
+| Performance baseline archive gate | 1 / 1 (100.0%) | Closed | Keep an accepted Criterion baseline result set and review threshold policy available for regression comparisons. |
 
 ## Progress Axes Toward Full CEL
 
@@ -47,7 +47,7 @@ into one percentage because the denominators measure different kinds of work.
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested, and packed repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, unknowns, macros, extensions, and fixture-shaped protobuf values pass the loaded corpus. Cost limits, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases. No upstream-driver-compatible process/service target exists yet. | Add a cross-process ConformanceService binary and run upstream-style drivers against it. |
-| Performance readiness | Benchmark workloads compile and are smoke-tested, but no numbers are accepted. | Archive baseline Criterion results and define regression thresholds before evaluator rewrites. |
+| Performance readiness | Benchmark workloads compile, are smoke-tested, and have one accepted local Criterion baseline. | Add automated threshold enforcement and broader protobuf-heavy/allocation workloads before evaluator rewrites. |
 
 ## Near-Term Measurement Targets
 
@@ -62,8 +62,8 @@ into one percentage because the denominators measure different kinds of work.
    descriptor-provider, and overload-resolution slices.
 5. Add descriptor-backed protobuf provider cases that do not depend on
    conformance-specific `TestAllTypes` shortcuts.
-6. Run and archive initial Criterion baselines, then set performance regression
-   thresholds.
+6. Keep the archived Criterion baseline current, then add automated
+   performance regression threshold enforcement.
 
 ## Next Slice Order
 
@@ -73,6 +73,6 @@ into one percentage because the denominators measure different kinds of work.
 2. Descriptor-provider slice: keep adding descriptor-backed suite cases that
    exercise real `FileDescriptorSet` shapes rather than descriptor-free
    conformance shortcuts.
-3. Performance-evidence slice: capture and archive the first Criterion
-   baseline once the next checker/protobuf slice lands, then make the baseline
-   gate closed.
+3. Performance-evidence slice: the baseline archive gate is now closed; the
+   next performance slice should enforce thresholds and add heavier
+   descriptor/protobuf workloads.

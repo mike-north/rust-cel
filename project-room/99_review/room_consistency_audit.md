@@ -26,6 +26,7 @@ drafting; it records the state that needs human review.
 | Source file table reconciliation | `conformance_source_status_matrix.tsv` | Includes the zero-case `unknowns.textproto` source file with `0` total cases. |
 | Env config support reconciliation | `env_config_support_matrix.tsv` and `cargo run -p xtask -- env-config-support` | Tracks all 13 generated `Environment` fields with supported, partial, or metadata-only status. |
 | Checked metadata support reconciliation | `checked_metadata_support_matrix.tsv` and `cargo run -p xtask -- checked-metadata-support` | Tracks 18 checked metadata categories: 9 supported, 9 partial, and 0 missing. |
+| Performance baseline reconciliation | `cargo run -p xtask -- conformance-progress` and `crates/cel/benches/baselines/` | Tracks one accepted local Criterion baseline and closes the performance-baseline archive gate; automated threshold enforcement remains future work. |
 | Compatibility bridge reconciliation | `conformance_service.rs` | Service-backed corpus runner covers all 2534 loaded cases, including supported service `type_env` declarations, typed-result comparison, proto2 extension bindings, descriptor-free `TestAllTypes` object values for the pinned corpus field subset, mined suite-format optional-extension cases, supported suite `env.imports`, `env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, and comprehensions libraries, enabled macro-call-tracking and cross-type numeric comparison feature metadata, default `env.stdlib`, `stdlib.disable_macros`, per-name stdlib macro subsets, name-level and overload-specific stdlib function subsets, standard suite validators, and no-stdlib declaration cases, the suite-format expression-input dependency-chain case, the suite-format result-expression case, the suite-format context-expression input-context case, the suite-format context-message input-context case, and suite-format environment checker/runtime-value cases including descriptor-backed `message_type_extension` scalar, enum-label, repeated textproto scalar, map-entry enum-label, binary map signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, enum constant, map-entry, nested-field, declared-message, context-message value, and declared-message input metadata. |
 | Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | No unsupported cases remain to probe. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
@@ -57,7 +58,8 @@ corrects:
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
 3. The current audit baseline of `2534` pass, `0` unsupported, one zero-case
-   upstream file, and no duplicate canonical mined cases.
+   upstream file, no duplicate canonical mined cases, and one archived
+   performance baseline.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive
