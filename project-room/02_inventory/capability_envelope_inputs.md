@@ -24,7 +24,7 @@ architecture plan.
 | Reusable evaluation state | Missing. Current evaluation allocates through recursive value construction. | `cel-cpp` has `FlatExpressionEvaluatorState` with reusable stacks and slots. | Candidate optimization layer once benchmark harness reveals allocation hot spots. |
 | Regex/string optimization | Partial. Current evaluator uses `regex::Regex` in evaluation paths. | `cel-cpp` builder has regex precompilation optimization; `cel-go` has program construction and optimizer surfaces. | Precompile regexes during program planning/checking where expressions are static. |
 | Constant folding/select optimization | Missing. | `cel-cpp` builder wires constant folding, qualified-reference resolution, select optimization, and AST transforms. | Add as optimizer passes after canonical AST and checker metadata are available. |
-| Benchmark harness | Missing. No Rust benchmark crate or configured benchmark suite found. | `cel-spec/tests/README.md` says implementations should have benchmarks; Go and C++ repos include benchmark workloads. | Add benchmark harness early, before evaluator architecture rewrites. |
+| Benchmark harness | Initial. A Criterion bench target now covers parse, compile, and eval baselines for promoted conformance-derived workloads: arithmetic, aggregates, strings/regex, macros, unknowns, optionals, network values, protobuf-shaped objects, and eval errors. Smoke tests compile/evaluate the shared workload list. | `cel-spec/tests/README.md` says implementations should have benchmarks; Go and C++ repos include benchmark workloads. | Capture stable baseline results and threshold policy before evaluator architecture rewrites. |
 | Conformance infrastructure | Strong. Manifest, corpus loader, matcher, runner, audit, and probe artifacts exist. | Current audit reports 2454 pass, 0 unsupported, no manifest drift. | Preserve the all-pass gate while using future slices to replace fixture-scoped behavior with general implementation architecture. |
 
 ## Current Implementation Strengths To Preserve
@@ -42,7 +42,7 @@ architecture plan.
 3. Macro metadata, bounded comprehension execution, and advanced macro compatibility.
 4. Function registry and overload resolution.
 5. Planned high-performance evaluator with reusable state and optimizer passes.
-6. Performance benchmark harness and regression gates.
+6. Performance baselines, threshold policy, and regression gates.
 7. Tracing, residual/partial evaluation, cost accounting, and cancellation.
 
 ## Review Questions
@@ -51,8 +51,8 @@ architecture plan.
    borrowing evaluator internals from C++?
 2. Should canonical CEL proto compatibility be an explicit milestone before
    broad protobuf conformance work?
-3. Should the benchmark harness be created before any evaluator rewrite, even
-   if early numbers are not yet optimized?
+3. Should benchmark baseline artifacts and regression thresholds be created
+   before any evaluator rewrite, even if early numbers are not yet optimized?
 4. Should tracing/residual evaluation be deferred until expression ids and
    planned execution are stable?
 

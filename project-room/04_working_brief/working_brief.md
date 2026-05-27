@@ -91,7 +91,12 @@ This is not the final roadmap. It is the room-preparation brief for review.
   checker-owned overload resolution are not implemented. The next
   service-bridge gaps are complete checked metadata, descriptor-backed
   protobuf support, checker-owned macro metadata integration, and network transport.
-- No Rust benchmark harness or performance gate exists yet.
+- An initial Criterion benchmark harness exists for parse, compile, and eval
+  baselines over conformance-derived workloads covering arithmetic,
+  aggregates, strings/regex, macros, unknowns, optionals, network values,
+  protobuf-shaped objects, and eval errors. It has a smoke test and compiles
+  with `cargo bench -p cel --bench conformance_baselines --no-run`, but no
+  measured baseline artifacts or regression thresholds exist yet.
 
 ## Preliminary Roadmap Shape
 
@@ -102,7 +107,8 @@ This is a working outline, not the final deliverable.
    - Add per-case runner assertions for promoted slices.
 
 2. Establish performance testing early.
-   - Add benchmark harness and baseline workloads before major architecture changes.
+   - Keep benchmark workloads compiling before major architecture changes.
+   - Capture baseline measurements and threshold policy before evaluator rewrites.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Preserve the all-pass conformance baseline while broadening real capability.
@@ -137,7 +143,7 @@ This is a working outline, not the final deliverable.
 - Native conformance runner tests for promoted case IDs and aggregate count.
 - `cargo run -p xtask -- conformance-audit` as the manifest drift gate.
 - Full workspace test, clippy, fmt, and diff checks before each checkpoint.
-- Add performance benchmarks before claiming high-performance progress.
+- Add measured performance baselines before claiming high-performance progress.
 - Add benchmark regression thresholds once Rust baselines stabilize.
 
 ## Preliminary Architecture Shape
