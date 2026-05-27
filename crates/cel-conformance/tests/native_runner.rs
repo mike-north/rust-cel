@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2350
+        2360
     );
 
     for case_id in [
@@ -1455,8 +1455,18 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "proto2/literal_singular/float_eq_uint",
         "proto2/literal_singular/int32_eq_double",
         "proto2/literal_singular/int32_eq_uint",
+        "proto2/literal_singular/bytes",
+        "proto2/literal_singular/fixed32",
+        "proto2/literal_singular/fixed64",
+        "proto2/literal_singular/uint32",
         "proto2/literal_singular/uint32_eq_double",
         "proto2/literal_singular/uint32_eq_int",
+        "proto2/literal_singular/uint64",
+        "proto3/literal_singular/bytes",
+        "proto3/literal_singular/fixed32",
+        "proto3/literal_singular/fixed64",
+        "proto3/literal_singular/uint32",
+        "proto3/literal_singular/uint64",
         "proto3/empty_field/wkt",
         "dynamic/list/field_assign_proto2",
         "dynamic/list/field_assign_proto2_empty",

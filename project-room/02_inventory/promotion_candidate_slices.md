@@ -6,8 +6,8 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-The current probe found no would-pass cases after the protobuf JSON/null
-adaptation slice.
+The current probe found no would-pass cases after the descriptor-free
+expected-object scalar decoding slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
@@ -147,6 +147,11 @@ cases plus proto2/proto3 `set_null` cases by adding scoped `TestAllTypes`
 `single_value` JSON projection, wrapper/WKT JSON conversion, nullable-field
 null pruning, repeated/map null pruning, and unsupported null-field errors.
 
+The descriptor-free expected-object scalar decoding slice promoted proto2 and
+proto3 `literal_singular` unsigned, fixed, and bytes cases by decoding
+`TestAllTypes` expected-object textproto fields into the same CEL uint and
+bytes domains produced by native message-literal evaluation.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -162,7 +167,8 @@ wrapper equality, protobuf wrapper literal/binding primitive adaptation,
 descriptor-free wrapper field assignment, unset wrapper-field, dynamic
 well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
 strong enum, protobuf presence, proto2 empty-field default, and protobuf
-JSON/null adaptation candidates have
+JSON/null adaptation, and descriptor-free expected-object scalar decoding
+candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
 `network_ext`, and `enums` are now complete in the manifest.

@@ -1,8 +1,8 @@
 source	pass	xfail	unsupported	total	pass_pct
 third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	0	0	47	47	0.0
-third_party/cel-spec/tests/simple/testdata/proto2.textproto	90	0	28	118	76.3
+third_party/cel-spec/tests/simple/testdata/proto2.textproto	95	0	23	118	80.5
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	0	0	18	18	0.0
-third_party/cel-spec/tests/simple/testdata/proto3.textproto	75	0	10	85	88.2
+third_party/cel-spec/tests/simple/testdata/proto3.textproto	80	0	5	85	94.1
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	4	0	1	5	80.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
 third_party/cel-spec/tests/simple/testdata/dynamic.textproto	226	0	0	226	100.0

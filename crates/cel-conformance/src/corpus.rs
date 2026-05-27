@@ -612,10 +612,21 @@ impl DescriptorFreeObjectParser {
                 let body = self.parse_braced_block()?;
                 return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
             }
-            let value = self
-                .parse_scalar_value()
-                .or_else(|| self.parse_enum_label_value(field))?;
+            // Descriptor-free expected objects have no schema lookup, so
+            // scoped byte fields need textproto byte-literal decoding before
+            // the generic scalar parser treats quoted input as a string.
+            let value = if descriptor_free_bytes_field(&self.type_name, field) {
+                self.parse_quoted_bytes().map(Value::Bytes)
+            } else {
+                self.parse_scalar_value()
+            }
+            .or_else(|| self.parse_enum_label_value(field))?;
             let value = adapt_descriptor_free_wrapper_field_value(field, value)?;
+            let value = adapt_descriptor_free_conformance_scalar_field_value(
+                &self.type_name,
+                field,
+                value,
+            )?;
             return adapt_descriptor_free_enum_field_value(
                 &self.type_name,
                 field,
@@ -733,6 +744,80 @@ impl DescriptorFreeObjectParser {
             }
         }
         None
+    }
+
+    fn parse_quoted_bytes(&mut self) -> Option<Vec<u8>> {
+        let quote = self.peek()?;
+        if quote != '"' && quote != '\'' {
+            return None;
+        }
+        self.index += 1;
+
+        let mut output = Vec::new();
+        while let Some(ch) = self.peek() {
+            self.index += 1;
+            if ch == quote {
+                return Some(output);
+            }
+            if ch == '\\' {
+                output.push(self.parse_byte_escape()?);
+                continue;
+            }
+            let mut buffer = [0; 4];
+            output.extend_from_slice(ch.encode_utf8(&mut buffer).as_bytes());
+        }
+        None
+    }
+
+    fn parse_byte_escape(&mut self) -> Option<u8> {
+        let ch = self.peek()?;
+        self.index += 1;
+        match ch {
+            '0'..='7' => {
+                let mut value = ch.to_digit(8)?;
+                for _ in 0..2 {
+                    let Some(next) = self.peek() else {
+                        break;
+                    };
+                    let Some(digit) = next.to_digit(8) else {
+                        break;
+                    };
+                    self.index += 1;
+                    value = value.checked_mul(8)?.checked_add(digit)?;
+                }
+                u8::try_from(value).ok()
+            }
+            'x' | 'X' => {
+                let mut value = 0u32;
+                let mut saw_digit = false;
+                for _ in 0..2 {
+                    let Some(next) = self.peek() else {
+                        break;
+                    };
+                    let Some(digit) = next.to_digit(16) else {
+                        break;
+                    };
+                    self.index += 1;
+                    saw_digit = true;
+                    value = value.checked_mul(16)?.checked_add(digit)?;
+                }
+                saw_digit.then_some(())?;
+                u8::try_from(value).ok()
+            }
+            'a' => Some(0x07),
+            'b' => Some(0x08),
+            'f' => Some(0x0c),
+            'n' => Some(b'\n'),
+            'r' => Some(b'\r'),
+            't' => Some(b'\t'),
+            'v' => Some(0x0b),
+            '\\' => Some(b'\\'),
+            '\'' => Some(b'\''),
+            '"' => Some(b'"'),
+            '?' => Some(b'?'),
+            other if other.is_ascii() => Some(other as u8),
+            _ => None,
+        }
     }
 
     fn parse_braced_block(&mut self) -> Option<String> {
@@ -944,6 +1029,37 @@ fn descriptor_free_enum_value(enum_type: &str, value: i32, enum_mode: EnumValueM
             type_name: enum_type.to_owned(),
             value,
         },
+    }
+}
+
+fn descriptor_free_bytes_field(parent_type_name: &str, field: &str) -> bool {
+    is_conformance_test_all_types(parent_type_name) && matches!(field, "single_bytes")
+}
+
+fn adapt_descriptor_free_conformance_scalar_field_value(
+    parent_type_name: &str,
+    field: &str,
+    value: Value,
+) -> Option<Value> {
+    if !is_conformance_test_all_types(parent_type_name) {
+        return Some(value);
+    }
+    match (field, value) {
+        // Expected TestAllTypes objects are parsed without descriptors, but
+        // these field names identify unsigned protobuf scalar domains. Decode
+        // their textproto numbers into the same CEL uint domain produced by
+        // native message literal evaluation.
+        ("single_uint32" | "single_fixed32", Value::Int(value)) => u32::try_from(value)
+            .ok()
+            .map(|value| Value::Uint(u64::from(value))),
+        ("single_uint32" | "single_fixed32", Value::Uint(value)) => u32::try_from(value)
+            .ok()
+            .map(|value| Value::Uint(u64::from(value))),
+        ("single_uint64" | "single_fixed64", Value::Int(value)) => {
+            u64::try_from(value).ok().map(Value::Uint)
+        }
+        ("single_uint64" | "single_fixed64", Value::Uint(value)) => Some(Value::Uint(value)),
+        (_, value) => Some(value),
     }
 }
 
@@ -2215,6 +2331,70 @@ section {
                                 && double_field == "double_value"
                                 && *double_value == 4.5
                                 && null_field == "null_value"
+                    )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_conformance_scalar_field_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-scalar-object-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("proto3.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "proto3"
+section {
+  name: "literal_singular"
+  test {
+    name: "unsigned_and_bytes"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_uint32: 1u, single_uint64: 9999u, single_fixed32: 43u, single_fixed64: 1880u, single_bytes: b'\\377'}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_uint32: 1
+          single_uint64: 9999
+          single_fixed32: 43
+          single_fixed64: 1880
+          single_bytes: "\377"
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("object textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (uint32_field, ConformanceValue::Uint(1)),
+                            (uint64_field, ConformanceValue::Uint(9999)),
+                            (fixed32_field, ConformanceValue::Uint(43)),
+                            (fixed64_field, ConformanceValue::Uint(1880)),
+                            (bytes_field, ConformanceValue::Bytes(bytes_value)),
+                        ]
+                            if uint32_field == "single_uint32"
+                                && uint64_field == "single_uint64"
+                                && fixed32_field == "single_fixed32"
+                                && fixed64_field == "single_fixed64"
+                                && bytes_field == "single_bytes"
+                                && bytes_value == &[0xff]
                     )
         ));
 

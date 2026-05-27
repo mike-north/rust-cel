@@ -1,10 +1,10 @@
 feature	pass	xfail	unsupported	total	pass_pct
-protobuf	427	0	56	483	88.4
 checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
-proto2	90	0	46	136	66.2
+protobuf	437	0	46	483	90.5
+proto2	95	0	41	136	69.9
 proto2_ext	0	0	18	18	0.0
-proto3	75	0	10	85	88.2
+proto3	80	0	5	85	94.1
 plumbing	4	0	1	5	80.0
 comparisons	406	0	0	406	100.0
 dynamic	226	0	0	226	100.0

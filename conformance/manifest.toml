@@ -12108,9 +12108,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/literal_singular/uint32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto2/literal_singular/uint32_eq_int"
@@ -12143,9 +12143,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/literal_singular/uint64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto2/literal_singular/sint32"
@@ -12164,16 +12164,16 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/literal_singular/fixed32"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto2/literal_singular/fixed64"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto2/literal_singular/sfixed32"
@@ -12248,9 +12248,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/literal_singular/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto2/literal_wellknown/any"
@@ -13025,16 +13025,16 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto3/literal_singular/uint32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto3/literal_singular/uint64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto3/literal_singular/sint32"
@@ -13053,16 +13053,16 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto3/literal_singular/fixed32"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto3/literal_singular/fixed64"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto3/literal_singular/sfixed32"
@@ -13109,9 +13109,9 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto3/literal_singular/bytes"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free TestAllTypes expected-object scalar decoding for unsigned, fixed, and bytes literal fields."
 
 [[case]]
 id = "proto3/literal_wellknown/any"
