@@ -1800,4 +1800,110 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_binary_map_zigzag_values"
+    description: "message_type_extension descriptors should decode zig-zag signed scalar values inside binary Any map entries for context_message values."
+    expr: "values[-1] == -2 && values[3] == -4"
+    env {
+      context_variable { type_name: "example.ZigZagMap" }
+      message_type_extension {
+        file {
+          name: "example/zigzag_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "ZigZagMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_SINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_SINT64
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.ZigZagMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.ZigZagMap"
+        value: "\012\004\010\001\020\003\012\004\010\006\020\007"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_map_signed_fixed_input"
+    description: "message_type_extension descriptors should decode signed fixed-width scalar values inside binary Any map entries for declared message variables."
+    expr: "holder.values[-5] == -7 && holder.values[8] == 9"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.SignedFixedMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/signed_fixed_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "SignedFixedMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_SFIXED32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_SFIXED64
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.SignedFixedMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.SignedFixedMap"
+            value: "\012\016\015\373\377\377\377\021\371\377\377\377\377\377\377\377\012\016\015\010\000\000\000\021\011\000\000\000\000\000\000\000"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
