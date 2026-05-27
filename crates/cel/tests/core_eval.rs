@@ -1132,6 +1132,63 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
 }
 
 #[test]
+fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
+    let env = Env::default();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let optional_int = Type::Abstract {
+        name: "optional_type".to_owned(),
+        parameters: vec![Type::Int],
+    };
+    let optional_dyn = Type::Abstract {
+        name: "optional_type".to_owned(),
+        parameters: vec![Type::Dyn],
+    };
+    let nested_empty_list_type = (0..5).fold(Type::Dyn, |inner, _| Type::List(Box::new(inner)));
+
+    // cel-spec type_deduction.flexible_type_parameter_assignment requires
+    // empty list literals to adopt the deepest compatible list type in a
+    // homogeneous aggregate.
+    assert_eq!(
+        checked_type("[[], [[]], [[[]]], [[[[]]]]]"),
+        nested_empty_list_type
+    );
+    assert_eq!(
+        checked_type("[[[[[]]]], [], [[[]]]]"),
+        nested_empty_list_type
+    );
+
+    // The optional.none() call carries an unconstrained type variable, so list
+    // and ternary unification should adopt a concrete optional parameter when
+    // one is available but preserve dyn when a dyn() operand participates.
+    assert_eq!(checked_type("[optional.none(), optional.of(1)]"), {
+        Type::List(Box::new(optional_int.clone()))
+    });
+    assert_eq!(
+        checked_type("[optional.of(1), optional.none()]"),
+        Type::List(Box::new(optional_int.clone()))
+    );
+    assert_eq!(
+        checked_type("[optional.of(1), optional.of(dyn(1))]"),
+        Type::List(Box::new(optional_dyn.clone()))
+    );
+    assert_eq!(
+        checked_type("[optional.of(dyn(1)), optional.of(1)]"),
+        Type::List(Box::new(optional_dyn.clone()))
+    );
+    assert_eq!(
+        checked_type("true ? optional.of(dyn(1)) : optional.of(1)"),
+        optional_dyn
+    );
+    assert_eq!(checked_type("[optional.of(1), null][0]"), optional_int);
+    assert_eq!(checked_type("([].map(x, x))[0].foo"), Type::Dyn);
+}
+
+#[test]
 fn map_literals_reject_invalid_and_duplicate_keys() {
     let env = Env::default();
 

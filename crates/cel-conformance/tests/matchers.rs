@@ -41,6 +41,32 @@ fn matcher_typed_result_checks_value_and_deduced_type() {
 }
 
 #[test]
+fn matcher_type_only_result_checks_deduced_type() {
+    let expected = ExpectedResult::TypeOnly {
+        deduced_type: "abstract<optional_type:int>".to_owned(),
+    };
+
+    assert_match(
+        &expected,
+        &ConformanceOutcome::TypeOnly {
+            deduced_type: "abstract<optional_type:int>".to_owned(),
+        },
+    )
+    .expect("matching type-only result should pass");
+
+    assert!(
+        assert_match(
+            &expected,
+            &ConformanceOutcome::TypeOnly {
+                deduced_type: "abstract<optional_type:dyn>".to_owned(),
+            },
+        )
+        .is_err(),
+        "a type-only result must reject the wrong deduced type"
+    );
+}
+
+#[test]
 fn matcher_accepts_expected_eval_errors() {
     assert_match(
         &ExpectedResult::EvalError(vec!["division by zero".to_owned()]),

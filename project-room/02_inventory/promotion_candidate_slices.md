@@ -170,6 +170,11 @@ string receiver predicate case. This added typed-result metadata preservation
 and expression-local type inference, but it did not add full declaration,
 overload, or descriptor-backed checking.
 
+The check-only type-deduction slice promoted flexible empty-list unification,
+optional abstract type unification, nullable optional unification, and
+type-only `typed_result` matching. It also records `type_env` presence and
+fails those cases closed until declaration and overload inference is real.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -187,7 +192,8 @@ well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
 strong enum, protobuf presence, proto2 empty-field default, and protobuf
 JSON/null adaptation, descriptor-free expected-object scalar decoding, and
 descriptor-free well-known field decoding, and descriptor-free proto2
-extension accessor, and first scoped type-deduction candidates have
+extension accessor, first scoped type-deduction, and check-only type-deduction
+candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
 `network_ext`, `enums`, `protobuf`, `proto2`, and `proto2_ext` are now

@@ -9,6 +9,11 @@ pub enum ExpectedResult {
     Value(ConformanceValue),
     /// Expected result plus checker-deduced output type.
     Typed(TypedExpectedResult),
+    /// Check-only typed result with no runtime value assertion.
+    TypeOnly {
+        /// Expected checker output type.
+        deduced_type: String,
+    },
     /// Expected evaluation error messages.
     EvalError(Vec<String>),
     /// Expected evaluation error matching any one upstream error set.
@@ -42,6 +47,11 @@ pub enum ConformanceOutcome {
     Typed {
         /// Actual evaluation value.
         value: ConformanceValue,
+        /// Actual checker output type.
+        deduced_type: String,
+    },
+    /// Check-only checker output type.
+    TypeOnly {
         /// Actual checker output type.
         deduced_type: String,
     },
@@ -203,6 +213,20 @@ pub fn assert_match(
                 )));
             }
             Ok(())
+        }
+        (
+            ExpectedResult::TypeOnly { deduced_type },
+            ConformanceOutcome::TypeOnly {
+                deduced_type: actual,
+            },
+        ) => {
+            if deduced_type == actual {
+                Ok(())
+            } else {
+                Err(MatchError::Typed(format!(
+                    "expected type {deduced_type:?}, got {actual:?}"
+                )))
+            }
         }
         (ExpectedResult::EvalError(expected), ConformanceOutcome::EvalError(actual)) => {
             match_eval_error(expected, actual)

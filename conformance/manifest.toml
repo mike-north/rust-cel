@@ -15997,16 +15997,16 @@ reason = "Requires the next checker slice: check-only execution, type environmen
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter_order_independent"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_aliasing"
@@ -16025,9 +16025,9 @@ reason = "Requires the next checker slice: check-only execution, type environmen
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameters_do_not_unify"
@@ -16039,37 +16039,37 @@ reason = "Requires the next checker slice: check-only execution, type environmen
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_none"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_none_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_in_ternary"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_promotion"
@@ -16179,9 +16179,9 @@ reason = "Requires the next checker slice: check-only execution, type environmen
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the check-only type-deduction slice: type-only typed_result matching, flexible empty-list unification, optional abstract type unification, and fail-closed type_env handling."
 
 [[case]]
 id = "wrappers/bool/to_any"

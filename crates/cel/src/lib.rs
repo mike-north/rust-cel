@@ -185,12 +185,12 @@ impl Env {
 
     /// Applies static checking to a parsed AST.
     pub fn check(&self, ast: ParsedAst) -> Result<CheckedAst> {
-        let _ = &self.variables;
         // This first checker slice is intentionally expression-local and
         // descriptor-free. It covers CEL spec type_deduction cases whose types
         // are stable without declarations, overload resolution, or a protobuf
         // descriptor pool; later slices can replace it with full inference.
-        let output_type = infer_type(&ast.expr, &self.container);
+        let output_type =
+            finalize_inferred_type(infer_type(&ast.expr, &self.container, &self.variables));
         Ok(CheckedAst {
             parsed: ast,
             output_type,
@@ -227,67 +227,102 @@ impl Default for Env {
     }
 }
 
-fn infer_type(expr: &Expr, container: &str) -> Type {
+fn infer_type(expr: &Expr, container: &str, variables: &BTreeMap<String, Type>) -> Type {
     match expr {
         Expr::Literal(value) => infer_value_type(value),
-        Expr::List(values) => Type::List(Box::new(infer_homogeneous_type(
-            values
-                .iter()
-                .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
-                .map(|expr| infer_type(expr, container)),
-        ))),
+        Expr::List(values) => infer_list_type(values, container, variables),
         Expr::Map(entries) => {
             let key_type = infer_homogeneous_type(entries.iter().map(|(key, _)| {
                 let key = match key {
                     Expr::OptionalMapEntryKey(key) => key.as_ref(),
                     key => key,
                 };
-                infer_type(key, container)
+                infer_type(key, container, variables)
             }));
             let value_type = infer_homogeneous_type(
                 entries
                     .iter()
-                    .map(|(_, value)| infer_type(value, container)),
+                    .map(|(_, value)| infer_type(value, container, variables)),
             );
             Type::Map(Box::new(key_type), Box::new(value_type))
         }
         Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
         Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
-            infer_select_type(&infer_type(target, container), field)
+            infer_select_type(&infer_type(target, container, variables), field)
         }
-        Expr::Index { target, .. } => match infer_type(target, container) {
+        Expr::Index { target, .. } => match infer_type(target, container, variables) {
             Type::List(element) => *element,
             Type::Map(_, value) => *value,
             _ => Type::Dyn,
         },
         Expr::Unary { op, expr } => match op {
             ast::UnaryOp::Not => Type::Bool,
-            ast::UnaryOp::Neg => infer_type(expr, container),
+            ast::UnaryOp::Neg => infer_type(expr, container, variables),
         },
-        Expr::Binary { op, left, right } => infer_binary_type(*op, left, right, container),
+        Expr::Binary { op, left, right } => {
+            infer_binary_type(*op, left, right, container, variables)
+        }
         Expr::Conditional {
             then_expr,
             else_expr,
             ..
         } => unify_type(
-            infer_type(then_expr, container),
-            infer_type(else_expr, container),
+            infer_type(then_expr, container, variables),
+            infer_type(else_expr, container, variables),
         ),
+        Expr::ReceiverCall { target, name, args }
+            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+                && name == "none"
+                && args.is_empty() =>
+        {
+            optional_type(Type::TypeParam("_optional_none".to_owned()))
+        }
+        Expr::ReceiverCall { target, name, args }
+            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+                && matches!(name.as_str(), "of" | "ofNonZeroValue")
+                && args.len() == 1 =>
+        {
+            optional_type(infer_type(&args[0], container, variables))
+        }
         Expr::ReceiverCall { target, name, .. } => {
-            match (infer_type(target, container), name.as_str()) {
+            match (infer_type(target, container, variables), name.as_str()) {
                 (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
                 _ => Type::Dyn,
             }
         }
         Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
-        Expr::Ident(_)
-        | Expr::AbsoluteIdent(_)
-        | Expr::Call { .. }
+        Expr::Call { name, args } if name == "optional.none" && args.is_empty() => {
+            optional_type(Type::TypeParam("_optional_none".to_owned()))
+        }
+        Expr::Call { name, args }
+            if matches!(name.as_str(), "optional.of" | "optional.ofNonZeroValue")
+                && args.len() == 1 =>
+        {
+            optional_type(infer_type(&args[0], container, variables))
+        }
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+            variables.get(name).cloned().unwrap_or(Type::Dyn)
+        }
+        Expr::Call { .. }
         | Expr::OptionalListElement(_)
         | Expr::OptionalMapEntryKey(_)
         | Expr::OptionalMessageField(_)
         | Expr::OptionalIndexSelector(_) => Type::Dyn,
     }
+}
+
+fn infer_list_type(values: &[Expr], container: &str, variables: &BTreeMap<String, Type>) -> Type {
+    let mut element_types = values
+        .iter()
+        .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
+        .map(|expr| infer_type(expr, container, variables))
+        .peekable();
+    let element_type = if element_types.peek().is_some() {
+        infer_homogeneous_type(element_types)
+    } else {
+        Type::TypeParam("_empty_list".to_owned())
+    };
+    Type::List(Box::new(element_type))
 }
 
 fn infer_value_type(value: &Value) -> Type {
@@ -300,6 +335,9 @@ fn infer_value_type(value: &Value) -> Type {
         Value::String(_) => Type::String,
         Value::Bytes(_) => Type::Bytes,
         Value::Enum { .. } => Type::Int,
+        Value::List(values) if values.is_empty() => {
+            Type::List(Box::new(Type::TypeParam("_empty_list".to_owned())))
+        }
         Value::List(values) => Type::List(Box::new(infer_homogeneous_type(
             values.iter().map(infer_value_type),
         ))),
@@ -312,12 +350,12 @@ fn infer_value_type(value: &Value) -> Type {
             )),
         ),
         Value::Object { type_name, .. } => Type::Message(type_name.clone()),
-        Value::Timestamp { .. }
-        | Value::Duration { .. }
-        | Value::Ip(_)
-        | Value::Cidr(_)
-        | Value::Optional(_)
-        | Value::Type(_) => Type::Dyn,
+        Value::Timestamp { .. } | Value::Duration { .. } | Value::Ip(_) | Value::Cidr(_) => {
+            Type::Dyn
+        }
+        Value::Optional(Some(value)) => optional_type(infer_value_type(value)),
+        Value::Optional(None) => optional_type(Type::TypeParam("_optional_none".to_owned())),
+        Value::Type(_) => Type::Dyn,
     }
 }
 
@@ -327,13 +365,46 @@ fn infer_homogeneous_type(types: impl IntoIterator<Item = Type>) -> Type {
 
 fn unify_type(left: Type, right: Type) -> Type {
     if left == right {
-        left
-    } else {
-        Type::Dyn
+        return left;
+    }
+    match (left, right) {
+        (Type::TypeParam(_), other) | (other, Type::TypeParam(_)) => other,
+        (Type::List(left), Type::List(right)) => Type::List(Box::new(unify_type(*left, *right))),
+        (Type::Map(left_key, left_value), Type::Map(right_key, right_value)) => Type::Map(
+            Box::new(unify_type(*left_key, *right_key)),
+            Box::new(unify_type(*left_value, *right_value)),
+        ),
+        (
+            Type::Abstract {
+                name: left_name,
+                parameters: left_params,
+            },
+            Type::Abstract {
+                name: right_name,
+                parameters: right_params,
+            },
+        ) if left_name == right_name && left_params.len() == right_params.len() => Type::Abstract {
+            name: left_name,
+            parameters: left_params
+                .into_iter()
+                .zip(right_params)
+                .map(|(left, right)| unify_type(left, right))
+                .collect(),
+        },
+        (Type::Null, other) if is_nullable_type(&other) => other,
+        (other, Type::Null) if is_nullable_type(&other) => other,
+        (Type::Dyn, _) | (_, Type::Dyn) => Type::Dyn,
+        _ => Type::Dyn,
     }
 }
 
-fn infer_binary_type(op: BinaryOp, left: &Expr, right: &Expr, container: &str) -> Type {
+fn infer_binary_type(
+    op: BinaryOp,
+    left: &Expr,
+    right: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+) -> Type {
     match op {
         BinaryOp::Eq
         | BinaryOp::Ne
@@ -345,17 +416,18 @@ fn infer_binary_type(op: BinaryOp, left: &Expr, right: &Expr, container: &str) -
         | BinaryOp::Or
         | BinaryOp::And => Type::Bool,
         BinaryOp::Add => {
-            let left_type = infer_type(left, container);
-            let right_type = infer_type(right, container);
+            let left_type = infer_type(left, container, variables);
+            let right_type = infer_type(right, container, variables);
             if left_type == Type::String && right_type == Type::String {
                 Type::String
             } else {
                 unify_type(left_type, right_type)
             }
         }
-        BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
-            unify_type(infer_type(left, container), infer_type(right, container))
-        }
+        BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => unify_type(
+            infer_type(left, container, variables),
+            infer_type(right, container, variables),
+        ),
     }
 }
 
@@ -384,6 +456,33 @@ fn qualify_type_name(type_name: &str, container: &str) -> String {
         type_name.to_owned()
     } else {
         format!("{container}.{type_name}")
+    }
+}
+
+fn optional_type(parameter: Type) -> Type {
+    Type::Abstract {
+        name: "optional_type".to_owned(),
+        parameters: vec![parameter],
+    }
+}
+
+fn is_nullable_type(value: &Type) -> bool {
+    matches!(value, Type::Abstract { .. } | Type::Message(_))
+}
+
+fn finalize_inferred_type(value: Type) -> Type {
+    match value {
+        Type::List(element) => Type::List(Box::new(finalize_inferred_type(*element))),
+        Type::Map(key, value) => Type::Map(
+            Box::new(finalize_inferred_type(*key)),
+            Box::new(finalize_inferred_type(*value)),
+        ),
+        Type::Abstract { name, parameters } => Type::Abstract {
+            name,
+            parameters: parameters.into_iter().map(finalize_inferred_type).collect(),
+        },
+        Type::TypeParam(_) => Type::Dyn,
+        other => other,
     }
 }
 
@@ -493,6 +592,16 @@ pub enum Type {
     /// CEL protobuf message type, represented by its fully-qualified type
     /// name until descriptor-backed type metadata is available.
     Message(String),
+    /// CEL abstract type with type parameters, such as `optional_type<int>`.
+    Abstract {
+        /// Abstract type name.
+        name: String,
+        /// Concrete or flexible type parameters.
+        parameters: Vec<Type>,
+    },
+    /// Checker-internal flexible type parameter. Public checked output
+    /// finalizes unresolved parameters to `Dyn`.
+    TypeParam(String),
 }
 
 /// Expression ids that evaluated to unknown.

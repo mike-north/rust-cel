@@ -12,8 +12,8 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `parse_or_syntax_gap` | 1 | The remaining `plumbing` case expects a synthetic eval error message shape that the native runner does not currently produce. |
-| `requires_checker_or_bindings` | 28 | Remaining `type_deduction` cases require check-only execution, type environments, flexible type parameters, wrapper promotion, or legacy nullable typing. |
+| `parse_or_syntax_gap` | 17 | Remaining `type_deduction` cases mostly require `type_env` declarations, overload/type-parameter inference, wrapper typing, or checker-backed field metadata; the `plumbing` case still has a synthetic eval error shape mismatch. |
+| `requires_checker_or_bindings` | 3 | Remaining legacy nullable message/time cases require binding preservation plus checker-backed message and well-known type metadata. |
 
 ## Would-Pass Cases By Feature
 
@@ -63,6 +63,10 @@ extension selects plus `proto.hasExt` and `proto.getExt`, completing
 `protobuf`, `proto2`, and `proto2_ext` in the manifest.
 The first scoped type-deduction slice then promoted literal, initializer,
 stable field-access, indexing, and string receiver typed-result cases.
+The check-only type-deduction slice then promoted flexible empty-list
+unification, optional abstract type unification, nullable optional unification,
+type-only `typed_result` matching, and fail-closed handling for unsupported
+`type_env` declarations.
 The next conformance slice should start with one of the remaining unsupported
 checker/type-deduction clusters because the current unsupported probe has no
 would-pass backlog.

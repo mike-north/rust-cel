@@ -46,16 +46,6 @@ impl NativeCelExecutor {
 
 impl CaseExecutor for NativeCelExecutor {
     fn execute(&self, case: &SimpleTestCase) -> Result<ConformanceOutcome, ExecutionFailure> {
-        if case.check_only {
-            return Err(ExecutionFailure {
-                message: "check-only conformance cases are not supported yet".to_owned(),
-            });
-        }
-        if !case.unsupported_bindings.is_empty() {
-            return Err(ExecutionFailure {
-                message: format!("unsupported bindings: {:?}", case.unsupported_bindings),
-            });
-        }
         let expr = case.expr.as_ref().ok_or_else(|| ExecutionFailure {
             message: "case does not have parsed expression metadata".to_owned(),
         })?;
@@ -70,6 +60,20 @@ impl CaseExecutor for NativeCelExecutor {
             message: format_error_set(&error),
         })?;
         let deduced_type = native_type_key(program.output_type());
+        if case.check_only {
+            if case.has_type_env {
+                return Err(ExecutionFailure {
+                    message: "type_env declarations are not supported by the native checker yet"
+                        .to_owned(),
+                });
+            }
+            return Ok(ConformanceOutcome::TypeOnly { deduced_type });
+        }
+        if !case.unsupported_bindings.is_empty() {
+            return Err(ExecutionFailure {
+                message: format!("unsupported bindings: {:?}", case.unsupported_bindings),
+            });
+        }
         let mut activation = Activation::new();
         for (name, value) in &case.bindings {
             activation.insert(name.clone(), value.clone());
@@ -110,6 +114,15 @@ fn native_type_key(value: &Type) -> String {
         }
         Type::Null => "null".to_owned(),
         Type::Message(message) => format!("message<{message}>"),
+        Type::Abstract { name, parameters } => {
+            let parameters = parameters
+                .iter()
+                .map(native_type_key)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("abstract<{name}:{parameters}>")
+        }
+        Type::TypeParam(name) => format!("param<{name}>"),
     }
 }
 
@@ -299,6 +312,35 @@ mod tests {
         assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
     }
 
+    #[test]
+    fn native_runner_matches_check_only_type_results_without_evaluation() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "list<abstract<optional_type:int>>".to_owned(),
+        }));
+        case.expr = Some("[optional.none(), optional.of(1)]".to_owned());
+        case.check_only = true;
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_fails_check_only_type_env_cases_closed() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "dyn".to_owned(),
+        }));
+        case.check_only = true;
+        case.has_type_env = true;
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert!(matches!(
+            report.cases["suite/section/case"],
+            CaseRunStatus::UnexpectedFailure(_)
+        ));
+    }
+
     fn run_single(
         status: CaseStatus,
         expected: Option<ExpectedResult>,
@@ -319,6 +361,7 @@ mod tests {
             unsupported_bindings: Vec::new(),
             disable_check: false,
             check_only: false,
+            has_type_env: false,
         }
     }
 

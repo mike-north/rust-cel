@@ -145,6 +145,8 @@ pub struct SimpleTestCase {
     pub disable_check: bool,
     /// True when the upstream case validates checking without evaluation.
     pub check_only: bool,
+    /// True when the upstream case declares additional checker symbols.
+    pub has_type_env: bool,
 }
 
 /// Returns the workspace root based on this crate's location.
@@ -243,6 +245,7 @@ fn simple_test_file_from_proto(
                 unsupported_bindings,
                 disable_check: upstream_test.disable_check,
                 check_only: upstream_test.check_only,
+                has_type_env: !upstream_test.type_env.is_empty(),
             });
         }
         sections.push(section);
@@ -281,12 +284,15 @@ fn expected_result_from_proto(
             .map(|unknown| ExpectedResult::Unknown(unknown.exprs.clone())),
         Some(Result_matcher::TypedResult(typed)) => {
             let deduced_type = type_key_from_proto(&typed.deduced_type)?;
-            value_from_proto(&typed.result, enum_mode).map(|value| {
-                ExpectedResult::Typed(TypedExpectedResult {
-                    value: ConformanceValue::from(value),
-                    deduced_type,
-                })
-            })
+            if let Some(result) = typed.result.as_ref() {
+                return value_from_proto(result, enum_mode).map(|value| {
+                    ExpectedResult::Typed(TypedExpectedResult {
+                        value: ConformanceValue::from(value),
+                        deduced_type,
+                    })
+                });
+            }
+            Some(ExpectedResult::TypeOnly { deduced_type })
         }
     }
 }
@@ -1762,6 +1768,7 @@ fn parse_simple_test_file_metadata(
                         unsupported_bindings: Vec::new(),
                         disable_check: false,
                         check_only: false,
+                        has_type_env: false,
                     });
                     *name_seen = true;
                 }
@@ -1818,6 +1825,7 @@ fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
             test.container = parse_quoted_field(&test_body, "container");
             test.disable_check = parse_bool_field(&test_body, "disable_check").unwrap_or(false);
             test.check_only = parse_bool_field(&test_body, "check_only").unwrap_or(false);
+            test.has_type_env = find_block_body(&test_body, "type_env").is_some();
             test.expected = parse_typed_result_from_fallback_block(&test_body);
         }
     }
@@ -1825,15 +1833,18 @@ fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
 
 fn parse_typed_result_from_fallback_block(test_body: &str) -> Option<ExpectedResult> {
     let typed_result = find_block_body(test_body, "typed_result")?;
-    let result_body = find_block_body(&typed_result, "result")?;
     let deduced_type_body = find_block_body(&typed_result, "deduced_type")?;
-    let value = parse_value_text(&result_body)?;
     let deduced_type = parse_type_key_text(&deduced_type_body)?;
 
-    Some(ExpectedResult::Typed(TypedExpectedResult {
-        value: ConformanceValue::from(value),
-        deduced_type,
-    }))
+    if let Some(value) =
+        find_block_body(&typed_result, "result").and_then(|body| parse_value_text(&body))
+    {
+        return Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::from(value),
+            deduced_type,
+        }));
+    }
+    Some(ExpectedResult::TypeOnly { deduced_type })
 }
 
 fn parse_value_text(body: &str) -> Option<Value> {
@@ -2493,6 +2504,11 @@ mod tests {
             .expect("check-only function case exists");
         assert_eq!(check_only.expr.as_deref(), Some("fn('abc', 123)"));
         assert!(check_only.check_only);
+        assert!(check_only.has_type_env);
+        assert!(matches!(
+            &check_only.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
+        ));
     }
 
     #[test]
