@@ -75,6 +75,10 @@ promoting `google.protobuf.Value{}` null equality and `google.protobuf.Any`
 unpack equality/inequality cases for differently ordered embedded message
 bytes.
 
+The descriptor-free proto3 default-field slice completed the `parser` feature
+and promoted simple proto3 empty-field, dynamic unset WKT, and wrapper default
+JSON cases that only depend on known conformance message defaults.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -92,7 +96,7 @@ numeric receiver string-extension type-error, comprehension receiver macro,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation, and
 unset wrapper-field candidates have been cleared.
-`comparisons` is now complete in the manifest. There are no remaining
+`comparisons` and `parser` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

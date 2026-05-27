@@ -1,16 +1,15 @@
 source	pass	xfail	unsupported	total	pass_pct
-third_party/cel-spec/tests/simple/testdata/dynamic.textproto	96	0	130	226	42.5
+third_party/cel-spec/tests/simple/testdata/dynamic.textproto	99	0	127	226	43.8
 third_party/cel-spec/tests/simple/testdata/enums.textproto	6	0	79	85	7.1
 third_party/cel-spec/tests/simple/testdata/optionals.textproto	0	0	70	70	0.0
 third_party/cel-spec/tests/simple/testdata/network_ext.textproto	0	0	69	69	0.0
 third_party/cel-spec/tests/simple/testdata/proto2.textproto	50	0	68	118	42.4
-third_party/cel-spec/tests/simple/testdata/proto3.textproto	35	0	50	85	41.2
 third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	0	0	47	47	0.0
+third_party/cel-spec/tests/simple/testdata/proto3.textproto	42	0	43	85	49.4
 third_party/cel-spec/tests/simple/testdata/block_ext.textproto	0	0	37	37	0.0
-third_party/cel-spec/tests/simple/testdata/wrappers.textproto	15	0	21	36	41.7
+third_party/cel-spec/tests/simple/testdata/wrappers.textproto	16	0	20	36	44.4
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	0	0	18	18	0.0
 third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	0	0	8	8	0.0
-third_party/cel-spec/tests/simple/testdata/parse.textproto	217	0	2	219	99.1
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	4	0	1	5	80.0
 third_party/cel-spec/tests/simple/testdata/basic.textproto	43	0	0	43	100.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
@@ -25,6 +24,7 @@ third_party/cel-spec/tests/simple/testdata/macros.textproto	44	0	0	44	100.0
 third_party/cel-spec/tests/simple/testdata/macros2.textproto	46	0	0	46	100.0
 third_party/cel-spec/tests/simple/testdata/math_ext.textproto	199	0	0	199	100.0
 third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
+third_party/cel-spec/tests/simple/testdata/parse.textproto	219	0	0	219	100.0
 third_party/cel-spec/tests/simple/testdata/string.textproto	51	0	0	51	100.0
 third_party/cel-spec/tests/simple/testdata/string_ext.textproto	216	0	0	216	100.0
 third_party/cel-spec/tests/simple/testdata/timestamps.textproto	76	0	0	76	100.0

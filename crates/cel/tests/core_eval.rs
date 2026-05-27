@@ -1253,8 +1253,9 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
     let env = Env::default();
 
     // cel-spec parse.repeat.message_literal selects an explicitly initialized
-    // protobuf field. This slice models explicit message fields without
-    // claiming descriptor/default-value support for missing fields.
+    // protobuf field. Descriptor-free defaults below are intentionally scoped
+    // to the proto3 conformance messages used by parser/proto empty-field
+    // fixtures.
     assert_eq!(
         eval(
             &env,
@@ -1283,6 +1284,42 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
             fields: vec![("as".to_owned(), Value::Bool(true))],
         }
     );
+
+    // cel-spec parse.nest.message_literal and parse.repeat.select exercise
+    // default proto3 message/scalar selection through deeply nested message
+    // literals. The explicitly initialized child payload is not selected by
+    // the outer `.payload` expression, so the proto3 default int64 is returned.
+    let nested_payload = "NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{payload: TestAllTypes{single_int64: 137}}}}}}}}}}}}.payload.single_int64";
+    assert_eq!(eval(&namespaced, nested_payload), Value::Int(0));
+    assert_eq!(
+        eval(
+            &namespaced,
+            "NestedTestAllTypes{}.child.child.child.child.child.child.child.child.child.child.payload.single_int32"
+        ),
+        Value::Int(0)
+    );
+
+    // cel-spec proto3.empty_field and dynamic.* unset-field cases define the
+    // default values for the currently modeled descriptor-free proto3 fields.
+    for (source, expected) in [
+        ("TestAllTypes{}.single_fixed32", Value::Uint(0)),
+        ("TestAllTypes{}.single_nested_message.bb", Value::Int(0)),
+        ("TestAllTypes{}.repeated_int64", Value::List(Vec::new())),
+        (
+            "TestAllTypes{}.repeated_nested_enum",
+            Value::List(Vec::new()),
+        ),
+        (
+            "TestAllTypes{}.repeated_nested_message",
+            Value::List(Vec::new()),
+        ),
+        ("TestAllTypes{}.map_string_string", Value::Map(Vec::new())),
+        ("TestAllTypes{}.list_value", Value::List(Vec::new())),
+        ("TestAllTypes{}.single_struct", Value::Map(Vec::new())),
+        ("TestAllTypes{}.single_value", Value::Null),
+    ] {
+        assert_eq!(eval(&namespaced, source), expected, "{source}");
+    }
 
     // cel-spec parse.whitespace/comments permit whitespace and line comments
     // between any tokens, including absolute type names and message literals.

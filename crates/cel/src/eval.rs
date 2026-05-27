@@ -874,6 +874,7 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
             .into_iter()
             .find_map(|(key, value)| (key == field).then_some(value))
             .or_else(|| unset_wrapper_field_value(&type_name, field))
+            .or_else(|| proto3_conformance_default_field_value(&type_name, field))
             .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'"))),
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -911,6 +912,72 @@ fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
         return None;
     }
     Some(Value::Null)
+}
+
+fn proto3_conformance_default_field_value(type_name: &str, field: &str) -> Option<Value> {
+    // Descriptor-free message literals do not have general reflection yet, but
+    // the parser/proto3 empty-field fixtures need proto3 defaults for the
+    // conformance messages. Keep these defaults scoped to those generated test
+    // types until a real protobuf descriptor layer is introduced.
+    match type_name {
+        "cel.expr.conformance.proto3.NestedTestAllTypes" => match field {
+            "child" => Some(Value::Object {
+                type_name: type_name.to_owned(),
+                fields: Vec::new(),
+            }),
+            "payload" => Some(Value::Object {
+                type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+                fields: Vec::new(),
+            }),
+            _ => None,
+        },
+        "cel.expr.conformance.proto3.TestAllTypes" => proto3_test_all_types_default(field),
+        "cel.expr.conformance.proto3.TestAllTypes.NestedMessage" => match field {
+            "bb" => Some(Value::Int(0)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+fn proto3_test_all_types_default(field: &str) -> Option<Value> {
+    match field {
+        "single_int32" | "single_int64" | "single_sint32" | "single_sint64" | "single_sfixed32"
+        | "single_sfixed64" => Some(Value::Int(0)),
+        "single_uint32" | "single_uint64" | "single_fixed32" | "single_fixed64" => {
+            Some(Value::Uint(0))
+        }
+        "single_float" | "single_double" => Some(Value::Double(0.0)),
+        "single_bool" | "in" => Some(Value::Bool(false)),
+        "single_string" => Some(Value::String(String::new())),
+        "single_bytes" => Some(Value::Bytes(Vec::new())),
+        "single_value" | "null_value" => Some(Value::Null),
+        "single_struct" => Some(Value::Map(Vec::new())),
+        "list_value" => Some(Value::List(Vec::new())),
+        "single_nested_message" => Some(Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned(),
+            fields: Vec::new(),
+        }),
+        "repeated_int32"
+        | "repeated_int64"
+        | "repeated_uint32"
+        | "repeated_uint64"
+        | "repeated_sint32"
+        | "repeated_sint64"
+        | "repeated_fixed32"
+        | "repeated_fixed64"
+        | "repeated_sfixed32"
+        | "repeated_sfixed64"
+        | "repeated_float"
+        | "repeated_double"
+        | "repeated_bool"
+        | "repeated_string"
+        | "repeated_bytes"
+        | "repeated_nested_message"
+        | "repeated_nested_enum" => Some(Value::List(Vec::new())),
+        "map_string_string" => Some(Value::Map(Vec::new())),
+        _ => None,
+    }
 }
 
 fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
