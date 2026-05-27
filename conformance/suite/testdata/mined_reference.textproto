@@ -1955,4 +1955,110 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_binary_map_bytes_values"
+    description: "message_type_extension descriptors should decode length-delimited bytes values inside binary Any map entries for context_message values."
+    expr: "payloads['a'] == b'\\001\\002' && payloads['b'] == b'suite'"
+    env {
+      context_variable { type_name: "example.BytesMap" }
+      message_type_extension {
+        file {
+          name: "example/bytes_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "BytesMap"
+            nested_type {
+              name: "PayloadsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_BYTES
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "payloads"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.BytesMap.PayloadsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.BytesMap"
+        value: "\012\007\012\001a\022\002\001\002\012\012\012\001b\022\005suite"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_map_bytes_input"
+    description: "message_type_extension descriptors should decode length-delimited bytes values inside binary Any map entries for declared message variables."
+    expr: "holder.payloads['x'] == b'hi' && holder.payloads['y'] == b'\\377'"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.BytesMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/bytes_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "BytesMap"
+            nested_type {
+              name: "PayloadsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_BYTES
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "payloads"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.BytesMap.PayloadsEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.BytesMap"
+            value: "\012\007\012\001x\022\002hi\012\006\012\001y\022\001\377"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

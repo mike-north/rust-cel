@@ -16952,3 +16952,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed signed fixed-width scalar decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_bytes_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed length-delimited bytes decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_bytes_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed length-delimited bytes decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."

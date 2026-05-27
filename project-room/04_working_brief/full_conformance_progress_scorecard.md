@@ -10,13 +10,13 @@ green while the implementation still has major architecture gaps.
 
 | Measure | Current value | Evidence |
 |---|---:|---|
-| Loaded manifest cases passing | 2528 / 2528 | `cargo run -p xtask -- conformance-audit` |
+| Loaded manifest cases passing | 2530 / 2530 | `cargo run -p xtask -- conformance-audit` |
 | Upstream simple executable cases passing | 2454 / 2454 | Vendored `third_party/cel-spec/tests/simple/testdata` plus one zero-case `unknowns.textproto` file |
-| Mined suite-format cases passing | 74 / 74 | `conformance/suite/testdata/mined_reference.textproto` |
+| Mined suite-format cases passing | 76 / 76 | `conformance/suite/testdata/mined_reference.textproto` |
 | Manifest unsupported cases | 0 | `conformance/manifest.toml` audit |
 | Manifest xfail cases | 0 | `conformance/manifest.toml` audit |
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
-| In-process ConformanceService corpus coverage | 2528 / 2528 loaded cases | `conformance_service_runs_full_loaded_corpus` |
+| In-process ConformanceService corpus coverage | 2530 / 2530 loaded cases | `conformance_service_runs_full_loaded_corpus` |
 | Env config support matrix coverage | 13 / 13 `Environment` fields tracked | `cargo run -p xtask -- env-config-support` and `env_config_support_matrix.tsv` |
 | Env config closed fields | 5 / 13 (38.5%) | `cargo run -p xtask -- conformance-progress` |
 | Checked metadata coverage matrix | 18 categories tracked: 9 supported, 9 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
@@ -32,7 +32,7 @@ into one percentage because the denominators measure different kinds of work.
 
 | Axis | Current | State | What moves it |
 |---|---:|---|---|
-| Loaded corpus regression gate | 2528 / 2528 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
+| Loaded corpus regression gate | 2530 / 2530 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
 | Suite environment schema | 5 / 13 (38.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
 | Checked AST metadata | 9 / 18 (50.0%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
 | Performance baseline archive gate | 0 / 1 (0.0%) | Open | Archive at least one accepted Criterion baseline result set and define the threshold policy. |
@@ -41,10 +41,10 @@ into one percentage because the denominators measure different kinds of work.
 
 | Axis | Current state | Incremental progress metric |
 |---|---|---|
-| Corpus breadth | Upstream simple corpus and 74 mined suite-format cases are green. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
+| Corpus breadth | Upstream simple corpus and 76 mined suite-format cases are green. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
 | Suite-format environment support | Supports declarations, container, imports, recognized extension metadata, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets, name-level and overload-specific stdlib function subsets, enabled macro-call-tracking and cross-type numeric comparison feature metadata, standard validator metadata, context variables, descriptor-backed message field and enum constant metadata, and descriptor-guided suite textproto/binary value decoding including enum labels, repeated scalar fields in textproto and packed binary form, fixed-width map-entry values, and signed zig-zag/fixed map-entry values. Other behavioral feature flags and advanced environment options still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
 | Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata, and many overload IDs. The matrix currently tracks 18 categories: 9 supported, 9 partial, and 0 missing. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus remaining partial categories: checker-owned macro metadata, descriptor-provider-backed field types, and full overload resolution. |
-| Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, fixed-width, zig-zag signed, and signed fixed-width values, nested, and packed repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
+| Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, fixed-width, zig-zag signed, signed fixed-width, and bytes values, nested, and packed repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, unknowns, macros, extensions, and fixture-shaped protobuf values pass the loaded corpus. Cost limits, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases. No upstream-driver-compatible process/service target exists yet. | Add a cross-process ConformanceService binary and run upstream-style drivers against it. |
 | Performance readiness | Benchmark workloads compile and are smoke-tested, but no numbers are accepted. | Archive baseline Criterion results and define regression thresholds before evaluator rewrites. |
