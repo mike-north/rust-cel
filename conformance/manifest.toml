@@ -16520,6 +16520,48 @@ features = ["suite_format", "string_ext"]
 reason = "Exercises env_config.proto extension metadata for a supported strings-library suite case."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_encoders_base64_round_trip"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "encoders_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported encoders-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_greatest"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported math-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_network_ip_family"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "network_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported network-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_bind_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported bindings-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_block_index"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "block_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported block-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto extension metadata for a supported comprehensions-library suite case."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

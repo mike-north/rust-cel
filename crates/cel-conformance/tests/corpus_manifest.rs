@@ -71,6 +71,19 @@ fn suite_format_cases_are_manifest_audited() {
             .any(|id| id == "mined_reference/optionals/env_extension_strings_quote"),
         "mined suite-format cases should include supported strings extension environment metadata"
     );
+    for case_id in [
+        "mined_reference/optionals/env_extension_encoders_base64_round_trip",
+        "mined_reference/optionals/env_extension_math_greatest",
+        "mined_reference/optionals/env_extension_network_ip_family",
+        "mined_reference/optionals/env_extension_bindings_bind_add",
+        "mined_reference/optionals/env_extension_block_index",
+        "mined_reference/optionals/env_extension_comprehensions_transform_list",
+    ] {
+        assert!(
+            case_ids.iter().any(|id| id == case_id),
+            "mined suite-format cases should cover promoted env.extensions metadata with {case_id}"
+        );
+    }
     assert!(
         case_ids
             .iter()

@@ -946,22 +946,28 @@ fn infer_receiver_call_type(
     functions: &BTreeMap<String, FunctionDecl>,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
-    if matches!(
-        qualified_receiver_call_name(target, name).as_deref(),
-        Some("strings.quote")
-    ) && args.len() == 1
-    {
-        // The strings extension's quote helper always returns the CEL source
-        // spelling of a string literal. Argument validation remains in the
-        // evaluator until overload checking is complete.
-        return Type::String;
-    }
-    if matches!(
-        qualified_receiver_call_name(target, name).as_deref(),
-        Some("ip.isCanonical")
-    ) && args.len() == 1
-    {
-        return Type::Bool;
+    if let Some(qualified_name) = qualified_receiver_call_name(target, name) {
+        match qualified_name.as_str() {
+            "strings.quote" if args.len() == 1 => {
+                // The strings extension's quote helper always returns the CEL
+                // source spelling of a string literal. Argument validation
+                // remains in the evaluator until overload checking is complete.
+                return Type::String;
+            }
+            "base64.encode" if args.len() == 1 => return Type::String,
+            "base64.decode" if args.len() == 1 => return Type::Bytes,
+            "ip.isCanonical" if args.len() == 1 => return Type::Bool,
+            "math.greatest" | "math.least" => {
+                return infer_math_extremum_type(
+                    args,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
+            _ => {}
+        }
     }
 
     let target_type = infer_type(target, container, variables, functions, message_fields);
@@ -1095,6 +1101,33 @@ fn infer_optional_unwrap_result(list_type: Type) -> Type {
 fn qualified_receiver_call_name(target: &Expr, name: &str) -> Option<String> {
     let (absolute, path) = declared_path(target)?;
     (!absolute).then(|| format!("{path}.{name}"))
+}
+
+fn infer_math_extremum_type(
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Type {
+    // The math extension extrema helpers return the same numeric domain as
+    // their homogeneous scalar inputs, or the element domain for list input.
+    // Mixed-domain extrema stay dyn until the checker has full overload
+    // resolution for cross-type numeric comparison rules.
+    let mut inferred = args.iter().map(|arg| {
+        let arg_type = infer_type(arg, container, variables, functions, message_fields);
+        match arg_type {
+            Type::List(element) => *element,
+            other => other,
+        }
+    });
+    let Some(first) = inferred.next() else {
+        return Type::Dyn;
+    };
+    inferred
+        .try_fold(first, |acc, ty| (acc == ty).then_some(acc))
+        .filter(|ty| matches!(ty, Type::Int | Type::Uint | Type::Double))
+        .unwrap_or(Type::Dyn)
 }
 
 fn infer_network_constructor_type(

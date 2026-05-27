@@ -118,6 +118,89 @@ sections {
     output { result_value { string_value: "\"suite\"" } }
     deduced_type { primitive: STRING }
   }
+  tests {
+    name: "env_extension_encoders_base64_round_trip"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the encoders extension entry should be recognized for supported base64 cases."
+    expr: "base64.decode(base64.encode(b'suite'))"
+    env {
+      extensions {
+        name: "encoders"
+        version: "latest"
+      }
+    }
+    output { result_value { bytes_value: "suite" } }
+    deduced_type { primitive: BYTES }
+  }
+  tests {
+    name: "env_extension_math_greatest"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the math extension entry should be recognized for supported math functions."
+    expr: "math.greatest(1, 5, 3)"
+    env {
+      extensions {
+        name: "math"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 5 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_network_ip_family"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the network extension entry should be recognized for supported IP functions."
+    expr: "ip('192.168.0.1').family()"
+    env {
+      extensions {
+        name: "network"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 4 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_bindings_bind_add"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the bindings extension entry should be recognized for supported cel.bind cases."
+    expr: "cel.bind(x, 2, x + 3)"
+    env {
+      extensions {
+        name: "bindings"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 5 } }
+  }
+  tests {
+    name: "env_extension_block_index"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the block extension entry should be recognized for supported cel.block cases."
+    expr: "cel.block([1, cel.index(0) + 1], cel.index(1))"
+    env {
+      extensions {
+        name: "block"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+  }
+  tests {
+    name: "env_extension_comprehensions_transform_list"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the comprehensions extension entry should be recognized for supported two-variable comprehension macros."
+    expr: "[2, 4, 6].transformList(i, v, v / 2 + i)"
+    env {
+      extensions {
+        name: "comprehensions"
+        version: "latest"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 1 }
+          values { int64_value: 3 }
+          values { int64_value: 5 }
+        }
+      }
+    }
+  }
 }
 sections {
   name: "suite_semantics"

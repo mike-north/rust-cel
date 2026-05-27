@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2501` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2507` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -51,15 +51,15 @@ The project room is ready for human review under the
   context-expression input-context, context-message input-context, supported
   suite import, extension, macro-call-tracking and cross-type numeric comparison feature metadata, and
   `stdlib.disable_macros`, per-name stdlib macro-subset metadata, name-level stdlib function subset metadata, and context-variable checker cases plus descriptor-backed
-  `message_type_extension` scalar, map-entry, nested-field, declared-message field metadata, standard suite validator metadata for timestamp, duration, regex, homogeneous literals, and comprehension nesting limit, and additional stdlib subset macro/function/overload combinations were also added to the mined conformance pack.
+  `message_type_extension` scalar, map-entry, nested-field, declared-message field metadata, standard suite validator metadata for timestamp, duration, regex, homogeneous literals, and comprehension nesting limit, additional stdlib subset macro/function/overload combinations, and promoted extension metadata for encoders, math, network, bindings, block, and comprehensions were also added to the mined conformance pack.
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2501 loaded corpus cases through
+  and now runs all 2507 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
-  mined suite-format optional-extension, supported `env.imports`/`env.extensions`/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset/name-level and overload-specific function subset/standard validator/no-stdlib metadata,
+  mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, and comprehensions libraries/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset/name-level and overload-specific function subset/standard validator/no-stdlib metadata,
   result-expression, context-expression, context-message, and context-variable
   cases, including descriptor-backed
   suite `message_type_extension` scalar, map-entry, nested-field, and
