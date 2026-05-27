@@ -1464,6 +1464,7 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "cel.bind" => eval_cel_bind(args, context),
         "strings.quote" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_strings_quote)
         }
@@ -1526,8 +1527,35 @@ fn eval_qualified_extension_call(
 }
 
 fn is_supported_qualified_function(name: &str) -> bool {
-    matches!(name, "base64.decode" | "base64.encode" | "strings.quote")
-        || is_supported_math_function(name)
+    matches!(
+        name,
+        "base64.decode" | "base64.encode" | "cel.bind" | "strings.quote"
+    ) || is_supported_math_function(name)
+}
+
+fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let [name, init, body] = args else {
+        return EvalResult::Error(ErrorSet::eval("cel.bind expects exactly three arguments"));
+    };
+    let name = match macro_variable_name(name) {
+        Ok(name) => name,
+        Err(error) => return EvalResult::Error(error),
+    };
+
+    // cel.bind is a macro-style local binding, not an ordinary function call:
+    // the first argument declares the local name and the body evaluates with
+    // that name shadowing activation and container-qualified identifiers.
+    let binding = match eval_outcome(init, context) {
+        EvalResult::Value(value) => ActivationBinding::Value(value),
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => ActivationBinding::Unknown(unknown),
+    };
+    let mut locals = context.locals.cloned().unwrap_or_default();
+    locals.insert(name.to_owned(), binding);
+    eval_outcome(
+        body,
+        EvalContext::with_locals(context.activation, context.container, &locals),
+    )
 }
 
 fn is_supported_math_function(name: &str) -> bool {

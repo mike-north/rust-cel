@@ -8,9 +8,9 @@ third_party/cel-spec/tests/simple/testdata/block_ext.textproto	0	0	37	37	0.0
 third_party/cel-spec/tests/simple/testdata/proto3.textproto	53	0	32	85	62.4
 third_party/cel-spec/tests/simple/testdata/wrappers.textproto	16	0	20	36	44.4
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	0	0	18	18	0.0
-third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	0	0	8	8	0.0
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	4	0	1	5	80.0
 third_party/cel-spec/tests/simple/testdata/basic.textproto	43	0	0	43	100.0
+third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	8	0	0	8	100.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
 third_party/cel-spec/tests/simple/testdata/conversions.textproto	109	0	0	109	100.0
 third_party/cel-spec/tests/simple/testdata/dynamic.textproto	226	0	0	226	100.0

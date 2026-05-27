@@ -298,58 +298,58 @@ reason = "Covered by the native parser/evaluator core slice for boolean short-ci
 [[case]]
 id = "bindings_ext/bind/boolean_literal"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/string_concat"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/bind_nested"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/macro_exists"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/macro_not_exists"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/shadowing"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/shadowing_namespace_resolution"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "bindings_ext/bind/shadowing_namespace_resolution_selector"
 source = "third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["bindings_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the bindings extension macro slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/int_add"

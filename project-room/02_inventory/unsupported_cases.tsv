@@ -1,12 +1,4 @@
 case_id	source	features	reason
-bindings_ext/bind/boolean_literal	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/string_concat	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/bind_nested	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/macro_exists	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/macro_not_exists	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/shadowing	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/shadowing_namespace_resolution	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
-bindings_ext/bind/shadowing_namespace_resolution_selector	third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	bindings_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/int_add	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/size_1	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.
 block_ext/basic/size_2	third_party/cel-spec/tests/simple/testdata/block_ext.textproto	block_ext	Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet.

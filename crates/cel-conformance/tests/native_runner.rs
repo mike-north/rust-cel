@@ -28,10 +28,18 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2016
+        2024
     );
 
     for case_id in [
+        "bindings_ext/bind/bind_nested",
+        "bindings_ext/bind/boolean_literal",
+        "bindings_ext/bind/macro_exists",
+        "bindings_ext/bind/macro_not_exists",
+        "bindings_ext/bind/shadowing",
+        "bindings_ext/bind/shadowing_namespace_resolution",
+        "bindings_ext/bind/shadowing_namespace_resolution_selector",
+        "bindings_ext/bind/string_concat",
         "lists/size/list_empty",
         "lists/size/list",
         "lists/size/map_empty",

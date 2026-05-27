@@ -355,6 +355,68 @@ fn evals_cel_spec_comprehension_macros() {
 }
 
 #[test]
+fn evals_cel_spec_bindings_extension_macro() {
+    let env = Env::default();
+
+    // cel-spec bindings_ext.textproto defines cel.bind(var, init, body) as a
+    // macro-like local binding. The bound name is lexical, so the first
+    // argument is an identifier declaration rather than an expression to
+    // evaluate.
+    for (source, expected) in [
+        ("cel.bind(t, true, t)", Value::Bool(true)),
+        (
+            r#"cel.bind(msg, "hello", msg + msg + msg)"#,
+            Value::String("hellohellohello".to_owned()),
+        ),
+        (
+            "cel.bind(t1, true, cel.bind(t2, true, t1 && t2))",
+            Value::Bool(true),
+        ),
+        (
+            "cel.bind(valid_elems, [1, 2, 3], [3, 4, 5].exists(e, e in valid_elems))",
+            Value::Bool(true),
+        ),
+        (
+            "cel.bind(valid_elems, [1, 2, 3], ![4, 5].exists(e, e in valid_elems))",
+            Value::Bool(true),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(1));
+    assert_eq!(
+        env.compile("cel.bind(x, 0, x == 0)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    let namespaced = Env::builder().with_container("com.example").build();
+    let mut activation = Activation::new();
+    activation.insert("com.example.x", Value::Int(1));
+    activation.insert("com.example.x.y", Value::Int(1));
+    assert_eq!(
+        namespaced
+            .compile("cel.bind(x, 0, x == 0)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        namespaced
+            .compile("cel.bind(x, {'y': 0}, x.y == 0)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+}
+
+#[test]
 fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
     let env = Env::default();
     let mut activation = Activation::new();

@@ -11,8 +11,9 @@ namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
   receiver string-extension type-error, comprehension receiver macro,
-  descriptor-free wrapper field-assignment, dynamic well-known JSON
-  value/list/struct, and remaining dynamic Any/WKT conversion promotions.
+  bindings extension macro, descriptor-free wrapper field-assignment, dynamic
+  well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
+  promotions.
 
 ## Recently Promoted Candidate
 
@@ -95,6 +96,11 @@ literals and bindings, scoped conformance Any packing/unpacking, WKT field
 assignment cases for `ListValue`, `Value`, and `Struct`, and completed the
 `dynamic` feature group.
 
+The bindings extension macro slice promoted `cel.bind` local bindings,
+nested bindings, interaction with receiver comprehension macros, and lexical
+shadowing of activation and container-qualified names. This completed the
+`bindings_ext` feature group.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -109,12 +115,13 @@ extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
+bindings extension macro,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   descriptor-free wrapper field assignment, unset wrapper-field, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   candidates have been cleared.
-  `comparisons`, `parser`, and `dynamic` are now complete in the manifest. There are no remaining
+  `comparisons`, `parser`, `dynamic`, and `bindings_ext` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,
