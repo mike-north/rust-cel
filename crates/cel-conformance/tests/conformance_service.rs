@@ -2104,9 +2104,17 @@ fn call_expr_id_by_function(expr: &pb::syntax::Expr, function: &str) -> Option<i
                     .and_then(|value| call_expr_id_by_function(value, function))
             })
         }),
-        Expr_kind::ConstExpr(_) | Expr_kind::IdentExpr(_) | Expr_kind::ComprehensionExpr(_) | _ => {
-            None
-        }
+        Expr_kind::ComprehensionExpr(comprehension) => [
+            comprehension.iter_range.as_ref(),
+            comprehension.accu_init.as_ref(),
+            comprehension.loop_condition.as_ref(),
+            comprehension.loop_step.as_ref(),
+            comprehension.result.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .find_map(|expr| call_expr_id_by_function(expr, function)),
+        Expr_kind::ConstExpr(_) | Expr_kind::IdentExpr(_) | _ => None,
     }
 }
 
@@ -4178,6 +4186,24 @@ fn conformance_service_checked_expr_includes_extension_block_overload_id() {
     assert_eq!(
         checked_root_overload_ids("cel.block([1], cel.index(0))"),
         vec!["cel_block_list".to_owned()]
+    );
+}
+
+#[test]
+fn conformance_service_checked_expr_includes_extension_comprehension_overload_ids() {
+    let checked_expr = checked_expr_with_type_env("{'a': 1}.transformMap(k, v, v + 1)", Vec::new());
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+    let map_insert_id =
+        call_expr_id_by_function(root, "cel.@mapInsert").expect("transformMap map insertion call");
+    let reference = checked_expr
+        .reference_map
+        .get(&map_insert_id)
+        .expect("map insertion reference");
+
+    assert_eq!(reference.name, "cel.@mapInsert");
+    assert_eq!(
+        reference.overload_id,
+        vec!["@mapInsert_map_key_value".to_owned()]
     );
 }
 

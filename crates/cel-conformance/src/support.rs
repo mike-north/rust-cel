@@ -243,9 +243,9 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     },
     CheckedMetadataSupportRow {
         category: "reference_map_extension_overload_ids",
-        status: SupportStatus::Partial,
-        current_support: "Promoted extension overload IDs are emitted for encoders, strings, math, optional, block, and network subsets.",
-        remaining: "Versioned extension libraries and unpromoted extension overloads remain.",
+        status: SupportStatus::Supported,
+        current_support: "Promoted extension overload IDs are emitted for encoders, strings, math, optional, block, network, and comprehensions-v2 map insertion subsets.",
+        remaining: "",
     },
     CheckedMetadataSupportRow {
         category: "reference_map_declared_function_overload_ids",
@@ -369,6 +369,18 @@ mod tests {
                 .remaining
                 .contains("checker-owned overload resolution"),
             "declared overload row should keep checker-owned overload gap visible"
+        );
+
+        let extension_overloads = rows
+            .iter()
+            .find(|row| row.category == "reference_map_extension_overload_ids")
+            .expect("extension overload row");
+        assert_eq!(extension_overloads.status, SupportStatus::Supported);
+        assert!(
+            extension_overloads
+                .current_support
+                .contains("comprehensions-v2"),
+            "extension overload row should include the promoted transformMap lowering"
         );
     }
 }

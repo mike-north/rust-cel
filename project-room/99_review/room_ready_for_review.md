@@ -77,8 +77,8 @@ The project room is ready for human review under the
   equality, logical, membership, index, and ternary operator subset, including
   declared timestamp/duration operator forms, and core standard functions
   covering size, conversions, string receiver predicates, and
-  timestamp/duration accessors. Full checked-AST conversion,
-  remaining extension-library overload IDs,
+  timestamp/duration accessors, plus promoted extension overload IDs including
+  comprehensions-v2 map insertion. Full checked-AST conversion,
   checker-owned descriptor-backed field references, descriptor-backed protobuf conversion,
   unsupported service request forms, and network transport are still future
   slices.

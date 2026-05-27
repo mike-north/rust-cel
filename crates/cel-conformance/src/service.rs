@@ -1142,6 +1142,10 @@ pub(crate) fn builtin_call_overload_id(
         ) if receiver => network_receiver_overload_id(function, actual_types),
         ("base64.decode", [Type::String]) => Some("base64_decode_string"),
         ("base64.encode", [Type::Bytes]) => Some("base64_encode_bytes"),
+        // transformMap lowers to the CEL comprehensions-v2 internal insertion
+        // helper. The promoted Rust subset emits the key/value form used by
+        // CEL C++'s @mapInsert_map_key_value overload declaration.
+        ("cel.@mapInsert", [Type::Map(_, _), _, _]) => Some("@mapInsert_map_key_value"),
         ("cel.block", [Type::List(_), _]) => Some("cel_block_list"),
         ("strings.quote", [Type::String]) => Some("strings_quote"),
         ("optional.none", []) => Some("optional_none"),
