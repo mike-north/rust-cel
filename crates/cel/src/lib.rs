@@ -15,7 +15,7 @@ mod value;
 use ast::Expr;
 
 pub use eval::{Activation, EvalResult};
-pub use value::Value;
+pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.
 pub type Result<T> = std::result::Result<T, ErrorSet>;

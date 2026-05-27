@@ -1,6 +1,6 @@
 use thiserror::Error;
 
-use cel::Value;
+use cel::{Cidr, Value};
 
 /// Expected result encoded by a conformance case.
 #[derive(Debug, Clone)]
@@ -82,6 +82,10 @@ pub enum ConformanceValue {
         /// Fractional nanoseconds in the duration.
         nanos: i32,
     },
+    /// CEL network IP address.
+    Ip(std::net::IpAddr),
+    /// CEL network CIDR value.
+    Cidr(Cidr),
     /// CEL list.
     List(Vec<ConformanceValue>),
     /// CEL map. Entry ordering is ignored by conformance equality.
@@ -111,6 +115,8 @@ impl From<Value> for ConformanceValue {
             Value::Bytes(value) => Self::Bytes(value),
             Value::Timestamp { seconds, nanos } => Self::Timestamp { seconds, nanos },
             Value::Duration { seconds, nanos } => Self::Duration { seconds, nanos },
+            Value::Ip(value) => Self::Ip(value),
+            Value::Cidr(value) => Self::Cidr(value),
             Value::List(values) => Self::List(values.into_iter().map(Self::from).collect()),
             Value::Map(entries) => Self::Map(
                 entries
@@ -267,6 +273,8 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
                 nanos: right_nanos,
             },
         ) => left_seconds == right_seconds && left_nanos == right_nanos,
+        (ConformanceValue::Ip(left), ConformanceValue::Ip(right)) => left == right,
+        (ConformanceValue::Cidr(left), ConformanceValue::Cidr(right)) => left == right,
         (ConformanceValue::Type(left), ConformanceValue::Type(right)) => left == right,
         (ConformanceValue::List(left), ConformanceValue::List(right)) => {
             left.len() == right.len()

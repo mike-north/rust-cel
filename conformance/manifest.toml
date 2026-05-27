@@ -9712,485 +9712,485 @@ reason = "Covered by the CEL comprehension receiver macro slice; native probe ma
 [[case]]
 id = "network_ext/ip_type/parse_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/parse_invalid_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/is_ip_valid_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/is_ip_invalid_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/ip_is_canonical_valid_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/ip_is_canonical_invalid_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/ip_is_canonical_non_canonical_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/parse_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/parse_invalid_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/parse_invalid_ipv6_with_zone"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/parse_invalid_ipv4_in_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/ip_to_string"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/ip_type"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ip_type/is_ip_cidr_compile_error"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_family"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_unspecified_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_unspecified_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_loopback_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_loopback_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_global_unicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_is_global_unicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/is_link_local_multicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/is_link_local_multicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/is_link_local_unicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/is_link_local_unicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_not_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_equals_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv4/ipv4_not_equals_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/family"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_unspecified_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_loopback_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_global_unicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_global_unicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_link_local_multicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_link_local_multicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_link_local_unicast_true"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/is_link_local_unicast_false"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/ipv6_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/ipv6/ipv6_not_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/parse_cidr_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/parse_invalid_cidr_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/parse_invalid_cidr_with_zone"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/parse_invalid_cidr_ipv4_in_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_not_equals"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_not_equals_ipv4_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_ip_ipv4_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_does_not_contain_ip_ipv4_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_ip_ipv4_string"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_does_not_contain_ip_ipv4_string"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr_ipv4_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr_ipv4_object_32"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_not_contains_cidr_ipv4_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr_ipv4_string"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr_ipv4_exact"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_ipv6_not_contains_ip_ipv4_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_ipv4_not_contains_ip_ipv6_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_get_ip_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_masked_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_prefix_length_ipv4"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/parse_cidr_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_ip_ipv6_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_contains_cidr_ipv6_object"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_get_ip_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_prefix_length_ipv6"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_to_string"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "network_ext/cidr/cidr_type"
 source = "third_party/cel-spec/tests/simple/testdata/network_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["network_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by CEL spec network extension runtime tests for IP and CIDR constructors, type reflection, receiver methods, equality, containment, and parse errors."
 
 [[case]]
 id = "optionals/optionals/null"

@@ -9,7 +9,7 @@ not a bulk-promotion plan.
 No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
-literal/object field, CEL string format, timestamp/duration runtime, numeric
+literal/object field, CEL string format, timestamp/duration runtime, CEL network extension, numeric
   receiver string-extension type-error, comprehension receiver macro,
   bindings extension macro, block extension macro, CEL optional extension, descriptor-free wrapper field-assignment, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
@@ -121,6 +121,11 @@ method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
 errors. The timestamp/duration runtime slice cleared the remaining format cases that only depended on CEL well-known time values.
 
+`network_ext` is now complete after adding CEL `net.IP` and `net.CIDR`
+runtime values, `ip`, `cidr`, `isIP`, `ip.isCanonical`, IP receiver methods,
+CIDR containment/masking/selector methods, string conversion, type reflection,
+and the conformance parse-error shapes.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -129,15 +134,15 @@ disambiguation, base64 encoder extension, string extension type-error, string
 extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
-numeric receiver string-extension type-error, comprehension receiver macro,
+CEL network extension, numeric receiver string-extension type-error, comprehension receiver macro,
 bindings extension macro, block extension macro, CEL optional extension, descriptor-free message binding,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   descriptor-free wrapper field assignment, unset wrapper-field, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   candidates have been cleared.
-  `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, and
-  `block_ext` are now complete in the manifest. There are no remaining
+  `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
+  and `network_ext` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

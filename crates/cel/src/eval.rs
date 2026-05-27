@@ -8,6 +8,7 @@ use std::borrow::Cow;
 use std::cell::RefCell;
 use std::collections::BTreeMap;
 use std::fmt;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
 
 use base64::{engine::general_purpose, Engine as _};
@@ -17,7 +18,7 @@ use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{ErrorSet, Result, UnknownSet, Value};
+use crate::{Cidr, ErrorSet, Result, UnknownSet, Value};
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const NANOS_PER_MILLISECOND: i128 = 1_000_000;
@@ -1548,6 +1549,8 @@ fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
         | Value::Bytes(_)
         | Value::Timestamp { .. }
         | Value::Duration { .. }
+        | Value::Ip(_)
+        | Value::Cidr(_)
         | Value::List(_)
         | Value::Type(_) => Err(ErrorSet::eval(format!("no such key: '{field}'"))),
     }
@@ -1794,9 +1797,19 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_double_conversion)
         }
         "dyn" => eval_exactly_one_arg_outcome(name, args, context),
+        "cidr" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_cidr_conversion)
+        }
         "duration" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_duration_conversion),
         "has" => eval_has(args, context),
+        "ip" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_ip_conversion)
+        }
+        "ip.isCanonical" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_ip_is_canonical)
+        }
+        "isIP" => eval_is_ip(args, context),
         "optional.none" => eval_optional_none(args),
         "optional.of" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(|value| Ok(optional_some(value))),
@@ -1849,6 +1862,7 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "cel.index"
             | "cel.iterVar"
             | "cel.accuVar"
+            | "ip.isCanonical"
             | "optional.none"
             | "optional.of"
             | "optional.ofNonZeroValue"
@@ -2034,6 +2048,8 @@ fn type_denotation(name: &str) -> Option<Value> {
             | "map"
             | "type"
             | "optional_type"
+            | "net.CIDR"
+            | "net.IP"
             | "google.protobuf.Duration"
             | "google.protobuf.Timestamp"
     )
@@ -2853,6 +2869,7 @@ fn is_supported_receiver(name: &str) -> bool {
     is_supported_string_receiver(name)
         || is_supported_timestamp_receiver(name)
         || is_supported_duration_receiver(name)
+        || is_supported_network_receiver(name)
         || matches!(name, "join" | "size")
 }
 
@@ -2900,6 +2917,23 @@ fn is_supported_duration_receiver(name: &str) -> bool {
     )
 }
 
+fn is_supported_network_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "family"
+            | "isUnspecified"
+            | "isLoopback"
+            | "isGlobalUnicast"
+            | "isLinkLocalMulticast"
+            | "isLinkLocalUnicast"
+            | "containsIP"
+            | "containsCIDR"
+            | "ip"
+            | "masked"
+            | "prefixLength"
+    )
+}
+
 fn eval_receiver_call(
     target: Value,
     name: &str,
@@ -2943,6 +2977,16 @@ fn eval_receiver_call(
             ))),
         };
         match result {
+            Ok(value) => EvalResult::Value(value),
+            Err(error) => EvalResult::Error(error),
+        }
+    } else if is_supported_network_receiver(name) {
+        let args = match eval_receiver_args(args, context) {
+            Ok(ReceiverArgs::Values(args)) => args,
+            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+            Err(error) => return EvalResult::Error(error),
+        };
+        match eval_network_receiver_method(target, name, &args) {
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
         }
@@ -3006,6 +3050,8 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
             [] => Ok(()),
             _ => Err(no_overload(format!("{name} expects no arguments"))),
         }
+    } else if is_supported_network_receiver(name) {
+        validate_network_receiver_args(name, args)
     } else if name == "join" {
         match args {
             [] | [Value::String(_)] => Ok(()),
@@ -3406,6 +3452,8 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
         Value::Timestamp { seconds, nanos } => format_timestamp(*seconds, *nanos),
         Value::Duration { seconds, nanos } => Ok(format_duration(*seconds, *nanos)),
+        Value::Ip(value) => Ok(format_ip(*value)),
+        Value::Cidr(value) => Ok(format_cidr(value)),
         Value::Type(value) => Ok(value.clone()),
         Value::List(values) => format_cel_list(values),
         Value::Map(entries) => format_cel_map(entries),
@@ -3580,6 +3628,8 @@ fn cel_format_type_name(value: &Value) -> String {
         Value::Map(_) => "map".to_owned(),
         Value::Timestamp { .. } => "google.protobuf.Timestamp".to_owned(),
         Value::Duration { .. } => "google.protobuf.Duration".to_owned(),
+        Value::Ip(_) => "net.IP".to_owned(),
+        Value::Cidr(_) => "net.CIDR".to_owned(),
         Value::Object { type_name, .. } => type_name.clone(),
         Value::Optional(_) => "optional_type".to_owned(),
         Value::Type(_) => "type".to_owned(),
@@ -3989,6 +4039,8 @@ fn eval_string_conversion(value: Value) -> Result<Value> {
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
         Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
         Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
+        Value::Ip(value) => Ok(Value::String(format_ip(value))),
+        Value::Cidr(value) => Ok(Value::String(format_cidr(&value))),
         other => Err(no_overload(format!("cannot convert {other:?} to string"))),
     }
 }
@@ -4010,6 +4062,351 @@ fn eval_duration_conversion(value: Value) -> Result<Value> {
         Value::String(value) => parse_duration(&value),
         other => Err(no_overload(format!("cannot convert {other:?} to duration"))),
     }
+}
+
+fn eval_ip_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Ip(value) => Ok(Value::Ip(value)),
+        Value::String(value) => parse_ip_value(&value),
+        other => Err(no_overload(format!("cannot convert {other:?} to net.IP"))),
+    }
+}
+
+fn eval_cidr_conversion(value: Value) -> Result<Value> {
+    match value {
+        Value::Cidr(value) => Ok(Value::Cidr(value)),
+        Value::String(value) => parse_cidr_value(&value),
+        other => Err(no_overload(format!("cannot convert {other:?} to net.CIDR"))),
+    }
+}
+
+fn eval_ip_is_canonical(value: Value) -> Result<Value> {
+    let Value::String(input) = value else {
+        return Err(no_overload("ip.isCanonical expects a string"));
+    };
+    let parsed = parse_ip_addr_for_cel(&input)?;
+    Ok(Value::Bool(input == format_ip(parsed)))
+}
+
+fn eval_is_ip(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    match values.as_slice() {
+        [Value::String(value)] => {
+            EvalResult::Value(Value::Bool(parse_ip_addr_for_cel(value).is_ok()))
+        }
+        [Value::Ip(_)] => EvalResult::Value(Value::Bool(true)),
+        [Value::Cidr(_)] => EvalResult::Error(no_overload(
+            "found no matching overload for 'isIP' applied to '(net.CIDR)'",
+        )),
+        [other] => EvalResult::Error(no_overload(format!(
+            "found no matching overload for 'isIP' applied to '({})'",
+            cel_format_type_name(other)
+        ))),
+        _ => EvalResult::Error(ErrorSet::eval("isIP expects exactly one argument")),
+    }
+}
+
+fn parse_ip_value(input: &str) -> Result<Value> {
+    parse_ip_addr_for_cel(input).map(Value::Ip)
+}
+
+fn parse_cidr_value(input: &str) -> Result<Value> {
+    parse_cidr_for_cel(input).map(Value::Cidr)
+}
+
+fn validate_network_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    match name {
+        "family"
+        | "isUnspecified"
+        | "isLoopback"
+        | "isGlobalUnicast"
+        | "isLinkLocalMulticast"
+        | "isLinkLocalUnicast"
+        | "ip"
+        | "masked"
+        | "prefixLength" => match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        },
+        "containsIP" => match args {
+            [Value::Ip(_) | Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "containsIP argument must be net.IP or string, got {other:?}"
+            ))),
+            _ => Err(no_overload("containsIP expects exactly one argument")),
+        },
+        "containsCIDR" => match args {
+            [Value::Cidr(_) | Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "containsCIDR argument must be net.CIDR or string, got {other:?}"
+            ))),
+            _ => Err(no_overload("containsCIDR expects exactly one argument")),
+        },
+        _ => unreachable!("network receiver method is known before validation"),
+    }
+}
+
+fn eval_network_receiver_method(target: Value, name: &str, args: &[Value]) -> Result<Value> {
+    validate_network_receiver_args(name, args)?;
+    match (target, name) {
+        (Value::Ip(ip), "family") => Ok(Value::Int(ip_family(ip))),
+        (Value::Ip(ip), "isUnspecified") => Ok(Value::Bool(ip_is_unspecified(ip))),
+        (Value::Ip(ip), "isLoopback") => Ok(Value::Bool(ip_is_loopback(ip))),
+        (Value::Ip(ip), "isGlobalUnicast") => Ok(Value::Bool(ip_is_global_unicast(ip))),
+        (Value::Ip(ip), "isLinkLocalMulticast") => Ok(Value::Bool(ip_is_link_local_multicast(ip))),
+        (Value::Ip(ip), "isLinkLocalUnicast") => Ok(Value::Bool(ip_is_link_local_unicast(ip))),
+        (Value::Cidr(cidr), "containsIP") => {
+            let ip = network_ip_arg(&args[0])?;
+            Ok(Value::Bool(cidr_contains_ip(&cidr, ip)))
+        }
+        (Value::Cidr(cidr), "containsCIDR") => {
+            let other = network_cidr_arg(&args[0])?;
+            Ok(Value::Bool(cidr_contains_cidr(&cidr, &other)))
+        }
+        (Value::Cidr(cidr), "ip") => Ok(Value::Ip(cidr.ip)),
+        (Value::Cidr(cidr), "masked") => Ok(Value::Cidr(mask_cidr(&cidr))),
+        (Value::Cidr(cidr), "prefixLength") => Ok(Value::Int(i64::from(cidr.prefix_len))),
+        (target, name) => Err(no_overload(format!(
+            "{name} receiver is not supported on {target:?}"
+        ))),
+    }
+}
+
+fn network_ip_arg(value: &Value) -> Result<IpAddr> {
+    match value {
+        Value::Ip(value) => Ok(*value),
+        Value::String(value) => parse_ip_addr_for_cel(value),
+        other => Err(no_overload(format!(
+            "containsIP argument must be net.IP or string, got {other:?}"
+        ))),
+    }
+}
+
+fn network_cidr_arg(value: &Value) -> Result<Cidr> {
+    match value {
+        Value::Cidr(value) => Ok(value.clone()),
+        Value::String(value) => parse_cidr_for_cel(value),
+        other => Err(no_overload(format!(
+            "containsCIDR argument must be net.CIDR or string, got {other:?}"
+        ))),
+    }
+}
+
+fn parse_ip_addr_for_cel(input: &str) -> Result<IpAddr> {
+    // CEL's network extension accepts canonical Rust/Go-style IP strings, but
+    // the conformance corpus rejects scoped-zone input and dotted IPv4-mapped
+    // IPv6 spellings while still treating hex IPv4-mapped IPv6 as equal to
+    // the corresponding IPv4 address.
+    if input.contains('%') {
+        return Err(ErrorSet::eval("IP Address with zone value is not allowed"));
+    }
+    let parsed = input.parse::<IpAddr>().map_err(|_| ip_parse_error(input))?;
+    if is_dotted_ipv4_mapped_ipv6(input, parsed) {
+        return Err(ErrorSet::eval("IPv4-mapped IPv6 address is not allowed"));
+    }
+    Ok(canonical_ip(parsed))
+}
+
+fn parse_cidr_for_cel(input: &str) -> Result<Cidr> {
+    // CIDR parsing keeps the address bits as written so `.ip()` can expose the
+    // address component and `.masked()` can explicitly normalize host bits.
+    if input.contains('%') {
+        return Err(ErrorSet::eval("CIDR with zone value is not allowed"));
+    }
+    let Some((ip, prefix)) = input.split_once('/') else {
+        return Err(cidr_parse_error());
+    };
+    if prefix.is_empty() || prefix.contains('/') {
+        return Err(cidr_parse_error());
+    }
+    let parsed = ip.parse::<IpAddr>().map_err(|_| cidr_parse_error())?;
+    if is_dotted_ipv4_mapped_ipv6(ip, parsed) {
+        return Err(ErrorSet::eval("IPv4-mapped IPv6 address is not allowed"));
+    }
+    let parsed = canonical_ip(parsed);
+    let prefix_len = prefix.parse::<u8>().map_err(|_| cidr_parse_error())?;
+    let max_prefix = match parsed {
+        IpAddr::V4(_) => 32,
+        IpAddr::V6(_) => 128,
+    };
+    if prefix_len > max_prefix {
+        return Err(cidr_parse_error());
+    }
+    Ok(Cidr {
+        ip: parsed,
+        prefix_len,
+    })
+}
+
+fn ip_parse_error(input: &str) -> ErrorSet {
+    let suffix = if input.contains(':') {
+        "parse error"
+    } else {
+        "parse error during conversion from string"
+    };
+    ErrorSet::eval(format!("IP Address '{input}' {suffix}"))
+}
+
+fn cidr_parse_error() -> ErrorSet {
+    ErrorSet::eval("network address parse error during conversion from string")
+}
+
+fn is_dotted_ipv4_mapped_ipv6(input: &str, parsed: IpAddr) -> bool {
+    input.contains('.') && matches!(parsed, IpAddr::V6(value) if ipv4_mapped(value).is_some())
+}
+
+fn canonical_ip(value: IpAddr) -> IpAddr {
+    match value {
+        IpAddr::V6(value) => ipv4_mapped(value)
+            .map(IpAddr::V4)
+            .unwrap_or(IpAddr::V6(value)),
+        value => value,
+    }
+}
+
+fn ipv4_mapped(value: Ipv6Addr) -> Option<Ipv4Addr> {
+    let octets = value.octets();
+    (octets[..10] == [0; 10] && octets[10] == 0xff && octets[11] == 0xff)
+        .then(|| Ipv4Addr::new(octets[12], octets[13], octets[14], octets[15]))
+}
+
+fn format_ip(value: IpAddr) -> String {
+    canonical_ip(value).to_string()
+}
+
+fn format_cidr(value: &Cidr) -> String {
+    format!("{}/{}", format_ip(value.ip), value.prefix_len)
+}
+
+fn ip_family(value: IpAddr) -> i64 {
+    match value {
+        IpAddr::V4(_) => 4,
+        IpAddr::V6(_) => 6,
+    }
+}
+
+fn ip_is_unspecified(value: IpAddr) -> bool {
+    match value {
+        IpAddr::V4(value) => value.octets() == [0, 0, 0, 0],
+        IpAddr::V6(value) => value.octets() == [0; 16],
+    }
+}
+
+fn ip_is_loopback(value: IpAddr) -> bool {
+    match value {
+        IpAddr::V4(value) => value.octets()[0] == 127,
+        IpAddr::V6(value) => {
+            value.octets() == {
+                let mut loopback = [0; 16];
+                loopback[15] = 1;
+                loopback
+            }
+        }
+    }
+}
+
+fn ip_is_global_unicast(value: IpAddr) -> bool {
+    match value {
+        IpAddr::V4(value) => {
+            let octets = value.octets();
+            octets != [0, 0, 0, 0]
+                && octets != [255, 255, 255, 255]
+                && !(224..=239).contains(&octets[0])
+        }
+        IpAddr::V6(value) => {
+            let octets = value.octets();
+            octets != [0; 16] && octets[0] != 0xff
+        }
+    }
+}
+
+fn ip_is_link_local_multicast(value: IpAddr) -> bool {
+    match value {
+        IpAddr::V4(value) => {
+            let octets = value.octets();
+            octets[0] == 224 && octets[1] == 0 && octets[2] == 0
+        }
+        IpAddr::V6(value) => {
+            let octets = value.octets();
+            octets[0] == 0xff && octets[1] == 0x02
+        }
+    }
+}
+
+fn ip_is_link_local_unicast(value: IpAddr) -> bool {
+    match value {
+        IpAddr::V4(value) => {
+            let octets = value.octets();
+            octets[0] == 169 && octets[1] == 254
+        }
+        IpAddr::V6(value) => {
+            let octets = value.octets();
+            octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80
+        }
+    }
+}
+
+fn cidr_contains_ip(cidr: &Cidr, ip: IpAddr) -> bool {
+    // Containment is computed against the masked network portion, even when
+    // the CIDR value was constructed from an address with host bits set.
+    match (canonical_ip(cidr.ip), canonical_ip(ip)) {
+        (IpAddr::V4(network), IpAddr::V4(ip)) if cidr.prefix_len <= 32 => {
+            masked_ipv4(network, cidr.prefix_len) == masked_ipv4(ip, cidr.prefix_len)
+        }
+        (IpAddr::V6(network), IpAddr::V6(ip)) if cidr.prefix_len <= 128 => {
+            masked_ipv6(network, cidr.prefix_len) == masked_ipv6(ip, cidr.prefix_len)
+        }
+        _ => false,
+    }
+}
+
+fn cidr_contains_cidr(left: &Cidr, right: &Cidr) -> bool {
+    match (canonical_ip(left.ip), canonical_ip(right.ip)) {
+        (IpAddr::V4(_), IpAddr::V4(_)) | (IpAddr::V6(_), IpAddr::V6(_)) => {
+            left.prefix_len <= right.prefix_len && cidr_contains_ip(left, right.ip)
+        }
+        _ => false,
+    }
+}
+
+fn mask_cidr(value: &Cidr) -> Cidr {
+    let ip = match canonical_ip(value.ip) {
+        IpAddr::V4(value_ip) if value.prefix_len <= 32 => {
+            IpAddr::V4(masked_ipv4(value_ip, value.prefix_len))
+        }
+        IpAddr::V6(value_ip) if value.prefix_len <= 128 => {
+            IpAddr::V6(masked_ipv6(value_ip, value.prefix_len))
+        }
+        value_ip => value_ip,
+    };
+    Cidr {
+        ip,
+        prefix_len: value.prefix_len,
+    }
+}
+
+fn masked_ipv4(value: Ipv4Addr, prefix_len: u8) -> Ipv4Addr {
+    let bits = u32::from_be_bytes(value.octets());
+    let mask = if prefix_len == 0 {
+        0
+    } else {
+        u32::MAX << (32 - prefix_len)
+    };
+    Ipv4Addr::from(bits & mask)
+}
+
+fn masked_ipv6(value: Ipv6Addr, prefix_len: u8) -> Ipv6Addr {
+    let bits = u128::from_be_bytes(value.octets());
+    let mask = if prefix_len == 0 {
+        0
+    } else {
+        u128::MAX << (128 - prefix_len)
+    };
+    Ipv6Addr::from(bits & mask)
 }
 
 fn parse_timestamp(value: &str) -> Result<Value> {
@@ -4343,6 +4740,8 @@ fn eval_type_reflect(value: Value) -> Result<Value> {
         Value::Bytes(_) => "bytes",
         Value::Timestamp { .. } => "google.protobuf.Timestamp",
         Value::Duration { .. } => "google.protobuf.Duration",
+        Value::Ip(_) => "net.IP",
+        Value::Cidr(_) => "net.CIDR",
         Value::List(_) => "list",
         Value::Map(_) => "map",
         Value::Object { type_name, .. } => return Ok(Value::Type(type_name)),

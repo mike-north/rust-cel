@@ -4,6 +4,16 @@
 //! code uses the helpers in this module when CEL equality rules differ.
 
 use std::collections::BTreeMap;
+use std::net::IpAddr;
+
+/// CEL network CIDR value used by the `net.CIDR` extension type.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Cidr {
+    /// Address component as parsed from the CEL `cidr()` constructor.
+    pub ip: IpAddr,
+    /// Prefix length in bits.
+    pub prefix_len: u8,
+}
 
 /// CEL runtime value model.
 #[derive(Debug, Clone, PartialEq)]
@@ -44,6 +54,10 @@ pub enum Value {
         /// Fractional nanoseconds in the duration.
         nanos: i32,
     },
+    /// CEL network IP address value for the `net.IP` extension type.
+    Ip(IpAddr),
+    /// CEL CIDR network value for the `net.CIDR` extension type.
+    Cidr(Cidr),
     /// CEL list value.
     List(Vec<Value>),
     /// CEL map value, preserving insertion order until equality semantics are
@@ -124,6 +138,8 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
                 nanos: right_nanos,
             },
         ) => left_seconds == right_seconds && left_nanos == right_nanos,
+        (Value::Ip(left), Value::Ip(right)) => left == right,
+        (Value::Cidr(left), Value::Cidr(right)) => left == right,
         (Value::Type(left), Value::Type(right)) => left == right,
         (Value::Optional(left), Value::Optional(right)) => match (left, right) {
             (Some(left), Some(right)) => values_equal(left, right),

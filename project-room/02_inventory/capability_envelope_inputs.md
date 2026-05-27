@@ -25,7 +25,7 @@ architecture plan.
 | Regex/string optimization | Partial. Current evaluator uses `regex::Regex` in evaluation paths. | `cel-cpp` builder has regex precompilation optimization; `cel-go` has program construction and optimizer surfaces. | Precompile regexes during program planning/checking where expressions are static. |
 | Constant folding/select optimization | Missing. | `cel-cpp` builder wires constant folding, qualified-reference resolution, select optimization, and AST transforms. | Add as optimizer passes after canonical AST and checker metadata are available. |
 | Benchmark harness | Missing. No Rust benchmark crate or configured benchmark suite found. | `cel-spec/tests/README.md` says implementations should have benchmarks; Go and C++ repos include benchmark workloads. | Add benchmark harness early, before evaluator architecture rewrites. |
-| Conformance infrastructure | Strong. Manifest, corpus loader, matcher, runner, audit, and probe artifacts exist. | Current audit reports 2132 pass, 322 unsupported, no manifest drift. | Continue conformance-first slices; use probe/candidate artifacts to choose small promotions. |
+| Conformance infrastructure | Strong. Manifest, corpus loader, matcher, runner, audit, and probe artifacts exist. | Current audit reports 2201 pass, 253 unsupported, no manifest drift. | Continue conformance-first slices; use probe/candidate artifacts to choose small promotions. |
 
 ## Current Implementation Strengths To Preserve
 

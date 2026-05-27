@@ -2517,6 +2517,188 @@ fn evals_cel_spec_math_extension_least_and_greatest() {
 }
 
 #[test]
+fn evals_cel_spec_network_extension_ip_values() {
+    let env = Env::builder().build();
+
+    // These assertions mirror the `network_ext/ip_type`, `network_ext/ipv4`,
+    // and `network_ext/ipv6` conformance sections. They pin the extension as a
+    // runtime library until the checker grows first-class opaque type support.
+    for (source, expected) in [
+        ("string(ip('192.168.0.1'))", "192.168.0.1"),
+        ("string(ip('2001:db8::68'))", "2001:db8::68"),
+    ] {
+        assert_eq!(eval(&env, source), Value::String(expected.to_owned()));
+    }
+
+    for (source, expected) in [
+        ("isIP('192.168.0.1')", true),
+        ("isIP('192.168.0.1.0')", false),
+        ("ip.isCanonical('127.0.0.1')", true),
+        ("ip.isCanonical('2001:DB8::68')", false),
+        ("type(ip('192.168.0.1')) == net.IP", true),
+        ("ip('127.0.0.1') == ip('127.0.0.1')", true),
+        ("ip('127.0.0.1') == ip('10.0.0.1')", false),
+        ("ip('::ffff:c0a8:1') == ip('192.168.0.1')", true),
+        ("ip('2001:db8::1') == ip('2001:DB8::1')", true),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+
+    for (source, expected) in [
+        ("ip('192.168.0.1').family()", 4),
+        ("ip('2001:db8::68').family()", 6),
+    ] {
+        assert_eq!(eval(&env, source), Value::Int(expected), "{source}");
+    }
+
+    for (source, expected) in [
+        ("ip('0.0.0.0').isUnspecified()", true),
+        ("ip('127.0.0.1').isUnspecified()", false),
+        ("ip('127.0.0.1').isLoopback()", true),
+        ("ip('1.2.3.4').isLoopback()", false),
+        ("ip('192.168.0.1').isGlobalUnicast()", true),
+        ("ip('255.255.255.255').isGlobalUnicast()", false),
+        ("ip('224.0.0.1').isLinkLocalMulticast()", true),
+        ("ip('224.0.1.1').isLinkLocalMulticast()", false),
+        ("ip('169.254.169.254').isLinkLocalUnicast()", true),
+        ("ip('192.168.0.1').isLinkLocalUnicast()", false),
+        ("ip('::').isUnspecified()", true),
+        ("ip('::1').isLoopback()", true),
+        ("ip('2001:db8::abcd').isGlobalUnicast()", true),
+        ("ip('ff00::1').isGlobalUnicast()", false),
+        ("ip('ff02::1').isLinkLocalMulticast()", true),
+        ("ip('fd00::1').isLinkLocalMulticast()", false),
+        ("ip('fe80::1').isLinkLocalUnicast()", true),
+        ("ip('fd80::1').isLinkLocalUnicast()", false),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+
+    for (source, expected_error) in [
+        (
+            "ip('192.168.0.1.0')",
+            "IP Address '192.168.0.1.0' parse error during conversion from string",
+        ),
+        (
+            "ip('2001:db8:::68')",
+            "IP Address '2001:db8:::68' parse error",
+        ),
+        (
+            "ip('fe80::1%en0')",
+            "IP Address with zone value is not allowed",
+        ),
+        (
+            "ip('::ffff:192.168.0.1')",
+            "IPv4-mapped IPv6 address is not allowed",
+        ),
+        (
+            "ip.isCanonical('127.0.0.1.0')",
+            "IP Address '127.0.0.1.0' parse error during conversion from string",
+        ),
+        (
+            "isIP(cidr('192.168.0.0/24'))",
+            "found no matching overload for 'isIP' applied to '(net.CIDR)'",
+        ),
+    ] {
+        assert!(
+            eval_error(&env, source).contains(expected_error),
+            "{source} should contain {expected_error:?}"
+        );
+    }
+}
+
+#[test]
+fn evals_cel_spec_network_extension_cidr_values() {
+    let env = Env::builder().build();
+
+    // The CIDR cases come from `network_ext/cidr`: parsing, type reflection,
+    // equality, IP/CIDR containment, masked network conversion, and selectors.
+    for (source, expected) in [
+        ("string(cidr('2001:db8::/32'))", "2001:db8::/32"),
+        ("string(cidr('192.168.0.0/24'))", "192.168.0.0/24"),
+    ] {
+        assert_eq!(eval(&env, source), Value::String(expected.to_owned()));
+    }
+
+    for (source, expected) in [
+        ("type(cidr('192.168.0.0/24')) == net.CIDR", true),
+        ("cidr('127.0.0.1/24') == cidr('127.0.0.1/24')", true),
+        ("cidr('192.0.0.1/32') == cidr('10.0.0.1/8')", false),
+        ("cidr('2001:db8::/32') == cidr('10.0.0.1/32')", false),
+        ("cidr('192.168.0.0/24').containsIP(ip('192.168.0.1'))", true),
+        (
+            "cidr('192.168.0.0/24').containsIP(ip('192.168.1.1'))",
+            false,
+        ),
+        ("cidr('192.168.0.0/24').containsIP('192.168.0.1')", true),
+        ("cidr('192.168.0.0/24').containsIP('192.168.1.1')", false),
+        (
+            "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.0/25'))",
+            true,
+        ),
+        (
+            "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.1/32'))",
+            true,
+        ),
+        (
+            "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.0/23'))",
+            false,
+        ),
+        (
+            "cidr('192.168.0.0/24').containsCIDR('192.168.0.0/25')",
+            true,
+        ),
+        ("cidr('10.0.0.0/8').containsCIDR(cidr('10.0.0.0/8'))", true),
+        ("cidr('10.0.0.0/8').containsCIDR('10.0.0.0/8')", true),
+        ("cidr('2001:db8::/32').containsIP(ip('192.168.1.1'))", false),
+        (
+            "cidr('192.168.1.1/32').containsIP(ip('2001:db8::1'))",
+            false,
+        ),
+        ("cidr('192.168.0.0/24').ip() == ip('192.168.0.0')", true),
+        (
+            "cidr('192.168.0.1/24').masked() == cidr('192.168.0.0/24')",
+            true,
+        ),
+        ("cidr('2001:db8::/32').containsIP(ip('2001:db8::1'))", true),
+        (
+            "cidr('2001:db8::/32').containsCIDR(cidr('2001:db8::/33'))",
+            true,
+        ),
+        ("cidr('2001:db8::/32').ip() == ip('2001:db8::')", true),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+
+    for (source, expected) in [
+        ("cidr('192.168.0.0/24').prefixLength()", 24),
+        ("cidr('2001:db8::/32').prefixLength()", 32),
+    ] {
+        assert_eq!(eval(&env, source), Value::Int(expected), "{source}");
+    }
+
+    for (source, expected_error) in [
+        (
+            "cidr('192.168.0.0/')",
+            "network address parse error during conversion from string",
+        ),
+        (
+            "cidr('fe80::1%en0/24')",
+            "CIDR with zone value is not allowed",
+        ),
+        (
+            "cidr('::ffff:192.168.0.1/24')",
+            "IPv4-mapped IPv6 address is not allowed",
+        ),
+    ] {
+        assert!(
+            eval_error(&env, source).contains(expected_error),
+            "{source} should contain {expected_error:?}"
+        );
+    }
+}
+
+#[test]
 fn evals_cel_spec_string_extension_search_replace_split_and_join() {
     let env = Env::default();
 

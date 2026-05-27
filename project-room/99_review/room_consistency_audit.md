@@ -21,9 +21,9 @@ drafting; it records the state that needs human review.
 
 | Check | Evidence | Result |
 |---|---|---|
-| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2132` pass, `322` unsupported, no drift errors. |
-| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2132` pass, `322` unsupported. |
-| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `85` requires checker/bindings, `237` parse/syntax/runtime gaps. |
+| Live conformance audit | `cargo run -p xtask -- conformance-audit` | Clean: `2201` pass, `253` unsupported, no drift errors. |
+| Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2201` pass, `253` unsupported. |
+| Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | `0` would-pass, `82` requires checker/bindings, `171` parse/syntax/runtime gaps. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |
 | ASCII hygiene | `LC_ALL=C rg -n "[^\\x00-\\x7F]" project-room` | No non-ASCII content found. |
 | Worktree source changes | `git status --short` | Refresh was applied during the `comparisons/bound`, dynamic comparison literal-ordering, numeric and primitive conversion, CEL type reflection, namespace qualified-lookup, namespace container resolution, absolute namespace disambiguation, base64 encoder extension, string extension type-error, string extension scalar/value-error, strings.quote, strings.format, timestamp/duration runtime, string extension search/replace/split/join, numeric receiver string-extension type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map field, qualified identifier resolution, explicit message literal/object field, descriptor-free object expected-value/message-literal container, protobuf wrapper equality/unset-field, wrapper literal/binding adaptation, protobuf dynamic comparison, descriptor-free proto3 default-field, descriptor-free wrapper field-assignment, dynamic well-known JSON value, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, and CEL optional extension promotion work; rerun for the live worktree state before drafting. |
@@ -52,7 +52,7 @@ corrects:
 
 1. The source hierarchy in `room_review_checklist.md`.
 2. The pointer-only project-room policy.
-3. The current audit baseline of `2132` pass and `322` unsupported.
+3. The current audit baseline of `2201` pass and `253` unsupported.
 4. The completed `comparisons/bound`, dynamic `comparisons/gt_literal`, dynamic
    `comparisons/gte_literal`, dynamic `comparisons/lt_literal`, and dynamic
    `comparisons/lte_literal` promotions, plus numeric and primitive
