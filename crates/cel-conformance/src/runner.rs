@@ -77,19 +77,17 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
-        let restricted_stdlib_macros = case
-            .type_env
-            .stdlib
-            .as_ref()
-            .filter(|stdlib| stdlib_restricts_macros(stdlib));
-        let expand_macros = restricted_stdlib_macros.is_none();
+        let stdlib_restrictions = case.type_env.stdlib.as_ref().filter(|stdlib| {
+            stdlib_restricts_macros(stdlib) || !stdlib.exclude_functions.is_empty()
+        });
+        let expand_macros = stdlib_restrictions.is_none();
         let parsed = env
             .parse_with_macros(expr, expand_macros)
             .map_err(|error| ExecutionFailure {
                 message: format_error_set(&error),
             })?;
-        if let Some(stdlib) = restricted_stdlib_macros {
-            validate_stdlib_macro_subset_expr(parsed.expr(), stdlib)
+        if let Some(stdlib) = stdlib_restrictions {
+            validate_stdlib_subset_expr(parsed.expr(), stdlib)
                 .map_err(|message| ExecutionFailure { message })?;
         }
         if case.type_env.no_std_env {
@@ -142,67 +140,71 @@ fn stdlib_restricts_macros(stdlib: &StdlibSubset) -> bool {
     stdlib.disable_macros || !stdlib.include_macros.is_empty() || !stdlib.exclude_macros.is_empty()
 }
 
-// Suite stdlib macro subsets alter the standard macro set while leaving
-// standard functions/operators available. The native evaluator can execute
+// Suite stdlib subsets can remove macros or functions while leaving the rest
+// of the standard environment available. The native evaluator can execute
 // source-level macro calls directly for legacy parser compatibility, so the
-// conformance runner parses without expansion and rejects unavailable macro
-// names before compilation.
-fn validate_stdlib_macro_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(), String> {
+// conformance runner parses without expansion and rejects unavailable macros
+// and functions before compilation.
+fn validate_stdlib_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(), String> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_stdlib_macro_subset_exprs(values, stdlib),
+        Expr::List(values) => validate_stdlib_subset_exprs(values, stdlib),
         Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
-            validate_stdlib_macro_subset_expr(value, stdlib)
+            validate_stdlib_subset_expr(value, stdlib)
         }
         Expr::Map(entries) => {
             for (key, value) in entries {
-                validate_stdlib_macro_subset_expr(key, stdlib)?;
-                validate_stdlib_macro_subset_expr(value, stdlib)?;
+                validate_stdlib_subset_expr(key, stdlib)?;
+                validate_stdlib_subset_expr(value, stdlib)?;
             }
             Ok(())
         }
         Expr::Message { fields, .. } => {
             for (_, value) in fields {
-                validate_stdlib_macro_subset_expr(value, stdlib)?;
+                validate_stdlib_subset_expr(value, stdlib)?;
             }
             Ok(())
         }
         Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
-            validate_stdlib_macro_subset_expr(value, stdlib)
+            validate_stdlib_subset_expr(value, stdlib)
         }
-        Expr::Unary { expr, .. } => validate_stdlib_macro_subset_expr(expr, stdlib),
+        Expr::Unary { expr, .. } => validate_stdlib_subset_expr(expr, stdlib),
         Expr::Binary { left, right, .. } => {
-            validate_stdlib_macro_subset_expr(left, stdlib)?;
-            validate_stdlib_macro_subset_expr(right, stdlib)
+            validate_stdlib_subset_expr(left, stdlib)?;
+            validate_stdlib_subset_expr(right, stdlib)
         }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
-            validate_stdlib_macro_subset_expr(condition, stdlib)?;
-            validate_stdlib_macro_subset_expr(then_expr, stdlib)?;
-            validate_stdlib_macro_subset_expr(else_expr, stdlib)
+            validate_stdlib_subset_expr(condition, stdlib)?;
+            validate_stdlib_subset_expr(then_expr, stdlib)?;
+            validate_stdlib_subset_expr(else_expr, stdlib)
         }
         Expr::Index { target, index } => {
-            validate_stdlib_macro_subset_expr(target, stdlib)?;
-            validate_stdlib_macro_subset_expr(index, stdlib)
+            validate_stdlib_subset_expr(target, stdlib)?;
+            validate_stdlib_subset_expr(index, stdlib)
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
-            validate_stdlib_macro_subset_expr(target, stdlib)
+            validate_stdlib_subset_expr(target, stdlib)
         }
         Expr::Call { name, args } => {
             if name == "has" {
                 validate_stdlib_macro_allowed("has", stdlib)?;
+            } else {
+                validate_stdlib_function_allowed(name, stdlib)?;
             }
-            validate_stdlib_macro_subset_exprs(args, stdlib)
+            validate_stdlib_subset_exprs(args, stdlib)
         }
         Expr::ReceiverCall { target, name, args } => {
             if is_standard_receiver_macro_name(name) {
                 validate_stdlib_macro_allowed(name, stdlib)?;
+            } else {
+                validate_stdlib_function_allowed(name, stdlib)?;
             }
-            validate_stdlib_macro_subset_expr(target, stdlib)?;
-            validate_stdlib_macro_subset_exprs(args, stdlib)
+            validate_stdlib_subset_expr(target, stdlib)?;
+            validate_stdlib_subset_exprs(args, stdlib)
         }
         Expr::Comprehension {
             iter_range,
@@ -212,18 +214,18 @@ fn validate_stdlib_macro_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Resu
             result,
             ..
         } => {
-            validate_stdlib_macro_subset_expr(iter_range, stdlib)?;
-            validate_stdlib_macro_subset_expr(accu_init, stdlib)?;
-            validate_stdlib_macro_subset_expr(loop_condition, stdlib)?;
-            validate_stdlib_macro_subset_expr(loop_step, stdlib)?;
-            validate_stdlib_macro_subset_expr(result, stdlib)
+            validate_stdlib_subset_expr(iter_range, stdlib)?;
+            validate_stdlib_subset_expr(accu_init, stdlib)?;
+            validate_stdlib_subset_expr(loop_condition, stdlib)?;
+            validate_stdlib_subset_expr(loop_step, stdlib)?;
+            validate_stdlib_subset_expr(result, stdlib)
         }
     }
 }
 
-fn validate_stdlib_macro_subset_exprs(exprs: &[Expr], stdlib: &StdlibSubset) -> Result<(), String> {
+fn validate_stdlib_subset_exprs(exprs: &[Expr], stdlib: &StdlibSubset) -> Result<(), String> {
     for expr in exprs {
-        validate_stdlib_macro_subset_expr(expr, stdlib)?;
+        validate_stdlib_subset_expr(expr, stdlib)?;
     }
     Ok(())
 }
@@ -247,6 +249,19 @@ fn validate_stdlib_macro_allowed(name: &str, stdlib: &StdlibSubset) -> Result<()
         ));
     }
     Ok(())
+}
+
+fn validate_stdlib_function_allowed(name: &str, stdlib: &StdlibSubset) -> Result<(), String> {
+    if function_list_contains(&stdlib.exclude_functions, name) {
+        return Err(format!(
+            "env.stdlib.exclude_functions rejects standard function {name:?}"
+        ));
+    }
+    Ok(())
+}
+
+fn function_list_contains(names: &[String], actual: &str) -> bool {
+    names.iter().any(|configured| configured == actual)
 }
 
 fn macro_list_contains(names: &[String], actual: &str) -> bool {
@@ -928,6 +943,44 @@ mod tests {
                 );
             }
             status => panic!("expected exclude_macros failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_exclude_function_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(3))));
+        case.expr = Some("1 + 2".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_excluded_functions() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Int(1))));
+        case.expr = Some("size([1])".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("size") && message.contains("exclude_functions"),
+                    "expected exclude_functions rejection for size(), got {message}"
+                );
+            }
+            status => panic!("expected exclude_functions failure, got {status:?}"),
         }
     }
 

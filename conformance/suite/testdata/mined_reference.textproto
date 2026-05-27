@@ -254,6 +254,18 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_stdlib_exclude_function_keeps_operators"
+    description: "env_config.proto stdlib.exclude_functions disables a named function without disabling standard operators."
+    expr: "1 + 2"
+    env {
+      stdlib {
+        exclude_functions { name: "size" }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
