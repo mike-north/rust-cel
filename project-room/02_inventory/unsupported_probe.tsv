@@ -1,11 +1,5 @@
 case_id	source	features	probe_status	detail
 plumbing/eval_results/error_result	third_party/cel-spec/tests/simple/testdata/plumbing.textproto	plumbing	parse_or_syntax_gap	expected eval error but got expected messages ["foo"], got "divide by zero; division by zero"
-proto2/empty_field/nested_message	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(Object { type_name: "cel.expr.conformance.proto2.TestAllTypes.NestedMessage", fields: [] }), got EvalError("no such field: 'single_nested_message'")
-proto2/empty_field/nested_message_subfield	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(Int(0)), got EvalError("no such field: 'single_nested_message'")
-proto2/empty_field/repeated_nested	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(List([])), got EvalError("no such field: 'repeated_nested_message'")
-proto2/empty_field/repeated_scalar	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(List([])), got EvalError("no such field: 'repeated_int64'")
-proto2/empty_field/scalar_no_default	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(Uint(0)), got EvalError("no such field: 'single_fixed32'")
-proto2/empty_field/scalar_with_default	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Value(Int(-32)), got EvalError("no such field: 'single_int32'")
 proto2/extensions_get/message_scoped_int64	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	requires_checker_or_bindings	unsupported bindings: ["msg"]
 proto2/extensions_get/message_scoped_nested_enum_ext	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	requires_checker_or_bindings	unsupported bindings: ["msg"]
 proto2/extensions_get/message_scoped_nested_ext	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	requires_checker_or_bindings	unsupported bindings: ["msg"]

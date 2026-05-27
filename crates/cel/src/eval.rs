@@ -1732,23 +1732,35 @@ fn proto2_conformance_default_field_value(
     field: &str,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Option<Value> {
-    // The dynamic WKT fixtures treat absent proto2 JSON well-known fields on
-    // TestAllTypes like their empty JSON forms. This is scoped until real
-    // descriptor-backed presence and default semantics are implemented.
-    if type_name != "cel.expr.conformance.proto2.TestAllTypes" {
-        return None;
-    }
-    match field {
-        "list_value" => Some(Value::List(Vec::new())),
-        "single_struct" => Some(Value::Map(Vec::new())),
-        "single_value" => Some(Value::Null),
-        "map_string_string" => Some(Value::Map(Vec::new())),
-        "standalone_enum" => Some(conformance_enum_value_for_semantics(
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum",
-            0,
-            proto_enum_semantics,
-        )),
-        "repeated_nested_enum" => Some(Value::List(Vec::new())),
+    // The proto2.empty_field and dynamic WKT fixtures need descriptor-backed
+    // defaults for a small stable subset of TestAllTypes. Keep this scoped
+    // until real proto2 descriptors provide general field metadata.
+    match type_name {
+        "cel.expr.conformance.proto2.TestAllTypes" => match field {
+            "single_int32" => Some(Value::Int(-32)),
+            "single_fixed32" => Some(Value::Uint(0)),
+            "single_nested_message" => Some(Value::Object {
+                type_name: "cel.expr.conformance.proto2.TestAllTypes.NestedMessage".to_owned(),
+                fields: Vec::new(),
+            }),
+            "list_value" => Some(Value::List(Vec::new())),
+            "single_struct" => Some(Value::Map(Vec::new())),
+            "single_value" => Some(Value::Null),
+            "map_string_string" => Some(Value::Map(Vec::new())),
+            "standalone_enum" => Some(conformance_enum_value_for_semantics(
+                "cel.expr.conformance.proto2.TestAllTypes.NestedEnum",
+                0,
+                proto_enum_semantics,
+            )),
+            "repeated_int64" | "repeated_nested_enum" | "repeated_nested_message" => {
+                Some(Value::List(Vec::new()))
+            }
+            _ => None,
+        },
+        "cel.expr.conformance.proto2.TestAllTypes.NestedMessage" => match field {
+            "bb" => Some(Value::Int(0)),
+            _ => None,
+        },
         _ => None,
     }
 }

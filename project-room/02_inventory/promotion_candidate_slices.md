@@ -6,15 +6,11 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-The current probe found 8 would-pass cases after the protobuf presence slice.
+The current probe found no would-pass cases after the proto2 empty-field
+default slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
-| `enums/strong_proto2` | `enums` | 4 |
-| `enums/strong_proto3` | `enums` | 4 |
-
-The strong enum candidates need review before promotion because they pass only
-where bool/int outcomes overlap with the eventual distinct enum value model.
 
 ## Recently Promoted Candidate
 
@@ -137,6 +133,15 @@ repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum default
 absence, oneof presence, unknown-field errors, and the proto2 empty repeated
 enum default.
 
+The strong enum slice promoted the prior would-pass `enums/strong_proto2` and
+`enums/strong_proto3` candidates with typed scoped conformance enum values,
+enum constants, type reflection, field defaults, constructors, conversions, and
+range/invalid-name errors.
+
+The proto2 empty-field default slice promoted the last would-pass backlog by
+adding scoped descriptor-free defaults for `TestAllTypes` scalar defaults,
+nested message defaults, nested subfields, and empty repeated fields.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -149,15 +154,15 @@ CEL network extension, numeric receiver string-extension type-error, comprehensi
 bindings extension macro, block extension macro, CEL optional extension, descriptor-free message binding,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
-  descriptor-free wrapper field assignment, unset wrapper-field, dynamic
-  well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
-  candidates have been cleared.
-  `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
-  and `network_ext` are now complete in the manifest.
+descriptor-free wrapper field assignment, unset wrapper-field, dynamic
+well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
+strong enum, protobuf presence, and proto2 empty-field default candidates have
+been cleared.
+`comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
+`network_ext`, and `enums` are now complete in the manifest.
 
-The next slice should review the 8 current strong enum would-pass cases with
-spec-derived tests and an explicit enum value-model decision, or start stronger
-enum/protobuf modeling. Promotion still
+The next slice should start from the remaining unsupported clusters because the
+current probe has no would-pass backlog. Promotion still
 requires spec-derived Rust tests, manifest updates, per-case native runner
 assertions, and the normal verification loop.
 

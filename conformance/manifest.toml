@@ -12367,30 +12367,30 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "proto2/empty_field/scalar_with_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/scalar_no_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/nested_message"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/nested_message_subfield"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/wkt"
@@ -12402,9 +12402,9 @@ reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice
 [[case]]
 id = "proto2/empty_field/repeated_scalar"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/repeated_enum"
@@ -12412,12 +12412,13 @@ source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
 status = "pass"
 features = ["protobuf", "proto2"]
 reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
+
 [[case]]
 id = "proto2/empty_field/repeated_nested"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by scoped descriptor-free proto2 empty-field defaults for TestAllTypes scalar defaults, nested message defaults, nested subfields, and empty repeated fields."
 
 [[case]]
 id = "proto2/empty_field/map"

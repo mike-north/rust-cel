@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2296
+        2302
     );
 
     for case_id in [
@@ -1620,7 +1620,13 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "optionals/optionals/struct_optional_ofNonZeroValue_map_optindex_field",
         "optionals/optionals/ternary_optional_hasValue",
         "optionals/optionals/type",
+        "proto2/empty_field/nested_message",
+        "proto2/empty_field/nested_message_subfield",
         "proto2/empty_field/map",
+        "proto2/empty_field/repeated_nested",
+        "proto2/empty_field/repeated_scalar",
+        "proto2/empty_field/scalar_no_default",
+        "proto2/empty_field/scalar_with_default",
     ] {
         assert_eq!(
             report.cases.get(case_id),

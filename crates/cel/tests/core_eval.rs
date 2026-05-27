@@ -2080,6 +2080,36 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
 }
 
 #[test]
+fn evals_cel_spec_proto2_empty_field_defaults() {
+    let env = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+
+    // cel-spec proto2.empty_field defines descriptor-backed defaults for
+    // absent proto2 fields. Keep these assertions limited to the conformance
+    // TestAllTypes fixtures until the protobuf descriptor layer is real.
+    for (source, expected) in [
+        ("TestAllTypes{}.single_int32", Value::Int(-32)),
+        ("TestAllTypes{}.single_fixed32", Value::Uint(0)),
+        (
+            "TestAllTypes{}.single_nested_message",
+            Value::Object {
+                type_name: "cel.expr.conformance.proto2.TestAllTypes.NestedMessage".to_owned(),
+                fields: Vec::new(),
+            },
+        ),
+        ("TestAllTypes{}.single_nested_message.bb", Value::Int(0)),
+        ("TestAllTypes{}.repeated_int64", Value::List(Vec::new())),
+        (
+            "TestAllTypes{}.repeated_nested_message",
+            Value::List(Vec::new()),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+}
+
+#[test]
 fn evals_cel_spec_legacy_enum_conformance_values() {
     for (container, type_name) in [
         (

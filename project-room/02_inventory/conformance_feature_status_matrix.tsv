@@ -1,9 +1,8 @@
 feature	pass	xfail	unsupported	total	pass_pct
-protobuf	373	0	110	483	77.2
-proto2	70	0	66	136	51.5
+protobuf	379	0	104	483	78.5
+proto2	76	0	60	136	55.9
 checker	0	0	47	47	0.0
 type_deduction	0	0	47	47	0.0
-enums	40	0	45	85	47.1
 proto3	61	0	24	85	71.8
 wrappers	16	0	20	36	44.4
 proto2_ext	0	0	18	18	0.0
@@ -15,6 +14,7 @@ string_ext	216	0	0	216	100.0
 math_ext	199	0	0	199	100.0
 conversions	109	0	0	109	100.0
 macros	90	0	0	90	100.0
+enums	85	0	0	85	100.0
 timestamps	76	0	0	76	100.0
 optionals	70	0	0	70	100.0
 network_ext	69	0	0	69	100.0
