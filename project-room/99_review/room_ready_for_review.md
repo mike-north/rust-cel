@@ -32,7 +32,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2481` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2482` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -47,17 +47,18 @@ The project room is ready for human review under the
   parse line comments, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct cases, remaining dynamic Any/WKT conversion cases, bindings extension macro cases, block extension macro cases, descriptor-free message binding cases, CEL optional extension cases, CEL network extension cases, legacy enum-as-int cases, protobuf presence cases, strong enum cases, proto2 empty-field defaults, protobuf JSON/null adaptation cases, descriptor-free expected-object scalar decoding cases, descriptor-free well-known field decoding cases, descriptor-free proto2 extension accessor cases, declared-function type-deduction cases, nested-message type-deduction cases, and the plumbing synthetic error-result case were promoted during the current implementation work.
   Suite-format deterministic input-expression including dependency chains, result-expression,
   context-expression input-context, context-message input-context, supported
-  suite import, extension, and macro-call-tracking feature metadata, and context-variable checker cases plus descriptor-backed
+  suite import, extension, macro-call-tracking feature metadata, and
+  `stdlib.disable_macros` metadata, and context-variable checker cases plus descriptor-backed
   `message_type_extension` scalar, map-entry, nested-field, and
   declared-message field metadata were also added to the mined conformance pack.
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2481 loaded corpus cases through
+  and now runs all 2482 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
-  mined suite-format optional-extension, supported `env.imports`/`env.extensions`/macro-call-tracking feature/default `env.stdlib`/no-stdlib metadata,
+  mined suite-format optional-extension, supported `env.imports`/`env.extensions`/macro-call-tracking feature/default `env.stdlib`/`stdlib.disable_macros`/no-stdlib metadata,
   result-expression, context-expression, context-message, and context-variable
   cases, including descriptor-backed
   suite `message_type_extension` scalar, map-entry, nested-field, and

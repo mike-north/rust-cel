@@ -231,6 +231,14 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_stdlib_disable_macros_keeps_operators"
+    description: "env_config.proto stdlib.disable_macros disables macro expansion without disabling standard operators."
+    expr: "1 + 2"
+    env { stdlib { disable_macros: true } }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

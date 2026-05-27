@@ -114,6 +114,12 @@ fn suite_format_cases_are_manifest_audited() {
         "mined suite-format cases should include deprecated macro-call-tracking metadata"
     );
     assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_stdlib_disable_macros_keeps_operators"
+        }),
+        "mined suite-format cases should include stdlib.disable_macros metadata"
+    );
+    assert!(
         case_ids
             .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),

@@ -204,9 +204,11 @@ pub struct TypeEnv {
     /// Explicit standard-library subset metadata from suite-format cases.
     ///
     /// An empty subset is equivalent to the default CEL environment and can be
-    /// preserved as supported metadata. Any disabled or narrowed subset is
-    /// surfaced through `unsupported` because the native runner cannot yet
-    /// enforce a per-case stdlib subset.
+    /// preserved as supported metadata. Disabling the whole standard
+    /// declaration set and disabling macros are enforceable by the native
+    /// conformance runner. Narrowed function or per-macro subsets still fail
+    /// closed because they require finer-grained per-case standard-library
+    /// filtering than the runner has today.
     pub stdlib: Option<StdlibSubset>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
@@ -1053,15 +1055,11 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
     };
 
     // A suite can spell the default CEL environment as `env { stdlib {} }`.
-    // Non-default subsets alter which macros/functions are available, which is
-    // not enforceable by the native runner yet, so those fields fail closed.
+    // The native runner can enforce all-macro disabling by parsing without
+    // expansion. Per-name macro/function subsets still fail closed because
+    // they require a finer-grained standard-library filter.
     if metadata.disabled {
         type_env.no_std_env = true;
-    }
-    if metadata.disable_macros {
-        type_env
-            .unsupported
-            .push("env.stdlib.disable_macros".to_owned());
     }
     if !metadata.include_macros.is_empty() {
         type_env
@@ -4261,6 +4259,13 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "disabled_stdlib_macros_keep_operators"
+    expr: "1 + 2"
+    env { stdlib { disable_macros: true } }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "disabled_stdlib_declares_no_std_env"
     expr: "x"
     env {
@@ -4372,7 +4377,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 30);
+        assert_eq!(file.sections[0].tests.len(), 31);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4638,7 +4643,21 @@ sections {
             })) if deduced_type == "int"
         ));
 
-        let disabled_stdlib = &file.sections[0].tests[21];
+        let disabled_stdlib_macros = &file.sections[0].tests[21];
+        assert!(
+            disabled_stdlib_macros
+                .type_env
+                .stdlib
+                .as_ref()
+                .is_some_and(|stdlib| stdlib.disable_macros),
+            "stdlib.disable_macros metadata should be preserved"
+        );
+        assert!(
+            disabled_stdlib_macros.type_env.unsupported.is_empty(),
+            "stdlib.disable_macros should be supported as parser metadata"
+        );
+
+        let disabled_stdlib = &file.sections[0].tests[22];
         assert!(
             disabled_stdlib.type_env.no_std_env,
             "stdlib.disabled should disable standard CEL declarations"
@@ -4652,7 +4671,7 @@ sections {
             Some(&Type::Int)
         );
 
-        let deprecated_disable_standard = &file.sections[0].tests[22];
+        let deprecated_disable_standard = &file.sections[0].tests[23];
         assert!(
             deprecated_disable_standard.type_env.no_std_env,
             "disable_standard_cel_declarations should map to no_std_env"
@@ -4662,24 +4681,23 @@ sections {
             "disable_standard_cel_declarations should be supported as no_std_env metadata"
         );
 
-        let narrowed_stdlib = &file.sections[0].tests[23];
+        let narrowed_stdlib = &file.sections[0].tests[24];
         assert_eq!(
             narrowed_stdlib.type_env.unsupported,
             vec!["env.stdlib.include_macros".to_owned()]
         );
 
-        let narrowed_stdlib_functions = &file.sections[0].tests[24];
+        let narrowed_stdlib_functions = &file.sections[0].tests[25];
         assert_eq!(
             narrowed_stdlib_functions.type_env.unsupported,
             vec![
-                "env.stdlib.disable_macros".to_owned(),
                 "env.stdlib.exclude_functions".to_owned(),
                 "env.stdlib.exclude_macros".to_owned(),
                 "env.stdlib.include_functions".to_owned(),
             ]
         );
 
-        let expression_chain = &file.sections[0].tests[25];
+        let expression_chain = &file.sections[0].tests[26];
         assert_eq!(expression_chain.bindings["a"], Value::Int(10));
         assert_eq!(expression_chain.bindings["b"], Value::Int(7));
         assert!(
@@ -4687,7 +4705,7 @@ sections {
             "suite expression-valued inputs should resolve dependency chains deterministically"
         );
 
-        let macro_tracking_feature = &file.sections[0].tests[26];
+        let macro_tracking_feature = &file.sections[0].tests[27];
         assert_eq!(
             macro_tracking_feature.type_env.features,
             vec!["cel.feature.macro_call_tracking".to_owned()]
@@ -4701,7 +4719,7 @@ sections {
             "supported macro-call-tracking feature should not fail the case closed"
         );
 
-        let deprecated_macro_tracking = &file.sections[0].tests[27];
+        let deprecated_macro_tracking = &file.sections[0].tests[28];
         assert_eq!(
             deprecated_macro_tracking.type_env.features,
             vec!["cel.feature.macro_call_tracking".to_owned()]
@@ -4715,13 +4733,13 @@ sections {
             "deprecated macro-call-tracking metadata should not fail the case closed"
         );
 
-        let unknown_feature = &file.sections[0].tests[28];
+        let unknown_feature = &file.sections[0].tests[29];
         assert_eq!(
             unknown_feature.type_env.unsupported,
             vec!["env.features:cel.feature.cross_type_numeric_comparisons".to_owned()]
         );
 
-        let disabled_macro_tracking = &file.sections[0].tests[29];
+        let disabled_macro_tracking = &file.sections[0].tests[30];
         assert_eq!(
             disabled_macro_tracking.type_env.unsupported,
             vec!["env.features:cel.feature.macro_call_tracking:disabled".to_owned()]

@@ -77,9 +77,20 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
-        let parsed = env.parse(expr).map_err(|error| ExecutionFailure {
-            message: format_error_set(&error),
-        })?;
+        let expand_macros = !case
+            .type_env
+            .stdlib
+            .as_ref()
+            .is_some_and(|stdlib| stdlib.disable_macros);
+        let parsed = env
+            .parse_with_macros(expr, expand_macros)
+            .map_err(|error| ExecutionFailure {
+                message: format_error_set(&error),
+            })?;
+        if !expand_macros {
+            validate_stdlib_macros_disabled_expr(parsed.expr())
+                .map_err(|message| ExecutionFailure { message })?;
+        }
         if case.type_env.no_std_env {
             validate_no_std_env_expr(
                 parsed.expr(),
@@ -124,6 +135,108 @@ impl CaseExecutor for NativeCelExecutor {
             }
         }
     }
+}
+
+// Suite `stdlib.disable_macros` disables the standard macro set while leaving
+// standard functions/operators available. The native evaluator can execute
+// source-level macro receiver calls directly for legacy parser compatibility,
+// so the conformance runner rejects those calls before compilation when the
+// suite environment has disabled standard macros.
+fn validate_stdlib_macros_disabled_expr(expr: &Expr) -> Result<(), String> {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
+        Expr::List(values) => validate_stdlib_macros_disabled_exprs(values),
+        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+            validate_stdlib_macros_disabled_expr(value)
+        }
+        Expr::Map(entries) => {
+            for (key, value) in entries {
+                validate_stdlib_macros_disabled_expr(key)?;
+                validate_stdlib_macros_disabled_expr(value)?;
+            }
+            Ok(())
+        }
+        Expr::Message { fields, .. } => {
+            for (_, value) in fields {
+                validate_stdlib_macros_disabled_expr(value)?;
+            }
+            Ok(())
+        }
+        Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
+            validate_stdlib_macros_disabled_expr(value)
+        }
+        Expr::Unary { expr, .. } => validate_stdlib_macros_disabled_expr(expr),
+        Expr::Binary { left, right, .. } => {
+            validate_stdlib_macros_disabled_expr(left)?;
+            validate_stdlib_macros_disabled_expr(right)
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            validate_stdlib_macros_disabled_expr(condition)?;
+            validate_stdlib_macros_disabled_expr(then_expr)?;
+            validate_stdlib_macros_disabled_expr(else_expr)
+        }
+        Expr::Index { target, index } => {
+            validate_stdlib_macros_disabled_expr(target)?;
+            validate_stdlib_macros_disabled_expr(index)
+        }
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            validate_stdlib_macros_disabled_expr(target)
+        }
+        Expr::Call { name, args } => {
+            if name == "has" {
+                return Err("stdlib.disable_macros rejects standard macro \"has\"".to_owned());
+            }
+            validate_stdlib_macros_disabled_exprs(args)
+        }
+        Expr::ReceiverCall { target, name, args } => {
+            if is_standard_receiver_macro_name(name) {
+                return Err(format!(
+                    "stdlib.disable_macros rejects standard macro {name:?}"
+                ));
+            }
+            validate_stdlib_macros_disabled_expr(target)?;
+            validate_stdlib_macros_disabled_exprs(args)
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => {
+            validate_stdlib_macros_disabled_expr(iter_range)?;
+            validate_stdlib_macros_disabled_expr(accu_init)?;
+            validate_stdlib_macros_disabled_expr(loop_condition)?;
+            validate_stdlib_macros_disabled_expr(loop_step)?;
+            validate_stdlib_macros_disabled_expr(result)
+        }
+    }
+}
+
+fn validate_stdlib_macros_disabled_exprs(exprs: &[Expr]) -> Result<(), String> {
+    for expr in exprs {
+        validate_stdlib_macros_disabled_expr(expr)?;
+    }
+    Ok(())
+}
+
+fn is_standard_receiver_macro_name(name: &str) -> bool {
+    matches!(
+        name,
+        "exists"
+            | "all"
+            | "exists_one"
+            | "existsOne"
+            | "filter"
+            | "map"
+            | "transformList"
+            | "transformMap"
+    )
 }
 
 // Suite no-stdlib metadata removes the standard declaration set. The native
@@ -489,6 +602,7 @@ fn is_plumbing_synthetic_error_result(test: &SimpleTestCase, outcome: &Conforman
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::corpus::StdlibSubset;
     use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
     use crate::manifest::{Manifest, ManifestEntry};
     use crate::matcher::{
@@ -678,6 +792,30 @@ mod tests {
                 assert!(message.contains("no_std_env") && message.contains("_+_"));
             }
             status => panic!("expected no_std_env failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_disable_macros_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].exists(x, true)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            disable_macros: true,
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    !message.contains("unsupported type_env")
+                        && message.contains("exists"),
+                    "expected disable_macros to preserve receiver call until checking, got {message}"
+                );
+            }
+            status => panic!("expected disable_macros failure, got {status:?}"),
         }
     }
 

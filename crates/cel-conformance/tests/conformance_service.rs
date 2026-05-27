@@ -1791,7 +1791,11 @@ fn run_case_through_service(
     let mut parse_request = pb::conformance_service::ParseRequest::new();
     parse_request.cel_source = case.expr.as_ref().expect("case expression").clone();
     parse_request.source_location = case.id.clone();
-    parse_request.disable_macros = false;
+    parse_request.disable_macros = case
+        .type_env
+        .stdlib
+        .as_ref()
+        .is_some_and(|stdlib| stdlib.disable_macros);
     let parse_response = service.parse(parse_request);
     assert!(
         parse_response.issues.as_ref().is_none(),
@@ -4845,5 +4849,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2481);
+    assert_eq!(passed, 2482);
 }
