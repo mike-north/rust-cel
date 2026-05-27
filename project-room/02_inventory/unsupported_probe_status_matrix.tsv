@@ -1,3 +1,4 @@
 probe_status	case_count
-parse_or_syntax_gap	171
-requires_checker_or_bindings	82
+parse_or_syntax_gap	155
+requires_checker_or_bindings	48
+would_pass	16

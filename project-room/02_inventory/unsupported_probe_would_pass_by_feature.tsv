@@ -1,1 +1,5 @@
 feature	would_pass_cases
+enums	8
+proto2	5
+proto3	3
+protobuf	8

@@ -799,8 +799,28 @@ fn adapt_conformance_message_field_value(
             .map(|value| Value::Uint(u64::from(value)))
             .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range")),
         ("single_uint64_wrapper", Value::Uint(value)) => Ok(Value::Uint(value)),
+        ("standalone_enum", value) => adapt_conformance_legacy_enum_value(value),
+        ("repeated_nested_enum", Value::List(values)) => values
+            .into_iter()
+            .map(adapt_conformance_legacy_enum_value)
+            .collect::<Result<Vec<_>>>()
+            .map(Value::List),
         (_, value) => Ok(value),
     }
+}
+
+fn adapt_conformance_legacy_enum_value(value: Value) -> Result<Value> {
+    // CEL's legacy conformance enum sections treat protobuf enum values as CEL
+    // ints, but protobuf storage is still int32-shaped. Keep this scoped to
+    // TestAllTypes enum fields until descriptor-backed enum metadata exists.
+    let Value::Int(value) = value else {
+        return Err(no_overload(format!(
+            "conformance enum field requires int-compatible value, got {value:?}"
+        )));
+    };
+    i32::try_from(value)
+        .map(|value| Value::Int(i64::from(value)))
+        .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range"))
 }
 
 fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
@@ -1599,6 +1619,8 @@ fn proto2_conformance_default_field_value(type_name: &str, field: &str) -> Optio
         "single_struct" => Some(Value::Map(Vec::new())),
         "single_value" => Some(Value::Null),
         "map_string_string" => Some(Value::Map(Vec::new())),
+        "standalone_enum" => Some(Value::Int(0)),
+        "repeated_nested_enum" => Some(Value::List(Vec::new())),
         _ => None,
     }
 }
@@ -1641,6 +1663,7 @@ fn proto3_test_all_types_default(field: &str) -> Option<Value> {
         "single_string" => Some(Value::String(String::new())),
         "single_bytes" => Some(Value::Bytes(Vec::new())),
         "single_value" | "null_value" => Some(Value::Null),
+        "standalone_enum" => Some(Value::Int(0)),
         "single_struct" => Some(Value::Map(Vec::new())),
         "list_value" => Some(Value::List(Vec::new())),
         "single_nested_message" => Some(Value::Object {
@@ -1714,6 +1737,14 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         return Some(outcome);
     }
     if let Some(value) = type_denotation(&path.join(".")) {
+        return Some(EvalResult::Value(value));
+    }
+    let container = if select_path_starts_absolute(expr) {
+        ""
+    } else {
+        context.container
+    };
+    if let Some(value) = enum_constant_denotation(&path.join("."), container) {
         return Some(EvalResult::Value(value));
     }
     None
@@ -2054,6 +2085,54 @@ fn type_denotation(name: &str) -> Option<Value> {
             | "google.protobuf.Timestamp"
     )
     .then(|| Value::Type(name.to_owned()))
+}
+
+fn enum_constant_denotation(name: &str, container: &str) -> Option<Value> {
+    for candidate in namespace_candidates(container, name) {
+        if let Some(value) = conformance_enum_constant_denotation(&candidate) {
+            return Some(value);
+        }
+    }
+    None
+}
+
+fn conformance_enum_constant_denotation(name: &str) -> Option<Value> {
+    // This is a fixture-scoped bridge for cel-spec legacy enum conformance.
+    // Both proto2 and proto3 TestAllTypes define the same names and numeric
+    // values; strong enum values are intentionally deferred to a later
+    // descriptor-backed value-model slice.
+    let (enum_name, constant) = name.rsplit_once('.')?;
+    let value = match (enum_name, constant) {
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GOO",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "FOO",
+        ) => 0,
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GAR",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAR",
+        ) => 1,
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GAZ",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAZ",
+        ) => 2,
+        _ => return None,
+    };
+    Some(Value::Int(value))
 }
 
 fn eval_optional_none(args: &[Expr]) -> EvalResult {

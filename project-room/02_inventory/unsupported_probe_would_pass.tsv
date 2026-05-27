@@ -1,1 +1,17 @@
 case_id	source	features	probe_status	detail
+enums/strong_proto2/assign_standalone_name	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto2/comparison_false	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto2/comparison_true	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto2/convert_symbol_to_int	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto3/assign_standalone_name	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto3/comparison_false	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto3/comparison_true	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+enums/strong_proto3/convert_symbol_to_int	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
+proto2/empty_field/repeated_enum	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	would_pass	matched upstream expected result
+proto2/has/oneof_other_set	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	would_pass	matched upstream expected result
+proto2/has/oneof_set_default	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	would_pass	matched upstream expected result
+proto2/has/optional_enum_set	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	would_pass	matched upstream expected result
+proto2/has/optional_enum_set_zero	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	would_pass	matched upstream expected result
+proto3/has/oneof_other_set	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	would_pass	matched upstream expected result
+proto3/has/oneof_set_default	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	would_pass	matched upstream expected result
+proto3/has/single_enum_set	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	would_pass	matched upstream expected result

@@ -6,14 +6,21 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-No would-pass candidate sections remain after the primitive conversion,
-namespace qualified-lookup, namespace container resolution, absolute namespace
-disambiguation, base64 encoder extension, math extension, explicit message
-literal/object field, CEL string format, timestamp/duration runtime, CEL network extension, numeric
-  receiver string-extension type-error, comprehension receiver macro,
-  bindings extension macro, block extension macro, CEL optional extension, descriptor-free wrapper field-assignment, dynamic
-  well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
-  promotions.
+The current probe found 16 would-pass cases after the legacy enum-as-int slice.
+
+| Candidate section | Feature | Cases |
+|---|---|---:|
+| `enums/strong_proto2` | `enums` | 4 |
+| `enums/strong_proto3` | `enums` | 4 |
+| `proto2/empty_field` | `proto2` | 1 |
+| `proto2/empty_field` | `protobuf` | 1 |
+| `proto2/has` | `proto2` | 4 |
+| `proto2/has` | `protobuf` | 4 |
+| `proto3/has` | `proto3` | 3 |
+| `proto3/has` | `protobuf` | 3 |
+
+The strong enum candidates need review before promotion because they pass only
+where bool/int outcomes overlap with the eventual distinct enum value model.
 
 ## Recently Promoted Candidate
 
@@ -126,6 +133,11 @@ runtime values, `ip`, `cidr`, `isIP`, `ip.isCanonical`, IP receiver methods,
 CIDR containment/masking/selector methods, string conversion, type reflection,
 and the conformance parse-error shapes.
 
+The legacy enum-as-int slice promoted all `enums/legacy_proto2` and
+`enums/legacy_proto3` cases by adding scoped conformance enum constants,
+TestAllTypes enum defaults, enum field range checks, repeated enum fields, and
+descriptor-free expected-object enum label parsing.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -142,13 +154,12 @@ wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   candidates have been cleared.
   `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
-  and `network_ext` are now complete in the manifest. There are no remaining
-promotion-only candidates in the current probe output.
+  and `network_ext` are now complete in the manifest.
 
-The next slice should add new parser, checker, binding, or runtime behavior,
-then rerun the probe to find any newly promotable unsupported cases. Promotion
-still requires spec-derived Rust tests, manifest updates, per-case native
-runner assertions, and the normal verification loop.
+The next slice should review the 16 current would-pass cases with
+spec-derived tests or start stronger enum/protobuf modeling. Promotion still
+requires spec-derived Rust tests, manifest updates, per-case native runner
+assertions, and the normal verification loop.
 
 ## Candidate Source Files
 

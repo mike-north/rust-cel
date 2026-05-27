@@ -5609,177 +5609,177 @@ reason = "Covered by the native evaluator base64 encoder extension slice."
 [[case]]
 id = "enums/legacy_proto2/literal_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/literal_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/literal_zero"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/comparison"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/arithmetic"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/type_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/type_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/select_default"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/field_type"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/assign_standalone_name"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/assign_standalone_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/assign_standalone_int_too_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/assign_standalone_int_too_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/access_repeated_enum"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/assign_repeated_enum"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/list_enum_as_list_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto2/enum_as_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/literal_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/literal_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/literal_zero"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/comparison"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/arithmetic"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/type_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/type_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/select_default"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/select"
@@ -5805,23 +5805,23 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "enums/legacy_proto3/field_type"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_name"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_big"
@@ -5840,44 +5840,44 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_too_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/assign_standalone_int_too_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/access_repeated_enum"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/assign_repeated_enum"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/list_enum_as_list_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/legacy_proto3/enum_as_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by descriptor-free legacy enum-as-int conformance support for enum constants, type reflection, TestAllTypes enum defaults, enum field literals, repeated enum fields, membership, and int32 range errors."
 
 [[case]]
 id = "enums/strong_proto2/literal_global"

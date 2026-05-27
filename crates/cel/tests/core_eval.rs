@@ -2080,6 +2080,104 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
 }
 
 #[test]
+fn evals_cel_spec_legacy_enum_conformance_values() {
+    for (container, type_name) in [
+        (
+            "cel.expr.conformance.proto2",
+            "cel.expr.conformance.proto2.TestAllTypes",
+        ),
+        (
+            "cel.expr.conformance.proto3",
+            "cel.expr.conformance.proto3.TestAllTypes",
+        ),
+    ] {
+        let env = Env::builder().with_container(container).build();
+
+        // cel-spec doc/langdef maps protobuf enum values to CEL int values in
+        // the legacy conformance sections. These assertions mirror the
+        // enums.legacy_proto{2,3} literal, comparison, arithmetic, and type
+        // cases before they are promoted in the native runner.
+        assert_eq!(eval(&env, "GlobalEnum.GAZ"), Value::Int(2));
+        assert_eq!(eval(&env, "TestAllTypes.NestedEnum.BAR"), Value::Int(1));
+        assert_eq!(eval(&env, "GlobalEnum.GAR == 1"), Value::Bool(true));
+        assert_eq!(eval(&env, "TestAllTypes.NestedEnum.BAR + 3"), Value::Int(4));
+        assert_eq!(
+            eval(&env, "type(GlobalEnum.GOO)"),
+            Value::Type("int".to_owned())
+        );
+        assert_eq!(
+            eval(&env, "type(TestAllTypes.NestedEnum.BAZ)"),
+            Value::Type("int".to_owned())
+        );
+
+        assert_eq!(eval(&env, "TestAllTypes{}.standalone_enum"), Value::Int(0));
+        assert_eq!(
+            eval(&env, "type(TestAllTypes{}.standalone_enum)"),
+            Value::Type("int".to_owned())
+        );
+        assert_eq!(
+            eval(&env, "TestAllTypes{}.repeated_nested_enum"),
+            Value::List(Vec::new())
+        );
+        assert_eq!(
+            eval(
+                &env,
+                "TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAZ}",
+            ),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![("standalone_enum".to_owned(), Value::Int(2))],
+            }
+        );
+        assert_eq!(
+            eval(&env, "TestAllTypes{standalone_enum: 1}"),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![("standalone_enum".to_owned(), Value::Int(1))],
+            }
+        );
+        assert_eq!(
+            eval(
+                &env,
+                "TestAllTypes{repeated_nested_enum: [TestAllTypes.NestedEnum.FOO, TestAllTypes.NestedEnum.BAR]}",
+            ),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "repeated_nested_enum".to_owned(),
+                    Value::List(vec![Value::Int(0), Value::Int(1)])
+                )],
+            }
+        );
+        assert_eq!(
+            eval(
+                &env,
+                "0 in TestAllTypes{repeated_nested_enum: [TestAllTypes.NestedEnum.FOO, TestAllTypes.NestedEnum.BAR]}.repeated_nested_enum",
+            ),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            eval(
+                &env,
+                "TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.FOO}.standalone_enum in [0]",
+            ),
+            Value::Bool(true)
+        );
+
+        for source in [
+            "TestAllTypes{standalone_enum: 5000000000}",
+            "TestAllTypes{standalone_enum: -7000000000}",
+        ] {
+            let error = eval_error(&env, source);
+            assert!(
+                error.contains("range"),
+                "{container} {source}: expected enum range error, got {error:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn evals_qualified_identifier_resolution_from_cel_spec() {
     let env = Env::default();
 

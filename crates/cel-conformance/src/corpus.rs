@@ -505,6 +505,20 @@ fn push_descriptor_free_object_field(
     name: String,
     value: Value,
 ) {
+    if name == "repeated_nested_enum" {
+        // Textproto serializes repeated enum fields as adjacent scalar labels.
+        // The descriptor-free expected-value model exposes the CEL field as a
+        // list so it can be compared with message literals evaluated natively.
+        if let Some((_, Value::List(existing_values))) =
+            fields.iter_mut().find(|(field, _)| field == &name)
+        {
+            existing_values.push(value);
+            return;
+        }
+        fields.push((name, Value::List(vec![value])));
+        return;
+    }
+
     // Protobuf map fields are serialized as repeated entry messages in
     // textproto. The descriptor-free parser represents each entry as a one-item
     // CEL map, then merges adjacent entries under the same field name so field
@@ -560,7 +574,9 @@ impl DescriptorFreeObjectParser {
                 let body = self.parse_braced_block()?;
                 return parse_descriptor_free_message_block_value(field, &body);
             }
-            let value = self.parse_scalar_value()?;
+            let value = self
+                .parse_scalar_value()
+                .or_else(|| self.parse_legacy_enum_label_value(field))?;
             return adapt_descriptor_free_wrapper_field_value(field, value);
         }
         if self.peek() == Some('{') {
@@ -629,6 +645,23 @@ impl DescriptorFreeObjectParser {
             // protobuf descriptors. Keep them unsupported until that slice.
             _ => None,
         }
+    }
+
+    fn parse_legacy_enum_label_value(&mut self, field: &str) -> Option<Value> {
+        if !matches!(field, "standalone_enum" | "repeated_nested_enum") {
+            return None;
+        }
+
+        let start = self.index;
+        let label = self.parse_field_name()?;
+        if !self.is_value_boundary() {
+            self.index = start;
+            return None;
+        }
+        descriptor_free_legacy_enum_label_value(&label).or_else(|| {
+            self.index = start;
+            None
+        })
     }
 
     fn parse_quoted_value(&mut self) -> Option<String> {
@@ -786,6 +819,19 @@ impl DescriptorFreeObjectParser {
     fn is_value_boundary(&self) -> bool {
         self.peek()
             .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '#')
+    }
+}
+
+fn descriptor_free_legacy_enum_label_value(label: &str) -> Option<Value> {
+    // The enum object expected values in cel-spec enums.textproto use the
+    // source enum labels, while legacy CEL evaluation observes the numeric int
+    // value. Decode only the fixture labels until descriptor reflection can
+    // resolve arbitrary enum descriptors.
+    match label {
+        "FOO" | "GOO" => Some(Value::Int(0)),
+        "BAR" | "GAR" => Some(Value::Int(1)),
+        "BAZ" | "GAZ" => Some(Value::Int(2)),
+        _ => None,
     }
 }
 
@@ -2045,6 +2091,65 @@ section {
                                 && double_field == "double_value"
                                 && *double_value == 4.5
                                 && null_field == "null_value"
+                    )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_legacy_enum_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-enum-object-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("enums.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "enums"
+section {
+  name: "legacy_proto2"
+  test {
+    name: "assign_enum_labels"
+    container: "cel.expr.conformance.proto2"
+    expr: "TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAZ}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+          standalone_enum: BAZ
+          repeated_nested_enum: FOO
+          repeated_nested_enum: BAR
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("enum object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("enum textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto2.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (standalone, ConformanceValue::Int(2)),
+                            (repeated, ConformanceValue::List(values)),
+                        ]
+                            if standalone == "standalone_enum"
+                                && repeated == "repeated_nested_enum"
+                                && matches!(
+                                    values.as_slice(),
+                                    [ConformanceValue::Int(0), ConformanceValue::Int(1)]
+                                )
                     )
         ));
 
