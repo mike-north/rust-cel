@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2495
+        2501
     );
 
     for case_id in [
@@ -66,6 +66,12 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/suite_semantics/env_stdlib_include_operator_equals",
         "mined_reference/suite_semantics/env_stdlib_include_overload_add_int",
         "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_string_keeps_int_add",
+        "mined_reference/suite_semantics/env_stdlib_include_macro_all",
+        "mined_reference/suite_semantics/env_stdlib_exclude_macro_exists_allows_all",
+        "mined_reference/suite_semantics/env_stdlib_include_function_string",
+        "mined_reference/suite_semantics/env_stdlib_exclude_function_string_allows_size",
+        "mined_reference/suite_semantics/env_stdlib_include_overload_add_string",
+        "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_int_allows_string_add",
         "mined_reference/suite_semantics/result_expr_uses_literal_binding",
         "mined_reference/suite_semantics/context_expr_exposes_message_fields",
         "mined_reference/suite_semantics/context_message_exposes_message_fields",

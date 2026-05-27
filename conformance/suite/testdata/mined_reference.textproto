@@ -385,6 +385,77 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_stdlib_include_macro_all"
+    description: "env_config.proto stdlib.include_macros should allow the named all macro, not only exists."
+    expr: "[1, 2].all(x, x > 0)"
+    env { stdlib { include_macros: "all" } }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "env_stdlib_exclude_macro_exists_allows_all"
+    description: "env_config.proto stdlib.exclude_macros rejects only the named macro; other standard macros remain available."
+    expr: "[1, 2].all(x, x > 0)"
+    env { stdlib { exclude_macros: "exists" } }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "env_stdlib_include_function_string"
+    description: "env_config.proto stdlib.include_functions should allow the named string conversion function."
+    expr: "string(123)"
+    env {
+      stdlib {
+        include_functions { name: "string" }
+      }
+    }
+    output { result_value { string_value: "123" } }
+  }
+  tests {
+    name: "env_stdlib_exclude_function_string_allows_size"
+    description: "env_config.proto stdlib.exclude_functions rejects only the named function; other standard functions remain available."
+    expr: "size([1, 2, 3])"
+    env {
+      stdlib {
+        exclude_functions { name: "string" }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_add_string"
+    description: "env_config.proto stdlib.include_functions can include the string overload for standard addition."
+    expr: "'a' + 'b'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_string" }
+          }
+        }
+      }
+    }
+    output { result_value { string_value: "ab" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_stdlib_exclude_overload_add_int_allows_string_add"
+    description: "env_config.proto stdlib.exclude_functions can exclude the int addition overload without disabling string addition."
+    expr: "'a' + 'b'"
+    env {
+      stdlib {
+        exclude_functions {
+          name: "_+_"
+          function {
+            overloads { overload_id: "add_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { string_value: "ab" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

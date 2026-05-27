@@ -6,8 +6,8 @@ parser	219	0	0	219	100.0
 string_ext	217	0	0	217	100.0
 math_ext	199	0	0	199	100.0
 proto2	136	0	0	136	100.0
-conversions	109	0	0	109	100.0
-macros	96	0	0	96	100.0
+conversions	110	0	0	110	100.0
+macros	98	0	0	98	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
 optionals	81	0	0	81	100.0
@@ -16,13 +16,13 @@ network_ext	69	0	0	69	100.0
 integer_math	64	0	0	64	100.0
 fields	60	0	0	60	100.0
 checker	53	0	0	53	100.0
-string	52	0	0	52	100.0
+string	54	0	0	54	100.0
 type_deduction	47	0	0	47	100.0
 basic	43	0	0	43	100.0
-lists	40	0	0	40	100.0
+lists	41	0	0	41	100.0
 block_ext	37	0	0	37	100.0
 wrappers	36	0	0	36	100.0
-suite_format	31	0	0	31	100.0
+suite_format	37	0	0	37	100.0
 fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
 proto2_ext	18	0	0	18	100.0
