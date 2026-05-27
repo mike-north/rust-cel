@@ -12598,9 +12598,9 @@ reason = "Covered by scoped descriptor-free protobuf presence semantics for Test
 [[case]]
 id = "proto2/set_null/single_message"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/single_any"
@@ -12619,37 +12619,37 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/set_null/single_duration"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/single_timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/repeated_field_timestamp_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/repeated_field_duration_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/repeated_field_wrapper_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/repeated_field_anytype_null_retained"
@@ -12668,23 +12668,23 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "proto2/set_null/map_timestamp_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/map_duration_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/map_wrapper_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/map_anytype_null_retained"
@@ -12703,37 +12703,37 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "proto2/set_null/single_scalar"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/repeated"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/map"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/list_value"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/set_null/single_struct"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto2/quoted_fields/set_field_with_quoted_name"
@@ -13437,9 +13437,9 @@ reason = "Covered by scoped descriptor-free protobuf presence semantics for Test
 [[case]]
 id = "proto3/set_null/single_message"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/single_any"
@@ -13458,37 +13458,37 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/set_null/single_duration"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/single_timestamp"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/repeated_field_timestamp_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/repeated_field_duration_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/repeated_field_wrapper_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/repeated_field_anytype_null_retained"
@@ -13507,23 +13507,23 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "proto3/set_null/map_timestamp_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/map_duration_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/map_wrapper_null_pruned"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/map_anytype_null_retained"
@@ -13542,37 +13542,37 @@ reason = "Covered by the dynamic well-known JSON value slice; native probe match
 [[case]]
 id = "proto3/set_null/single_scalar"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/repeated"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/map"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/list_value"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/set_null/single_struct"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "proto3/quoted_fields/set_field"
@@ -16200,9 +16200,9 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/bool/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/int32/to_any"
@@ -16214,16 +16214,16 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/int32/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/int32/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/int64/to_any"
@@ -16235,23 +16235,23 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/int64/to_json_number"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/int64/to_json_string"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/int64/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/uint32/to_any"
@@ -16263,16 +16263,16 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/uint32/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/uint32/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/uint64/to_any"
@@ -16284,23 +16284,23 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/uint64/to_json_number"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/uint64/to_json_string"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/uint64/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/float/to_any"
@@ -16319,9 +16319,9 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/float/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/double/to_any"
@@ -16340,9 +16340,9 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/double/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/bytes/to_any"
@@ -16354,16 +16354,16 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/bytes/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/bytes/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/string/to_any"
@@ -16382,9 +16382,9 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "wrappers/string/to_null"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/value/default_to_json"
@@ -16410,27 +16410,27 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "wrappers/field_mask/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/duration/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/timestamp/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
 
 [[case]]
 id = "wrappers/empty/to_json"
 source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "wrappers"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."

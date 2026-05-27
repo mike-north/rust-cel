@@ -6,8 +6,8 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-The current probe found no would-pass cases after the proto2 empty-field
-default slice.
+The current probe found no would-pass cases after the protobuf JSON/null
+adaptation slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
@@ -142,6 +142,11 @@ The proto2 empty-field default slice promoted the last would-pass backlog by
 adding scoped descriptor-free defaults for `TestAllTypes` scalar defaults,
 nested message defaults, nested subfields, and empty repeated fields.
 
+The protobuf JSON/null adaptation slice promoted the remaining `wrappers`
+cases plus proto2/proto3 `set_null` cases by adding scoped `TestAllTypes`
+`single_value` JSON projection, wrapper/WKT JSON conversion, nullable-field
+null pruning, repeated/map null pruning, and unsupported null-field errors.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -156,7 +161,8 @@ descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
 descriptor-free wrapper field assignment, unset wrapper-field, dynamic
 well-known JSON value/list/struct, remaining dynamic Any/WKT conversion,
-strong enum, protobuf presence, and proto2 empty-field default candidates have
+strong enum, protobuf presence, proto2 empty-field default, and protobuf
+JSON/null adaptation candidates have
 been cleared.
 `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
 `network_ext`, and `enums` are now complete in the manifest.

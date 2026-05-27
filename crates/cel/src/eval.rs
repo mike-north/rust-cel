@@ -28,6 +28,7 @@ const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 // narrower than protobuf's JSON duration range and is what makes subtracting
 // the minimum timestamp from the maximum timestamp a range error.
 const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
+const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 
 /// Variable bindings supplied at evaluation time.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -198,6 +199,11 @@ pub enum EvalResult {
     Error(ErrorSet),
     /// A CEL unknown result with the expression ids that contributed to it.
     Unknown(UnknownSet),
+}
+
+enum AdaptedMessageField {
+    Store(Value),
+    Prune,
 }
 
 impl EvalResult {
@@ -718,7 +724,10 @@ fn eval_message(
                         value,
                         context.proto_enum_semantics,
                     ) {
-                        Ok(value) => evaluated.push((field.clone(), value)),
+                        Ok(AdaptedMessageField::Store(value)) => {
+                            evaluated.push((field.clone(), value));
+                        }
+                        Ok(AdaptedMessageField::Prune) => {}
                         Err(error) => return EvalResult::Error(error),
                     }
                 }
@@ -736,7 +745,10 @@ fn eval_message(
                     value,
                     context.proto_enum_semantics,
                 ) {
-                    Ok(value) => evaluated.push((field.clone(), value)),
+                    Ok(AdaptedMessageField::Store(value)) => {
+                        evaluated.push((field.clone(), value));
+                    }
+                    Ok(AdaptedMessageField::Prune) => {}
                     Err(error) => return EvalResult::Error(error),
                 }
             }
@@ -803,47 +815,74 @@ fn adapt_conformance_message_field_value(
     field: &str,
     value: Value,
     proto_enum_semantics: ProtoEnumSemantics,
-) -> Result<Value> {
+) -> Result<AdaptedMessageField> {
     // Without descriptors, keep protobuf field adaptation scoped to the
     // conformance TestAllTypes messages whose field names are stable fixtures.
     if !matches!(
         type_name,
         "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
     ) {
-        return Ok(value);
+        return Ok(AdaptedMessageField::Store(value));
     }
 
     match (field, value) {
-        ("list_value", Value::List(values)) => Ok(Value::List(values)),
-        ("single_struct", Value::Map(entries)) => validate_well_known_struct_entries(entries),
-        ("single_value", value @ Value::Null)
-        | ("single_value", value @ Value::Bool(_))
-        | ("single_value", value @ Value::Double(_))
-        | ("single_value", value @ Value::String(_))
-        | ("single_value", value @ Value::List(_))
-        | ("single_value", value @ Value::Map(_)) => Ok(value),
+        ("list_value", Value::List(values)) => Ok(AdaptedMessageField::Store(Value::List(values))),
+        ("single_struct", Value::Map(entries)) => {
+            validate_well_known_struct_entries(entries).map(AdaptedMessageField::Store)
+        }
+        ("single_value", value) => {
+            adapt_conformance_json_value(value).map(AdaptedMessageField::Store)
+        }
+        ("single_any", Value::Null) => Ok(AdaptedMessageField::Store(Value::Null)),
+        (field, Value::Null) if conformance_null_pruned_singular_field(field) => {
+            Ok(AdaptedMessageField::Prune)
+        }
+        (field, Value::Null) => Err(ErrorSet::eval(format!(
+            "unsupported field type: cannot assign null to {field}"
+        ))),
+        (field, Value::List(values)) if conformance_null_pruned_repeated_field(field) => Ok(
+            AdaptedMessageField::Store(Value::List(prune_null_list_values(values))),
+        ),
+        (field, Value::Map(entries)) if conformance_null_pruned_map_field(field) => Ok(
+            AdaptedMessageField::Store(Value::Map(prune_null_map_entries(entries))),
+        ),
         ("single_any", Value::Object { type_name, fields })
             if is_conformance_test_all_types(&type_name) =>
         {
-            wrap_conformance_any(type_name, fields)
+            wrap_conformance_any(type_name, fields).map(AdaptedMessageField::Store)
         }
-        ("single_bool_wrapper", Value::Bool(value)) => Ok(Value::Bool(value)),
-        ("single_bytes_wrapper", Value::Bytes(value)) => Ok(Value::Bytes(value)),
-        ("single_double_wrapper", Value::Double(value)) => Ok(Value::Double(value)),
-        ("single_float_wrapper", Value::Double(value)) => {
-            Ok(Value::Double(f64::from(value as f32)))
+        ("single_bool_wrapper", Value::Bool(value)) => {
+            Ok(AdaptedMessageField::Store(Value::Bool(value)))
         }
+        ("single_bytes_wrapper", Value::Bytes(value)) => {
+            Ok(AdaptedMessageField::Store(Value::Bytes(value)))
+        }
+        ("single_double_wrapper", Value::Double(value)) => {
+            Ok(AdaptedMessageField::Store(Value::Double(value)))
+        }
+        ("single_float_wrapper", Value::Double(value)) => Ok(AdaptedMessageField::Store(
+            Value::Double(f64::from(value as f32)),
+        )),
         ("single_int32_wrapper", Value::Int(value)) => i32::try_from(value)
             .map(|value| Value::Int(i64::from(value)))
+            .map(AdaptedMessageField::Store)
             .map_err(|_| ErrorSet::eval("range error: int32 wrapper field out of range")),
-        ("single_int64_wrapper", Value::Int(value)) => Ok(Value::Int(value)),
-        ("single_string_wrapper", Value::String(value)) => Ok(Value::String(value)),
+        ("single_int64_wrapper", Value::Int(value)) => {
+            Ok(AdaptedMessageField::Store(Value::Int(value)))
+        }
+        ("single_string_wrapper", Value::String(value)) => {
+            Ok(AdaptedMessageField::Store(Value::String(value)))
+        }
         ("single_uint32_wrapper", Value::Uint(value)) => u32::try_from(value)
             .map(|value| Value::Uint(u64::from(value)))
+            .map(AdaptedMessageField::Store)
             .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range")),
-        ("single_uint64_wrapper", Value::Uint(value)) => Ok(Value::Uint(value)),
+        ("single_uint64_wrapper", Value::Uint(value)) => {
+            Ok(AdaptedMessageField::Store(Value::Uint(value)))
+        }
         ("standalone_enum", value) => {
             adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
+                .map(AdaptedMessageField::Store)
         }
         ("repeated_nested_enum", Value::List(values)) => values
             .into_iter()
@@ -851,9 +890,107 @@ fn adapt_conformance_message_field_value(
                 adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
             })
             .collect::<Result<Vec<_>>>()
-            .map(Value::List),
-        (_, value) => Ok(value),
+            .map(Value::List)
+            .map(AdaptedMessageField::Store),
+        (_, value) => Ok(AdaptedMessageField::Store(value)),
     }
+}
+
+fn adapt_conformance_json_value(value: Value) -> Result<Value> {
+    // TestAllTypes.single_value stores a google.protobuf.Value payload. CEL
+    // inputs therefore need the protobuf JSON projection rather than their raw
+    // CEL domains when assigning wrappers and other well-known protobuf types.
+    match value {
+        Value::Null
+        | Value::Bool(_)
+        | Value::Double(_)
+        | Value::String(_)
+        | Value::List(_)
+        | Value::Map(_) => Ok(value),
+        Value::Int(value) if value.unsigned_abs() <= JSON_SAFE_INTEGER_LIMIT => {
+            Ok(Value::Double(value as f64))
+        }
+        Value::Int(value) => Ok(Value::String(value.to_string())),
+        Value::Uint(value) if value <= JSON_SAFE_INTEGER_LIMIT => Ok(Value::Double(value as f64)),
+        Value::Uint(value) => Ok(Value::String(value.to_string())),
+        Value::Bytes(value) => Ok(Value::String(general_purpose::STANDARD.encode(value))),
+        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
+        Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
+        Value::Object { type_name, fields } if type_name == "google.protobuf.FieldMask" => {
+            adapt_google_protobuf_field_mask(fields)
+        }
+        Value::Object { type_name, fields }
+            if type_name == "google.protobuf.Empty" && fields.is_empty() =>
+        {
+            Ok(Value::Map(Vec::new()))
+        }
+        value => Ok(value),
+    }
+}
+
+fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Value> {
+    match fields.as_slice() {
+        [] => Ok(Value::String(String::new())),
+        [(field, Value::List(paths))] if field == "paths" => {
+            let mut encoded_paths = Vec::with_capacity(paths.len());
+            for path in paths {
+                let Value::String(path) = path else {
+                    return Err(no_overload(
+                        "google.protobuf.FieldMask paths must be strings",
+                    ));
+                };
+                encoded_paths.push(path.clone());
+            }
+            Ok(Value::String(encoded_paths.join(",")))
+        }
+        _ => Ok(Value::Object {
+            type_name: "google.protobuf.FieldMask".to_owned(),
+            fields,
+        }),
+    }
+}
+
+fn conformance_null_pruned_singular_field(field: &str) -> bool {
+    matches!(
+        field,
+        "single_nested_message"
+            | "standalone_message"
+            | "single_duration"
+            | "single_timestamp"
+            | "single_bool_wrapper"
+            | "single_bytes_wrapper"
+            | "single_double_wrapper"
+            | "single_float_wrapper"
+            | "single_int32_wrapper"
+            | "single_int64_wrapper"
+            | "single_string_wrapper"
+            | "single_uint32_wrapper"
+            | "single_uint64_wrapper"
+    )
+}
+
+fn conformance_null_pruned_repeated_field(field: &str) -> bool {
+    matches!(field, "repeated_timestamp" | "repeated_duration")
+        || (field.starts_with("repeated_") && field.ends_with("_wrapper"))
+}
+
+fn conformance_null_pruned_map_field(field: &str) -> bool {
+    matches!(field, "map_bool_timestamp" | "map_bool_duration")
+        || (field.starts_with("map_") && field.ends_with("_wrapper"))
+}
+
+fn prune_null_list_values(values: Vec<Value>) -> Vec<Value> {
+    values
+        .into_iter()
+        .filter(|value| !matches!(value, Value::Null))
+        .collect()
+}
+
+fn prune_null_map_entries(entries: Vec<(Value, Value)>) -> Vec<(Value, Value)> {
+    entries
+        .into_iter()
+        .filter(|(_, value)| !matches!(value, Value::Null))
+        .collect()
 }
 
 fn adapt_conformance_legacy_enum_value(value: Value) -> Result<Value> {

@@ -28,20 +28,6 @@ proto2/literal_wellknown/bytes_wrapper	third_party/cel-spec/tests/simple/testdat
 proto2/literal_wellknown/duration	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	unsupported expected result: case proto2/literal_wellknown/duration has no native expected-result matcher
 proto2/literal_wellknown/struct	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Object { type_name: "cel.expr.conformance.proto2.TestAllTypes", fields: [("single_struct", Map([(String("one"), Double(1.0)), (String("two"), Double(2.0))]))] }, got Object { type_name: "cel.expr.conformance.proto2.TestAllTypes", fields: [("single_struct", Map([(String("one"), Int(1)), (String("two"), Int(2))]))] }
 proto2/literal_wellknown/timestamp	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	unsupported expected result: case proto2/literal_wellknown/timestamp has no native expected-result matcher
-proto2/set_null/list_value	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto2/set_null/map	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto2/set_null/map_duration_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/map_timestamp_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/map_wrapper_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/repeated	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto2/set_null/repeated_field_duration_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/repeated_field_timestamp_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/repeated_field_wrapper_null_pruned	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/single_duration	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/single_message	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto2/set_null/single_scalar	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto2/set_null/single_struct	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto2/set_null/single_timestamp	third_party/cel-spec/tests/simple/testdata/proto2.textproto	protobuf,proto2	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
 proto2_ext/get_ext/message_scoped_int64	third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	protobuf,proto2,proto2_ext	requires_checker_or_bindings	unsupported bindings: ["msg"]
 proto2_ext/get_ext/message_scoped_nested_enum_ext	third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	protobuf,proto2,proto2_ext	requires_checker_or_bindings	unsupported bindings: ["msg"]
 proto2_ext/get_ext/message_scoped_nested_ext	third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	protobuf,proto2,proto2_ext	requires_checker_or_bindings	unsupported bindings: ["msg"]
@@ -70,20 +56,6 @@ proto3/literal_wellknown/bytes_wrapper	third_party/cel-spec/tests/simple/testdat
 proto3/literal_wellknown/duration	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	unsupported expected result: case proto3/literal_wellknown/duration has no native expected-result matcher
 proto3/literal_wellknown/struct	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Object { type_name: "cel.expr.conformance.proto3.TestAllTypes", fields: [("single_struct", Map([(String("one"), Double(1.0)), (String("two"), Double(2.0))]))] }, got Object { type_name: "cel.expr.conformance.proto3.TestAllTypes", fields: [("single_struct", Map([(String("one"), Int(1)), (String("two"), Int(2))]))] }
 proto3/literal_wellknown/timestamp	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	unsupported expected result: case proto3/literal_wellknown/timestamp has no native expected-result matcher
-proto3/set_null/list_value	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto3/set_null/map	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto3/set_null/map_duration_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/map_timestamp_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/map_wrapper_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/repeated	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto3/set_null/repeated_field_duration_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/repeated_field_timestamp_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/repeated_field_wrapper_null_pruned	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/single_duration	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/single_message	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-proto3/set_null/single_scalar	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto3/set_null/single_struct	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	expected eval error but got Value(Bool(false))
-proto3/set_null/single_timestamp	third_party/cel-spec/tests/simple/testdata/proto3.textproto	protobuf,proto3	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
 type_deductions/complex_initializers/list	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/complex_initializers/map	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/complex_initializers/struct	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
@@ -131,23 +103,3 @@ type_deductions/wrappers/wrapper_promotion	third_party/cel-spec/tests/simple/tes
 type_deductions/wrappers/wrapper_promotion_2	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/wrappers/wrapper_ternary_parameter_assignment	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
 type_deductions/wrappers/wrapper_ternary_parameter_assignment_2	third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	checker,type_deduction	parse_or_syntax_gap	case does not have parsed expression metadata
-wrappers/bool/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/bytes/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("Zm9v"), got Bytes([102, 111, 111])
-wrappers/bytes/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/double/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/duration/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("1000000s"), got Duration { seconds: 1000000, nanos: 0 }
-wrappers/empty/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Map([]), got Object { type_name: "google.protobuf.Empty", fields: [] }
-wrappers/field_mask/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("foo,bar"), got Object { type_name: "google.protobuf.FieldMask", fields: [("paths", List([String("foo"), String("bar")]))] }
-wrappers/float/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/int32/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Double(1.0), got Int(1)
-wrappers/int32/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/int64/to_json_number	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Double(1.0), got Int(1)
-wrappers/int64/to_json_string	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("9223372036854775807"), got Int(9223372036854775807)
-wrappers/int64/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/string/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/timestamp/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("9999-12-31T23:59:59.999999999Z"), got Timestamp { seconds: 253402300799, nanos: 999999999 }
-wrappers/uint32/to_json	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Double(1.0), got Uint(1)
-wrappers/uint32/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)
-wrappers/uint64/to_json_number	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Double(1.0), got Uint(1)
-wrappers/uint64/to_json_string	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected String("18446744073709551615"), got Uint(18446744073709551615)
-wrappers/uint64/to_null	third_party/cel-spec/tests/simple/testdata/wrappers.textproto	protobuf,wrappers	parse_or_syntax_gap	value mismatch: expected Bool(true), got Bool(false)

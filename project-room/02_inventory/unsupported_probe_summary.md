@@ -12,7 +12,7 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `parse_or_syntax_gap` | 116 | Probe failure appears to involve parser syntax gaps, unimplemented protobuf syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `parse_or_syntax_gap` | 68 | Probe failure appears to involve parser syntax gaps, unimplemented protobuf syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 | `requires_checker_or_bindings` | 36 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
 
 ## Would-Pass Cases By Feature
@@ -57,7 +57,7 @@ conversion, CEL type reflection, namespace qualified-lookup, base64 encoder
 extension, explicit message literal/object field, descriptor-free object
 expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper
 literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, timestamp/duration runtime, numeric receiver
-string-extension type-error, comprehension receiver macro, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, and proto2 empty-field default slices have been
+string-extension type-error, comprehension receiver macro, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, protobuf presence, strong enum, proto2 empty-field default, and protobuf JSON/null adaptation slices have been
 promoted.
 The next conformance slice should start with one of the remaining unsupported
 clusters because the current unsupported probe has no would-pass backlog.

@@ -1178,6 +1178,136 @@ fn evals_cel_spec_wrapper_equality_and_unset_fields() {
 }
 
 #[test]
+fn evals_cel_spec_wrapper_json_and_null_field_semantics() {
+    let env = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec wrappers.* stores wrapper messages in google.protobuf.Value as
+    // JSON-shaped CEL values. Integral wrappers use a JSON number when the
+    // value is exactly representable as a double and a string otherwise.
+    for (source, expected) in [
+        (
+            "TestAllTypes{single_value: google.protobuf.Int32Value{value: 1}}.single_value",
+            Value::Double(1.0),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.Int64Value{value: 1}}.single_value",
+            Value::Double(1.0),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.Int64Value{value: 9223372036854775807}}.single_value",
+            Value::String("9223372036854775807".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.UInt32Value{value: 1u}}.single_value",
+            Value::Double(1.0),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.UInt64Value{value: 1u}}.single_value",
+            Value::Double(1.0),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.UInt64Value{value: 18446744073709551615u}}.single_value",
+            Value::String("18446744073709551615".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.BytesValue{value: b'foo'}}.single_value",
+            Value::String("Zm9v".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.FieldMask{paths: ['foo', 'bar']}}.single_value",
+            Value::String("foo,bar".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: duration('1000000s')}.single_value",
+            Value::String("1000000s".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: timestamp('9999-12-31T23:59:59.999999999Z')}.single_value",
+            Value::String("9999-12-31T23:59:59.999999999Z".to_owned()),
+        ),
+        (
+            "TestAllTypes{single_value: google.protobuf.Empty{}}.single_value",
+            Value::Map(Vec::new()),
+        ),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    // Explicit null assigned to wrapper message fields is pruned, matching
+    // the wrappers.* to_null cases where the object equals an unset message.
+    for field in [
+        "single_bool_wrapper",
+        "single_bytes_wrapper",
+        "single_double_wrapper",
+        "single_float_wrapper",
+        "single_int32_wrapper",
+        "single_int64_wrapper",
+        "single_string_wrapper",
+        "single_uint32_wrapper",
+        "single_uint64_wrapper",
+    ] {
+        assert_eq!(
+            eval(
+                &env,
+                &format!("TestAllTypes{{{field}: null}} == TestAllTypes{{}}")
+            ),
+            Value::Bool(true),
+            "{field}"
+        );
+    }
+}
+
+#[test]
+fn evals_cel_spec_test_all_types_null_pruning() {
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec proto2/proto3 set_null prunes null for message, timestamp,
+    // duration, and wrapper fields, but keeps null for Any/Value fields.
+    for env in [&proto2, &proto3] {
+        for source in [
+            "TestAllTypes{single_nested_message: null} == TestAllTypes{}",
+            "TestAllTypes{single_duration: null} == TestAllTypes{}",
+            "TestAllTypes{single_timestamp: null} == TestAllTypes{}",
+            "TestAllTypes{repeated_timestamp: [timestamp(1), null]}.repeated_timestamp == [timestamp(1)]",
+            "TestAllTypes{repeated_duration: [duration('1s'), null]}.repeated_duration == [duration('1s')]",
+            "TestAllTypes{repeated_int32_wrapper: [1, null]}.repeated_int32_wrapper == [1]",
+            "TestAllTypes{map_bool_timestamp: {true: null, false: timestamp(1)}}.map_bool_timestamp == {false: timestamp(1)}",
+            "TestAllTypes{map_bool_duration: {true: null, false: duration('1s')}}.map_bool_duration == {false: duration('1s')}",
+            "TestAllTypes{map_bool_int32_wrapper: {true: null, false: 1}}.map_bool_int32_wrapper == {false: 1}",
+            "TestAllTypes{single_any: null}.single_any == null",
+            "TestAllTypes{single_value: null}.single_value == null",
+            "TestAllTypes{repeated_any: [1, null]}.repeated_any == [1, null]",
+            "TestAllTypes{repeated_value: [google.protobuf.Value{bool_value: true}, null]}.repeated_value == [true, null]",
+            "TestAllTypes{map_bool_any: {true: null, false: 1}}.map_bool_any == {true: null, false: 1}",
+            "TestAllTypes{map_bool_value: {true: null, false: google.protobuf.Value{bool_value: true}}}.map_bool_value == {true: null, false: true}",
+        ] {
+            assert_eq!(eval(env, source), Value::Bool(true), "{source}");
+        }
+
+        for source in [
+            "TestAllTypes{single_bool: null} == TestAllTypes{}",
+            "TestAllTypes{repeated_int32: null} == TestAllTypes{}",
+            "TestAllTypes{map_string_string: null} == TestAllTypes{}",
+            "TestAllTypes{list_value: null} == TestAllTypes{}",
+            "TestAllTypes{single_struct: null} == TestAllTypes{}",
+        ] {
+            let error = eval_error(env, source);
+            assert!(
+                error.contains("unsupported field type"),
+                "expected unsupported field type for {source}, got {error:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn evals_cel_spec_wrapper_literals_as_primitives() {
     let env = Env::default();
 

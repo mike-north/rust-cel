@@ -1,9 +1,8 @@
 source	pass	xfail	unsupported	total	pass_pct
 third_party/cel-spec/tests/simple/testdata/type_deduction.textproto	0	0	47	47	0.0
-third_party/cel-spec/tests/simple/testdata/proto2.textproto	76	0	42	118	64.4
-third_party/cel-spec/tests/simple/testdata/proto3.textproto	61	0	24	85	71.8
-third_party/cel-spec/tests/simple/testdata/wrappers.textproto	16	0	20	36	44.4
+third_party/cel-spec/tests/simple/testdata/proto2.textproto	90	0	28	118	76.3
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	0	0	18	18	0.0
+third_party/cel-spec/tests/simple/testdata/proto3.textproto	75	0	10	85	88.2
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	4	0	1	5	80.0
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
 third_party/cel-spec/tests/simple/testdata/dynamic.textproto	226	0	0	226	100.0
@@ -23,6 +22,7 @@ third_party/cel-spec/tests/simple/testdata/macros.textproto	44	0	0	44	100.0
 third_party/cel-spec/tests/simple/testdata/basic.textproto	43	0	0	43	100.0
 third_party/cel-spec/tests/simple/testdata/lists.textproto	39	0	0	39	100.0
 third_party/cel-spec/tests/simple/testdata/block_ext.textproto	37	0	0	37	100.0
+third_party/cel-spec/tests/simple/testdata/wrappers.textproto	36	0	0	36	100.0
 third_party/cel-spec/tests/simple/testdata/fp_math.textproto	30	0	0	30	100.0
 third_party/cel-spec/tests/simple/testdata/logic.textproto	30	0	0	30	100.0
 third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
