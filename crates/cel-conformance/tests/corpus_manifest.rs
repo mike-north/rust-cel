@@ -77,6 +77,13 @@ fn suite_format_cases_are_manifest_audited() {
         ),
         "mined suite-format cases should include context message coverage"
     );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id
+                == "mined_reference/suite_semantics/context_variable_declares_message_fields"),
+        "mined suite-format cases should include context variable coverage"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

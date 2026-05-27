@@ -135,4 +135,22 @@ sections {
     }
     output { result_value { int64_value: 17 } }
   }
+  tests {
+    name: "context_variable_declares_message_fields"
+    description: "env_config.proto defines context_variable as a context proto whose top-level fields become checker variables."
+    expr: "single_int64 + single_int32"
+    env {
+      context_variable { type_name: "cel.expr.conformance.proto3.TestAllTypes" }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_int64: 9
+          single_int32: 4
+        }
+      }
+    }
+    output { result_value { int64_value: 13 } }
+    deduced_type { primitive: INT64 }
+  }
 }

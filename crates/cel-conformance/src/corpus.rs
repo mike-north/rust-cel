@@ -427,18 +427,284 @@ fn suite_env_metadata(
     };
 
     let mut type_env = type_env_from_proto(&env.declarations);
+    add_suite_context_variable_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env);
     type_env.unsupported.sort();
-    let has_type_env = !env.declarations.is_empty() || !type_env.unsupported.is_empty();
+    let has_type_env = !type_env.variables.is_empty()
+        || !type_env.functions.is_empty()
+        || !type_env.unsupported.is_empty();
 
     (non_empty(env.container.clone()), type_env, has_type_env)
+}
+
+fn add_suite_context_variable_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    let Some(context_variable) = env.context_variable.as_ref() else {
+        return;
+    };
+
+    if !env.declarations.is_empty() {
+        type_env
+            .unsupported
+            .push("env.context_variable.with_declarations".to_owned());
+        return;
+    }
+
+    match suite_context_variable_fields(&context_variable.type_name) {
+        Some(fields) => type_env.variables.extend(fields),
+        None => type_env.unsupported.push(format!(
+            "env.context_variable: unsupported type {}",
+            context_variable.type_name
+        )),
+    }
+}
+
+fn suite_context_variable_fields(type_name: &str) -> Option<BTreeMap<String, Type>> {
+    let type_name = type_name.trim_start_matches('.');
+    if !suite_is_conformance_test_all_types(type_name) {
+        return None;
+    }
+
+    // env_config.proto defines context variables as a context proto whose
+    // top-level fields become checker variables. Until descriptor-backed
+    // reflection exists, this mirrors the stable cel-spec TestAllTypes schema
+    // that the native checker already recognizes for field selections.
+    let mut fields = BTreeMap::new();
+    for kind in [
+        "int32", "int64", "uint32", "uint64", "sint32", "sint64", "fixed32", "fixed64", "sfixed32",
+        "sfixed64", "float", "double", "bool", "string", "bytes",
+    ] {
+        fields.insert(
+            format!("single_{kind}"),
+            suite_test_all_types_value_type(type_name, kind),
+        );
+        fields.insert(
+            format!("repeated_{kind}"),
+            Type::List(Box::new(suite_test_all_types_value_type(type_name, kind))),
+        );
+    }
+    for kind in ["string_piece", "cord"] {
+        fields.insert(
+            format!("repeated_{kind}"),
+            Type::List(Box::new(suite_test_all_types_value_type(type_name, kind))),
+        );
+    }
+    for kind in [
+        "any",
+        "duration",
+        "timestamp",
+        "struct",
+        "value",
+        "int64_wrapper",
+        "int32_wrapper",
+        "double_wrapper",
+        "float_wrapper",
+        "uint64_wrapper",
+        "uint32_wrapper",
+        "string_wrapper",
+        "bool_wrapper",
+        "bytes_wrapper",
+    ] {
+        fields.insert(
+            format!("single_{kind}"),
+            suite_test_all_types_value_type(type_name, kind),
+        );
+        fields.insert(
+            format!("repeated_{kind}"),
+            Type::List(Box::new(suite_test_all_types_value_type(type_name, kind))),
+        );
+    }
+    for (field, ty) in [
+        ("optional_bool", Type::Bool),
+        ("optional_string", Type::String),
+        ("in", Type::Bool),
+        ("list_value", Type::List(Box::new(Type::Dyn))),
+        ("null_value", Type::Null),
+        ("optional_null_value", Type::Null),
+        ("field_mask", Type::List(Box::new(Type::String))),
+        ("empty", Type::Message("google.protobuf.Empty".to_owned())),
+        (
+            "single_nested_message",
+            suite_test_all_types_nested_message_type(type_name),
+        ),
+        ("single_nested_enum", Type::Int),
+        (
+            "standalone_message",
+            suite_test_all_types_nested_message_type(type_name),
+        ),
+        ("standalone_enum", Type::Int),
+        ("oneof_type", suite_test_all_types_nested_type(type_name)),
+        (
+            "oneof_msg",
+            suite_test_all_types_nested_message_type(type_name),
+        ),
+        ("oneof_bool", Type::Bool),
+    ] {
+        fields.insert(field.to_owned(), ty);
+    }
+    for (field, ty) in [
+        (
+            "repeated_nested_message",
+            Type::List(Box::new(suite_test_all_types_nested_message_type(
+                type_name,
+            ))),
+        ),
+        ("repeated_nested_enum", Type::List(Box::new(Type::Int))),
+        (
+            "repeated_lazy_message",
+            Type::List(Box::new(suite_test_all_types_nested_message_type(
+                type_name,
+            ))),
+        ),
+        (
+            "repeated_list_value",
+            Type::List(Box::new(Type::List(Box::new(Type::Dyn)))),
+        ),
+        ("repeated_null_value", Type::List(Box::new(Type::Null))),
+    ] {
+        fields.insert(field.to_owned(), ty);
+    }
+    fields.insert(
+        "map_int64_nested_type".to_owned(),
+        Type::Map(
+            Box::new(Type::Int),
+            Box::new(suite_test_all_types_nested_type(type_name)),
+        ),
+    );
+    for (key_kind, key_type) in [
+        ("bool", Type::Bool),
+        ("int32", Type::Int),
+        ("int64", Type::Int),
+        ("uint32", Type::Uint),
+        ("uint64", Type::Uint),
+        ("string", Type::String),
+    ] {
+        for value_kind in [
+            "bool",
+            "string",
+            "bytes",
+            "int32",
+            "int64",
+            "uint32",
+            "uint64",
+            "float",
+            "double",
+            "enum",
+            "message",
+            "duration",
+            "timestamp",
+            "null_value",
+            "any",
+            "struct",
+            "value",
+            "list_value",
+            "int64_wrapper",
+            "int32_wrapper",
+            "double_wrapper",
+            "float_wrapper",
+            "uint64_wrapper",
+            "uint32_wrapper",
+            "string_wrapper",
+            "bool_wrapper",
+            "bytes_wrapper",
+        ] {
+            fields.insert(
+                format!("map_{key_kind}_{value_kind}"),
+                Type::Map(
+                    Box::new(key_type.clone()),
+                    Box::new(suite_test_all_types_value_type(type_name, value_kind)),
+                ),
+            );
+        }
+    }
+    for field in [
+        "as",
+        "break",
+        "const",
+        "continue",
+        "else",
+        "for",
+        "function",
+        "if",
+        "import",
+        "let",
+        "loop",
+        "package",
+        "namespace",
+        "return",
+        "var",
+        "void",
+        "while",
+    ] {
+        fields.insert(field.to_owned(), Type::Bool);
+    }
+
+    Some(fields)
+}
+
+fn suite_is_conformance_test_all_types(type_name: &str) -> bool {
+    matches!(
+        type_name,
+        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
+    )
+}
+
+fn suite_test_all_types_nested_message_type(type_name: &str) -> Type {
+    Type::Message(format!("{type_name}.NestedMessage"))
+}
+
+fn suite_test_all_types_nested_type(type_name: &str) -> Type {
+    Type::Message(match type_name {
+        "cel.expr.conformance.proto2.TestAllTypes" => {
+            "cel.expr.conformance.proto2.NestedTestAllTypes".to_owned()
+        }
+        "cel.expr.conformance.proto3.TestAllTypes" => {
+            "cel.expr.conformance.proto3.NestedTestAllTypes".to_owned()
+        }
+        _ => unreachable!("checked conformance TestAllTypes name"),
+    })
+}
+
+fn suite_test_all_types_value_type(type_name: &str, value_kind: &str) -> Type {
+    match value_kind {
+        "any" => Type::WellKnown("any".to_owned()),
+        "duration" => Type::WellKnown("duration".to_owned()),
+        "timestamp" => Type::WellKnown("timestamp".to_owned()),
+        "struct" => Type::Map(Box::new(Type::String), Box::new(Type::Dyn)),
+        "value" => Type::Dyn,
+        "list_value" => Type::List(Box::new(Type::Dyn)),
+        "null_value" => Type::Null,
+        "field_mask" => Type::List(Box::new(Type::String)),
+        "empty" => Type::Message("google.protobuf.Empty".to_owned()),
+        "nested_message" | "message" => suite_test_all_types_nested_message_type(type_name),
+        "nested_enum" | "enum" => Type::Int,
+        "nested_type" => suite_test_all_types_nested_type(type_name),
+        _ => value_kind
+            .strip_suffix("_wrapper")
+            .and_then(suite_test_all_types_scalar_type)
+            .map(|wrapped| Type::Wrapper(Box::new(wrapped)))
+            .or_else(|| suite_test_all_types_scalar_type(value_kind))
+            .unwrap_or(Type::Dyn),
+    }
+}
+
+fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
+    match value_kind {
+        "int32" | "int64" | "sint32" | "sint64" | "sfixed32" | "sfixed64" => Some(Type::Int),
+        "uint32" | "uint64" | "fixed32" | "fixed64" => Some(Type::Uint),
+        "float" | "double" => Some(Type::Double),
+        "bool" => Some(Type::Bool),
+        "string" | "string_piece" | "cord" => Some(Type::String),
+        "bytes" => Some(Type::Bytes),
+        _ => None,
+    }
 }
 
 fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     // Suite environments can describe imports, extension libraries, validator
     // hooks, descriptor sets, and feature toggles. The current native runner
-    // can only consume declarations plus container metadata, so every other
-    // present feature is surfaced as a precise fail-closed checker reason.
+    // can only consume declarations, scoped context-variable metadata, and
+    // container metadata, so every other present feature is surfaced as a
+    // precise fail-closed checker reason.
     if !env.imports.is_empty() {
         type_env.unsupported.push("env.imports".to_owned());
     }
@@ -447,9 +713,6 @@ fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_en
     }
     if !env.extensions.is_empty() {
         type_env.unsupported.push("env.extensions".to_owned());
-    }
-    if env.context_variable.as_ref().is_some() {
-        type_env.unsupported.push("env.context_variable".to_owned());
     }
     if !env.validators.is_empty() {
         type_env.unsupported.push("env.validators".to_owned());
@@ -3333,6 +3596,35 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "context_variable_declares_message_fields"
+    expr: "single_int64 + single_int32"
+    env {
+      context_variable { type_name: "cel.expr.conformance.proto3.TestAllTypes" }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_int64: 9
+          single_int32: 4
+        }
+      }
+    }
+    output { result_value { int64_value: 13 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "context_variable_rejects_declarations"
+    expr: "x"
+    env {
+      context_variable { type_name: "cel.expr.conformance.proto3.TestAllTypes" }
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
 }
 "#,
         )
@@ -3344,7 +3636,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 10);
+        assert_eq!(file.sections[0].tests.len(), 12);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3435,6 +3727,30 @@ sections {
         assert_eq!(
             scalar_context_message.unsupported_bindings,
             vec!["input_context.context_message".to_owned()]
+        );
+
+        let context_variable = &file.sections[0].tests[10];
+        assert_eq!(
+            context_variable.type_env.variables.get("single_int64"),
+            Some(&Type::Int)
+        );
+        assert_eq!(
+            context_variable.type_env.variables.get("single_int32"),
+            Some(&Type::Int)
+        );
+        assert!(context_variable.type_env.unsupported.is_empty());
+        assert!(matches!(
+            &context_variable.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(13),
+                deduced_type,
+            })) if deduced_type == "int"
+        ));
+
+        let mixed_context_variable = &file.sections[0].tests[11];
+        assert_eq!(
+            mixed_context_variable.type_env.unsupported,
+            vec!["env.context_variable.with_declarations".to_owned()]
         );
 
         let _ = std::fs::remove_dir_all(root);

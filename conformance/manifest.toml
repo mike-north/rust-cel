@@ -16525,3 +16525,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Exercises suite.proto context_message input-context semantics by decoding a deterministic Any message and exposing its fields as top-level activation bindings."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_declares_message_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto context_variable semantics by declaring deterministic TestAllTypes fields as top-level checker variables for a suite-format context input."
