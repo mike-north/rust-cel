@@ -11,7 +11,7 @@ namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
   receiver string-extension type-error, comprehension receiver macro,
-  bindings extension macro, block extension macro, descriptor-free wrapper field-assignment, dynamic
+  bindings extension macro, block extension macro, CEL optional extension, descriptor-free wrapper field-assignment, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   promotions.
 
@@ -109,7 +109,12 @@ forms.
 The descriptor-free message binding slice promoted the remaining non-optional
 `block_ext/basic` cases by decoding conformance `TestAllTypes` object
 bindings, nested payloads, and int/string protobuf map fields into native
-values. Remaining `block_ext` unsupported cases depend on optional syntax.
+values.
+
+The CEL optional extension slice completed the `optionals` and `block_ext`
+feature groups by adding optional construction, optional aggregate entries,
+optional field/index selection, optional chaining, optional receiver methods,
+and the proto2 empty map default needed by optional message-field fixtures.
 
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
@@ -125,13 +130,14 @@ extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
-bindings extension macro, block extension macro, descriptor-free message binding,
+bindings extension macro, block extension macro, CEL optional extension, descriptor-free message binding,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   descriptor-free wrapper field assignment, unset wrapper-field, dynamic
   well-known JSON value/list/struct, and remaining dynamic Any/WKT conversion
   candidates have been cleared.
-  `comparisons`, `parser`, `dynamic`, and `bindings_ext` are now complete in the manifest. There are no remaining
+  `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, and
+  `block_ext` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 
 The next slice should add new parser, checker, binding, or runtime behavior,

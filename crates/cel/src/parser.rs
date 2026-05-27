@@ -188,9 +188,16 @@ impl<'a> Parser<'a> {
         loop {
             self.skip_ws();
             if self.consume_char('[') {
+                self.skip_ws();
+                let optional = self.consume_char('?');
                 let index = self.parse_expr()?;
                 self.skip_ws();
                 self.expect_char(']')?;
+                let index = if optional {
+                    Expr::OptionalIndexSelector(Box::new(index))
+                } else {
+                    index
+                };
                 expr = Expr::Index {
                     target: Box::new(expr),
                     index: Box::new(index),
@@ -216,6 +223,15 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.consume_char('.') {
+                self.skip_ws();
+                if self.consume_char('?') {
+                    let field = self.parse_field_name()?;
+                    expr = Expr::OptionalSelect {
+                        target: Box::new(expr),
+                        field,
+                    };
+                    continue;
+                }
                 let field = self.parse_field_name()?;
                 if self.consume_char('(') {
                     let args = self.parse_call_args()?;
@@ -292,7 +308,13 @@ impl<'a> Parser<'a> {
             if self.consume_char(']') {
                 break;
             }
-            values.push(self.parse_expr()?);
+            let optional = self.consume_char('?');
+            let value = self.parse_expr()?;
+            values.push(if optional {
+                Expr::OptionalListElement(Box::new(value))
+            } else {
+                value
+            });
             self.skip_ws();
             if self.consume_char(',') {
                 continue;
@@ -311,7 +333,13 @@ impl<'a> Parser<'a> {
             if self.consume_char('}') {
                 break;
             }
+            let optional = self.consume_char('?');
             let key = self.parse_expr()?;
+            let key = if optional {
+                Expr::OptionalMapEntryKey(Box::new(key))
+            } else {
+                key
+            };
             self.skip_ws();
             self.expect_char(':')?;
             let value = self.parse_expr()?;
@@ -333,10 +361,16 @@ impl<'a> Parser<'a> {
             if self.consume_char('}') {
                 break;
             }
+            let optional = self.consume_char('?');
             let field = self.parse_field_name()?;
             self.skip_ws();
             self.expect_char(':')?;
             let value = self.parse_expr()?;
+            let value = if optional {
+                Expr::OptionalMessageField(Box::new(value))
+            } else {
+                value
+            };
             fields.push((field, value));
             self.skip_ws();
             if self.consume_char(',') {

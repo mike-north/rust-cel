@@ -279,8 +279,17 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
         Expr::Ident(name) => eval_identifier(name, context),
         Expr::AbsoluteIdent(name) => eval_global_identifier(name, context),
         Expr::List(values) => eval_list(values, context),
+        Expr::OptionalListElement(_) => EvalResult::Error(ErrorSet::eval(
+            "optional list element marker is only valid inside list literals",
+        )),
         Expr::Map(entries) => eval_map(entries, context),
+        Expr::OptionalMapEntryKey(_) => EvalResult::Error(ErrorSet::eval(
+            "optional map entry marker is only valid inside map literals",
+        )),
         Expr::Message { type_name, fields } => eval_message(type_name, fields, context),
+        Expr::OptionalMessageField(_) => EvalResult::Error(ErrorSet::eval(
+            "optional message field marker is only valid inside message literals",
+        )),
         Expr::Unary { op, expr } => {
             eval_outcome(expr, context).and_then_value(|value| eval_unary(*op, value))
         }
@@ -309,13 +318,17 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             BoolOutcome::Error(error) => EvalResult::Error(error),
             BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        Expr::Index { target, index } => {
-            eval_index_outcome(eval_outcome(target, context), eval_outcome(index, context))
-        }
+        Expr::Index { target, index } => eval_index_expr(target, index, context),
+        Expr::OptionalIndexSelector(_) => EvalResult::Error(ErrorSet::eval(
+            "optional index marker is only valid inside index expressions",
+        )),
         Expr::Select { target, field } => {
             eval_well_known_internal_field_select(target, field, context)
                 .or_else(|| eval_qualified_select(expr, context))
                 .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, context), field))
+        }
+        Expr::OptionalSelect { target, field } => {
+            eval_optional_select_outcome(eval_outcome(target, context), field)
         }
         Expr::Call { name, args } => eval_call(name, args, context),
         Expr::ReceiverCall { target, name, args } => {
@@ -402,7 +415,20 @@ fn eval_list(values: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let mut evaluated = Vec::with_capacity(values.len());
     let mut unknown = None;
     for value in values {
+        let (optional, value) = match value {
+            Expr::OptionalListElement(value) => (true, value.as_ref()),
+            _ => (false, value),
+        };
         match eval_outcome(value, context) {
+            EvalResult::Value(value) if optional => match optional_parts(value) {
+                Some(Some(value)) => evaluated.push(value),
+                Some(None) => {}
+                None => {
+                    return EvalResult::Error(no_overload(
+                        "optional list element requires an optional value",
+                    ));
+                }
+            },
             EvalResult::Value(value) => evaluated.push(value),
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(next) => merge_optional_unknown(&mut unknown, next),
@@ -579,18 +605,32 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
     let mut evaluated = Vec::with_capacity(entries.len());
     let mut unknown = None;
     for (key, value) in entries {
-        let key = eval_outcome(key, context);
+        let (optional, key_expr) = match key {
+            Expr::OptionalMapEntryKey(key) => (true, key.as_ref()),
+            _ => (false, key),
+        };
         let value = eval_outcome(value, context);
-        let (key, value) = match (key, value) {
-            (EvalResult::Value(key), EvalResult::Value(value)) => (key, value),
-            (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
-                return EvalResult::Error(error);
-            }
-            (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
-                merge_optional_unknown(&mut unknown, merge_unknown_sets(left, right));
+        let value = match value {
+            EvalResult::Value(value) if optional => match optional_parts(value) {
+                Some(Some(value)) => value,
+                Some(None) => continue,
+                None => {
+                    return EvalResult::Error(no_overload(
+                        "optional map entry requires an optional value",
+                    ));
+                }
+            },
+            EvalResult::Value(value) => value,
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(next) => {
+                merge_optional_unknown(&mut unknown, next);
                 continue;
             }
-            (EvalResult::Unknown(next), _) | (_, EvalResult::Unknown(next)) => {
+        };
+        let key = match eval_outcome(key_expr, context) {
+            EvalResult::Value(key) => key,
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(next) => {
                 merge_optional_unknown(&mut unknown, next);
                 continue;
             }
@@ -632,7 +672,25 @@ fn eval_message(
             evaluated.push((field.clone(), Value::Null));
             continue;
         }
-        match eval_outcome(value, context) {
+        let (optional, value_expr) = match value {
+            Expr::OptionalMessageField(value) => (true, value.as_ref()),
+            _ => (false, value),
+        };
+        match eval_outcome(value_expr, context) {
+            EvalResult::Value(value) if optional => match optional_parts(value) {
+                Some(Some(value)) => {
+                    match adapt_conformance_message_field_value(&type_name, field, value) {
+                        Ok(value) => evaluated.push((field.clone(), value)),
+                        Err(error) => return EvalResult::Error(error),
+                    }
+                }
+                Some(None) => {}
+                None => {
+                    return EvalResult::Error(no_overload(
+                        "optional message field requires an optional value",
+                    ));
+                }
+            },
             EvalResult::Value(value) => {
                 match adapt_conformance_message_field_value(&type_name, field, value) {
                     Ok(value) => evaluated.push((field.clone(), value)),
@@ -1013,6 +1071,21 @@ fn is_supported_map_key(value: &Value) -> bool {
     )
 }
 
+fn optional_none() -> Value {
+    Value::Optional(None)
+}
+
+fn optional_some(value: Value) -> Value {
+    Value::Optional(Some(Box::new(value)))
+}
+
+fn optional_parts(value: Value) -> Option<Option<Value>> {
+    match value {
+        Value::Optional(value) => Some(value.map(|value| *value)),
+        _ => None,
+    }
+}
+
 fn merge_optional_unknown(accumulator: &mut Option<UnknownSet>, next: UnknownSet) {
     *accumulator = Some(match accumulator.take() {
         Some(current) => merge_unknown_sets(current, next),
@@ -1271,6 +1344,16 @@ fn compare_values(
 }
 
 fn eval_index(target: Value, index: Value) -> Result<Value> {
+    if let Value::Optional(target) = target {
+        return match target {
+            Some(target) => eval_optional_index_value(*target, index),
+            None => Ok(optional_none()),
+        };
+    }
+    eval_strict_index(target, index)
+}
+
+fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
     match (target, index) {
         (Value::List(values), Value::Int(index)) if index >= 0 => values
             .get(index as usize)
@@ -1306,6 +1389,53 @@ fn eval_index(target: Value, index: Value) -> Result<Value> {
     }
 }
 
+fn eval_optional_index_value(target: Value, index: Value) -> Result<Value> {
+    // CEL optional indexing returns optional.none() for absent map/list entries
+    // and keeps ordinary type/index errors for unsupported index shapes.
+    match target {
+        Value::Optional(target) => match target {
+            Some(target) => eval_optional_index_value(*target, index),
+            None => Ok(optional_none()),
+        },
+        Value::List(values) => optional_list_index(values, index),
+        Value::Map(entries) => Ok(entries
+            .into_iter()
+            .find_map(|(key, value)| values_equal(&key, &index).then_some(optional_some(value)))
+            .unwrap_or_else(optional_none)),
+        target => eval_strict_index(target, index).map(optional_some),
+    }
+}
+
+fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
+    let index = match index {
+        Value::Int(index) if index >= 0 => index as usize,
+        Value::Uint(index) => index as usize,
+        Value::Double(index) if index.is_finite() && index.fract() == 0.0 && index >= 0.0 => {
+            index as usize
+        }
+        index => {
+            return Err(ErrorSet::eval(format!(
+                "invalid_argument: unsupported list index {index:?}"
+            )));
+        }
+    };
+    Ok(values
+        .get(index)
+        .cloned()
+        .map(optional_some)
+        .unwrap_or_else(optional_none))
+}
+
+fn eval_index_expr(target: &Expr, index: &Expr, context: EvalContext<'_>) -> EvalResult {
+    if let Expr::OptionalIndexSelector(index) = index {
+        return eval_optional_index_outcome(
+            eval_outcome(target, context),
+            eval_outcome(index, context),
+        );
+    }
+    eval_index_outcome(eval_outcome(target, context), eval_outcome(index, context))
+}
+
 fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
     match (target, index) {
         (EvalResult::Value(target), EvalResult::Value(index)) => eval_index(target, index).into(),
@@ -1319,7 +1449,29 @@ fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
     }
 }
 
+fn eval_optional_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
+    match (target, index) {
+        (EvalResult::Value(target), EvalResult::Value(index)) => {
+            eval_optional_index_value(target, index).into()
+        }
+        (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => EvalResult::Error(error),
+        (EvalResult::Unknown(left), EvalResult::Unknown(right)) => {
+            EvalResult::Unknown(merge_unknown_sets(left, right))
+        }
+        (EvalResult::Unknown(unknown), _) | (_, EvalResult::Unknown(unknown)) => {
+            EvalResult::Unknown(unknown)
+        }
+    }
+}
+
 fn eval_select(target: Value, field: &str) -> Result<Value> {
+    if matches!(target, Value::Optional(_)) {
+        return eval_optional_select_value(target, field);
+    }
+    eval_strict_select(target, field)
+}
+
+fn eval_strict_select(target: Value, field: &str) -> Result<Value> {
     match target {
         Value::Bool(_)
         | Value::Int(_)
@@ -1360,6 +1512,44 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
         other => Err(no_overload(format!(
             "cannot select field {field:?} on {other:?}"
         ))),
+    }
+}
+
+fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
+    // Optional selection powers both `.?field` and optional chaining through
+    // present optionals: missing map/object fields become optional.none(),
+    // while scalar field access remains an evaluation error.
+    match target {
+        Value::Optional(target) => match target {
+            Some(target) => eval_optional_select_value(*target, field),
+            None => Ok(optional_none()),
+        },
+        Value::Map(entries) => Ok(entries
+            .into_iter()
+            .find_map(|(key, value)| {
+                values_equal(&key, &Value::String(field.to_owned())).then_some(optional_some(value))
+            })
+            .unwrap_or_else(optional_none)),
+        Value::Object { type_name, fields } => {
+            let Some(value) = fields
+                .into_iter()
+                .find_map(|(key, value)| (key == field).then_some(value))
+            else {
+                return Ok(optional_none());
+            };
+            adapt_selected_conformance_field(&type_name, field, value).map(optional_some)
+        }
+        Value::Null
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Uint(_)
+        | Value::Double(_)
+        | Value::String(_)
+        | Value::Bytes(_)
+        | Value::Timestamp { .. }
+        | Value::Duration { .. }
+        | Value::List(_)
+        | Value::Type(_) => Err(ErrorSet::eval(format!("no such key: '{field}'"))),
     }
 }
 
@@ -1405,6 +1595,7 @@ fn proto2_conformance_default_field_value(type_name: &str, field: &str) -> Optio
         "list_value" => Some(Value::List(Vec::new())),
         "single_struct" => Some(Value::Map(Vec::new())),
         "single_value" => Some(Value::Null),
+        "map_string_string" => Some(Value::Map(Vec::new())),
         _ => None,
     }
 }
@@ -1482,6 +1673,14 @@ fn proto3_test_all_types_default(field: &str) -> Option<Value> {
 fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
     match target {
         EvalResult::Value(target) => eval_select(target, field).into(),
+        EvalResult::Error(error) => EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+    }
+}
+
+fn eval_optional_select_outcome(target: EvalResult, field: &str) -> EvalResult {
+    match target {
+        EvalResult::Value(target) => eval_optional_select_value(target, field).into(),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -1598,15 +1797,12 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "duration" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_duration_conversion),
         "has" => eval_has(args, context),
-        "size" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| match value {
-                Value::String(value) => Ok(Value::Int(value.chars().count() as i64)),
-                Value::Bytes(value) => Ok(Value::Int(value.len() as i64)),
-                Value::List(value) => Ok(Value::Int(value.len() as i64)),
-                Value::Map(value) => Ok(Value::Int(value.len() as i64)),
-                other => Err(no_overload(format!("size({other:?}) is not supported"))),
-            })
-        }
+        "optional.none" => eval_optional_none(args),
+        "optional.of" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| Ok(optional_some(value))),
+        "optional.ofNonZeroValue" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(eval_optional_of_non_zero_value),
+        "size" => eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_size),
         "int" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_int_conversion)
         }
@@ -1653,6 +1849,9 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "cel.index"
             | "cel.iterVar"
             | "cel.accuVar"
+            | "optional.none"
+            | "optional.of"
+            | "optional.ofNonZeroValue"
             | "strings.quote"
     ) || is_supported_math_function(name)
 }
@@ -1834,31 +2033,114 @@ fn type_denotation(name: &str) -> Option<Value> {
             | "list"
             | "map"
             | "type"
+            | "optional_type"
             | "google.protobuf.Duration"
             | "google.protobuf.Timestamp"
     )
     .then(|| Value::Type(name.to_owned()))
 }
 
+fn eval_optional_none(args: &[Expr]) -> EvalResult {
+    if args.is_empty() {
+        EvalResult::Value(optional_none())
+    } else {
+        EvalResult::Error(ErrorSet::eval("optional.none expects no arguments"))
+    }
+}
+
+fn eval_optional_of_non_zero_value(value: Value) -> Result<Value> {
+    if is_zero_value(&value) {
+        Ok(optional_none())
+    } else {
+        Ok(optional_some(value))
+    }
+}
+
+fn eval_size(value: Value) -> Result<Value> {
+    match value {
+        Value::String(value) => Ok(Value::Int(value.chars().count() as i64)),
+        Value::Bytes(value) => Ok(Value::Int(value.len() as i64)),
+        Value::List(value) => Ok(Value::Int(value.len() as i64)),
+        Value::Map(value) => Ok(Value::Int(value.len() as i64)),
+        other => Err(no_overload(format!("size({other:?}) is not supported"))),
+    }
+}
+
+fn is_zero_value(value: &Value) -> bool {
+    // optional.ofNonZeroValue follows CEL truthiness-like default detection:
+    // null, false, numeric zero, empty strings/bytes/aggregates, empty objects,
+    // and absent optionals do not produce present optional values.
+    match value {
+        Value::Null => true,
+        Value::Bool(false) => true,
+        Value::Int(0) => true,
+        Value::Uint(0) => true,
+        Value::Double(value) => *value == 0.0,
+        Value::String(value) => value.is_empty(),
+        Value::Bytes(value) => value.is_empty(),
+        Value::List(values) => values.is_empty(),
+        Value::Map(entries) => entries.is_empty(),
+        Value::Object { fields, .. } => fields.is_empty(),
+        Value::Optional(None) => true,
+        Value::Optional(Some(value)) => is_zero_value(value),
+        _ => false,
+    }
+}
+
 fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match args {
-        [Expr::Select { target, field }] => match eval_outcome(target, context) {
-            EvalResult::Value(Value::Map(entries)) => EvalResult::Value(Value::Bool(
-                entries
-                    .iter()
-                    .any(|(key, _)| values_equal(key, &Value::String(field.clone()))),
-            )),
-            EvalResult::Value(Value::Object { fields, .. }) => {
-                EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
-            }
-            EvalResult::Value(other) => EvalResult::Error(no_overload(format!(
-                "has() requires map field selection, got {other:?}"
-            ))),
+        [expr @ (Expr::Select { .. } | Expr::OptionalSelect { .. })] => {
+            eval_presence(expr, context)
+        }
+        [_] => EvalResult::Error(ErrorSet::eval("has() requires a field selection")),
+        _ => EvalResult::Error(ErrorSet::eval("has expects exactly one argument")),
+    }
+}
+
+fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    match expr {
+        Expr::Select { target, field } => match eval_outcome(target, context) {
+            EvalResult::Value(target) => presence_for_field(target, field),
             EvalResult::Error(error) => EvalResult::Error(error),
             EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        [_] => EvalResult::Error(ErrorSet::eval("has() requires a field selection")),
-        _ => EvalResult::Error(ErrorSet::eval("has expects exactly one argument")),
+        Expr::OptionalSelect { target, field } => {
+            match eval_optional_select_outcome(eval_outcome(target, context), field) {
+                EvalResult::Value(Value::Optional(value)) => {
+                    EvalResult::Value(Value::Bool(value.is_some()))
+                }
+                EvalResult::Value(value) => EvalResult::Error(no_overload(format!(
+                    "optional field selection produced non-optional value {value:?}"
+                ))),
+                EvalResult::Error(error) => EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+            }
+        }
+        _ => EvalResult::Error(ErrorSet::eval("has() requires a field selection")),
+    }
+}
+
+fn presence_for_field(target: Value, field: &str) -> EvalResult {
+    match target {
+        Value::Map(entries) => EvalResult::Value(Value::Bool(
+            entries
+                .iter()
+                .any(|(key, _)| values_equal(key, &Value::String(field.to_owned()))),
+        )),
+        Value::Object { fields, .. } => {
+            EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
+        }
+        Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
+        Value::Optional(Some(target)) => match eval_optional_select_value(*target, field) {
+            Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
+            Ok(value) => EvalResult::Error(no_overload(format!(
+                "optional field selection produced non-optional value {value:?}"
+            ))),
+            Err(error) => EvalResult::Error(error),
+        },
+        other => EvalResult::Error(no_overload(format!(
+            "has() requires map field selection, got {other:?}"
+        ))),
     }
 }
 
@@ -1868,6 +2150,14 @@ fn eval_receiver_call_outcome(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    if is_supported_optional_receiver(name) {
+        return match target {
+            EvalResult::Value(target) => eval_optional_receiver_call(target, name, args, context),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => validate_optional_receiver_expr_args(name, args)
+                .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
+        };
+    }
     if is_supported_comprehension_receiver(name) {
         return match target {
             EvalResult::Value(target) => eval_comprehension_receiver(target, name, args, context),
@@ -1901,6 +2191,141 @@ fn eval_unknown_receiver_call(
             EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
         }
         Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn is_supported_optional_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "hasValue" | "value" | "or" | "orValue" | "optMap" | "optFlatMap"
+    )
+}
+
+fn eval_optional_receiver_call(
+    target: Value,
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    // Optional receiver methods are macro-like for `or`, `orValue`, `optMap`,
+    // and `optFlatMap`: the fallback or body is evaluated only when the target
+    // optional is present/absent in the way CEL specifies.
+    let Value::Optional(target) = target else {
+        return EvalResult::Error(no_overload(format!("{name} receiver must be an optional")));
+    };
+
+    match name {
+        "hasValue" => match args {
+            [] => EvalResult::Value(Value::Bool(target.is_some())),
+            _ => EvalResult::Error(no_overload("hasValue expects no arguments")),
+        },
+        "value" => match (target, args) {
+            (Some(value), []) => EvalResult::Value(*value),
+            (None, []) => EvalResult::Error(ErrorSet::eval("optional.none has no value")),
+            (_, _) => EvalResult::Error(no_overload("value expects no arguments")),
+        },
+        "or" => eval_optional_or(target, args, context),
+        "orValue" => eval_optional_or_value(target, args, context),
+        "optMap" => eval_optional_map(target, args, context, OptionalMapKind::Map),
+        "optFlatMap" => eval_optional_map(target, args, context, OptionalMapKind::FlatMap),
+        _ => unreachable!("optional receiver method is known before dispatch"),
+    }
+}
+
+fn eval_optional_or(
+    target: Option<Box<Value>>,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    if args.len() != 1 {
+        return EvalResult::Error(no_overload("or expects exactly one argument"));
+    }
+    if target.is_some() {
+        return EvalResult::Value(Value::Optional(target));
+    }
+    eval_outcome(&args[0], context).and_then_value(|value| {
+        if let Value::Optional(value) = value {
+            Ok(Value::Optional(value))
+        } else {
+            Err(no_overload("or argument must be an optional"))
+        }
+    })
+}
+
+fn eval_optional_or_value(
+    target: Option<Box<Value>>,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    if args.len() != 1 {
+        return EvalResult::Error(no_overload("orValue expects exactly one argument"));
+    }
+    match target {
+        Some(value) => EvalResult::Value(*value),
+        None => eval_outcome(&args[0], context),
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum OptionalMapKind {
+    Map,
+    FlatMap,
+}
+
+fn eval_optional_map(
+    target: Option<Box<Value>>,
+    args: &[Expr],
+    context: EvalContext<'_>,
+    kind: OptionalMapKind,
+) -> EvalResult {
+    if let Err(error) = validate_optional_map_args(args) {
+        return EvalResult::Error(error);
+    }
+    let Some(value) = target else {
+        return EvalResult::Value(optional_none());
+    };
+    let Expr::Ident(name) = &args[0] else {
+        unreachable!("optional map args are validated before evaluation")
+    };
+    let locals = merged_locals(context, &[(name.clone(), *value)]);
+    match eval_outcome(
+        &args[1],
+        EvalContext::with_locals(context.activation, context.container, &locals),
+    ) {
+        EvalResult::Value(value) => match kind {
+            OptionalMapKind::Map => EvalResult::Value(optional_some(value)),
+            OptionalMapKind::FlatMap => match value {
+                Value::Optional(value) => EvalResult::Value(Value::Optional(value)),
+                _ => EvalResult::Error(no_overload("optFlatMap body must return an optional")),
+            },
+        },
+        EvalResult::Error(error) => EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+    }
+}
+
+fn validate_optional_receiver_expr_args(name: &str, args: &[Expr]) -> Result<()> {
+    match name {
+        "hasValue" | "value" => match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        },
+        "or" | "orValue" => match args {
+            [_] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects exactly one argument"))),
+        },
+        "optMap" | "optFlatMap" => validate_optional_map_args(args),
+        _ => unreachable!("optional receiver method is known before validation"),
+    }
+}
+
+fn validate_optional_map_args(args: &[Expr]) -> Result<()> {
+    match args {
+        [Expr::Ident(_), _] => Ok(()),
+        [_, _] => Err(no_overload(
+            "optional map variable argument must be an identifier",
+        )),
+        _ => Err(no_overload("optional map expects two macro arguments")),
     }
 }
 
@@ -2428,7 +2853,7 @@ fn is_supported_receiver(name: &str) -> bool {
     is_supported_string_receiver(name)
         || is_supported_timestamp_receiver(name)
         || is_supported_duration_receiver(name)
-        || matches!(name, "join")
+        || matches!(name, "join" | "size")
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -2521,6 +2946,14 @@ fn eval_receiver_call(
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
         }
+    } else if name == "size" {
+        match args {
+            [] => match eval_size(target) {
+                Ok(value) => EvalResult::Value(value),
+                Err(error) => EvalResult::Error(error),
+            },
+            _ => EvalResult::Error(no_overload("size expects no arguments")),
+        }
     } else if name == "join" {
         let Value::List(target) = target else {
             return EvalResult::Error(no_overload("join receiver must be a list"));
@@ -2580,6 +3013,11 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
                 "join separator must be a string, got {other:?}"
             ))),
             _ => Err(no_overload("join expects zero or one argument")),
+        }
+    } else if name == "size" {
+        match args {
+            [] => Ok(()),
+            _ => Err(no_overload("size expects no arguments")),
         }
     } else {
         unreachable!("receiver method is known before validation")
@@ -2972,6 +3410,10 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
         Value::List(values) => format_cel_list(values),
         Value::Map(entries) => format_cel_map(entries),
         Value::Object { type_name, .. } => Err(invalid_string_format_type(type_name)),
+        Value::Optional(None) => Ok("optional.none()".to_owned()),
+        Value::Optional(Some(value)) => {
+            Ok(format!("optional.of({})", format_cel_string_clause(value)?))
+        }
     }
 }
 
@@ -3139,6 +3581,7 @@ fn cel_format_type_name(value: &Value) -> String {
         Value::Timestamp { .. } => "google.protobuf.Timestamp".to_owned(),
         Value::Duration { .. } => "google.protobuf.Duration".to_owned(),
         Value::Object { type_name, .. } => type_name.clone(),
+        Value::Optional(_) => "optional_type".to_owned(),
         Value::Type(_) => "type".to_owned(),
     }
 }
@@ -3903,6 +4346,7 @@ fn eval_type_reflect(value: Value) -> Result<Value> {
         Value::List(_) => "list",
         Value::Map(_) => "map",
         Value::Object { type_name, .. } => return Ok(Value::Type(type_name)),
+        Value::Optional(_) => "optional_type",
         Value::Type(_) => "type",
     };
     Ok(Value::Type(type_name.to_owned()))

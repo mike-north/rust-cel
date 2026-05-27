@@ -11,7 +11,15 @@ pub(crate) enum Expr {
     Ident(String),
     AbsoluteIdent(String),
     List(Vec<Expr>),
+    // Internal marker for CEL's optional list element syntax, `?expr`.
+    // The evaluator unwraps present optionals and omits absent ones while
+    // evaluating list literals.
+    OptionalListElement(Box<Expr>),
     Map(Vec<(Expr, Expr)>),
+    // Internal marker for CEL's optional map entry syntax, `{?key: value}`.
+    // The marker belongs to the whole entry; the evaluator uses it to omit
+    // entries whose value expression evaluates to optional.none().
+    OptionalMapEntryKey(Box<Expr>),
     // Message literals are currently descriptor-free: they preserve the type
     // name and explicit field initializers so evaluator slices can prove CEL
     // grammar and field-selection behavior before protobuf descriptors land.
@@ -19,6 +27,10 @@ pub(crate) enum Expr {
         type_name: String,
         fields: Vec<(String, Expr)>,
     },
+    // Internal marker for CEL's optional message field syntax,
+    // `Type{?field: value}`. Present optionals initialize the field with their
+    // unwrapped value; absent optionals omit the field.
+    OptionalMessageField(Box<Expr>),
     Unary {
         op: UnaryOp,
         expr: Box<Expr>,
@@ -37,7 +49,15 @@ pub(crate) enum Expr {
         target: Box<Expr>,
         index: Box<Expr>,
     },
+    // Internal marker for CEL's optional index syntax, `target[?index]`.
+    OptionalIndexSelector(Box<Expr>),
     Select {
+        target: Box<Expr>,
+        field: String,
+    },
+    // CEL optional field selection syntax, `target.?field`, returns an
+    // optional value instead of failing when the field is absent.
+    OptionalSelect {
         target: Box<Expr>,
         field: String,
     },

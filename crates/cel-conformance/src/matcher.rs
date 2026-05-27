@@ -93,6 +93,8 @@ pub enum ConformanceValue {
         /// Explicit field values.
         fields: Vec<(String, ConformanceValue)>,
     },
+    /// CEL optional value.
+    Optional(Option<Box<ConformanceValue>>),
     /// CEL type value.
     Type(String),
 }
@@ -123,6 +125,9 @@ impl From<Value> for ConformanceValue {
                     .map(|(field, value)| (field, Self::from(value)))
                     .collect(),
             },
+            Value::Optional(value) => {
+                Self::Optional(value.map(|value| Box::new(Self::from(*value))))
+            }
             Value::Type(value) => Self::Type(value),
         }
     }
@@ -281,6 +286,13 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
                 fields: right_fields,
             },
         ) => left_type == right_type && object_fields_equal(left_fields, right_fields),
+        (ConformanceValue::Optional(left), ConformanceValue::Optional(right)) => {
+            match (left, right) {
+                (Some(left), Some(right)) => values_equal(left, right),
+                (None, None) => true,
+                _ => false,
+            }
+        }
         _ => false,
     }
 }

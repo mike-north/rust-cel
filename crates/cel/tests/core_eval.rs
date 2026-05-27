@@ -553,6 +553,151 @@ fn evals_cel_spec_block_extension_message_bindings() {
 }
 
 #[test]
+fn evals_cel_spec_optional_extension_core_forms() {
+    let env = Env::default();
+
+    // These cases come from cel-spec optionals.textproto. They pin the first
+    // native optional slice: construction, non-zero filtering, optional
+    // aggregate entries, optional indexing, equality, and optional chaining.
+    for (source, expected) in [
+        ("optional.of(null).hasValue()", Value::Bool(true)),
+        (
+            "optional.ofNonZeroValue(null).hasValue()",
+            Value::Bool(false),
+        ),
+        (
+            "optional.none().or(optional.none()).orValue(42)",
+            Value::Int(42),
+        ),
+        (
+            "optional.of(42).optMap(y, y + 1).value()",
+            Value::Int(43),
+        ),
+        (
+            "{'key': {'subkey': 'subvalue'}}.?key.optFlatMap(k, k.?subkey).value()",
+            Value::String("subvalue".to_owned()),
+        ),
+        (
+            "{'c': {'dashed-index': 'goodbye'}}.?c.missing.or({'c': {'dashed-index': 'goodbye'}}.?c['dashed-index']).orValue('').size()",
+            Value::Int(7),
+        ),
+        (
+            "optional.ofNonZeroValue('').or(optional.of({'c': {'dashed-index': 'goodbye'}}.c['dashed-index'])).orValue('default value')",
+            Value::String("goodbye".to_owned()),
+        ),
+        (
+            "optional.of({'c': {}}).c.missing.or(optional.none()[0]).orValue('default value')",
+            Value::String("default value".to_owned()),
+        ),
+        (
+            "{'c': {'dashed-index': 'goodbye'}}.c[?'dashed-index'].orValue('default value')",
+            Value::String("goodbye".to_owned()),
+        ),
+        (
+            "{'c': {}}.c[?'missing-index'].orValue('default value')",
+            Value::String("default value".to_owned()),
+        ),
+        (
+            "[?{}.?c, ?optional.of(42), ?optional.none()]",
+            Value::List(vec![Value::Int(42)]),
+        ),
+        (
+            "{?'nested_map': optional.ofNonZeroValue({?'map': {}.?c}), 'singleton': true}",
+            Value::Map(vec![(
+                Value::String("singleton".to_owned()),
+                Value::Bool(true),
+            )]),
+        ),
+        ("optional.none() == optional.none()", Value::Bool(true)),
+        ("optional.none() == optional.of(1)", Value::Bool(false)),
+        ("optional.of(1) != optional.none()", Value::Bool(true)),
+        ("optional.of(1) == optional.of(1)", Value::Bool(true)),
+        ("type(optional.none()) == optional_type", Value::Bool(true)),
+    ] {
+        assert_eq!(eval(&env, source), expected, "{source}");
+    }
+
+    for (source, expected) in [
+        ("has({'foo': optional.none()}.foo)", true),
+        ("has({'foo': optional.none()}.foo.bar)", false),
+        ("has({?'foo': optional.none()}.foo)", false),
+        ("has({}.?x.y)", false),
+        ("has({'x': {'y': 'z'}}.?x.y)", true),
+    ] {
+        assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
+    }
+
+    for source in [
+        "{'null_key': dyn(null)}.?null_key.invalid.hasValue()",
+        "{true: dyn(0)}[?true].absent.hasValue()",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("no such key"),
+            "{source}: expected no such key, got {error:?}"
+        );
+    }
+
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    assert_eq!(
+        eval(&proto2, "TestAllTypes{}.map_string_string"),
+        Value::Map(Vec::new())
+    );
+    assert_eq!(
+        eval(
+            &proto2,
+            "TestAllTypes{?map_string_string: optional.ofNonZeroValue({'nested': {}}[?'nested'].orValue({}))}.map_string_string",
+        ),
+        Value::Map(Vec::new())
+    );
+}
+
+#[test]
+fn evals_cel_spec_block_extension_optional_cases() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert("opt_x", Value::Int(5));
+
+    // cel-spec block_ext.textproto combines cel.block lazy slots with the CEL
+    // optional extension. These four cases are the remaining block extension
+    // conformance cases after message binding support.
+    for (source, expected) in [
+        (
+            "cel.block([optional.none(), [?cel.index(0), ?optional.of(opt_x)], [5], [10, ?cel.index(0), cel.index(1), cel.index(1)], [10, cel.index(2), cel.index(2)]], cel.index(3) == cel.index(4))",
+            Value::Bool(true),
+        ),
+        (
+            "cel.block([optional.of(\"hello\"), {?\"hello\": cel.index(0)}, cel.index(1)[\"hello\"], cel.index(2) + cel.index(2)], cel.index(3) == \"hellohello\")",
+            Value::Bool(true),
+        ),
+        (
+            "cel.block([{\"key\": \"test\"}, optional.of(\"test\"), {?\"key\": cel.index(1)}, cel.index(2)[?\"bogus\"], cel.index(0)[?\"bogus\"], cel.index(3).or(cel.index(4)), cel.index(0)[\"key\"], cel.index(5).orValue(cel.index(6))], cel.index(7))",
+            Value::String("test".to_owned()),
+        ),
+    ] {
+        assert_eq!(
+            env.compile(source).unwrap().eval(&activation).unwrap(),
+            expected,
+            "{source}"
+        );
+    }
+
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+    assert_eq!(
+        proto3
+            .compile("cel.block([optional.ofNonZeroValue(1), optional.of(4), TestAllTypes{?single_int64: cel.index(0), ?single_int32: cel.index(1)}, cel.index(2).single_int32, cel.index(2).single_int64, cel.index(3) + cel.index(4)], cel.index(5))")
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::Int(5)
+    );
+}
+
+#[test]
 fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
     let env = Env::default();
     let mut activation = Activation::new();

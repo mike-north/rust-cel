@@ -60,6 +60,13 @@ pub enum Value {
         /// Explicitly initialized field values, preserving source order.
         fields: Vec<(String, Value)>,
     },
+    /// CEL optional value.
+    ///
+    /// `None` represents `optional.none()`. `Some` carries the present value
+    /// for optional chaining, aggregate-entry omission, and optional receiver
+    /// methods. The boxed representation keeps the public enum size bounded as
+    /// the value model grows.
+    Optional(Option<Box<Value>>),
     /// CEL runtime type value, represented by the conformance type name such
     /// as `int`, `list`, or `null_type`.
     Type(String),
@@ -118,6 +125,11 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
             },
         ) => left_seconds == right_seconds && left_nanos == right_nanos,
         (Value::Type(left), Value::Type(right)) => left == right,
+        (Value::Optional(left), Value::Optional(right)) => match (left, right) {
+            (Some(left), Some(right)) => values_equal(left, right),
+            (None, None) => true,
+            _ => false,
+        },
         (
             Value::Object {
                 type_name: left_type,
