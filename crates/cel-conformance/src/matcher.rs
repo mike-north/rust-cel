@@ -68,6 +68,13 @@ pub enum ConformanceValue {
     String(String),
     /// CEL bytes.
     Bytes(Vec<u8>),
+    /// CEL protobuf enum value.
+    Enum {
+        /// Fully-qualified protobuf enum type name.
+        type_name: String,
+        /// Numeric enum value.
+        value: i32,
+    },
     /// CEL timestamp.
     Timestamp {
         /// Seconds since 1970-01-01T00:00:00Z.
@@ -113,6 +120,7 @@ impl From<Value> for ConformanceValue {
             Value::Double(value) => Self::Double(value),
             Value::String(value) => Self::String(value),
             Value::Bytes(value) => Self::Bytes(value),
+            Value::Enum { type_name, value } => Self::Enum { type_name, value },
             Value::Timestamp { seconds, nanos } => Self::Timestamp { seconds, nanos },
             Value::Duration { seconds, nanos } => Self::Duration { seconds, nanos },
             Value::Ip(value) => Self::Ip(value),
@@ -254,6 +262,16 @@ fn values_equal(left: &ConformanceValue, right: &ConformanceValue) -> bool {
         (ConformanceValue::String(left), ConformanceValue::String(right)) => left == right,
         (ConformanceValue::Bytes(left), ConformanceValue::Bytes(right)) => left == right,
         (
+            ConformanceValue::Enum {
+                type_name: left_type,
+                value: left_value,
+            },
+            ConformanceValue::Enum {
+                type_name: right_type,
+                value: right_value,
+            },
+        ) => left_type == right_type && left_value == right_value,
+        (
             ConformanceValue::Timestamp {
                 seconds: left_seconds,
                 nanos: left_nanos,
@@ -356,4 +374,42 @@ fn unknowns_equal(left: &[i64], right: &[i64]) -> bool {
     left.sort_unstable();
     right.sort_unstable();
     left == right
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn matcher_requires_enum_type_and_number_to_match() {
+        let expected = ExpectedResult::Value(ConformanceValue::Enum {
+            type_name: "cel.expr.conformance.proto3.GlobalEnum".to_owned(),
+            value: 2,
+        });
+
+        assert!(assert_match(
+            &expected,
+            &ConformanceOutcome::Value(ConformanceValue::Enum {
+                type_name: "cel.expr.conformance.proto3.GlobalEnum".to_owned(),
+                value: 2,
+            })
+        )
+        .is_ok());
+        assert!(assert_match(
+            &expected,
+            &ConformanceOutcome::Value(ConformanceValue::Enum {
+                type_name: "cel.expr.conformance.proto3.TestAllTypes.NestedEnum".to_owned(),
+                value: 2,
+            })
+        )
+        .is_err());
+        assert!(assert_match(
+            &expected,
+            &ConformanceOutcome::Value(ConformanceValue::Enum {
+                type_name: "cel.expr.conformance.proto3.GlobalEnum".to_owned(),
+                value: 1,
+            })
+        )
+        .is_err());
+    }
 }

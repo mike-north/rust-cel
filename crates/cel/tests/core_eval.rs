@@ -1,4 +1,4 @@
-use cel::{Activation, Env, ErrorKind, EvalResult, UnknownSet, Value};
+use cel::{Activation, Env, ErrorKind, EvalResult, ProtoEnumSemantics, UnknownSet, Value};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -2174,6 +2174,126 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
                 "{container} {source}: expected enum range error, got {error:?}"
             );
         }
+    }
+}
+
+#[test]
+fn evals_cel_spec_strong_enum_conformance_values() {
+    for (container, type_name) in [
+        (
+            "cel.expr.conformance.proto2",
+            "cel.expr.conformance.proto2.TestAllTypes",
+        ),
+        (
+            "cel.expr.conformance.proto3",
+            "cel.expr.conformance.proto3.TestAllTypes",
+        ),
+    ] {
+        let env = Env::builder()
+            .with_container(container)
+            .with_proto_enum_semantics(ProtoEnumSemantics::Strong)
+            .build();
+        let global_enum = format!("{container}.GlobalEnum");
+        let nested_enum = format!("{container}.TestAllTypes.NestedEnum");
+
+        // cel-spec enums.strong_proto{2,3} treats protobuf enum constants as
+        // distinct enum-typed values while preserving explicit int conversion.
+        assert_eq!(
+            eval(&env, "GlobalEnum.GAZ"),
+            Value::Enum {
+                type_name: global_enum.clone(),
+                value: 2,
+            }
+        );
+        assert_eq!(
+            eval(&env, "TestAllTypes.NestedEnum.BAR"),
+            Value::Enum {
+                type_name: nested_enum.clone(),
+                value: 1,
+            }
+        );
+        assert_eq!(
+            eval(&env, "GlobalEnum.GAR == GlobalEnum.GAR"),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            eval(&env, "GlobalEnum.GAR == GlobalEnum.GAZ"),
+            Value::Bool(false)
+        );
+        assert_eq!(
+            eval(&env, "type(GlobalEnum.GOO)"),
+            Value::Type(global_enum.clone())
+        );
+        assert_eq!(
+            eval(&env, "type(TestAllTypes.NestedEnum.BAZ)"),
+            Value::Type(nested_enum.clone())
+        );
+
+        assert_eq!(
+            eval(&env, "TestAllTypes{}.standalone_enum"),
+            Value::Enum {
+                type_name: nested_enum.clone(),
+                value: 0,
+            }
+        );
+        assert_eq!(
+            eval(&env, "type(TestAllTypes{}.standalone_enum)"),
+            Value::Type(nested_enum.clone())
+        );
+        assert_eq!(
+            eval(
+                &env,
+                "TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAZ}",
+            ),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "standalone_enum".to_owned(),
+                    Value::Enum {
+                        type_name: nested_enum.clone(),
+                        value: 2,
+                    }
+                )],
+            }
+        );
+        assert_eq!(eval(&env, "int(GlobalEnum.GAZ)"), Value::Int(2));
+        assert_eq!(
+            eval(&env, "TestAllTypes.NestedEnum(2)"),
+            Value::Enum {
+                type_name: nested_enum.clone(),
+                value: 2,
+            }
+        );
+        assert_eq!(
+            eval(&env, "GlobalEnum(-33)"),
+            Value::Enum {
+                type_name: global_enum.clone(),
+                value: -33,
+            }
+        );
+        assert_eq!(
+            eval(&env, "TestAllTypes.NestedEnum('BAZ')"),
+            Value::Enum {
+                type_name: nested_enum,
+                value: 2,
+            }
+        );
+
+        for source in [
+            "TestAllTypes.NestedEnum(5000000000)",
+            "TestAllTypes.NestedEnum(-7000000000)",
+        ] {
+            let error = eval_error(&env, source);
+            assert!(
+                error.contains("range"),
+                "{container} {source}: expected enum range error, got {error:?}"
+            );
+        }
+        let invalid = eval_error(&env, "TestAllTypes.NestedEnum('BLETCH')");
+        assert!(
+            invalid.contains("invalid"),
+            "{container}: expected invalid enum name error, got {invalid:?}"
+        );
     }
 }
 

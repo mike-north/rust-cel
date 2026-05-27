@@ -57,6 +57,20 @@ enum Frame {
     Other,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum EnumValueMode {
+    LegacyInt,
+    Strong,
+}
+
+fn enum_value_mode_for_section(section: &str) -> EnumValueMode {
+    if section.starts_with("strong_") {
+        EnumValueMode::Strong
+    } else {
+        EnumValueMode::LegacyInt
+    }
+}
+
 /// Complete loaded `tests/simple/testdata` corpus.
 #[derive(Debug, Clone)]
 pub struct Corpus {
@@ -204,6 +218,7 @@ fn simple_test_file_from_proto(
             name: upstream_section.name,
             tests: Vec::with_capacity(upstream_section.test.len()),
         };
+        let enum_mode = enum_value_mode_for_section(&section.name);
         for upstream_test in upstream_section.test {
             let base_id = format!("{}/{}/{}", parsed.name, section.name, upstream_test.name);
             let next_count = id_counts
@@ -216,13 +231,13 @@ fn simple_test_file_from_proto(
                 format!("{base_id}#{next_count}")
             };
             let (bindings, unknown_bindings, unsupported_bindings) =
-                bindings_from_proto(&upstream_test);
+                bindings_from_proto(&upstream_test, enum_mode);
             section.tests.push(SimpleTestCase {
                 id,
                 name: upstream_test.name.clone(),
                 expr: Some(upstream_test.expr.clone()),
                 container: non_empty(upstream_test.container.clone()),
-                expected: expected_result_from_proto(&upstream_test),
+                expected: expected_result_from_proto(&upstream_test, enum_mode),
                 bindings,
                 unknown_bindings,
                 unsupported_bindings,
@@ -240,12 +255,15 @@ fn simple_test_file_from_proto(
     })
 }
 
-fn expected_result_from_proto(test: &pb::simple::SimpleTest) -> Option<ExpectedResult> {
+fn expected_result_from_proto(
+    test: &pb::simple::SimpleTest,
+    enum_mode: EnumValueMode,
+) -> Option<ExpectedResult> {
     use pb::simple::simple_test::Result_matcher;
 
     match test.result_matcher.as_ref() {
         None => Some(ExpectedResult::default()),
-        Some(Result_matcher::Value(value)) => value_from_proto(value)
+        Some(Result_matcher::Value(value)) => value_from_proto(value, enum_mode)
             .map(ConformanceValue::from)
             .map(ExpectedResult::Value),
         Some(Result_matcher::EvalError(error_set)) => {
@@ -261,12 +279,14 @@ fn expected_result_from_proto(test: &pb::simple::SimpleTest) -> Option<ExpectedR
             .unknowns
             .first()
             .map(|unknown| ExpectedResult::Unknown(unknown.exprs.clone())),
-        Some(Result_matcher::TypedResult(typed)) => value_from_proto(&typed.result).map(|value| {
-            ExpectedResult::Typed(TypedExpectedResult {
-                value: ConformanceValue::from(value),
-                deduced_type: format!("{:?}", typed.deduced_type),
+        Some(Result_matcher::TypedResult(typed)) => {
+            value_from_proto(&typed.result, enum_mode).map(|value| {
+                ExpectedResult::Typed(TypedExpectedResult {
+                    value: ConformanceValue::from(value),
+                    deduced_type: format!("{:?}", typed.deduced_type),
+                })
             })
-        }),
+        }
     }
 }
 
@@ -276,6 +296,7 @@ fn non_empty(value: String) -> Option<String> {
 
 fn bindings_from_proto(
     test: &pb::simple::SimpleTest,
+    enum_mode: EnumValueMode,
 ) -> (
     BTreeMap<String, Value>,
     BTreeMap<String, UnknownSet>,
@@ -288,7 +309,7 @@ fn bindings_from_proto(
     for (name, expr_value) in &test.bindings {
         match expr_value.kind.as_ref() {
             Some(pb::eval::expr_value::Kind::Value(value)) => {
-                if let Some(value) = value_from_proto(value) {
+                if let Some(value) = value_from_proto(value, enum_mode) {
                     bindings.insert(name.clone(), value);
                 } else {
                     unsupported.push(name.clone());
@@ -318,7 +339,7 @@ fn error_set_matcher_messages(matcher: &pb::simple::ErrorSetMatcher) -> Vec<Vec<
     matcher.errors.iter().map(error_set_messages).collect()
 }
 
-fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
+fn value_from_proto(value: &pb::value::Value, enum_mode: EnumValueMode) -> Option<Value> {
     match value.kind.as_ref()? {
         pb::value::value::Kind::NullValue(_) => Some(Value::Null),
         pb::value::value::Kind::BoolValue(value) => Some(Value::Bool(*value)),
@@ -327,12 +348,16 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
         pb::value::value::Kind::DoubleValue(value) => Some(Value::Double(*value)),
         pb::value::value::Kind::StringValue(value) => Some(Value::String(value.clone())),
         pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.clone())),
+        pb::value::value::Kind::EnumValue(value) => Some(Value::Enum {
+            type_name: value.type_.clone(),
+            value: value.value,
+        }),
         pb::value::value::Kind::TypeValue(value) => Some(Value::Type(value.clone())),
-        pb::value::value::Kind::ObjectValue(value) => value_from_any(value),
+        pb::value::value::Kind::ObjectValue(value) => value_from_any(value, enum_mode),
         pb::value::value::Kind::ListValue(list) => list
             .values
             .iter()
-            .map(value_from_proto)
+            .map(|value| value_from_proto(value, enum_mode))
             .collect::<Option<Vec<_>>>()
             .map(Value::List),
         pb::value::value::Kind::MapValue(map) => map
@@ -340,21 +365,23 @@ fn value_from_proto(value: &pb::value::Value) -> Option<Value> {
             .iter()
             .map(|entry| {
                 Some((
-                    value_from_proto(entry.key.as_ref()?)?,
-                    value_from_proto(entry.value.as_ref()?)?,
+                    value_from_proto(entry.key.as_ref()?, enum_mode)?,
+                    value_from_proto(entry.value.as_ref()?, enum_mode)?,
                 ))
             })
             .collect::<Option<Vec<_>>>()
             .map(Value::Map),
-        _ => None,
     }
 }
 
-fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
+fn value_from_any(
+    value: &protobuf::well_known_types::any::Any,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
     if is_protobuf_wrapper_type_url(&value.type_url) {
         // Wrapper-typed conformance bindings are encoded as Any extensions,
         // but CEL evaluates the bound value as the wrapper's primitive payload.
-        return descriptor_free_object_from_any(value)?.as_protobuf_wrapper_value();
+        return descriptor_free_object_from_any(value, enum_mode)?.as_protobuf_wrapper_value();
     }
     match value.type_url.as_str() {
         "type.googleapis.com/google.protobuf.Duration" => {
@@ -375,7 +402,7 @@ fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value>
             .and_then(|value| value_from_well_known_json_list(&value)),
         "type.googleapis.com/google.protobuf.Struct" => parse_any_well_known_message(value)
             .and_then(|value| value_from_well_known_json_struct(&value)),
-        _ => descriptor_free_object_from_any(value),
+        _ => descriptor_free_object_from_any(value, enum_mode),
     }
 }
 
@@ -469,7 +496,10 @@ fn is_protobuf_wrapper_type_url(type_url: &str) -> bool {
     )
 }
 
-fn descriptor_free_object_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value> {
+fn descriptor_free_object_from_any(
+    value: &protobuf::well_known_types::any::Any,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
     // cel-spec encodes expected protobuf objects as Any extensions. Until the
     // protobuf descriptor slice exists, compare only the preserved flat text
     // body so explicit message-literal cases can still be promoted.
@@ -478,13 +508,17 @@ fn descriptor_free_object_from_any(value: &protobuf::well_known_types::any::Any)
         .strip_prefix("type.googleapis.com/")?
         .to_owned();
     let body = std::str::from_utf8(&value.value).ok()?;
-    let fields = parse_descriptor_free_object_fields(body)?;
+    let fields = parse_descriptor_free_object_fields(&type_name, body, enum_mode)?;
 
     Some(Value::Object { type_name, fields })
 }
 
-fn parse_descriptor_free_object_fields(body: &str) -> Option<Vec<(String, Value)>> {
-    let mut parser = DescriptorFreeObjectParser::new(body);
+fn parse_descriptor_free_object_fields(
+    type_name: &str,
+    body: &str,
+    enum_mode: EnumValueMode,
+) -> Option<Vec<(String, Value)>> {
+    let mut parser = DescriptorFreeObjectParser::new(type_name, body, enum_mode);
     let mut fields = Vec::new();
 
     loop {
@@ -538,15 +572,19 @@ fn push_descriptor_free_object_field(
 }
 
 struct DescriptorFreeObjectParser {
+    type_name: String,
     chars: Vec<char>,
     index: usize,
+    enum_mode: EnumValueMode,
 }
 
 impl DescriptorFreeObjectParser {
-    fn new(input: &str) -> Self {
+    fn new(type_name: &str, input: &str, enum_mode: EnumValueMode) -> Self {
         Self {
+            type_name: type_name.to_owned(),
             chars: input.chars().collect(),
             index: 0,
+            enum_mode,
         }
     }
 
@@ -572,16 +610,22 @@ impl DescriptorFreeObjectParser {
             self.skip_separators();
             if self.peek() == Some('{') {
                 let body = self.parse_braced_block()?;
-                return parse_descriptor_free_message_block_value(field, &body);
+                return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
             }
             let value = self
                 .parse_scalar_value()
-                .or_else(|| self.parse_legacy_enum_label_value(field))?;
-            return adapt_descriptor_free_wrapper_field_value(field, value);
+                .or_else(|| self.parse_enum_label_value(field))?;
+            let value = adapt_descriptor_free_wrapper_field_value(field, value)?;
+            return adapt_descriptor_free_enum_field_value(
+                &self.type_name,
+                field,
+                value,
+                self.enum_mode,
+            );
         }
         if self.peek() == Some('{') {
             let body = self.parse_braced_block()?;
-            return parse_descriptor_free_message_block_value(field, &body);
+            return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
         }
         None
     }
@@ -647,7 +691,7 @@ impl DescriptorFreeObjectParser {
         }
     }
 
-    fn parse_legacy_enum_label_value(&mut self, field: &str) -> Option<Value> {
+    fn parse_enum_label_value(&mut self, field: &str) -> Option<Value> {
         if !matches!(field, "standalone_enum" | "repeated_nested_enum") {
             return None;
         }
@@ -658,10 +702,12 @@ impl DescriptorFreeObjectParser {
             self.index = start;
             return None;
         }
-        descriptor_free_legacy_enum_label_value(&label).or_else(|| {
-            self.index = start;
-            None
-        })
+        descriptor_free_enum_label_value(&self.type_name, field, &label, self.enum_mode).or_else(
+            || {
+                self.index = start;
+                None
+            },
+        )
     }
 
     fn parse_quoted_value(&mut self) -> Option<String> {
@@ -822,16 +868,82 @@ impl DescriptorFreeObjectParser {
     }
 }
 
-fn descriptor_free_legacy_enum_label_value(label: &str) -> Option<Value> {
-    // The enum object expected values in cel-spec enums.textproto use the
-    // source enum labels, while legacy CEL evaluation observes the numeric int
-    // value. Decode only the fixture labels until descriptor reflection can
-    // resolve arbitrary enum descriptors.
-    match label {
-        "FOO" | "GOO" => Some(Value::Int(0)),
-        "BAR" | "GAR" => Some(Value::Int(1)),
-        "BAZ" | "GAZ" => Some(Value::Int(2)),
+fn descriptor_free_enum_label_value(
+    parent_type_name: &str,
+    field: &str,
+    label: &str,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let enum_type = descriptor_free_enum_field_type(parent_type_name, field)?;
+    let value = descriptor_free_enum_number_by_label(enum_type, label)?;
+    Some(descriptor_free_enum_value(enum_type, value, enum_mode))
+}
+
+fn adapt_descriptor_free_enum_field_value(
+    parent_type_name: &str,
+    field: &str,
+    value: Value,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let Some(enum_type) = descriptor_free_enum_field_type(parent_type_name, field) else {
+        return Some(value);
+    };
+    match (enum_mode, value) {
+        (EnumValueMode::LegacyInt, value) => Some(value),
+        (EnumValueMode::Strong, Value::Enum { type_name, value }) if type_name == enum_type => {
+            Some(Value::Enum { type_name, value })
+        }
+        (EnumValueMode::Strong, Value::Int(value)) => i32::try_from(value)
+            .ok()
+            .map(|value| descriptor_free_enum_value(enum_type, value, enum_mode)),
+        (EnumValueMode::Strong, _) => None,
+    }
+}
+
+fn descriptor_free_enum_field_type(parent_type_name: &str, field: &str) -> Option<&'static str> {
+    match (parent_type_name, field) {
+        (
+            "cel.expr.conformance.proto2.TestAllTypes",
+            "standalone_enum" | "repeated_nested_enum",
+        ) => Some("cel.expr.conformance.proto2.TestAllTypes.NestedEnum"),
+        (
+            "cel.expr.conformance.proto3.TestAllTypes",
+            "standalone_enum" | "repeated_nested_enum",
+        ) => Some("cel.expr.conformance.proto3.TestAllTypes.NestedEnum"),
         _ => None,
+    }
+}
+
+fn descriptor_free_enum_number_by_label(enum_type: &str, label: &str) -> Option<i32> {
+    // Decode only the conformance fixture labels until descriptor reflection
+    // can resolve arbitrary enum descriptors.
+    match (enum_type, label) {
+        (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "FOO",
+        ) => Some(0),
+        (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAR",
+        ) => Some(1),
+        (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAZ",
+        ) => Some(2),
+        _ => None,
+    }
+}
+
+fn descriptor_free_enum_value(enum_type: &str, value: i32, enum_mode: EnumValueMode) -> Value {
+    match enum_mode {
+        EnumValueMode::LegacyInt => Value::Int(i64::from(value)),
+        EnumValueMode::Strong => Value::Enum {
+            type_name: enum_type.to_owned(),
+            value,
+        },
     }
 }
 
@@ -850,7 +962,7 @@ enum DescriptorFreeWrapperFieldKind {
 
 fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<Value> {
     let kind = descriptor_free_wrapper_field_kind(field)?;
-    let fields = parse_descriptor_free_object_fields(body)?;
+    let fields = parse_descriptor_free_object_fields("", body, EnumValueMode::LegacyInt)?;
     match fields.as_slice() {
         [] => Some(descriptor_free_wrapper_default(kind)),
         [(name, value)] if name == "value" => {
@@ -860,15 +972,23 @@ fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<
     }
 }
 
-fn parse_descriptor_free_message_block_value(field: &str, body: &str) -> Option<Value> {
+fn parse_descriptor_free_message_block_value(
+    field: &str,
+    body: &str,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
     parse_descriptor_free_wrapper_block_value(field, body)
         .or_else(|| parse_descriptor_free_well_known_json_field_block_value(field, body))
         .or_else(|| parse_descriptor_free_any_field_block_value(field, body))
-        .or_else(|| parse_descriptor_free_conformance_message_block_value(field, body))
-        .or_else(|| parse_descriptor_free_map_entry_block_value(field, body))
+        .or_else(|| parse_descriptor_free_conformance_message_block_value(field, body, enum_mode))
+        .or_else(|| parse_descriptor_free_map_entry_block_value(field, body, enum_mode))
 }
 
-fn parse_descriptor_free_conformance_message_block_value(field: &str, body: &str) -> Option<Value> {
+fn parse_descriptor_free_conformance_message_block_value(
+    field: &str,
+    body: &str,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
     let type_name = match field {
         "oneof_type" | "child" => "cel.expr.conformance.proto3.NestedTestAllTypes",
         "payload" => "cel.expr.conformance.proto3.TestAllTypes",
@@ -879,12 +999,16 @@ fn parse_descriptor_free_conformance_message_block_value(field: &str, body: &str
     };
     Some(Value::Object {
         type_name: type_name.to_owned(),
-        fields: parse_descriptor_free_object_fields(body)?,
+        fields: parse_descriptor_free_object_fields(type_name, body, enum_mode)?,
     })
 }
 
-fn parse_descriptor_free_map_entry_block_value(field: &str, body: &str) -> Option<Value> {
-    let fields = parse_descriptor_free_object_fields(body)?;
+fn parse_descriptor_free_map_entry_block_value(
+    field: &str,
+    body: &str,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let fields = parse_descriptor_free_object_fields("", body, enum_mode)?;
     let key = fields
         .iter()
         .find_map(|(name, value)| (name == "key").then_some(value.clone()))?;
@@ -2149,6 +2273,91 @@ section {
                                 && matches!(
                                     values.as_slice(),
                                     [ConformanceValue::Int(0), ConformanceValue::Int(1)]
+                                )
+                    )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_strong_enum_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-strong-enum-object-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("enums.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "enums"
+section {
+  name: "strong_proto3"
+  test {
+    name: "literal_global"
+    container: "cel.expr.conformance.proto3"
+    expr: "GlobalEnum.GAZ"
+    value {
+      enum_value {
+        type: "cel.expr.conformance.proto3.GlobalEnum"
+        value: 2
+      }
+    }
+  }
+  test {
+    name: "assign_enum_labels"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAZ}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          standalone_enum: BAZ
+          repeated_nested_enum: FOO
+          repeated_nested_enum: BAR
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("strong enum object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("enum textproto parses");
+        let literal = &file.sections[0].tests[0];
+        let object = &file.sections[0].tests[1];
+
+        assert!(matches!(
+            &literal.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Enum { type_name, value }))
+                if type_name == "cel.expr.conformance.proto3.GlobalEnum" && *value == 2
+        ));
+        assert!(matches!(
+            &object.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (standalone, ConformanceValue::Enum {
+                                type_name: standalone_type,
+                                value: standalone_value,
+                            }),
+                            (repeated, ConformanceValue::List(values)),
+                        ]
+                            if standalone == "standalone_enum"
+                                && standalone_type == "cel.expr.conformance.proto3.TestAllTypes.NestedEnum"
+                                && *standalone_value == 2
+                                && repeated == "repeated_nested_enum"
+                                && matches!(
+                                    values.as_slice(),
+                                    [
+                                        ConformanceValue::Enum { type_name: first_type, value: 0 },
+                                        ConformanceValue::Enum { type_name: second_type, value: 1 },
+                                    ] if first_type == "cel.expr.conformance.proto3.TestAllTypes.NestedEnum"
+                                        && second_type == "cel.expr.conformance.proto3.TestAllTypes.NestedEnum"
                                 )
                     )
         ));

@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use cel::{Activation, Env, ErrorSet, EvalResult};
+use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics};
 use thiserror::Error;
 
 use crate::corpus::{Corpus, SimpleTestCase};
@@ -59,10 +59,13 @@ impl CaseExecutor for NativeCelExecutor {
         let expr = case.expr.as_ref().ok_or_else(|| ExecutionFailure {
             message: "case does not have parsed expression metadata".to_owned(),
         })?;
-        let env = case.container.as_deref().map_or_else(
-            || self.env.clone(),
-            |container| self.env.clone().with_container(container),
-        );
+        let mut env = self.env.clone();
+        if case.id.starts_with("enums/strong_") {
+            env = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+        }
+        if let Some(container) = case.container.as_deref() {
+            env = env.with_container(container);
+        }
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;

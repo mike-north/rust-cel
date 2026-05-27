@@ -1,9 +1,1 @@
 case_id	source	features	probe_status	detail
-enums/strong_proto2/assign_standalone_name	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto2/comparison_false	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto2/comparison_true	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto2/convert_symbol_to_int	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto3/assign_standalone_name	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto3/comparison_false	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto3/comparison_true	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result
-enums/strong_proto3/convert_symbol_to_int	third_party/cel-spec/tests/simple/testdata/enums.textproto	enums	would_pass	matched upstream expected result

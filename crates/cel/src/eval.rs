@@ -18,7 +18,7 @@ use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{Cidr, ErrorSet, Result, UnknownSet, Value};
+use crate::{Cidr, ErrorSet, ProtoEnumSemantics, Result, UnknownSet, Value};
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const NANOS_PER_MILLISECOND: i128 = 1_000_000;
@@ -70,6 +70,7 @@ struct BlockLazyScope {
     states: RefCell<Vec<BlockSlotState>>,
     activation: Activation,
     container: String,
+    proto_enum_semantics: ProtoEnumSemantics,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
 }
 
@@ -87,6 +88,7 @@ impl BlockLazyScope {
             states: RefCell::new(vec![BlockSlotState::Unevaluated; slot_exprs.len()]),
             activation: context.activation.clone(),
             container: context.container.to_owned(),
+            proto_enum_semantics: context.proto_enum_semantics,
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
         });
 
@@ -134,7 +136,12 @@ impl BlockLazyScope {
             let locals = self.locals.borrow();
             eval_outcome(
                 &self.slot_exprs[index],
-                EvalContext::with_locals(&self.activation, &self.container, &locals),
+                EvalContext::with_locals(
+                    &self.activation,
+                    &self.container,
+                    self.proto_enum_semantics,
+                    &locals,
+                ),
             )
         };
 
@@ -229,30 +236,45 @@ pub(crate) fn eval_expr_with_container(
     expr: &Expr,
     activation: &Activation,
     container: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
-    eval_outcome(expr, EvalContext::new(activation, container)).into_result()
+    eval_outcome(
+        expr,
+        EvalContext::new(activation, container, proto_enum_semantics),
+    )
+    .into_result()
 }
 
 pub(crate) fn eval_expr_result_with_container(
     expr: &Expr,
     activation: &Activation,
     container: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
-    eval_outcome(expr, EvalContext::new(activation, container))
+    eval_outcome(
+        expr,
+        EvalContext::new(activation, container, proto_enum_semantics),
+    )
 }
 
 #[derive(Clone, Copy)]
 struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
+    proto_enum_semantics: ProtoEnumSemantics,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
 }
 
 impl<'a> EvalContext<'a> {
-    fn new(activation: &'a Activation, container: &'a str) -> Self {
+    fn new(
+        activation: &'a Activation,
+        container: &'a str,
+        proto_enum_semantics: ProtoEnumSemantics,
+    ) -> Self {
         Self {
             activation,
             container,
+            proto_enum_semantics,
             locals: None,
         }
     }
@@ -260,11 +282,13 @@ impl<'a> EvalContext<'a> {
     fn with_locals(
         activation: &'a Activation,
         container: &'a str,
+        proto_enum_semantics: ProtoEnumSemantics,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
         Self {
             activation,
             container,
+            proto_enum_semantics,
             locals: Some(locals),
         }
     }
@@ -326,11 +350,19 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
         Expr::Select { target, field } => {
             eval_well_known_internal_field_select(target, field, context)
                 .or_else(|| eval_qualified_select(expr, context))
-                .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, context), field))
+                .unwrap_or_else(|| {
+                    eval_select_outcome(
+                        eval_outcome(target, context),
+                        field,
+                        context.proto_enum_semantics,
+                    )
+                })
         }
-        Expr::OptionalSelect { target, field } => {
-            eval_optional_select_outcome(eval_outcome(target, context), field)
-        }
+        Expr::OptionalSelect { target, field } => eval_optional_select_outcome(
+            eval_outcome(target, context),
+            field,
+            context.proto_enum_semantics,
+        ),
         Expr::Call { name, args } => eval_call(name, args, context),
         Expr::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
@@ -680,7 +712,12 @@ fn eval_message(
         match eval_outcome(value_expr, context) {
             EvalResult::Value(value) if optional => match optional_parts(value) {
                 Some(Some(value)) => {
-                    match adapt_conformance_message_field_value(&type_name, field, value) {
+                    match adapt_conformance_message_field_value(
+                        &type_name,
+                        field,
+                        value,
+                        context.proto_enum_semantics,
+                    ) {
                         Ok(value) => evaluated.push((field.clone(), value)),
                         Err(error) => return EvalResult::Error(error),
                     }
@@ -693,7 +730,12 @@ fn eval_message(
                 }
             },
             EvalResult::Value(value) => {
-                match adapt_conformance_message_field_value(&type_name, field, value) {
+                match adapt_conformance_message_field_value(
+                    &type_name,
+                    field,
+                    value,
+                    context.proto_enum_semantics,
+                ) {
                     Ok(value) => evaluated.push((field.clone(), value)),
                     Err(error) => return EvalResult::Error(error),
                 }
@@ -760,6 +802,7 @@ fn adapt_conformance_message_field_value(
     type_name: &str,
     field: &str,
     value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     // Without descriptors, keep protobuf field adaptation scoped to the
     // conformance TestAllTypes messages whose field names are stable fixtures.
@@ -799,10 +842,14 @@ fn adapt_conformance_message_field_value(
             .map(|value| Value::Uint(u64::from(value)))
             .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range")),
         ("single_uint64_wrapper", Value::Uint(value)) => Ok(Value::Uint(value)),
-        ("standalone_enum", value) => adapt_conformance_legacy_enum_value(value),
+        ("standalone_enum", value) => {
+            adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
+        }
         ("repeated_nested_enum", Value::List(values)) => values
             .into_iter()
-            .map(adapt_conformance_legacy_enum_value)
+            .map(|value| {
+                adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
+            })
             .collect::<Result<Vec<_>>>()
             .map(Value::List),
         (_, value) => Ok(value),
@@ -821,6 +868,42 @@ fn adapt_conformance_legacy_enum_value(value: Value) -> Result<Value> {
     i32::try_from(value)
         .map(|value| Value::Int(i64::from(value)))
         .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range"))
+}
+
+fn adapt_conformance_enum_field_value(
+    type_name: &str,
+    field: &str,
+    value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
+    match proto_enum_semantics {
+        ProtoEnumSemantics::LegacyInt => adapt_conformance_legacy_enum_value(value),
+        ProtoEnumSemantics::Strong => {
+            let enum_type = conformance_enum_field_type(type_name, field).ok_or_else(|| {
+                ErrorSet::eval(format!(
+                    "unknown conformance enum field {type_name}.{field}"
+                ))
+            })?;
+            adapt_conformance_strong_enum_value(enum_type, value)
+        }
+    }
+}
+
+fn adapt_conformance_strong_enum_value(enum_type: &str, value: Value) -> Result<Value> {
+    match value {
+        Value::Enum { type_name, value } if type_name == enum_type => {
+            Ok(Value::Enum { type_name, value })
+        }
+        Value::Int(value) => i32::try_from(value)
+            .map(|value| Value::Enum {
+                type_name: enum_type.to_owned(),
+                value,
+            })
+            .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range")),
+        other => Err(no_overload(format!(
+            "conformance enum field requires enum-compatible value, got {other:?}"
+        ))),
+    }
 }
 
 fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
@@ -1485,20 +1568,29 @@ fn eval_optional_index_outcome(target: EvalResult, index: EvalResult) -> EvalRes
     }
 }
 
-fn eval_select(target: Value, field: &str) -> Result<Value> {
+fn eval_select(
+    target: Value,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
-        return eval_optional_select_value(target, field);
+        return eval_optional_select_value(target, field, proto_enum_semantics);
     }
-    eval_strict_select(target, field)
+    eval_strict_select(target, field, proto_enum_semantics)
 }
 
-fn eval_strict_select(target: Value, field: &str) -> Result<Value> {
+fn eval_strict_select(
+    target: Value,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
     match target {
         Value::Bool(_)
         | Value::Int(_)
         | Value::Uint(_)
         | Value::Double(_)
         | Value::String(_)
+        | Value::Enum { .. }
         | Value::Bytes(_)
             if field == "value" =>
         {
@@ -1517,10 +1609,22 @@ fn eval_strict_select(target: Value, field: &str) -> Result<Value> {
                 .into_iter()
                 .find_map(|(key, value)| (key == field).then_some(value))
                 .or_else(|| unset_wrapper_field_value(&type_name, field))
-                .or_else(|| proto2_conformance_default_field_value(&type_name, field))
-                .or_else(|| proto3_conformance_default_field_value(&type_name, field))
+                .or_else(|| {
+                    proto2_conformance_default_field_value(
+                        &type_name,
+                        field,
+                        proto_enum_semantics,
+                    )
+                })
+                .or_else(|| {
+                    proto3_conformance_default_field_value(
+                        &type_name,
+                        field,
+                        proto_enum_semantics,
+                    )
+                })
                 .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?;
-            adapt_selected_conformance_field(&type_name, field, value)
+            adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -1536,13 +1640,17 @@ fn eval_strict_select(target: Value, field: &str) -> Result<Value> {
     }
 }
 
-fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
+fn eval_optional_select_value(
+    target: Value,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
     // Optional selection powers both `.?field` and optional chaining through
     // present optionals: missing map/object fields become optional.none(),
     // while scalar field access remains an evaluation error.
     match target {
         Value::Optional(target) => match target {
-            Some(target) => eval_optional_select_value(*target, field),
+            Some(target) => eval_optional_select_value(*target, field, proto_enum_semantics),
             None => Ok(optional_none()),
         },
         Value::Map(entries) => Ok(entries
@@ -1558,7 +1666,8 @@ fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
             else {
                 return Ok(optional_none());
             };
-            adapt_selected_conformance_field(&type_name, field, value).map(optional_some)
+            adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
+                .map(optional_some)
         }
         Value::Null
         | Value::Bool(_)
@@ -1567,6 +1676,7 @@ fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
         | Value::Double(_)
         | Value::String(_)
         | Value::Bytes(_)
+        | Value::Enum { .. }
         | Value::Timestamp { .. }
         | Value::Duration { .. }
         | Value::Ip(_)
@@ -1576,9 +1686,19 @@ fn eval_optional_select_value(target: Value, field: &str) -> Result<Value> {
     }
 }
 
-fn adapt_selected_conformance_field(type_name: &str, field: &str, value: Value) -> Result<Value> {
+fn adapt_selected_conformance_field(
+    type_name: &str,
+    field: &str,
+    value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
     if is_conformance_test_all_types(type_name) && field == "single_any" {
         return adapt_google_protobuf_any_object(value);
+    }
+    if conformance_enum_field_type(type_name, field).is_some()
+        && proto_enum_semantics == ProtoEnumSemantics::Strong
+    {
+        return adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics);
     }
     Ok(value)
 }
@@ -1607,7 +1727,11 @@ fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
     Some(Value::Null)
 }
 
-fn proto2_conformance_default_field_value(type_name: &str, field: &str) -> Option<Value> {
+fn proto2_conformance_default_field_value(
+    type_name: &str,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Option<Value> {
     // The dynamic WKT fixtures treat absent proto2 JSON well-known fields on
     // TestAllTypes like their empty JSON forms. This is scoped until real
     // descriptor-backed presence and default semantics are implemented.
@@ -1619,13 +1743,21 @@ fn proto2_conformance_default_field_value(type_name: &str, field: &str) -> Optio
         "single_struct" => Some(Value::Map(Vec::new())),
         "single_value" => Some(Value::Null),
         "map_string_string" => Some(Value::Map(Vec::new())),
-        "standalone_enum" => Some(Value::Int(0)),
+        "standalone_enum" => Some(conformance_enum_value_for_semantics(
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum",
+            0,
+            proto_enum_semantics,
+        )),
         "repeated_nested_enum" => Some(Value::List(Vec::new())),
         _ => None,
     }
 }
 
-fn proto3_conformance_default_field_value(type_name: &str, field: &str) -> Option<Value> {
+fn proto3_conformance_default_field_value(
+    type_name: &str,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Option<Value> {
     // Descriptor-free message literals do not have general reflection yet, but
     // the parser/proto3 empty-field fixtures need proto3 defaults for the
     // conformance messages. Keep these defaults scoped to those generated test
@@ -1642,7 +1774,9 @@ fn proto3_conformance_default_field_value(type_name: &str, field: &str) -> Optio
             }),
             _ => None,
         },
-        "cel.expr.conformance.proto3.TestAllTypes" => proto3_test_all_types_default(field),
+        "cel.expr.conformance.proto3.TestAllTypes" => {
+            proto3_test_all_types_default(field, proto_enum_semantics)
+        }
         "cel.expr.conformance.proto3.TestAllTypes.NestedMessage" => match field {
             "bb" => Some(Value::Int(0)),
             _ => None,
@@ -1651,7 +1785,10 @@ fn proto3_conformance_default_field_value(type_name: &str, field: &str) -> Optio
     }
 }
 
-fn proto3_test_all_types_default(field: &str) -> Option<Value> {
+fn proto3_test_all_types_default(
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Option<Value> {
     match field {
         "single_int32" | "single_int64" | "single_sint32" | "single_sint64" | "single_sfixed32"
         | "single_sfixed64" => Some(Value::Int(0)),
@@ -1663,7 +1800,11 @@ fn proto3_test_all_types_default(field: &str) -> Option<Value> {
         "single_string" => Some(Value::String(String::new())),
         "single_bytes" => Some(Value::Bytes(Vec::new())),
         "single_value" | "null_value" => Some(Value::Null),
-        "standalone_enum" => Some(Value::Int(0)),
+        "standalone_enum" => Some(conformance_enum_value_for_semantics(
+            "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            0,
+            proto_enum_semantics,
+        )),
         "single_struct" => Some(Value::Map(Vec::new())),
         "list_value" => Some(Value::List(Vec::new())),
         "single_nested_message" => Some(Value::Object {
@@ -1696,17 +1837,27 @@ fn proto3_test_all_types_default(field: &str) -> Option<Value> {
     }
 }
 
-fn eval_select_outcome(target: EvalResult, field: &str) -> EvalResult {
+fn eval_select_outcome(
+    target: EvalResult,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> EvalResult {
     match target {
-        EvalResult::Value(target) => eval_select(target, field).into(),
+        EvalResult::Value(target) => eval_select(target, field, proto_enum_semantics).into(),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
 }
 
-fn eval_optional_select_outcome(target: EvalResult, field: &str) -> EvalResult {
+fn eval_optional_select_outcome(
+    target: EvalResult,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> EvalResult {
     match target {
-        EvalResult::Value(target) => eval_optional_select_value(target, field).into(),
+        EvalResult::Value(target) => {
+            eval_optional_select_value(target, field, proto_enum_semantics).into()
+        }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -1718,7 +1869,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         if let Some(binding) = context.local_binding(&path[0]) {
             let mut outcome = binding_outcome(binding);
             for field in &path[1..] {
-                outcome = eval_select_outcome(outcome, field);
+                outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
             }
             return Some(outcome);
         }
@@ -1732,7 +1883,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         };
         let mut outcome = binding_outcome(binding);
         for field in &path[prefix_len..] {
-            outcome = eval_select_outcome(outcome, field);
+            outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
         }
         return Some(outcome);
     }
@@ -1744,7 +1895,9 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
     } else {
         context.container
     };
-    if let Some(value) = enum_constant_denotation(&path.join("."), container) {
+    if let Some(value) =
+        enum_constant_denotation(&path.join("."), container, context.proto_enum_semantics)
+    {
         return Some(EvalResult::Value(value));
     }
     None
@@ -1803,6 +1956,10 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match name {
+        name if conformance_enum_type_name(name, context.container).is_some() => {
+            eval_conformance_enum_constructor(name, args, context)
+                .expect("enum type checked before constructor dispatch")
+        }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
         "base64.decode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_decode)
@@ -1874,6 +2031,15 @@ fn eval_qualified_extension_call(
     let mut path = select_path(target)?;
     path.push(name.to_owned());
     let qualified_name = path.join(".");
+    let container = if select_path_starts_absolute(target) {
+        ""
+    } else {
+        context.container
+    };
+
+    if conformance_enum_type_name(&qualified_name, container).is_some() {
+        return eval_conformance_enum_constructor(&qualified_name, args, context);
+    }
 
     // CEL extension libraries use dotted function names such as
     // `base64.encode`. The current AST models dotted calls as receiver calls,
@@ -1901,6 +2067,44 @@ fn is_supported_qualified_function(name: &str) -> bool {
     ) || is_supported_math_function(name)
 }
 
+fn eval_conformance_enum_constructor(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> Option<EvalResult> {
+    let enum_type = conformance_enum_type_name(name, context.container)?;
+    Some(
+        eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
+            construct_conformance_enum_value(&enum_type, value, context.proto_enum_semantics)
+        }),
+    )
+}
+
+fn construct_conformance_enum_value(
+    enum_type: &str,
+    value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Result<Value> {
+    match value {
+        Value::Int(value) => i32::try_from(value)
+            .map(|value| {
+                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+            })
+            .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
+        Value::String(label) => conformance_enum_number_by_label(enum_type, &label)
+            .map(|value| {
+                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+            })
+            .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}"))),
+        Value::Enum { type_name, value } if type_name == enum_type => Ok(
+            conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
+        ),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to enum {enum_type}"
+        ))),
+    }
+}
+
 fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let [Expr::List(slots), body] = args else {
         return EvalResult::Error(ErrorSet::eval(
@@ -1915,7 +2119,12 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let locals = scope.locals.borrow();
     eval_outcome(
         body,
-        EvalContext::with_locals(context.activation, context.container, &locals),
+        EvalContext::with_locals(
+            context.activation,
+            context.container,
+            context.proto_enum_semantics,
+            &locals,
+        ),
     )
 }
 
@@ -1941,7 +2150,12 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     locals.insert(name.to_owned(), binding);
     eval_outcome(
         body,
-        EvalContext::with_locals(context.activation, context.container, &locals),
+        EvalContext::with_locals(
+            context.activation,
+            context.container,
+            context.proto_enum_semantics,
+            &locals,
+        ),
     )
 }
 
@@ -2087,20 +2301,28 @@ fn type_denotation(name: &str) -> Option<Value> {
     .then(|| Value::Type(name.to_owned()))
 }
 
-fn enum_constant_denotation(name: &str, container: &str) -> Option<Value> {
+fn enum_constant_denotation(
+    name: &str,
+    container: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Option<Value> {
     for candidate in namespace_candidates(container, name) {
-        if let Some(value) = conformance_enum_constant_denotation(&candidate) {
-            return Some(value);
+        if let Some((type_name, value)) = conformance_enum_constant_denotation(&candidate) {
+            return Some(conformance_enum_value_for_semantics(
+                &type_name,
+                value,
+                proto_enum_semantics,
+            ));
         }
     }
     None
 }
 
-fn conformance_enum_constant_denotation(name: &str) -> Option<Value> {
-    // This is a fixture-scoped bridge for cel-spec legacy enum conformance.
-    // Both proto2 and proto3 TestAllTypes define the same names and numeric
-    // values; strong enum values are intentionally deferred to a later
-    // descriptor-backed value-model slice.
+fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
+    // This is a fixture-scoped bridge for cel-spec enum conformance. Both
+    // proto2 and proto3 TestAllTypes define the same names and numeric values;
+    // the environment chooses whether those constants appear as legacy CEL
+    // ints or strong enum-typed values.
     let (enum_name, constant) = name.rsplit_once('.')?;
     let value = match (enum_name, constant) {
         (
@@ -2132,7 +2354,84 @@ fn conformance_enum_constant_denotation(name: &str) -> Option<Value> {
         ) => 2,
         _ => return None,
     };
-    Some(Value::Int(value))
+    Some((enum_name.to_owned(), value))
+}
+
+fn conformance_enum_type_name(name: &str, container: &str) -> Option<String> {
+    namespace_candidates(container, name)
+        .into_iter()
+        .find(|candidate| is_conformance_enum_type(candidate))
+}
+
+fn is_conformance_enum_type(name: &str) -> bool {
+    matches!(
+        name,
+        "cel.expr.conformance.proto2.GlobalEnum"
+            | "cel.expr.conformance.proto3.GlobalEnum"
+            | "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum"
+    )
+}
+
+fn conformance_enum_field_type(type_name: &str, field: &str) -> Option<&'static str> {
+    match (type_name, field) {
+        (
+            "cel.expr.conformance.proto2.TestAllTypes",
+            "standalone_enum" | "repeated_nested_enum",
+        ) => Some("cel.expr.conformance.proto2.TestAllTypes.NestedEnum"),
+        (
+            "cel.expr.conformance.proto3.TestAllTypes",
+            "standalone_enum" | "repeated_nested_enum",
+        ) => Some("cel.expr.conformance.proto3.TestAllTypes.NestedEnum"),
+        _ => None,
+    }
+}
+
+fn conformance_enum_value_for_semantics(
+    type_name: &str,
+    value: i32,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> Value {
+    match proto_enum_semantics {
+        ProtoEnumSemantics::LegacyInt => Value::Int(i64::from(value)),
+        ProtoEnumSemantics::Strong => Value::Enum {
+            type_name: type_name.to_owned(),
+            value,
+        },
+    }
+}
+
+fn conformance_enum_number_by_label(enum_type: &str, label: &str) -> Option<i32> {
+    match (enum_type, label) {
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GOO",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "FOO",
+        ) => Some(0),
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GAR",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAR",
+        ) => Some(1),
+        (
+            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
+            "GAZ",
+        )
+        | (
+            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
+            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
+            "BAZ",
+        ) => Some(2),
+        _ => None,
+    }
 }
 
 fn eval_optional_none(args: &[Expr]) -> EvalResult {
@@ -2173,6 +2472,7 @@ fn is_zero_value(value: &Value) -> bool {
         Value::Double(value) => *value == 0.0,
         Value::String(value) => value.is_empty(),
         Value::Bytes(value) => value.is_empty(),
+        Value::Enum { value, .. } => *value == 0,
         Value::List(values) => values.is_empty(),
         Value::Map(entries) => entries.is_empty(),
         Value::Object { fields, .. } => fields.is_empty(),
@@ -2195,12 +2495,18 @@ fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
 fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     match expr {
         Expr::Select { target, field } => match eval_outcome(target, context) {
-            EvalResult::Value(target) => presence_for_field(target, field),
+            EvalResult::Value(target) => {
+                presence_for_field(target, field, context.proto_enum_semantics)
+            }
             EvalResult::Error(error) => EvalResult::Error(error),
             EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
         Expr::OptionalSelect { target, field } => {
-            match eval_optional_select_outcome(eval_outcome(target, context), field) {
+            match eval_optional_select_outcome(
+                eval_outcome(target, context),
+                field,
+                context.proto_enum_semantics,
+            ) {
                 EvalResult::Value(Value::Optional(value)) => {
                     EvalResult::Value(Value::Bool(value.is_some()))
                 }
@@ -2215,7 +2521,11 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-fn presence_for_field(target: Value, field: &str) -> EvalResult {
+fn presence_for_field(
+    target: Value,
+    field: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> EvalResult {
     match target {
         Value::Map(entries) => EvalResult::Value(Value::Bool(
             entries
@@ -2232,13 +2542,15 @@ fn presence_for_field(target: Value, field: &str) -> EvalResult {
             }
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
-        Value::Optional(Some(target)) => match eval_optional_select_value(*target, field) {
-            Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
-            Ok(value) => EvalResult::Error(no_overload(format!(
-                "optional field selection produced non-optional value {value:?}"
-            ))),
-            Err(error) => EvalResult::Error(error),
-        },
+        Value::Optional(Some(target)) => {
+            match eval_optional_select_value(*target, field, proto_enum_semantics) {
+                Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
+                Ok(value) => EvalResult::Error(no_overload(format!(
+                    "optional field selection produced non-optional value {value:?}"
+                ))),
+                Err(error) => EvalResult::Error(error),
+            }
+        }
         other => EvalResult::Error(no_overload(format!(
             "has() requires map field selection, got {other:?}"
         ))),
@@ -2459,7 +2771,12 @@ fn eval_optional_map(
     let locals = merged_locals(context, &[(name.clone(), *value)]);
     match eval_outcome(
         &args[1],
-        EvalContext::with_locals(context.activation, context.container, &locals),
+        EvalContext::with_locals(
+            context.activation,
+            context.container,
+            context.proto_enum_semantics,
+            &locals,
+        ),
     ) {
         EvalResult::Value(value) => match kind {
             OptionalMapKind::Map => EvalResult::Value(optional_some(value)),
@@ -2936,7 +3253,12 @@ fn eval_bool_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_bool_expr(
         expr,
-        EvalContext::with_locals(context.activation, context.container, &locals),
+        EvalContext::with_locals(
+            context.activation,
+            context.container,
+            context.proto_enum_semantics,
+            &locals,
+        ),
     )
 }
 
@@ -2948,7 +3270,12 @@ fn eval_outcome_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_outcome(
         expr,
-        EvalContext::with_locals(context.activation, context.container, &locals),
+        EvalContext::with_locals(
+            context.activation,
+            context.container,
+            context.proto_enum_semantics,
+            &locals,
+        ),
     )
 }
 
@@ -3610,6 +3937,7 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
         Value::Type(value) => Ok(value.clone()),
         Value::List(values) => format_cel_list(values),
         Value::Map(entries) => format_cel_map(entries),
+        Value::Enum { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Object { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Optional(None) => Ok("optional.none()".to_owned()),
         Value::Optional(Some(value)) => {
@@ -3777,6 +4105,7 @@ fn cel_format_type_name(value: &Value) -> String {
         Value::Double(_) => "double".to_owned(),
         Value::String(_) => "string".to_owned(),
         Value::Bytes(_) => "bytes".to_owned(),
+        Value::Enum { type_name, .. } => type_name.clone(),
         Value::List(_) => "list".to_owned(),
         Value::Map(_) => "map".to_owned(),
         Value::Timestamp { .. } => "google.protobuf.Timestamp".to_owned(),
@@ -4111,6 +4440,7 @@ fn numeric_ordering_or_same_type(left: &Value, right: &Value) -> Option<std::cmp
 fn eval_int_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Int(value) => Ok(Value::Int(value)),
+        Value::Enum { value, .. } => Ok(Value::Int(i64::from(value))),
         Value::Uint(value) => i64::try_from(value)
             .map(Value::Int)
             .map_err(|_| ErrorSet::eval("range error: uint value does not fit int")),
@@ -4891,6 +5221,7 @@ fn eval_type_reflect(value: Value) -> Result<Value> {
         Value::Double(_) => "double",
         Value::String(_) => "string",
         Value::Bytes(_) => "bytes",
+        Value::Enum { type_name, .. } => return Ok(Value::Type(type_name)),
         Value::Timestamp { .. } => "google.protobuf.Timestamp",
         Value::Duration { .. } => "google.protobuf.Duration",
         Value::Ip(_) => "net.IP",

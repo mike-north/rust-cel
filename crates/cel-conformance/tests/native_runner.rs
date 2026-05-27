@@ -28,10 +28,14 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2251
+        2296
     );
 
     for case_id in [
+        "enums/strong_proto2/literal_global",
+        "enums/strong_proto2/convert_string",
+        "enums/strong_proto3/select_neg",
+        "enums/strong_proto3/convert_unnamed_to_int",
         "block_ext/basic/adjacent_macros",
         "block_ext/basic/call",
         "block_ext/basic/inclusion_list",

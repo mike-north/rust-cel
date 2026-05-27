@@ -32,6 +32,17 @@ pub enum Value {
     String(String),
     /// CEL bytes value.
     Bytes(Vec<u8>),
+    /// CEL protobuf enum value with its fully-qualified enum type name.
+    ///
+    /// This is used when an environment opts into strong protobuf enum
+    /// semantics. The legacy CEL conformance mode represents the same
+    /// protobuf enum constants as `Int` values instead.
+    Enum {
+        /// Fully-qualified protobuf enum type name.
+        type_name: String,
+        /// Numeric enum value, constrained by protobuf's int32 enum domain.
+        value: i32,
+    },
     /// CEL timestamp value, stored in protobuf `Timestamp` shape.
     ///
     /// `seconds` is the UTC Unix epoch offset and `nanos` is the non-negative
@@ -118,6 +129,16 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         }
         (Value::String(left), Value::String(right)) => left == right,
         (Value::Bytes(left), Value::Bytes(right)) => left == right,
+        (
+            Value::Enum {
+                type_name: left_type,
+                value: left_value,
+            },
+            Value::Enum {
+                type_name: right_type,
+                value: right_value,
+            },
+        ) => left_type == right_type && left_value == right_value,
         (
             Value::Timestamp {
                 seconds: left_seconds,

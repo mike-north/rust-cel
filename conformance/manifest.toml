@@ -5882,268 +5882,268 @@ reason = "Covered by descriptor-free legacy enum-as-int conformance support for 
 [[case]]
 id = "enums/strong_proto2/literal_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/literal_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/literal_zero"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/comparison_true"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/comparison_false"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/type_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/type_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/select_default"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/field_type"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/assign_standalone_name"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/assign_standalone_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_symbol_to_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_unnamed_to_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_int_inrange"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_int_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_int_too_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_int_too_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_string"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto2/convert_string_bad"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/literal_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/literal_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/literal_zero"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/comparison_true"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/comparison_false"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/type_global"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/type_nested"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/select_default"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/select"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/select_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/select_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/field_type"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/assign_standalone_name"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/assign_standalone_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/assign_standalone_int_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/assign_standalone_int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_symbol_to_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_unnamed_to_int"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_unnamed_to_int_select"
@@ -6155,51 +6155,51 @@ reason = "Covered by the descriptor-free object expected-value and message-liter
 [[case]]
 id = "enums/strong_proto3/convert_int_inrange"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_int_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_int_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_int_too_big"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_int_too_neg"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_string"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "enums/strong_proto3/convert_string_bad"
 source = "third_party/cel-spec/tests/simple/testdata/enums.textproto"
-status = "unsupported"
+status = "pass"
 features = ["enums"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by typed strong protobuf enum semantics for enum constants, type reflection, TestAllTypes enum defaults, enum field literals/selections, enum constructors, int conversions, and int32 range/invalid-name errors."
 
 [[case]]
 id = "fields/map_fields/map_key_int64"

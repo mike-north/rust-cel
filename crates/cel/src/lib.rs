@@ -108,6 +108,7 @@ pub enum CelErrorKind {
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     container: String,
+    proto_enum_semantics: ProtoEnumSemantics,
 }
 
 impl EnvBuilder {
@@ -129,13 +130,35 @@ impl EnvBuilder {
         self
     }
 
+    /// Selects how protobuf enum constants are represented at runtime.
+    ///
+    /// CEL's historical conformance suites include both legacy int-valued
+    /// protobuf enums and strong enum-typed values. The default preserves
+    /// legacy int behavior; conformance runners can opt into strong enum values
+    /// for the CEL spec sections that require distinct enum types.
+    pub fn with_proto_enum_semantics(mut self, semantics: ProtoEnumSemantics) -> Self {
+        self.proto_enum_semantics = semantics;
+        self
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         Env {
             variables: self.variables,
             container: self.container,
+            proto_enum_semantics: self.proto_enum_semantics,
         }
     }
+}
+
+/// Runtime representation mode for protobuf enum constants.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub enum ProtoEnumSemantics {
+    /// Represent protobuf enum values as CEL ints.
+    #[default]
+    LegacyInt,
+    /// Represent protobuf enum values as distinct enum-typed CEL values.
+    Strong,
 }
 
 /// CEL parsing, checking, and program-construction context.
@@ -143,6 +166,7 @@ impl EnvBuilder {
 pub struct Env {
     variables: BTreeMap<String, Type>,
     container: String,
+    proto_enum_semantics: ProtoEnumSemantics,
 }
 
 impl Env {
@@ -168,6 +192,7 @@ impl Env {
             parsed: ast,
             output_type: Type::Dyn,
             container: self.container.clone(),
+            proto_enum_semantics: self.proto_enum_semantics,
         })
     }
 
@@ -182,6 +207,13 @@ impl Env {
     /// identifiers relative to `container`.
     pub fn with_container(mut self, container: impl Into<String>) -> Self {
         self.container = container.into();
+        self
+    }
+
+    /// Returns a copy of this environment with protobuf enum runtime
+    /// representation changed.
+    pub fn with_proto_enum_semantics(mut self, semantics: ProtoEnumSemantics) -> Self {
+        self.proto_enum_semantics = semantics;
         self
     }
 }
@@ -212,6 +244,7 @@ pub struct CheckedAst {
     parsed: ParsedAst,
     output_type: Type,
     container: String,
+    proto_enum_semantics: ProtoEnumSemantics,
 }
 
 impl CheckedAst {
@@ -229,6 +262,11 @@ impl CheckedAst {
     pub fn container(&self) -> &str {
         &self.container
     }
+
+    /// Returns the protobuf enum runtime representation captured at check time.
+    pub fn proto_enum_semantics(&self) -> ProtoEnumSemantics {
+        self.proto_enum_semantics
+    }
 }
 
 /// Executable CEL program.
@@ -240,7 +278,12 @@ pub struct Program {
 impl Program {
     /// Evaluates the program with the supplied activation.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
-        eval::eval_expr_with_container(&self.ast.parsed.expr, activation, self.ast.container())
+        eval::eval_expr_with_container(
+            &self.ast.parsed.expr,
+            activation,
+            self.ast.container(),
+            self.ast.proto_enum_semantics(),
+        )
     }
 
     /// Evaluates the program and preserves CEL value, error, and unknown
@@ -250,6 +293,7 @@ impl Program {
             &self.ast.parsed.expr,
             activation,
             self.ast.container(),
+            self.ast.proto_enum_semantics(),
         )
     }
 }
