@@ -5,6 +5,9 @@ use std::path::{Path, PathBuf};
 use cel::{
     Activation, Env, FunctionDecl, FunctionOverload, ProtoEnumSemantics, Type, UnknownSet, Value,
 };
+use protobuf::descriptor::{
+    field_descriptor_proto, DescriptorProto, FieldDescriptorProto, FileDescriptorSet,
+};
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
@@ -427,8 +430,8 @@ fn suite_env_metadata(
     };
 
     let mut type_env = type_env_from_proto(&env.declarations);
-    add_suite_context_variable_metadata(env, &mut type_env);
-    add_suite_env_unsupported_features(env, &mut type_env);
+    let message_type_extension_consumed = add_suite_context_variable_metadata(env, &mut type_env);
+    add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.unsupported.sort();
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
@@ -437,24 +440,160 @@ fn suite_env_metadata(
     (non_empty(env.container.clone()), type_env, has_type_env)
 }
 
-fn add_suite_context_variable_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+fn add_suite_context_variable_metadata(
+    env: &pb::env_config::Environment,
+    type_env: &mut TypeEnv,
+) -> bool {
     let Some(context_variable) = env.context_variable.as_ref() else {
-        return;
+        return false;
     };
 
     if !env.declarations.is_empty() {
         type_env
             .unsupported
             .push("env.context_variable.with_declarations".to_owned());
-        return;
+        return false;
+    }
+
+    if let Some(message_type_extension) = env.message_type_extension.as_ref() {
+        if let Some(fields) = suite_context_variable_fields_from_descriptor_set(
+            &context_variable.type_name,
+            message_type_extension,
+        ) {
+            type_env.variables.extend(fields);
+            return true;
+        }
     }
 
     match suite_context_variable_fields(&context_variable.type_name) {
-        Some(fields) => type_env.variables.extend(fields),
+        Some(fields) => {
+            type_env.variables.extend(fields);
+        }
         None => type_env.unsupported.push(format!(
             "env.context_variable: unsupported type {}",
             context_variable.type_name
         )),
+    }
+    false
+}
+
+fn suite_context_variable_fields_from_descriptor_set(
+    type_name: &str,
+    descriptor_set: &FileDescriptorSet,
+) -> Option<BTreeMap<String, Type>> {
+    // TestSuite environments may carry runtime descriptors for message types
+    // that are not part of the pinned conformance protos. The importer only
+    // needs top-level context fields here, so it walks the descriptor set
+    // directly and leaves full descriptor-pool resolution to the protobuf slice.
+    let target_name = type_name.trim_start_matches('.');
+    for file in &descriptor_set.file {
+        for message in &file.message_type {
+            if let Some(fields) =
+                descriptor_message_context_fields(target_name, file.package(), "", message)
+            {
+                return Some(fields);
+            }
+        }
+    }
+    None
+}
+
+fn descriptor_message_context_fields(
+    target_name: &str,
+    package_name: &str,
+    parent_name: &str,
+    message: &DescriptorProto,
+) -> Option<BTreeMap<String, Type>> {
+    let full_name = descriptor_message_full_name(package_name, parent_name, message.name());
+    if full_name == target_name {
+        return message
+            .field
+            .iter()
+            .map(|field| {
+                Some((
+                    field.name().to_owned(),
+                    descriptor_field_cel_type(field, &full_name)?,
+                ))
+            })
+            .collect();
+    }
+
+    for nested in &message.nested_type {
+        if let Some(fields) =
+            descriptor_message_context_fields(target_name, package_name, &full_name, nested)
+        {
+            return Some(fields);
+        }
+    }
+    None
+}
+
+fn descriptor_message_full_name(
+    package_name: &str,
+    parent_name: &str,
+    message_name: &str,
+) -> String {
+    if parent_name.is_empty() {
+        if package_name.is_empty() {
+            message_name.to_owned()
+        } else {
+            format!("{package_name}.{message_name}")
+        }
+    } else {
+        format!("{parent_name}.{message_name}")
+    }
+}
+
+fn descriptor_field_cel_type(field: &FieldDescriptorProto, scope_name: &str) -> Option<Type> {
+    let field_type = field.type_.as_ref()?.enum_value_or_default();
+    let scalar_type = match field_type {
+        field_descriptor_proto::Type::TYPE_DOUBLE | field_descriptor_proto::Type::TYPE_FLOAT => {
+            Type::Double
+        }
+        field_descriptor_proto::Type::TYPE_INT64
+        | field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_SFIXED64
+        | field_descriptor_proto::Type::TYPE_SFIXED32
+        | field_descriptor_proto::Type::TYPE_SINT64
+        | field_descriptor_proto::Type::TYPE_SINT32 => Type::Int,
+        field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_FIXED64
+        | field_descriptor_proto::Type::TYPE_FIXED32 => Type::Uint,
+        field_descriptor_proto::Type::TYPE_BOOL => Type::Bool,
+        field_descriptor_proto::Type::TYPE_STRING => Type::String,
+        field_descriptor_proto::Type::TYPE_BYTES => Type::Bytes,
+        field_descriptor_proto::Type::TYPE_ENUM => Type::Int,
+        field_descriptor_proto::Type::TYPE_MESSAGE => {
+            Type::Message(descriptor_field_type_name(field.type_name(), scope_name)?)
+        }
+        field_descriptor_proto::Type::TYPE_GROUP => return None,
+    };
+
+    if matches!(
+        field
+            .label
+            .as_ref()
+            .map(|label| label.enum_value_or_default()),
+        Some(field_descriptor_proto::Label::LABEL_REPEATED)
+    ) {
+        Some(Type::List(Box::new(scalar_type)))
+    } else {
+        Some(scalar_type)
+    }
+}
+
+fn descriptor_field_type_name(type_name: &str, scope_name: &str) -> Option<String> {
+    if type_name.is_empty() {
+        None
+    } else if type_name.starts_with('.') {
+        Some(type_name.trim_start_matches('.').to_owned())
+    } else {
+        // DescriptorProto type names are commonly fully-qualified with a
+        // leading dot, but relative nested names are valid. Resolve the simple
+        // fixture form against the containing message scope until a full
+        // descriptor pool implements protobuf's complete C++ scoping rules.
+        Some(format!("{scope_name}.{type_name}"))
     }
 }
 
@@ -699,12 +838,17 @@ fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
     }
 }
 
-fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+fn add_suite_env_unsupported_features(
+    env: &pb::env_config::Environment,
+    type_env: &mut TypeEnv,
+    message_type_extension_consumed: bool,
+) {
     // Suite environments can describe imports, extension libraries, validator
     // hooks, descriptor sets, and feature toggles. The current native runner
-    // can only consume declarations, scoped context-variable metadata, and
-    // container metadata, so every other present feature is surfaced as a
-    // precise fail-closed checker reason.
+    // can only consume declarations, scoped context-variable metadata,
+    // context-variable descriptor fields, and container metadata, so every
+    // other present feature is surfaced as a precise fail-closed checker
+    // reason.
     if !env.imports.is_empty() {
         type_env.unsupported.push("env.imports".to_owned());
     }
@@ -725,7 +869,7 @@ fn add_suite_env_unsupported_features(env: &pb::env_config::Environment, type_en
             .unsupported
             .push("env.disable_standard_cel_declarations".to_owned());
     }
-    if env.message_type_extension.as_ref().is_some() {
+    if env.message_type_extension.as_ref().is_some() && !message_type_extension_consumed {
         type_env
             .unsupported
             .push("env.message_type_extension".to_owned());
@@ -3625,6 +3769,58 @@ sections {
     }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "context_variable_uses_message_type_extension"
+    expr: "score + count"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+            field {
+              name: "labels"
+              number: 3
+              label: LABEL_REPEATED
+              type: TYPE_STRING
+            }
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 4
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
 }
 "#,
         )
@@ -3636,7 +3832,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 12);
+        assert_eq!(file.sections[0].tests.len(), 13);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3752,6 +3948,33 @@ sections {
             mixed_context_variable.type_env.unsupported,
             vec!["env.context_variable.with_declarations".to_owned()]
         );
+
+        let descriptor_context_variable = &file.sections[0].tests[12];
+        assert!(descriptor_context_variable.check_only);
+        assert_eq!(
+            descriptor_context_variable.type_env.variables.get("score"),
+            Some(&Type::Int)
+        );
+        assert_eq!(
+            descriptor_context_variable.type_env.variables.get("count"),
+            Some(&Type::Int)
+        );
+        assert_eq!(
+            descriptor_context_variable.type_env.variables.get("labels"),
+            Some(&Type::List(Box::new(Type::String)))
+        );
+        assert_eq!(
+            descriptor_context_variable.type_env.variables.get("nested"),
+            Some(&Type::Message("example.Context.Nested".to_owned()))
+        );
+        assert!(
+            descriptor_context_variable.type_env.unsupported.is_empty(),
+            "message_type_extension descriptors should provide context_variable field metadata"
+        );
+        assert!(matches!(
+            &descriptor_context_variable.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "int"
+        ));
 
         let _ = std::fs::remove_dir_all(root);
     }

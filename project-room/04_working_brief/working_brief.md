@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3213 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 2468 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus fourteen mined suite-format cases: ten optional-extension cases, one result-expression fixture-semantics case, one context-expression input-context case, one context-message input-context case, and one context-variable checker case.
+- Current `rust-cel` audit is clean: 2469 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus fifteen mined suite-format cases: ten optional-extension cases, one result-expression fixture-semantics case, one context-expression input-context case, one context-message input-context case, and two context-variable checker cases, including one descriptor-backed `message_type_extension` case.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest
@@ -48,15 +48,16 @@ This is not the final roadmap. It is the room-preparation brief for review.
   expressions, deterministic `context_expr` input contexts that evaluate to
   messages, deterministic `context_message` input contexts backed by decoded
   `Any` messages, scoped `context_variable` checker metadata for conformance
-  `TestAllTypes`, environment declarations, containers, result values, eval
-  errors, unknowns, and check-only deduced types. Advanced environment options
-  remain unsupported/fail-closed. Mined suite cases are now part of the
+  `TestAllTypes`, descriptor-backed `message_type_extension` field metadata
+  for simple context variables, environment declarations, containers, result
+  values, eval errors, unknowns, and check-only deduced types. Advanced
+  environment options remain unsupported/fail-closed. Mined suite cases are now part of the
   manifest audit and are checked for duplicate canonical behavior against
   existing cases.
 - Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, parser-expanded standard receiver comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, optional-library v2 list `first`/`last`/`unwrap` helpers, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, representative proto2/proto3 scalar, repeated, map, wrapper, well-known, enum, and nested-message fields, descriptor-free conformance enum constants, indexing, `type()` conversion and CEL type-denotation output as `type<T>`, string receiver predicates, network `net.IP`/`net.CIDR` constructors and receiver results, optional receiver result typing for `hasValue`, `value`, `or`, `orValue`, `optMap`, `optFlatMap`, `first`, `last`, `optional.unwrap`, and `unwrapOpt`, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident and function declarations, declared-function overload result instantiation, receiver map element typing, list-add element propagation, scoped nested-message field metadata, wrapper promotion/null assignability, and legacy nullable message/well-known type unification; it still lacks complete checked-AST output and descriptor-backed checking.
 - The compatibility bridge has started with a source-backed in-process
   `NativeConformanceService` over the generated `ParseRequest`,
-  `CheckRequest`, and `EvalRequest` protobufs. It now exercises all 2468
+  `CheckRequest`, and `EvalRequest` protobufs. It now exercises all 2469
   loaded corpus cases through upstream-shaped messages,
   including supported service `type_env` identifier/function declarations,
   typed-result comparison, the plumbing synthetic error result, CEL optional

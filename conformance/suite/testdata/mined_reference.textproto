@@ -153,4 +153,57 @@ sections {
     output { result_value { int64_value: 13 } }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "context_variable_uses_message_type_extension"
+    description: "env_config.proto allows message_type_extension descriptors to define context_variable field metadata for checker-only suite cases."
+    expr: "score + count"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+            field {
+              name: "labels"
+              number: 3
+              label: LABEL_REPEATED
+              type: TYPE_STRING
+            }
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 4
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
 }
