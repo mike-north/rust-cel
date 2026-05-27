@@ -190,6 +190,7 @@ impl FunctionOverload {
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
+    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -209,6 +210,22 @@ impl EnvBuilder {
     /// Adds a function declaration to the environment under construction.
     pub fn with_function(mut self, name: impl Into<String>, decl: FunctionDecl) -> Self {
         self.functions.insert(name.into(), decl);
+        self
+    }
+
+    /// Adds descriptor-derived field types for a protobuf message.
+    ///
+    /// CEL environments can be extended with protobuf descriptors for message
+    /// types outside the built-in well-known and conformance fixtures. This
+    /// registry gives the current checker enough descriptor metadata to type
+    /// field selections on declared message variables while the full
+    /// descriptor-provider layer is still under construction.
+    pub fn with_message_type_fields(
+        mut self,
+        type_name: impl Into<String>,
+        fields: BTreeMap<String, Type>,
+    ) -> Self {
+        self.message_fields.insert(type_name.into(), fields);
         self
     }
 
@@ -235,6 +252,7 @@ impl EnvBuilder {
         Env {
             variables: self.variables,
             functions: self.functions,
+            message_fields: self.message_fields,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
         }
@@ -256,6 +274,7 @@ pub enum ProtoEnumSemantics {
 pub struct Env {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
+    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -304,6 +323,7 @@ impl Env {
             &self.container,
             &self.variables,
             &self.functions,
+            &self.message_fields,
         ));
         Ok(CheckedAst {
             parsed: ast,
@@ -357,6 +377,17 @@ impl Env {
         self.functions.insert(name.into(), decl);
         self
     }
+
+    /// Returns a copy of this environment with descriptor-derived field types
+    /// for one protobuf message type.
+    pub fn with_message_type_fields(
+        mut self,
+        type_name: impl Into<String>,
+        fields: BTreeMap<String, Type>,
+    ) -> Self {
+        self.message_fields.insert(type_name.into(), fields);
+        self
+    }
 }
 
 impl Default for Env {
@@ -370,6 +401,7 @@ fn infer_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     if let Some(ty) = infer_declared_path_type(expr, container, variables) {
         return ty;
@@ -383,7 +415,9 @@ fn infer_type(
 
     match expr {
         Expr::Literal(value) => infer_value_type(value),
-        Expr::List(values) => infer_list_type(values, container, variables, functions),
+        Expr::List(values) => {
+            infer_list_type(values, container, variables, functions, message_fields)
+        }
         Expr::Map(entries) if entries.is_empty() => Type::Map(
             Box::new(Type::TypeParam("_empty_map_key".to_owned())),
             Box::new(Type::TypeParam("_empty_map_value".to_owned())),
@@ -394,38 +428,48 @@ fn infer_type(
                     Expr::OptionalMapEntryKey(key) => key.as_ref(),
                     key => key,
                 };
-                infer_type(key, container, variables, functions)
+                infer_type(key, container, variables, functions, message_fields)
             }));
-            let value_type = infer_homogeneous_type(
-                entries
-                    .iter()
-                    .map(|(_, value)| infer_type(value, container, variables, functions)),
-            );
+            let value_type = infer_homogeneous_type(entries.iter().map(|(_, value)| {
+                infer_type(value, container, variables, functions, message_fields)
+            }));
             Type::Map(Box::new(key_type), Box::new(value_type))
         }
         Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
         Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
-            infer_select_type(&infer_type(target, container, variables, functions), field)
+            infer_select_type(
+                &infer_type(target, container, variables, functions, message_fields),
+                field,
+                message_fields,
+            )
         }
-        Expr::Index { target, .. } => match infer_type(target, container, variables, functions) {
-            Type::List(element) => *element,
-            Type::Map(_, value) => *value,
-            _ => Type::Dyn,
-        },
+        Expr::Index { target, .. } => {
+            match infer_type(target, container, variables, functions, message_fields) {
+                Type::List(element) => *element,
+                Type::Map(_, value) => *value,
+                _ => Type::Dyn,
+            }
+        }
         Expr::Unary { op, expr } => match op {
             ast::UnaryOp::Not => Type::Bool,
-            ast::UnaryOp::Neg => infer_type(expr, container, variables, functions),
+            ast::UnaryOp::Neg => infer_type(expr, container, variables, functions, message_fields),
         },
-        Expr::Binary { op, left, right } => {
-            infer_binary_type(*op, left, right, container, variables, functions)
-        }
+        Expr::Binary { op, left, right } => infer_binary_type(
+            *op,
+            left,
+            right,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
         Expr::Conditional {
             then_expr,
             else_expr,
             ..
         } => unify_type(
-            infer_type(then_expr, container, variables, functions),
-            infer_type(else_expr, container, variables, functions),
+            infer_type(then_expr, container, variables, functions, message_fields),
+            infer_type(else_expr, container, variables, functions, message_fields),
         ),
         Expr::ReceiverCall { target, name, args }
             if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
@@ -439,18 +483,36 @@ fn infer_type(
                 && matches!(name.as_str(), "of" | "ofNonZeroValue")
                 && args.len() == 1 =>
         {
-            optional_type(infer_type(&args[0], container, variables, functions))
+            optional_type(infer_type(
+                &args[0],
+                container,
+                variables,
+                functions,
+                message_fields,
+            ))
         }
         Expr::ReceiverCall { target, name, args }
             if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
                 && name == "unwrap"
                 && args.len() == 1 =>
         {
-            infer_optional_unwrap_result(infer_type(&args[0], container, variables, functions))
+            infer_optional_unwrap_result(infer_type(
+                &args[0],
+                container,
+                variables,
+                functions,
+                message_fields,
+            ))
         }
-        Expr::ReceiverCall { target, name, args } => {
-            infer_receiver_call_type(target, name, args, container, variables, functions)
-        }
+        Expr::ReceiverCall { target, name, args } => infer_receiver_call_type(
+            target,
+            name,
+            args,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
         Expr::Comprehension {
             iter_var,
             iter_var2,
@@ -473,13 +535,18 @@ fn infer_type(
             container,
             variables,
             functions,
+            message_fields,
         ),
         Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
         Expr::Call { name, args } if name == "type" && args.len() == 1 => {
             // checked.proto models type values as `type<T>`, where `T` is the
             // statically inferred type of the argument passed to `type(...)`.
             Type::Type(Box::new(infer_type(
-                &args[0], container, variables, functions,
+                &args[0],
+                container,
+                variables,
+                functions,
+                message_fields,
             )))
         }
         Expr::Call { name, args } if name == "has" && args.len() == 1 => {
@@ -488,7 +555,7 @@ fn infer_type(
             Type::Bool
         }
         Expr::Call { name, args } if name == "cel.@mapInsert" => {
-            infer_map_insert_type(args, container, variables, functions)
+            infer_map_insert_type(args, container, variables, functions, message_fields)
         }
         Expr::Call { name, args } if name == "cidr" && args.len() == 1 => {
             infer_network_constructor_type(
@@ -497,6 +564,7 @@ fn infer_type(
                 container,
                 variables,
                 functions,
+                message_fields,
             )
         }
         Expr::Call { name, args } if name == "ip" && args.len() == 1 => {
@@ -506,6 +574,7 @@ fn infer_type(
                 container,
                 variables,
                 functions,
+                message_fields,
             )
         }
         Expr::Call { name, args }
@@ -520,13 +589,25 @@ fn infer_type(
             if matches!(name.as_str(), "optional.of" | "optional.ofNonZeroValue")
                 && args.len() == 1 =>
         {
-            optional_type(infer_type(&args[0], container, variables, functions))
+            optional_type(infer_type(
+                &args[0],
+                container,
+                variables,
+                functions,
+                message_fields,
+            ))
         }
         Expr::Call { name, args } if name == "optional.unwrap" && args.len() == 1 => {
-            infer_optional_unwrap_result(infer_type(&args[0], container, variables, functions))
+            infer_optional_unwrap_result(infer_type(
+                &args[0],
+                container,
+                variables,
+                functions,
+                message_fields,
+            ))
         }
         Expr::Call { name, args } => {
-            infer_declared_call_type(name, args, container, variables, functions)
+            infer_declared_call_type(name, args, container, variables, functions, message_fields)
                 .unwrap_or(Type::Dyn)
         }
         Expr::Ident(_) | Expr::AbsoluteIdent(_) => Type::Dyn,
@@ -654,11 +735,12 @@ fn infer_list_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     let mut element_types = values
         .iter()
         .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
-        .map(|expr| infer_type(expr, container, variables, functions))
+        .map(|expr| infer_type(expr, container, variables, functions, message_fields))
         .peekable();
     let element_type = if element_types.peek().is_some() {
         infer_homogeneous_type(element_types)
@@ -674,11 +756,12 @@ fn infer_declared_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Option<Type> {
     let decl = functions.get(name)?;
     let actual_types = args
         .iter()
-        .map(|arg| infer_type(arg, container, variables, functions))
+        .map(|arg| infer_type(arg, container, variables, functions, message_fields))
         .collect::<Vec<_>>();
     let mut matched_results = Vec::new();
 
@@ -707,6 +790,7 @@ fn infer_receiver_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     if matches!(
         qualified_receiver_call_name(target, name).as_deref(),
@@ -716,7 +800,7 @@ fn infer_receiver_call_type(
         return Type::Bool;
     }
 
-    let target_type = infer_type(target, container, variables, functions);
+    let target_type = infer_type(target, container, variables, functions, message_fields);
     match (&target_type, name) {
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
         (target, "family") if is_network_ip_type(target) => Type::Int,
@@ -746,23 +830,46 @@ fn infer_receiver_call_type(
         }
         (target, "or") if args.len() == 1 && optional_parameter(target).is_some() => unify_type(
             target_type.clone(),
-            infer_type(&args[0], container, variables, functions),
+            infer_type(&args[0], container, variables, functions, message_fields),
         ),
         (target, "orValue") if args.len() == 1 => optional_parameter(target)
             .map(|parameter| {
                 unify_type(
                     parameter.clone(),
-                    infer_type(&args[0], container, variables, functions),
+                    infer_type(&args[0], container, variables, functions, message_fields),
                 )
             })
             .unwrap_or(Type::Dyn),
         (target, "optMap") if optional_parameter(target).is_some() => {
-            infer_optional_map_receiver_type(target, args, container, variables, functions, false)
+            infer_optional_map_receiver_type(
+                target,
+                args,
+                container,
+                variables,
+                functions,
+                message_fields,
+                false,
+            )
         }
         (target, "optFlatMap") if optional_parameter(target).is_some() => {
-            infer_optional_map_receiver_type(target, args, container, variables, functions, true)
+            infer_optional_map_receiver_type(
+                target,
+                args,
+                container,
+                variables,
+                functions,
+                message_fields,
+                true,
+            )
         }
-        (_, "map") => infer_map_macro_type(&target_type, args, container, variables, functions),
+        (_, "map") => infer_map_macro_type(
+            &target_type,
+            args,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
         _ => Type::Dyn,
     }
 }
@@ -773,6 +880,7 @@ fn infer_optional_map_receiver_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     flat_map: bool,
 ) -> Type {
     let (var, body) = match args {
@@ -787,7 +895,13 @@ fn infer_optional_map_receiver_type(
     // receiver behavior without general overload inference.
     let mut scoped_variables = variables.clone();
     scoped_variables.insert(var.clone(), parameter.clone());
-    let body_type = infer_type(body, container, &scoped_variables, functions);
+    let body_type = infer_type(
+        body,
+        container,
+        &scoped_variables,
+        functions,
+        message_fields,
+    );
     if flat_map {
         if optional_parameter(&body_type).is_some() {
             body_type
@@ -819,12 +933,13 @@ fn infer_network_constructor_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     // CEL's network extension constructors accept strings. A dyn argument may
     // still evaluate to a string, so preserve the opaque result for string and
     // dyn inputs and fall back to dyn only when the static argument type is
     // known to be incompatible.
-    match infer_type(arg, container, variables, functions) {
+    match infer_type(arg, container, variables, functions, message_fields) {
         Type::String | Type::Dyn => result.clone(),
         _ => Type::Dyn,
     }
@@ -836,6 +951,7 @@ fn infer_map_macro_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     let (var, transform) = match args {
         [var, transform] => (var, transform),
@@ -859,6 +975,7 @@ fn infer_map_macro_type(
         container,
         &scoped_variables,
         functions,
+        message_fields,
     )))
 }
 
@@ -893,9 +1010,22 @@ fn infer_comprehension_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
-    let range_type = infer_type(input.iter_range, container, variables, functions);
-    let accu_init_type = infer_type(input.accu_init, container, variables, functions);
+    let range_type = infer_type(
+        input.iter_range,
+        container,
+        variables,
+        functions,
+        message_fields,
+    );
+    let accu_init_type = infer_type(
+        input.accu_init,
+        container,
+        variables,
+        functions,
+        message_fields,
+    );
     let mut loop_variables = variables.clone();
     add_comprehension_iteration_types(
         input.iter_var,
@@ -906,12 +1036,24 @@ fn infer_comprehension_type(
     loop_variables.insert(input.accu_var.to_owned(), accu_init_type.clone());
     let accu_type = unify_type(
         accu_init_type,
-        infer_type(input.loop_step, container, &loop_variables, functions),
+        infer_type(
+            input.loop_step,
+            container,
+            &loop_variables,
+            functions,
+            message_fields,
+        ),
     );
 
     let mut result_variables = variables.clone();
     result_variables.insert(input.accu_var.to_owned(), accu_type);
-    infer_type(input.result, container, &result_variables, functions)
+    infer_type(
+        input.result,
+        container,
+        &result_variables,
+        functions,
+        message_fields,
+    )
 }
 
 fn add_comprehension_iteration_types(
@@ -950,13 +1092,14 @@ fn infer_map_insert_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     let [map, key, value] = args else {
         return Type::Dyn;
     };
-    let key_type = infer_type(key, container, variables, functions);
-    let value_type = infer_type(value, container, variables, functions);
-    match infer_type(map, container, variables, functions) {
+    let key_type = infer_type(key, container, variables, functions, message_fields);
+    let value_type = infer_type(value, container, variables, functions, message_fields);
+    match infer_type(map, container, variables, functions, message_fields) {
         Type::Map(existing_key, existing_value) => Type::Map(
             Box::new(merge_map_insert_type(*existing_key, key_type)),
             Box::new(merge_map_insert_type(*existing_value, value_type)),
@@ -1155,6 +1298,7 @@ fn infer_binary_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     match op {
         BinaryOp::Eq
@@ -1167,8 +1311,8 @@ fn infer_binary_type(
         | BinaryOp::Or
         | BinaryOp::And => Type::Bool,
         BinaryOp::Add => {
-            let left_type = infer_type(left, container, variables, functions);
-            let right_type = infer_type(right, container, variables, functions);
+            let left_type = infer_type(left, container, variables, functions, message_fields);
+            let right_type = infer_type(right, container, variables, functions, message_fields);
             if left_type == Type::String && right_type == Type::String {
                 Type::String
             } else if let Some(numeric_type) =
@@ -1180,8 +1324,8 @@ fn infer_binary_type(
             }
         }
         BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
-            let left_type = infer_type(left, container, variables, functions);
-            let right_type = infer_type(right, container, variables, functions);
+            let left_type = infer_type(left, container, variables, functions, message_fields);
+            let right_type = infer_type(right, container, variables, functions, message_fields);
             infer_unboxed_numeric_binary_type(&left_type, &right_type)
                 .unwrap_or_else(|| unify_type(left_type, right_type))
         }
@@ -1214,8 +1358,17 @@ const CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE: &str =
 const CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES: &str =
     "cel.expr.conformance.proto3.NestedTestAllTypes";
 
-fn infer_select_type(target_type: &Type, field: &str) -> Type {
+fn infer_select_type(
+    target_type: &Type,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Type {
     match target_type {
+        Type::Message(type_name) if message_fields.contains_key(type_name) => message_fields
+            .get(type_name)
+            .and_then(|fields| fields.get(field))
+            .cloned()
+            .unwrap_or(Type::Dyn),
         Type::Message(type_name) if is_conformance_test_all_types(type_name) => {
             conformance_test_all_types_field_type(type_name, field)
         }

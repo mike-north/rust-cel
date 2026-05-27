@@ -70,6 +70,9 @@ impl CaseExecutor for NativeCelExecutor {
         for (name, decl) in &case.type_env.functions {
             env = env.with_function(name.clone(), decl.clone());
         }
+        for (type_name, fields) in &case.type_env.message_fields {
+            env = env.with_message_type_fields(type_name.clone(), fields.clone());
+        }
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;
@@ -407,6 +410,31 @@ mod tests {
         case.type_env.variables.insert(
             "msg".to_owned(),
             Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        );
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_applies_descriptor_backed_message_field_metadata() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "string".to_owned(),
+        }));
+        case.expr = Some("ctx.labels['tier']".to_owned());
+        case.check_only = true;
+        case.has_type_env = true;
+        case.type_env.variables.insert(
+            "ctx".to_owned(),
+            Type::Message("example.Context".to_owned()),
+        );
+        case.type_env.message_fields.insert(
+            "example.Context".to_owned(),
+            BTreeMap::from([(
+                "labels".to_owned(),
+                Type::Map(Box::new(Type::String), Box::new(Type::String)),
+            )]),
         );
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());

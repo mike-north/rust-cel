@@ -336,6 +336,9 @@ fn env_from_type_env(
     for (name, decl) in &type_env.functions {
         builder = builder.with_function(name.clone(), decl.clone());
     }
+    for (type_name, fields) in &type_env.message_fields {
+        builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
+    }
     builder.build()
 }
 

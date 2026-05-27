@@ -94,6 +94,18 @@ fn suite_format_cases_are_manifest_audited() {
             == "mined_reference/suite_semantics/context_variable_message_type_extension_map_field"),
         "mined suite-format cases should include descriptor-backed map-entry context variable coverage"
     );
+    assert!(
+        case_ids.iter().any(|id| id
+            == "mined_reference/suite_semantics/context_variable_message_type_extension_nested_field"),
+        "mined suite-format cases should include descriptor-backed nested-field context variable coverage"
+    );
+    assert!(
+        case_ids.iter().any(|id| {
+            id
+            == "mined_reference/suite_semantics/message_type_extension_declares_message_field_types"
+        }),
+        "mined suite-format cases should include descriptor-backed declared message field coverage"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

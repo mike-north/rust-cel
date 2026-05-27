@@ -248,4 +248,73 @@ sections {
     }
     deduced_type { primitive: STRING }
   }
+  tests {
+    name: "context_variable_message_type_extension_nested_field"
+    description: "message_type_extension descriptors should retain nested message field metadata so context-variable fields can be selected through their declared message type."
+    expr: "nested.enabled"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_declares_message_field_types"
+    description: "message_type_extension descriptors should type field selections on message variables declared through env.declarations, not only context_variable fields."
+    expr: "ctx.score + ctx.count"
+    env {
+      declarations {
+        name: "ctx"
+        ident { type { message_type: "example.Context" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
 }

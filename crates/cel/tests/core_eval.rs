@@ -1621,6 +1621,46 @@ fn checks_cel_spec_type_deduction_nested_message_aliasing() {
 }
 
 #[test]
+fn checks_descriptor_backed_message_field_types() {
+    let env = Env::builder()
+        .with_variable("ctx", Type::Message("example.Context".to_owned()))
+        .with_message_type_fields(
+            "example.Context",
+            [
+                ("score".to_owned(), Type::Int),
+                (
+                    "labels".to_owned(),
+                    Type::Map(Box::new(Type::String), Box::new(Type::String)),
+                ),
+                (
+                    "nested".to_owned(),
+                    Type::Message("example.Context.Nested".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Context.Nested",
+            [("enabled".to_owned(), Type::Bool)].into(),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+
+    // env_config.proto message_type_extension provides descriptors for message
+    // types outside the built-in conformance fixtures. The checker should use
+    // descriptor-derived field metadata instead of collapsing these selects to
+    // dyn.
+    assert_eq!(checked_type("ctx.score + 1"), Type::Int);
+    assert_eq!(checked_type("ctx.labels['tier']"), Type::String);
+    assert_eq!(checked_type("ctx.nested.enabled"), Type::Bool);
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_declared_function_result_types() {
     let tuple_type = |parameters: Vec<Type>| Type::Abstract {
         name: "tuple".to_owned(),

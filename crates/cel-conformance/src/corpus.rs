@@ -176,6 +176,9 @@ pub struct TypeEnv {
     /// Function declarations that can be installed as CEL environment
     /// functions before checking the case expression.
     pub functions: BTreeMap<String, FunctionDecl>,
+    /// Descriptor-derived message field types that can be installed before
+    /// checking field selections on declared protobuf message variables.
+    pub message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
@@ -430,39 +433,51 @@ fn suite_env_metadata(
     };
 
     let mut type_env = type_env_from_proto(&env.declarations);
-    let message_type_extension_consumed = add_suite_context_variable_metadata(env, &mut type_env);
+    let message_type_extension_consumed =
+        add_suite_message_type_extension_metadata(env, &mut type_env);
+    add_suite_context_variable_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.unsupported.sort();
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
+        || !type_env.message_fields.is_empty()
         || !type_env.unsupported.is_empty();
 
     (non_empty(env.container.clone()), type_env, has_type_env)
 }
 
-fn add_suite_context_variable_metadata(
+fn add_suite_message_type_extension_metadata(
     env: &pb::env_config::Environment,
     type_env: &mut TypeEnv,
 ) -> bool {
-    let Some(context_variable) = env.context_variable.as_ref() else {
+    let Some(message_type_extension) = env.message_type_extension.as_ref() else {
         return false;
+    };
+    let message_fields = suite_message_fields_from_descriptor_set(message_type_extension);
+    if message_fields.is_empty() {
+        false
+    } else {
+        type_env.message_fields.extend(message_fields);
+        true
+    }
+}
+
+fn add_suite_context_variable_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    let Some(context_variable) = env.context_variable.as_ref() else {
+        return;
     };
 
     if !env.declarations.is_empty() {
         type_env
             .unsupported
             .push("env.context_variable.with_declarations".to_owned());
-        return false;
+        return;
     }
 
-    if let Some(message_type_extension) = env.message_type_extension.as_ref() {
-        if let Some(fields) = suite_context_variable_fields_from_descriptor_set(
-            &context_variable.type_name,
-            message_type_extension,
-        ) {
-            type_env.variables.extend(fields);
-            return true;
-        }
+    let context_type_name = context_variable.type_name.trim_start_matches('.');
+    if let Some(fields) = type_env.message_fields.get(context_type_name) {
+        type_env.variables.extend(fields.clone());
+        return;
     }
 
     match suite_context_variable_fields(&context_variable.type_name) {
@@ -474,59 +489,56 @@ fn add_suite_context_variable_metadata(
             context_variable.type_name
         )),
     }
-    false
 }
 
-fn suite_context_variable_fields_from_descriptor_set(
-    type_name: &str,
+fn suite_message_fields_from_descriptor_set(
     descriptor_set: &FileDescriptorSet,
-) -> Option<BTreeMap<String, Type>> {
+) -> BTreeMap<String, BTreeMap<String, Type>> {
     // TestSuite environments may carry runtime descriptors for message types
-    // that are not part of the pinned conformance protos. The importer only
-    // needs top-level context fields here, so it walks the descriptor set
-    // directly and leaves full descriptor-pool resolution to the protobuf slice.
-    let target_name = type_name.trim_start_matches('.');
+    // that are not part of the pinned conformance protos. The importer records
+    // their field metadata directly and leaves full descriptor-pool resolution
+    // to the protobuf slice.
+    let mut message_fields = BTreeMap::new();
     for file in &descriptor_set.file {
         for message in &file.message_type {
-            if let Some(fields) =
-                descriptor_message_context_fields(target_name, file.package(), "", message)
-            {
-                return Some(fields);
-            }
+            collect_descriptor_message_fields(file.package(), "", message, &mut message_fields);
         }
     }
-    None
+    message_fields
 }
 
-fn descriptor_message_context_fields(
-    target_name: &str,
+fn collect_descriptor_message_fields(
     package_name: &str,
     parent_name: &str,
     message: &DescriptorProto,
-) -> Option<BTreeMap<String, Type>> {
+    message_fields: &mut BTreeMap<String, BTreeMap<String, Type>>,
+) {
     let full_name = descriptor_message_full_name(package_name, parent_name, message.name());
-    if full_name == target_name {
-        let map_entry_types = descriptor_map_entry_types(message, &full_name);
-        return message
-            .field
-            .iter()
-            .map(|field| {
-                Some((
-                    field.name().to_owned(),
-                    descriptor_field_cel_type(field, &full_name, &map_entry_types)?,
-                ))
-            })
-            .collect();
-    }
+    let map_entry_types = descriptor_map_entry_types(message, &full_name);
+    if let Some(fields) = descriptor_message_fields(message, &full_name, &map_entry_types) {
+        message_fields.insert(full_name.clone(), fields);
+    };
 
     for nested in &message.nested_type {
-        if let Some(fields) =
-            descriptor_message_context_fields(target_name, package_name, &full_name, nested)
-        {
-            return Some(fields);
-        }
+        collect_descriptor_message_fields("", &full_name, nested, message_fields);
     }
-    None
+}
+
+fn descriptor_message_fields(
+    message: &DescriptorProto,
+    full_name: &str,
+    map_entry_types: &BTreeMap<String, (Type, Type)>,
+) -> Option<BTreeMap<String, Type>> {
+    message
+        .field
+        .iter()
+        .map(|field| {
+            Some((
+                field.name().to_owned(),
+                descriptor_field_cel_type(field, full_name, map_entry_types)?,
+            ))
+        })
+        .collect()
 }
 
 fn descriptor_map_entry_types(
@@ -999,6 +1011,9 @@ fn evaluate_suite_expr(
     }
     for (name, decl) in &type_env.functions {
         builder = builder.with_function(name.clone(), decl.clone());
+    }
+    for (type_name, fields) in &type_env.message_fields {
+        builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
     }
     let env = builder.build();
 
@@ -3912,6 +3927,73 @@ sections {
     }
     deduced_type { primitive: STRING }
   }
+  tests {
+    name: "context_variable_message_type_extension_nested_field"
+    expr: "nested.enabled"
+    env {
+      context_variable { type_name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            nested_type {
+              name: "Nested"
+              field {
+                name: "enabled"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            field {
+              name: "nested"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Nested"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_declares_message_field_types"
+    expr: "ctx.score + ctx.count"
+    env {
+      declarations {
+        name: "ctx"
+        ident { type { message_type: "example.Context" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
 }
 "#,
         )
@@ -3923,7 +4005,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 14);
+        assert_eq!(file.sections[0].tests.len(), 16);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4086,6 +4168,44 @@ sections {
         assert!(matches!(
             &descriptor_map_context_variable.expected,
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
+        ));
+
+        let descriptor_nested_context_variable = &file.sections[0].tests[14];
+        assert!(descriptor_nested_context_variable.check_only);
+        assert_eq!(
+            descriptor_nested_context_variable
+                .type_env
+                .message_fields
+                .get("example.Context.Nested")
+                .and_then(|fields| fields.get("enabled")),
+            Some(&Type::Bool)
+        );
+        assert!(matches!(
+            &descriptor_nested_context_variable.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "bool"
+        ));
+
+        let descriptor_declared_message = &file.sections[0].tests[15];
+        assert!(descriptor_declared_message.check_only);
+        assert_eq!(
+            descriptor_declared_message.type_env.variables.get("ctx"),
+            Some(&Type::Message("example.Context".to_owned()))
+        );
+        assert_eq!(
+            descriptor_declared_message
+                .type_env
+                .message_fields
+                .get("example.Context")
+                .and_then(|fields| fields.get("score")),
+            Some(&Type::Int)
+        );
+        assert!(
+            descriptor_declared_message.type_env.unsupported.is_empty(),
+            "message_type_extension should supply field metadata for declared message variables"
+        );
+        assert!(matches!(
+            &descriptor_declared_message.expected,
+            Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "int"
         ));
 
         let _ = std::fs::remove_dir_all(root);

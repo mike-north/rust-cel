@@ -1,3 +1,5 @@
+use std::collections::BTreeSet;
+
 use cel_conformance::matcher::{
     assert_match, ConformanceOutcome, ConformanceValue, ExpectedResult,
 };
@@ -1282,7 +1284,46 @@ fn type_env_decls(case: &SimpleTestCase) -> Vec<pb::checked::Decl> {
             .iter()
             .map(|(name, decl)| function_decl(name, decl)),
     );
+    for (name, ty) in &case.type_env.variables {
+        append_message_field_decls(
+            name,
+            ty,
+            &case.type_env.message_fields,
+            &mut BTreeSet::new(),
+            &mut decls,
+        );
+    }
     decls
+}
+
+fn append_message_field_decls(
+    prefix: &str,
+    ty: &cel::Type,
+    message_fields: &std::collections::BTreeMap<
+        String,
+        std::collections::BTreeMap<String, cel::Type>,
+    >,
+    visited: &mut BTreeSet<String>,
+    decls: &mut Vec<pb::checked::Decl>,
+) {
+    let cel::Type::Message(type_name) = ty else {
+        return;
+    };
+    let Some(fields) = message_fields.get(type_name) else {
+        return;
+    };
+    if !visited.insert(type_name.clone()) {
+        return;
+    }
+    // CheckRequest has no descriptor-set field. The service corpus adapter
+    // lowers suite descriptor metadata to dotted declarations so the
+    // upstream-shaped request can still prove the same checked result type.
+    for (field, field_type) in fields {
+        let field_path = format!("{prefix}.{field}");
+        decls.push(ident_decl(&field_path, field_type));
+        append_message_field_decls(&field_path, field_type, message_fields, visited, decls);
+    }
+    visited.remove(type_name);
 }
 
 fn ident_decl(name: &str, ty: &cel::Type) -> pb::checked::Decl {
@@ -4780,5 +4821,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2470);
+    assert_eq!(passed, 2472);
 }
