@@ -4030,6 +4030,84 @@ fn conformance_service_checked_expr_includes_extension_block_overload_id() {
 }
 
 #[test]
+fn conformance_service_checked_expr_includes_extension_network_metadata() {
+    for (source, expected_type) in [
+        ("ip('192.168.0.1')", "abstract<net.IP:>"),
+        ("cidr('192.168.0.0/24')", "abstract<net.CIDR:>"),
+        ("net.IP", "type<abstract<net.IP:>>"),
+        ("net.CIDR", "type<abstract<net.CIDR:>>"),
+        ("type(ip('192.168.0.1'))", "type<abstract<net.IP:>>"),
+        ("type(cidr('192.168.0.0/24'))", "type<abstract<net.CIDR:>>"),
+        ("ip('192.168.0.1').family()", "int"),
+        ("cidr('192.168.0.0/24').ip()", "abstract<net.IP:>"),
+        ("cidr('192.168.0.1/24').masked()", "abstract<net.CIDR:>"),
+        ("cidr('192.168.0.0/24').prefixLength()", "int"),
+    ] {
+        assert_eq!(
+            checked_expr_type_key(&checked_expr_with_type_env(source, Vec::new())),
+            expected_type,
+            "{source}"
+        );
+    }
+
+    // These cases are drawn from cel-spec network_ext. The IDs are native
+    // rust-cel compatibility IDs for the supported extension subset; they keep
+    // checked-AST references deterministic while the upstream implementations
+    // have no shared checked metadata fixture for this extension.
+    let cases = [
+        ("ip('192.168.0.1')", "net_IP_string"),
+        ("cidr('192.168.0.0/24')", "net_CIDR_string"),
+        ("isIP('192.168.0.1')", "isIP_string"),
+        ("ip.isCanonical('127.0.0.1')", "ip_isCanonical_string"),
+        ("ip('192.168.0.1').family()", "net_IP_family"),
+        ("ip('0.0.0.0').isUnspecified()", "net_IP_isUnspecified"),
+        ("ip('127.0.0.1').isLoopback()", "net_IP_isLoopback"),
+        (
+            "ip('192.168.0.1').isGlobalUnicast()",
+            "net_IP_isGlobalUnicast",
+        ),
+        (
+            "ip('224.0.0.1').isLinkLocalMulticast()",
+            "net_IP_isLinkLocalMulticast",
+        ),
+        (
+            "ip('169.254.169.254').isLinkLocalUnicast()",
+            "net_IP_isLinkLocalUnicast",
+        ),
+        (
+            "cidr('192.168.0.0/24').containsIP(ip('192.168.0.1'))",
+            "net_CIDR_containsIP_ip",
+        ),
+        (
+            "cidr('192.168.0.0/24').containsIP('192.168.0.1')",
+            "net_CIDR_containsIP_string",
+        ),
+        (
+            "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.0/25'))",
+            "net_CIDR_containsCIDR_cidr",
+        ),
+        (
+            "cidr('192.168.0.0/24').containsCIDR('192.168.0.0/25')",
+            "net_CIDR_containsCIDR_string",
+        ),
+        ("cidr('192.168.0.0/24').ip()", "net_CIDR_ip"),
+        ("cidr('192.168.0.1/24').masked()", "net_CIDR_masked"),
+        (
+            "cidr('192.168.0.0/24').prefixLength()",
+            "net_CIDR_prefixLength",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_proto3_test_all_types_field_types() {
     let checked_expr = checked_expr_with_type_env(
         concat!(

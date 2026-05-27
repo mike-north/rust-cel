@@ -1358,6 +1358,75 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
 }
 
 #[test]
+fn checks_cel_spec_network_extension_type_deduction() {
+    let env = Env::default();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let net_ip = Type::Abstract {
+        name: "net.IP".to_owned(),
+        parameters: Vec::new(),
+    };
+    let net_cidr = Type::Abstract {
+        name: "net.CIDR".to_owned(),
+        parameters: Vec::new(),
+    };
+
+    // cel-spec network_ext asserts that IP and CIDR constructors produce
+    // first-class `net.IP` and `net.CIDR` values. The checker should preserve
+    // those opaque extension types rather than reporting the native subset as
+    // dyn-only metadata.
+    assert_eq!(checked_type("ip('192.168.0.1')"), net_ip);
+    assert_eq!(checked_type("cidr('192.168.0.0/24')"), net_cidr);
+    assert_eq!(
+        checked_type("net.IP"),
+        Type::Type(Box::new(Type::Abstract {
+            name: "net.IP".to_owned(),
+            parameters: Vec::new(),
+        }))
+    );
+    assert_eq!(
+        checked_type("net.CIDR"),
+        Type::Type(Box::new(Type::Abstract {
+            name: "net.CIDR".to_owned(),
+            parameters: Vec::new(),
+        }))
+    );
+
+    // The promoted network_ext cases also cover the bool/int receiver methods
+    // and CIDR-to-IP/CIDR accessors used by the service checked-AST metadata.
+    for source in [
+        "isIP('192.168.0.1')",
+        "ip.isCanonical('127.0.0.1')",
+        "ip('127.0.0.1').isLoopback()",
+        "cidr('192.168.0.0/24').containsIP(ip('192.168.0.1'))",
+        "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.0/25'))",
+    ] {
+        assert_eq!(checked_type(source), Type::Bool, "{source}");
+    }
+    assert_eq!(checked_type("ip('192.168.0.1').family()"), Type::Int);
+    assert_eq!(checked_type("cidr('192.168.0.0/24').ip()"), {
+        Type::Abstract {
+            name: "net.IP".to_owned(),
+            parameters: Vec::new(),
+        }
+    });
+    assert_eq!(checked_type("cidr('192.168.0.1/24').masked()"), {
+        Type::Abstract {
+            name: "net.CIDR".to_owned(),
+            parameters: Vec::new(),
+        }
+    });
+    assert_eq!(
+        checked_type("cidr('192.168.0.0/24').prefixLength()"),
+        Type::Int
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
     let env = Env::default();
     let checked_type = |source: &str| {

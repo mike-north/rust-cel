@@ -483,6 +483,29 @@ fn infer_type(
         Expr::Call { name, args } if name == "cel.@mapInsert" => {
             infer_map_insert_type(args, container, variables, functions)
         }
+        Expr::Call { name, args } if name == "cidr" && args.len() == 1 => {
+            infer_network_constructor_type(
+                &args[0],
+                &network_cidr_type(),
+                container,
+                variables,
+                functions,
+            )
+        }
+        Expr::Call { name, args } if name == "ip" && args.len() == 1 => {
+            infer_network_constructor_type(
+                &args[0],
+                &network_ip_type(),
+                container,
+                variables,
+                functions,
+            )
+        }
+        Expr::Call { name, args }
+            if matches!(name.as_str(), "ip.isCanonical" | "isIP") && args.len() == 1 =>
+        {
+            Type::Bool
+        }
         Expr::Call { name, args } if name == "optional.none" && args.is_empty() => {
             optional_type(Type::TypeParam("_optional_none".to_owned()))
         }
@@ -550,7 +573,8 @@ fn type_denotation_target(name: &str) -> Option<Type> {
         "optional_type" => optional_type(Type::Dyn),
         "google.protobuf.Duration" => Type::WellKnown("duration".to_owned()),
         "google.protobuf.Timestamp" => Type::WellKnown("timestamp".to_owned()),
-        "net.CIDR" | "net.IP" => Type::Dyn,
+        "net.CIDR" => network_cidr_type(),
+        "net.IP" => network_ip_type(),
         _ => return None,
     };
     Some(target)
@@ -674,10 +698,53 @@ fn infer_receiver_call_type(
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
 ) -> Type {
+    if matches!(
+        qualified_receiver_call_name(target, name).as_deref(),
+        Some("ip.isCanonical")
+    ) && args.len() == 1
+    {
+        return Type::Bool;
+    }
+
     let target_type = infer_type(target, container, variables, functions);
     match (&target_type, name) {
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
+        (target, "family") if is_network_ip_type(target) => Type::Int,
+        (
+            target,
+            "isUnspecified"
+            | "isLoopback"
+            | "isGlobalUnicast"
+            | "isLinkLocalMulticast"
+            | "isLinkLocalUnicast",
+        ) if is_network_ip_type(target) => Type::Bool,
+        (target, "containsIP" | "containsCIDR") if is_network_cidr_type(target) => Type::Bool,
+        (target, "ip") if is_network_cidr_type(target) => network_ip_type(),
+        (target, "masked") if is_network_cidr_type(target) => network_cidr_type(),
+        (target, "prefixLength") if is_network_cidr_type(target) => Type::Int,
         (_, "map") => infer_map_macro_type(&target_type, args, container, variables, functions),
+        _ => Type::Dyn,
+    }
+}
+
+fn qualified_receiver_call_name(target: &Expr, name: &str) -> Option<String> {
+    let (absolute, path) = declared_path(target)?;
+    (!absolute).then(|| format!("{path}.{name}"))
+}
+
+fn infer_network_constructor_type(
+    arg: &Expr,
+    result: &Type,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
+    // CEL's network extension constructors accept strings. A dyn argument may
+    // still evaluate to a string, so preserve the opaque result for string and
+    // dyn inputs and fall back to dyn only when the static argument type is
+    // known to be incompatible.
+    match infer_type(arg, container, variables, functions) {
+        Type::String | Type::Dyn => result.clone(),
         _ => Type::Dyn,
     }
 }
@@ -931,7 +998,8 @@ fn infer_value_type(value: &Value) -> Type {
         Value::Object { type_name, .. } => Type::Message(type_name.clone()),
         Value::Timestamp { .. } => Type::WellKnown("timestamp".to_owned()),
         Value::Duration { .. } => Type::WellKnown("duration".to_owned()),
-        Value::Ip(_) | Value::Cidr(_) => Type::Dyn,
+        Value::Ip(_) => network_ip_type(),
+        Value::Cidr(_) => network_cidr_type(),
         Value::Optional(Some(value)) => optional_type(infer_value_type(value)),
         Value::Optional(None) => optional_type(Type::TypeParam("_optional_none".to_owned())),
         Value::Type(_) => Type::Type(Box::new(Type::Dyn)),
@@ -1255,6 +1323,33 @@ fn optional_type(parameter: Type) -> Type {
         name: "optional_type".to_owned(),
         parameters: vec![parameter],
     }
+}
+
+fn network_ip_type() -> Type {
+    // CEL's network extension exposes IP addresses as an opaque abstract type
+    // named `net.IP`; keeping this out of dyn makes checked metadata useful
+    // without committing to a protobuf descriptor-backed representation.
+    Type::Abstract {
+        name: "net.IP".to_owned(),
+        parameters: Vec::new(),
+    }
+}
+
+fn network_cidr_type() -> Type {
+    // CEL's network extension exposes CIDR ranges as an opaque abstract type
+    // named `net.CIDR`; the native value carries the parsed network data.
+    Type::Abstract {
+        name: "net.CIDR".to_owned(),
+        parameters: Vec::new(),
+    }
+}
+
+fn is_network_ip_type(value: &Type) -> bool {
+    matches!(value, Type::Abstract { name, parameters } if name == "net.IP" && parameters.is_empty())
+}
+
+fn is_network_cidr_type(value: &Type) -> bool {
+    matches!(value, Type::Abstract { name, parameters } if name == "net.CIDR" && parameters.is_empty())
 }
 
 fn is_nullable_type(value: &Type) -> bool {

@@ -964,6 +964,7 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
             | "optional.none"
             | "optional.of"
             | "optional.ofNonZeroValue"
+            | "ip.isCanonical"
             | "strings.quote"
     ) || name.starts_with("math.")
 }
@@ -1063,6 +1064,10 @@ fn builtin_call_overload_id(
         ("double", [value]) => conversion_overload_id("double", value),
         ("duration", [value]) => conversion_overload_id("duration", value),
         ("int", [value]) => conversion_overload_id("int", value),
+        ("cidr", [Type::String]) => Some("net_CIDR_string"),
+        ("ip", [Type::String]) => Some("net_IP_string"),
+        ("ip.isCanonical", [Type::String]) => Some("ip_isCanonical_string"),
+        ("isIP", [Type::String]) => Some("isIP_string"),
         ("string", [value]) => conversion_overload_id("string", value),
         ("timestamp", [value]) => conversion_overload_id("timestamp", value),
         ("uint", [value]) => conversion_overload_id("uint", value),
@@ -1074,6 +1079,20 @@ fn builtin_call_overload_id(
             | "split" | "substring" | "trim" | "reverse" | "format" | "join",
             _,
         ) if receiver => extension_receiver_overload_id(function, actual_types),
+        (
+            "family"
+            | "isUnspecified"
+            | "isLoopback"
+            | "isGlobalUnicast"
+            | "isLinkLocalMulticast"
+            | "isLinkLocalUnicast"
+            | "containsIP"
+            | "containsCIDR"
+            | "ip"
+            | "masked"
+            | "prefixLength",
+            _,
+        ) if receiver => network_receiver_overload_id(function, actual_types),
         ("base64.decode", [Type::String]) => Some("base64_decode_string"),
         ("base64.encode", [Type::Bytes]) => Some("base64_encode_bytes"),
         ("cel.block", [Type::List(_), _]) => Some("cel_block_list"),
@@ -1122,6 +1141,62 @@ fn extension_receiver_overload_id(function: &str, actual_types: &[Type]) -> Opti
         ("join", [Type::List(_), Type::String]) => Some("list_join_string"),
         _ => None,
     }
+}
+
+fn network_receiver_overload_id(function: &str, actual_types: &[Type]) -> Option<&'static str> {
+    // The network extension is represented by native opaque abstract types in
+    // the current checker. These IDs are deterministic rust-cel compatibility
+    // IDs for the cel-spec network_ext subset because the upstream projects do
+    // not provide shared checked-AST fixtures for this extension.
+    match (function, actual_types) {
+        ("family", [target]) if is_network_ip_type(target) => Some("net_IP_family"),
+        ("isUnspecified", [target]) if is_network_ip_type(target) => Some("net_IP_isUnspecified"),
+        ("isLoopback", [target]) if is_network_ip_type(target) => Some("net_IP_isLoopback"),
+        ("isGlobalUnicast", [target]) if is_network_ip_type(target) => {
+            Some("net_IP_isGlobalUnicast")
+        }
+        ("isLinkLocalMulticast", [target]) if is_network_ip_type(target) => {
+            Some("net_IP_isLinkLocalMulticast")
+        }
+        ("isLinkLocalUnicast", [target]) if is_network_ip_type(target) => {
+            Some("net_IP_isLinkLocalUnicast")
+        }
+        ("containsIP", [target, arg])
+            if is_network_cidr_type(target) && is_network_ip_type(arg) =>
+        {
+            Some("net_CIDR_containsIP_ip")
+        }
+        ("containsIP", [target, Type::String]) if is_network_cidr_type(target) => {
+            Some("net_CIDR_containsIP_string")
+        }
+        ("containsCIDR", [target, arg])
+            if is_network_cidr_type(target) && is_network_cidr_type(arg) =>
+        {
+            Some("net_CIDR_containsCIDR_cidr")
+        }
+        ("containsCIDR", [target, Type::String]) if is_network_cidr_type(target) => {
+            Some("net_CIDR_containsCIDR_string")
+        }
+        ("ip", [target]) if is_network_cidr_type(target) => Some("net_CIDR_ip"),
+        ("masked", [target]) if is_network_cidr_type(target) => Some("net_CIDR_masked"),
+        ("prefixLength", [target]) if is_network_cidr_type(target) => Some("net_CIDR_prefixLength"),
+        _ => None,
+    }
+}
+
+fn is_network_ip_type(value: &Type) -> bool {
+    is_network_abstract_type(value, "net.IP")
+}
+
+fn is_network_cidr_type(value: &Type) -> bool {
+    is_network_abstract_type(value, "net.CIDR")
+}
+
+fn is_network_abstract_type(value: &Type, expected: &str) -> bool {
+    matches!(
+        value,
+        Type::Abstract { name, parameters } if name == expected && parameters.is_empty()
+    )
 }
 
 fn optional_receiver_overload_id(function: &str, actual_types: &[Type]) -> Option<&'static str> {
