@@ -1222,4 +1222,100 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_resolves_message_type_extension_enum_constants"
+    description: "message_type_extension descriptors should resolve enum constants when decoding enum fields from binary Any context_message values."
+    expr: "status == example.Status.RUNNING"
+    env {
+      context_variable { type_name: "example.EnumHolder" }
+      message_type_extension {
+        file {
+          name: "example/enum_holder.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+          }
+          message_type {
+            name: "EnumHolder"
+            field {
+              name: "status"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".example.Status"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.EnumHolder"
+        value: "\010\002"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_resolves_enum_constant_input"
+    description: "message_type_extension descriptors should resolve enum constants when decoding enum fields from binary Any values for declared message variables."
+    expr: "msg.status == example.Status.RUNNING && example.Status.UNKNOWN == 0"
+    env {
+      declarations {
+        name: "msg"
+        ident { type { message_type: "example.EnumHolder" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/enum_holder.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+          }
+          message_type {
+            name: "EnumHolder"
+            field {
+              name: "status"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".example.Status"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.EnumHolder"
+            value: "\010\002"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

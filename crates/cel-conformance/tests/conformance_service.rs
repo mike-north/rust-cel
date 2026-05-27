@@ -1314,6 +1314,12 @@ fn type_env_decls(case: &SimpleTestCase) -> Vec<pb::checked::Decl> {
             &mut decls,
         );
     }
+    decls.extend(
+        case.type_env
+            .enum_constants
+            .keys()
+            .map(|name| ident_decl(name, &cel::Type::Int)),
+    );
     decls
 }
 
@@ -1854,6 +1860,11 @@ fn run_case_through_service(
                     .bindings
                     .insert(name.clone(), expr_value_from_value(value));
             }
+            for (name, constant) in &case.type_env.enum_constants {
+                eval_request
+                    .bindings
+                    .insert(name.clone(), int_expr_value(i64::from(constant.value)));
+            }
             for (name, unknown) in &case.unknown_bindings {
                 let mut pb_unknown = pb::eval::UnknownSet::new();
                 pb_unknown.exprs = unknown.expr_ids().to_vec();
@@ -1885,6 +1896,11 @@ fn run_case_through_service(
         eval_request
             .bindings
             .insert(name.clone(), expr_value_from_value(value));
+    }
+    for (name, constant) in &case.type_env.enum_constants {
+        eval_request
+            .bindings
+            .insert(name.clone(), int_expr_value(i64::from(constant.value)));
     }
     for (name, unknown) in &case.unknown_bindings {
         let mut pb_unknown = pb::eval::UnknownSet::new();
@@ -4942,5 +4958,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2515);
+    assert_eq!(passed, 2517);
 }

@@ -339,6 +339,13 @@ fn env_from_type_env(
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
     }
+    for (name, constant) in &type_env.enum_constants {
+        builder = builder.with_proto_enum_constant(
+            name.clone(),
+            constant.enum_type.clone(),
+            constant.value,
+        );
+    }
     for imported_type in type_env.imports.values() {
         builder = builder.with_type_import(imported_type.clone());
     }
@@ -405,6 +412,13 @@ fn populate_expr_metadata(
                     insert_reference(checked_expr, expr.id, resolved_name);
                 } else if let Some(resolved_name) = type_denotation_reference_name(name) {
                     insert_reference(checked_expr, expr.id, resolved_name);
+                } else if let Some(resolved_name) = resolve_descriptor_enum_constant_name(
+                    name,
+                    ident.name.starts_with('.'),
+                    container,
+                    type_env,
+                ) {
+                    insert_reference(checked_expr, expr.id, resolved_name);
                 } else if let Some(resolved_name) = resolve_conformance_enum_constant_name(
                     name,
                     ident.name.starts_with('.'),
@@ -431,6 +445,10 @@ fn populate_expr_metadata(
                 {
                     insert_reference(checked_expr, expr.id, resolved_name);
                 } else if let Some(resolved_name) = type_denotation_reference_name(&path) {
+                    insert_reference(checked_expr, expr.id, resolved_name);
+                } else if let Some(resolved_name) =
+                    resolve_descriptor_enum_constant_name(&path, absolute, container, type_env)
+                {
                     insert_reference(checked_expr, expr.id, resolved_name);
                 } else if let Some(resolved_name) =
                     resolve_conformance_enum_constant_name(&path, absolute, container)
@@ -670,6 +688,23 @@ fn resolve_declared_reference_name(
         .find(|candidate| type_env.variables.contains_key(candidate.as_str()))
 }
 
+fn resolve_descriptor_enum_constant_name(
+    path: &str,
+    absolute: bool,
+    container: &str,
+    type_env: &TypeEnv,
+) -> Option<String> {
+    if absolute {
+        return type_env
+            .enum_constants
+            .contains_key(path)
+            .then(|| path.to_owned());
+    }
+    namespace_candidates(container, path)
+        .into_iter()
+        .find(|candidate| type_env.enum_constants.contains_key(candidate.as_str()))
+}
+
 fn type_denotation_reference_name(path: &str) -> Option<&'static str> {
     // CEL type denotations are predeclared identifiers in the standard
     // environment. They are represented in checked reference maps after
@@ -778,7 +813,10 @@ fn validate_no_std_env_expr_with_locals(
         }
         Expr_kind::SelectExpr(select) => {
             if let Some((absolute, path)) = proto_select_path(expr) {
-                if resolve_declared_reference_name(&path, absolute, container, type_env).is_some() {
+                if resolve_declared_reference_name(&path, absolute, container, type_env).is_some()
+                    || resolve_descriptor_enum_constant_name(&path, absolute, container, type_env)
+                        .is_some()
+                {
                     return Ok(());
                 }
             }
@@ -876,7 +914,9 @@ fn validate_no_std_env_ident(
     if !absolute && locals.iter().any(|local| local == path) {
         return Ok(());
     }
-    if resolve_declared_reference_name(path, absolute, container, type_env).is_some() {
+    if resolve_declared_reference_name(path, absolute, container, type_env).is_some()
+        || resolve_descriptor_enum_constant_name(path, absolute, container, type_env).is_some()
+    {
         Ok(())
     } else {
         Err(format!(

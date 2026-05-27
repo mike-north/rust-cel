@@ -16861,3 +16861,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed fixed-width packed repeated scalar decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_resolves_message_type_extension_enum_constants"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum constant resolution with enum-field decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_resolves_enum_constant_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum constant resolution with enum-field decoding for env.declarations message input values using message_type_extension descriptors."

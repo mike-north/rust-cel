@@ -120,8 +120,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, map, and nested fields, and binary packed repeated scalar fields.",
-        remaining: "Full runtime descriptor provider, enum resolution, and transport-level provider configuration remain.",
+        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum, map, and nested fields, binary packed repeated scalar fields, and descriptor-backed enum constant resolution.",
+        remaining: "Full runtime descriptor provider, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
@@ -232,8 +232,8 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_enum_constants",
         status: SupportStatus::Partial,
-        current_support: "Conformance proto2/proto3 enum constants receive fixture-scoped reference_map entries.",
-        remaining: "Descriptor-backed enum constant references for arbitrary proto descriptors remain.",
+        current_support: "Conformance proto2/proto3 enum constants and descriptor-derived suite enum constants receive reference_map entries in the loaded corpus.",
+        remaining: "General descriptor-backed enum constant references for upstream service descriptor providers remain.",
     },
     CheckedMetadataSupportRow {
         category: "reference_map_builtin_overload_ids",

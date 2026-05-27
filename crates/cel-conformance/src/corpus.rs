@@ -3,10 +3,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cel::{
-    Activation, Env, FunctionDecl, FunctionOverload, ProtoEnumSemantics, Type, UnknownSet, Value,
+    Activation, Env, FunctionDecl, FunctionOverload, ProtoEnumConstant, ProtoEnumSemantics, Type,
+    UnknownSet, Value,
 };
 use protobuf::descriptor::{
-    field_descriptor_proto, DescriptorProto, FieldDescriptorProto, FileDescriptorSet,
+    field_descriptor_proto, DescriptorProto, EnumDescriptorProto, FieldDescriptorProto,
+    FileDescriptorSet,
 };
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
@@ -184,6 +186,9 @@ pub struct TypeEnv {
     /// The text-format suite importer needs field names for checker metadata,
     /// while binary `Any` payloads need field numbers to decode wire values.
     pub message_fields_by_number: BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    /// Descriptor-derived protobuf enum constants keyed by fully-qualified
+    /// constant name.
+    pub enum_constants: BTreeMap<String, ProtoEnumConstant>,
     /// Imported protobuf type aliases keyed by their CEL simple name.
     pub imports: BTreeMap<String, String>,
     /// Suite extension libraries that are already covered by the native
@@ -236,6 +241,7 @@ pub struct DescriptorField {
 
 type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
 type DescriptorFieldsByNumber = BTreeMap<String, BTreeMap<i32, DescriptorField>>;
+type DescriptorEnumConstants = BTreeMap<String, ProtoEnumConstant>;
 
 // Shared descriptor state for the binary Any bridge. Keeping it together makes
 // recursive message and map decoding use the same fail-closed descriptor view.
@@ -572,6 +578,7 @@ fn suite_env_metadata(
         || !type_env.functions.is_empty()
         || !type_env.message_fields.is_empty()
         || !type_env.message_fields_by_number.is_empty()
+        || !type_env.enum_constants.is_empty()
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || !type_env.features.is_empty()
@@ -591,15 +598,16 @@ fn add_suite_message_type_extension_metadata(
     let Some(message_type_extension) = env.message_type_extension.as_ref() else {
         return false;
     };
-    let (message_fields, message_fields_by_number) =
+    let (message_fields, message_fields_by_number, enum_constants) =
         suite_message_fields_from_descriptor_set(message_type_extension);
-    if message_fields.is_empty() {
+    if message_fields.is_empty() && enum_constants.is_empty() {
         false
     } else {
         type_env.message_fields.extend(message_fields);
         type_env
             .message_fields_by_number
             .extend(message_fields_by_number);
+        type_env.enum_constants.extend(enum_constants);
         true
     }
 }
@@ -635,14 +643,27 @@ fn add_suite_context_variable_metadata(env: &pb::env_config::Environment, type_e
 
 fn suite_message_fields_from_descriptor_set(
     descriptor_set: &FileDescriptorSet,
-) -> (DescriptorFieldsByName, DescriptorFieldsByNumber) {
+) -> (
+    DescriptorFieldsByName,
+    DescriptorFieldsByNumber,
+    DescriptorEnumConstants,
+) {
     // TestSuite environments may carry runtime descriptors for message types
     // that are not part of the pinned conformance protos. The importer records
     // their field metadata directly and leaves full descriptor-pool resolution
     // to the protobuf slice.
     let mut message_fields = BTreeMap::new();
     let mut message_fields_by_number = BTreeMap::new();
+    let mut enum_constants = BTreeMap::new();
     for file in &descriptor_set.file {
+        for enum_descriptor in &file.enum_type {
+            collect_descriptor_enum_constants(
+                file.package(),
+                "",
+                enum_descriptor,
+                &mut enum_constants,
+            );
+        }
         for message in &file.message_type {
             collect_descriptor_message_fields(
                 file.package(),
@@ -650,10 +671,11 @@ fn suite_message_fields_from_descriptor_set(
                 message,
                 &mut message_fields,
                 &mut message_fields_by_number,
+                &mut enum_constants,
             );
         }
     }
-    (message_fields, message_fields_by_number)
+    (message_fields, message_fields_by_number, enum_constants)
 }
 
 fn collect_descriptor_message_fields(
@@ -662,8 +684,12 @@ fn collect_descriptor_message_fields(
     message: &DescriptorProto,
     message_fields: &mut BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &mut BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    enum_constants: &mut BTreeMap<String, ProtoEnumConstant>,
 ) {
     let full_name = descriptor_message_full_name(package_name, parent_name, message.name());
+    for enum_descriptor in &message.enum_type {
+        collect_descriptor_enum_constants("", &full_name, enum_descriptor, enum_constants);
+    }
     let map_entry_types = descriptor_map_entry_types(message, &full_name);
     if let Some(fields) = descriptor_message_fields(message, &full_name, &map_entry_types) {
         message_fields.insert(full_name.clone(), fields);
@@ -681,7 +707,28 @@ fn collect_descriptor_message_fields(
             nested,
             message_fields,
             message_fields_by_number,
+            enum_constants,
         );
+    }
+}
+
+fn collect_descriptor_enum_constants(
+    package_name: &str,
+    parent_name: &str,
+    enum_descriptor: &EnumDescriptorProto,
+    enum_constants: &mut BTreeMap<String, ProtoEnumConstant>,
+) {
+    let enum_name = descriptor_message_full_name(package_name, parent_name, enum_descriptor.name());
+    for value in &enum_descriptor.value {
+        if let Some(number) = value.number {
+            enum_constants.insert(
+                format!("{}.{}", enum_name, value.name()),
+                ProtoEnumConstant {
+                    enum_type: enum_name.clone(),
+                    value: number,
+                },
+            );
+        }
     }
 }
 

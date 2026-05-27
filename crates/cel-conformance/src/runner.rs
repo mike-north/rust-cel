@@ -79,6 +79,13 @@ impl CaseExecutor for NativeCelExecutor {
         for (type_name, fields) in &case.type_env.message_fields {
             env = env.with_message_type_fields(type_name.clone(), fields.clone());
         }
+        for (name, constant) in &case.type_env.enum_constants {
+            env = env.with_proto_enum_constant(
+                name.clone(),
+                constant.enum_type.clone(),
+                constant.value,
+            );
+        }
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
@@ -801,7 +808,10 @@ fn validate_no_std_env_expr(
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
             if let Some((absolute, path)) = expr_select_path(expr) {
-                if resolve_declared_reference_name(&path, absolute, container, type_env).is_some() {
+                if resolve_declared_reference_name(&path, absolute, container, type_env).is_some()
+                    || resolve_descriptor_enum_constant_name(&path, absolute, container, type_env)
+                        .is_some()
+                {
                     return Ok(());
                 }
             }
@@ -887,7 +897,9 @@ fn validate_no_std_env_ident(
     if !absolute && locals.iter().any(|local| local == name) {
         return Ok(());
     }
-    if resolve_declared_reference_name(name, absolute, container, type_env).is_some() {
+    if resolve_declared_reference_name(name, absolute, container, type_env).is_some()
+        || resolve_descriptor_enum_constant_name(name, absolute, container, type_env).is_some()
+    {
         Ok(())
     } else {
         Err(format!(
@@ -921,6 +933,23 @@ fn resolve_declared_reference_name(
     namespace_candidates(container, name)
         .into_iter()
         .find(|candidate| type_env.variables.contains_key(candidate.as_str()))
+}
+
+fn resolve_descriptor_enum_constant_name(
+    name: &str,
+    absolute: bool,
+    container: &str,
+    type_env: &TypeEnv,
+) -> Option<String> {
+    if absolute {
+        return type_env
+            .enum_constants
+            .contains_key(name)
+            .then(|| name.to_owned());
+    }
+    namespace_candidates(container, name)
+        .into_iter()
+        .find(|candidate| type_env.enum_constants.contains_key(candidate.as_str()))
 }
 
 fn expr_select_path(expr: &Expr) -> Option<(bool, String)> {

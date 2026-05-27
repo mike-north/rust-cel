@@ -18,7 +18,7 @@ use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{Cidr, ErrorSet, ProtoEnumSemantics, Result, UnknownSet, Value};
+use crate::{Cidr, ErrorSet, ProtoEnumConstant, ProtoEnumSemantics, Result, UnknownSet, Value};
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const NANOS_PER_MILLISECOND: i128 = 1_000_000;
@@ -72,6 +72,7 @@ struct BlockLazyScope {
     activation: Activation,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
 }
 
@@ -90,6 +91,7 @@ impl BlockLazyScope {
             activation: context.activation.clone(),
             container: context.container.to_owned(),
             proto_enum_semantics: context.proto_enum_semantics,
+            proto_enum_constants: context.proto_enum_constants.clone(),
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
         });
 
@@ -141,6 +143,7 @@ impl BlockLazyScope {
                     &self.activation,
                     &self.container,
                     self.proto_enum_semantics,
+                    &self.proto_enum_constants,
                     &locals,
                 ),
             )
@@ -243,10 +246,16 @@ pub(crate) fn eval_expr_with_container(
     activation: &Activation,
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> Result<Value> {
     eval_outcome(
         expr,
-        EvalContext::new(activation, container, proto_enum_semantics),
+        EvalContext::new(
+            activation,
+            container,
+            proto_enum_semantics,
+            proto_enum_constants,
+        ),
     )
     .into_result()
 }
@@ -256,10 +265,16 @@ pub(crate) fn eval_expr_result_with_container(
     activation: &Activation,
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> EvalResult {
     eval_outcome(
         expr,
-        EvalContext::new(activation, container, proto_enum_semantics),
+        EvalContext::new(
+            activation,
+            container,
+            proto_enum_semantics,
+            proto_enum_constants,
+        ),
     )
 }
 
@@ -268,6 +283,7 @@ struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
 }
 
@@ -276,11 +292,13 @@ impl<'a> EvalContext<'a> {
         activation: &'a Activation,
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
+        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     ) -> Self {
         Self {
             activation,
             container,
             proto_enum_semantics,
+            proto_enum_constants,
             locals: None,
         }
     }
@@ -289,12 +307,14 @@ impl<'a> EvalContext<'a> {
         activation: &'a Activation,
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
+        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
         Self {
             activation,
             container,
             proto_enum_semantics,
+            proto_enum_constants,
             locals: Some(locals),
         }
     }
@@ -2093,9 +2113,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
     } else {
         context.container
     };
-    if let Some(value) =
-        enum_constant_denotation(&path.join("."), container, context.proto_enum_semantics)
-    {
+    if let Some(value) = enum_constant_denotation(
+        &path.join("."),
+        container,
+        context.proto_enum_semantics,
+        context.proto_enum_constants,
+    ) {
         return Some(EvalResult::Value(value));
     }
     None
@@ -2397,6 +2420,7 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.activation,
             context.container,
             context.proto_enum_semantics,
+            context.proto_enum_constants,
             &locals,
         ),
     )
@@ -2472,6 +2496,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.activation,
             context.container,
             context.proto_enum_semantics,
+            context.proto_enum_constants,
             &locals,
         ),
     )
@@ -2623,8 +2648,16 @@ fn enum_constant_denotation(
     name: &str,
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> Option<Value> {
     for candidate in namespace_candidates(container, name) {
+        if let Some(constant) = proto_enum_constants.get(&candidate) {
+            return Some(conformance_enum_value_for_semantics(
+                &constant.enum_type,
+                constant.value,
+                proto_enum_semantics,
+            ));
+        }
         if let Some((type_name, value)) = conformance_enum_constant_denotation(&candidate) {
             return Some(conformance_enum_value_for_semantics(
                 &type_name,
@@ -3137,6 +3170,7 @@ fn eval_optional_map(
             context.activation,
             context.container,
             context.proto_enum_semantics,
+            context.proto_enum_constants,
             &locals,
         ),
     ) {
@@ -3799,6 +3833,7 @@ fn eval_bool_with_bindings(
             context.activation,
             context.container,
             context.proto_enum_semantics,
+            context.proto_enum_constants,
             &locals,
         ),
     )
@@ -3816,6 +3851,7 @@ fn eval_outcome_with_bindings(
             context.activation,
             context.container,
             context.proto_enum_semantics,
+            context.proto_enum_constants,
             &locals,
         ),
     )

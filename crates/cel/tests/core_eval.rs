@@ -1675,6 +1675,36 @@ fn checks_descriptor_backed_message_field_types() {
 }
 
 #[test]
+fn evals_descriptor_backed_enum_constants() {
+    let env = Env::builder()
+        .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)
+        .with_proto_enum_constant("example.Status.RUNNING", "example.Status", 2)
+        .with_container("example")
+        .build();
+
+    // env_config.proto message_type_extension carries enum descriptors beside
+    // message descriptors. Those constants should resolve through CEL's normal
+    // namespace lookup instead of being hard-coded to the conformance protos.
+    assert_eq!(eval(&env, "Status.RUNNING"), Value::Int(2));
+    assert_eq!(eval(&env, "example.Status.RUNNING"), Value::Int(2));
+    assert_eq!(
+        env.check(env.parse("Status.RUNNING").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Int
+    );
+
+    let strong = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+    assert_eq!(
+        eval(&strong, "Status.RUNNING"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_declared_function_result_types() {
     let tuple_type = |parameters: Vec<Type>| Type::Abstract {
         name: "tuple".to_owned(),

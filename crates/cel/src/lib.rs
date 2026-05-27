@@ -191,6 +191,7 @@ pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -227,6 +228,30 @@ impl EnvBuilder {
         fields: BTreeMap<String, Type>,
     ) -> Self {
         self.message_fields.insert(type_name.into(), fields);
+        self
+    }
+
+    /// Adds a descriptor-derived protobuf enum constant.
+    ///
+    /// CEL resolves enum constants through the namespace provider. Until the
+    /// full provider exists, this registry gives descriptor-backed conformance
+    /// cases the same checked type and runtime value behavior without
+    /// hard-coding their enum names.
+    pub fn with_proto_enum_constant(
+        mut self,
+        name: impl Into<String>,
+        enum_type: impl Into<String>,
+        value: i32,
+    ) -> Self {
+        let name = name.into();
+        self.variables.entry(name.clone()).or_insert(Type::Int);
+        self.proto_enum_constants.insert(
+            name,
+            ProtoEnumConstant {
+                enum_type: enum_type.into(),
+                value,
+            },
+        );
         self
     }
 
@@ -268,6 +293,7 @@ impl EnvBuilder {
             variables: self.variables,
             functions: self.functions,
             message_fields: self.message_fields,
+            proto_enum_constants: self.proto_enum_constants,
             type_imports: self.type_imports,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
@@ -285,12 +311,22 @@ pub enum ProtoEnumSemantics {
     Strong,
 }
 
+/// Descriptor-derived protobuf enum constant metadata.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProtoEnumConstant {
+    /// Fully-qualified protobuf enum type name.
+    pub enum_type: String,
+    /// Numeric enum value from the descriptor.
+    pub value: i32,
+}
+
 /// CEL parsing, checking, and program-construction context.
 #[derive(Debug, Clone)]
 pub struct Env {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -352,6 +388,7 @@ impl Env {
             output_type,
             container: self.container.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
+            proto_enum_constants: self.proto_enum_constants.clone(),
         })
     }
 
@@ -383,6 +420,26 @@ impl Env {
     /// representation changed.
     pub fn with_proto_enum_semantics(mut self, semantics: ProtoEnumSemantics) -> Self {
         self.proto_enum_semantics = semantics;
+        self
+    }
+
+    /// Returns a copy of this environment with one additional descriptor-backed
+    /// protobuf enum constant.
+    pub fn with_proto_enum_constant(
+        mut self,
+        name: impl Into<String>,
+        enum_type: impl Into<String>,
+        value: i32,
+    ) -> Self {
+        let name = name.into();
+        self.variables.entry(name.clone()).or_insert(Type::Int);
+        self.proto_enum_constants.insert(
+            name,
+            ProtoEnumConstant {
+                enum_type: enum_type.into(),
+                value,
+            },
+        );
         self
     }
 
@@ -1862,6 +1919,7 @@ pub struct CheckedAst {
     output_type: Type,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
 
 impl CheckedAst {
@@ -1883,6 +1941,12 @@ impl CheckedAst {
     /// Returns the protobuf enum runtime representation captured at check time.
     pub fn proto_enum_semantics(&self) -> ProtoEnumSemantics {
         self.proto_enum_semantics
+    }
+
+    /// Returns descriptor-derived protobuf enum constants captured at check
+    /// time.
+    pub fn proto_enum_constants(&self) -> &BTreeMap<String, ProtoEnumConstant> {
+        &self.proto_enum_constants
     }
 }
 
@@ -1906,6 +1970,7 @@ impl Program {
             activation,
             self.ast.container(),
             self.ast.proto_enum_semantics(),
+            self.ast.proto_enum_constants(),
         )
     }
 
@@ -1917,6 +1982,7 @@ impl Program {
             activation,
             self.ast.container(),
             self.ast.proto_enum_semantics(),
+            self.ast.proto_enum_constants(),
         )
     }
 }
