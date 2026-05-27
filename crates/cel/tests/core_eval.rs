@@ -477,6 +477,82 @@ fn evals_cel_spec_block_extension_macro() {
 }
 
 #[test]
+fn evals_cel_spec_block_extension_message_bindings() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: vec![
+                ("single_int64".to_owned(), Value::Int(3)),
+                ("single_int32".to_owned(), Value::Int(5)),
+                (
+                    "oneof_type".to_owned(),
+                    Value::Object {
+                        type_name: "cel.expr.conformance.proto3.NestedTestAllTypes".to_owned(),
+                        fields: vec![(
+                            "payload".to_owned(),
+                            Value::Object {
+                                type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+                                fields: vec![
+                                    ("single_int32".to_owned(), Value::Int(8)),
+                                    ("single_int64".to_owned(), Value::Int(10)),
+                                    (
+                                        "map_int32_int64".to_owned(),
+                                        Value::Map(vec![
+                                            (Value::Int(0), Value::Int(1)),
+                                            (Value::Int(1), Value::Int(5)),
+                                            (Value::Int(2), Value::Int(2)),
+                                        ]),
+                                    ),
+                                    (
+                                        "map_string_string".to_owned(),
+                                        Value::Map(vec![(
+                                            Value::String("key".to_owned()),
+                                            Value::String("A".to_owned()),
+                                        )]),
+                                    ),
+                                ],
+                            },
+                        )],
+                    },
+                ),
+            ],
+        },
+    );
+
+    // These are the descriptor-free object-binding shapes used by
+    // block_ext.textproto. The evaluator must be able to select through
+    // message bindings, indexed block slots, proto3 default fields, and
+    // int-keyed protobuf map fields.
+    for (source, expected) in [
+        (
+            "cel.block([msg.single_int64, cel.index(0) + cel.index(0)], cel.index(1))",
+            Value::Int(6),
+        ),
+        (
+            "cel.block([msg.oneof_type, cel.index(0).payload, cel.index(1).single_int64, cel.index(1).single_int32, cel.index(2) + cel.index(3), cel.index(4) + cel.index(2), msg.single_int64, cel.index(5) + cel.index(6), cel.index(1).oneof_type, cel.index(8).payload, cel.index(9).single_int64, cel.index(7) + cel.index(10)], cel.index(11))",
+            Value::Int(31),
+        ),
+        (
+            "cel.block([msg.oneof_type, cel.index(0).payload, cel.index(1).map_int32_int64, cel.index(2)[1], cel.index(3) + cel.index(3), cel.index(4) + cel.index(3)], cel.index(5))",
+            Value::Int(15),
+        ),
+        (
+            "cel.block([msg.single_int64, msg.single_int32, cel.index(0) > 0, cel.index(1) > 0, cel.index(0) + cel.index(1), cel.index(3) ? cel.index(4) : 0, cel.index(2) ? cel.index(5) : 0], cel.index(6))",
+            Value::Int(8),
+        ),
+    ] {
+        assert_eq!(
+            env.compile(source).unwrap().eval(&activation).unwrap(),
+            expected,
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn unknowns_have_logical_precedence_over_errors_only_when_cel_allows_short_circuiting() {
     let env = Env::default();
     let mut activation = Activation::new();

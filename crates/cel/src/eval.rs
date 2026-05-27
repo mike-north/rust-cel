@@ -1453,6 +1453,10 @@ fn proto3_test_all_types_default(field: &str) -> Option<Value> {
             type_name: "cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned(),
             fields: Vec::new(),
         }),
+        "oneof_type" => Some(Value::Object {
+            type_name: "cel.expr.conformance.proto3.NestedTestAllTypes".to_owned(),
+            fields: Vec::new(),
+        }),
         "repeated_int32"
         | "repeated_int64"
         | "repeated_uint32"

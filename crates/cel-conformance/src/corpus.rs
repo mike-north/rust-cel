@@ -496,8 +496,31 @@ fn parse_descriptor_free_object_fields(body: &str) -> Option<Vec<(String, Value)
         let name = parser.parse_field_name()?;
         parser.skip_separators();
         let value = parser.parse_field_value(&name)?;
-        fields.push((name, value));
+        push_descriptor_free_object_field(&mut fields, name, value);
     }
+}
+
+fn push_descriptor_free_object_field(
+    fields: &mut Vec<(String, Value)>,
+    name: String,
+    value: Value,
+) {
+    // Protobuf map fields are serialized as repeated entry messages in
+    // textproto. The descriptor-free parser represents each entry as a one-item
+    // CEL map, then merges adjacent entries under the same field name so field
+    // selection observes the whole map.
+    if let Value::Map(next_entries) = value {
+        if let Some((_, Value::Map(existing_entries))) =
+            fields.iter_mut().find(|(field, _)| field == &name)
+        {
+            existing_entries.extend(next_entries);
+            return;
+        }
+        fields.push((name, Value::Map(next_entries)));
+        return;
+    }
+
+    fields.push((name, value));
 }
 
 struct DescriptorFreeObjectParser {
@@ -533,6 +556,10 @@ impl DescriptorFreeObjectParser {
     fn parse_field_value(&mut self, field: &str) -> Option<Value> {
         if self.consume(':').is_some() {
             self.skip_separators();
+            if self.peek() == Some('{') {
+                let body = self.parse_braced_block()?;
+                return parse_descriptor_free_message_block_value(field, &body);
+            }
             let value = self.parse_scalar_value()?;
             return adapt_descriptor_free_wrapper_field_value(field, value);
         }
@@ -791,6 +818,38 @@ fn parse_descriptor_free_message_block_value(field: &str, body: &str) -> Option<
     parse_descriptor_free_wrapper_block_value(field, body)
         .or_else(|| parse_descriptor_free_well_known_json_field_block_value(field, body))
         .or_else(|| parse_descriptor_free_any_field_block_value(field, body))
+        .or_else(|| parse_descriptor_free_conformance_message_block_value(field, body))
+        .or_else(|| parse_descriptor_free_map_entry_block_value(field, body))
+}
+
+fn parse_descriptor_free_conformance_message_block_value(field: &str, body: &str) -> Option<Value> {
+    let type_name = match field {
+        "oneof_type" | "child" => "cel.expr.conformance.proto3.NestedTestAllTypes",
+        "payload" => "cel.expr.conformance.proto3.TestAllTypes",
+        "single_nested_message" | "standalone_message" => {
+            "cel.expr.conformance.proto3.TestAllTypes.NestedMessage"
+        }
+        _ => return None,
+    };
+    Some(Value::Object {
+        type_name: type_name.to_owned(),
+        fields: parse_descriptor_free_object_fields(body)?,
+    })
+}
+
+fn parse_descriptor_free_map_entry_block_value(field: &str, body: &str) -> Option<Value> {
+    let fields = parse_descriptor_free_object_fields(body)?;
+    let key = fields
+        .iter()
+        .find_map(|(name, value)| (name == "key").then_some(value.clone()))?;
+    let value = fields
+        .iter()
+        .find_map(|(name, value)| (name == "value").then_some(value.clone()))?;
+    match field {
+        "map_int32_int64" => Some(Value::Map(vec![(key, value)])),
+        "map_string_string" => Some(Value::Map(vec![(key, value)])),
+        _ => None,
+    }
 }
 
 fn parse_descriptor_free_any_field_block_value(field: &str, body: &str) -> Option<Value> {
@@ -1708,6 +1767,117 @@ section {
             }
         );
         assert!(test.unsupported_bindings.is_empty());
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_conformance_message_object_bindings() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-message-binding-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("block_ext.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "block_ext"
+section {
+  name: "basic"
+  test {
+    name: "select_nested_message_map_index"
+    expr: "cel.block([msg.oneof_type, cel.index(0).payload, cel.index(1).map_int32_int64, cel.index(2)[1]], cel.index(3))"
+    bindings {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+              single_int64: 3
+              single_int32: 5
+              oneof_type {
+                payload {
+                  single_int32: 8
+                  single_int64: 10
+                  map_int32_int64 {
+                    key: 0
+                    value: 1
+                  }
+                  map_int32_int64 {
+                    key: 1
+                    value: 5
+                  }
+                  map_string_string {
+                    key: "key"
+                    value: "A"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+    value { int64_value: 5 }
+  }
+}
+"#,
+        )
+        .expect("message binding textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("message binding textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(test.unsupported_bindings.is_empty());
+        assert!(matches!(
+            &test.bindings["msg"],
+            Value::Object { type_name, fields }
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (single_int64, Value::Int(3)),
+                            (single_int32, Value::Int(5)),
+                            (oneof_type, Value::Object {
+                                type_name: nested_type,
+                                fields: nested_fields,
+                            }),
+                        ] if single_int64 == "single_int64"
+                            && single_int32 == "single_int32"
+                            && oneof_type == "oneof_type"
+                            && nested_type == "cel.expr.conformance.proto3.NestedTestAllTypes"
+                            && matches!(
+                                nested_fields.as_slice(),
+                                [(payload, Value::Object {
+                                    type_name: payload_type,
+                                    fields: payload_fields,
+                                })] if payload == "payload"
+                                    && payload_type == "cel.expr.conformance.proto3.TestAllTypes"
+                                    && matches!(
+                                        payload_fields.as_slice(),
+                                        [
+                                            (payload_i32, Value::Int(8)),
+                                            (payload_i64, Value::Int(10)),
+                                            (map_ints, Value::Map(int_entries)),
+                                            (map_strings, Value::Map(string_entries)),
+                                        ] if payload_i32 == "single_int32"
+                                            && payload_i64 == "single_int64"
+                                            && map_ints == "map_int32_int64"
+                                            && int_entries == &vec![
+                                                (Value::Int(0), Value::Int(1)),
+                                                (Value::Int(1), Value::Int(5)),
+                                            ]
+                                            && map_strings == "map_string_string"
+                                            && string_entries == &vec![(
+                                                Value::String("key".to_owned()),
+                                                Value::String("A".to_owned()),
+                                            )]
+                                    )
+                            )
+                    )
+        ));
 
         let _ = std::fs::remove_dir_all(root);
     }

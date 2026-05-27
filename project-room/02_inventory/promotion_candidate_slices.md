@@ -101,11 +101,15 @@ nested bindings, interaction with receiver comprehension macros, and lexical
 shadowing of activation and container-qualified names. This completed the
 `bindings_ext` feature group.
 
-The block extension macro slice promoted the non-protobuf, non-optional
+The block extension macro slice promoted the non-binding, non-optional
 `block_ext/basic` cases by adding lazy `cel.block` slots, `cel.index(N)`, and
 the CEL spec test-only `cel.iterVar` / `cel.accuVar` synthetic macro variable
-forms. Remaining `block_ext` unsupported cases depend on message bindings or
-optional syntax.
+forms.
+
+The descriptor-free message binding slice promoted the remaining non-optional
+`block_ext/basic` cases by decoding conformance `TestAllTypes` object
+bindings, nested payloads, and int/string protobuf map fields into native
+values. Remaining `block_ext` unsupported cases depend on optional syntax.
 
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
@@ -121,7 +125,7 @@ extension scalar/value-error, string extension search/replace/split/join,
 strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
-bindings extension macro, block extension macro,
+bindings extension macro, block extension macro, descriptor-free message binding,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   descriptor-free wrapper field assignment, unset wrapper-field, dynamic

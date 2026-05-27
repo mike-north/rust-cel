@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2046
+        2057
     );
 
     for case_id in [
@@ -49,11 +49,22 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "block_ext/basic/nested_map_construction",
         "block_ext/basic/presence_test",
         "block_ext/basic/presence_test_2",
+        "block_ext/basic/nested_ternary",
+        "block_ext/basic/presence_test_with_ternary",
+        "block_ext/basic/presence_test_with_ternary_2",
+        "block_ext/basic/presence_test_with_ternary_3",
+        "block_ext/basic/presence_test_with_ternary_nested",
+        "block_ext/basic/select",
+        "block_ext/basic/select_nested_1",
+        "block_ext/basic/select_nested_2",
+        "block_ext/basic/select_nested_message_map_index_1",
+        "block_ext/basic/select_nested_message_map_index_2",
         "block_ext/basic/size_1",
         "block_ext/basic/size_2",
         "block_ext/basic/size_3",
         "block_ext/basic/size_4",
         "block_ext/basic/timestamp",
+        "block_ext/basic/ternary",
         "bindings_ext/bind/bind_nested",
         "bindings_ext/bind/boolean_literal",
         "bindings_ext/bind/macro_exists",

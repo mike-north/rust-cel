@@ -417,51 +417,51 @@ reason = "Covered by the block extension macro slice; native probe matched the u
 [[case]]
 id = "block_ext/basic/select"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/select_nested_1"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/select_nested_2"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/select_nested_message_map_index_1"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/select_nested_message_map_index_2"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/ternary"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/nested_ternary"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/multiple_macros_1"
@@ -550,30 +550,30 @@ reason = "Covered by the block extension macro slice; native probe matched the u
 [[case]]
 id = "block_ext/basic/presence_test_with_ternary"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/presence_test_with_ternary_2"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/presence_test_with_ternary_3"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/presence_test_with_ternary_nested"
 source = "third_party/cel-spec/tests/simple/testdata/block_ext.textproto"
-status = "unsupported"
+status = "pass"
 features = ["block_ext"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free message binding slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "block_ext/basic/optional_list"
