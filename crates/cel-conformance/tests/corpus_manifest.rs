@@ -272,6 +272,7 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/context_message_decodes_binary_map_fixed_width_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_fixed_width_input",
         "mined_reference/suite_semantics/context_message_decodes_binary_map_zigzag_values",
+        "mined_reference/suite_semantics/context_message_decodes_binary_map_signed_fixed_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_signed_fixed_input",
     ] {
         assert!(

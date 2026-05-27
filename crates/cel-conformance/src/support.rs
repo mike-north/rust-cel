@@ -85,7 +85,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "context_variable",
         status: SupportStatus::Partial,
-        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, enum-label, repeated scalar, map including enum-label, fixed-width, and zig-zag signed values, nested textproto/binary values plus binary packed repeated scalar values.",
+        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, enum-label, repeated scalar, map including enum-label, fixed-width, zig-zag signed, and signed fixed-width values, nested textproto/binary values plus binary packed repeated scalar values.",
         remaining: "General context message activation and runtime descriptor-backed context providers are not complete.",
     },
     SupportRow {
@@ -120,7 +120,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, fixed-width, and zig-zag signed values, and nested fields, binary packed repeated scalar fields, and descriptor-backed enum constant resolution.",
+        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, fixed-width, zig-zag signed, and signed fixed-width values, and nested fields, binary packed repeated scalar fields, and descriptor-backed enum constant resolution.",
         remaining: "Full runtime descriptor provider, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
     },
     SupportRow {
