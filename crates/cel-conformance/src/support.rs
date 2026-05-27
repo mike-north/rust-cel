@@ -165,9 +165,9 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     },
     CheckedMetadataSupportRow {
         category: "source_info_macro_calls",
-        status: SupportStatus::Partial,
-        current_support: "Parse responses and checked source_info include macro_calls for expanded has(), standard receiver macro forms, and protos extension macros.",
-        remaining: "Checker-owned macro metadata for every upstream macro surface and exact compatibility for future macro IDs remains.",
+        status: SupportStatus::Supported,
+        current_support: "Parse responses and checked source_info include macro_calls for expanded has(), standard receiver macro forms, and protos extension macros; macro-call values retain the replaced expression ID.",
+        remaining: "",
     },
     CheckedMetadataSupportRow {
         category: "type_map_root",

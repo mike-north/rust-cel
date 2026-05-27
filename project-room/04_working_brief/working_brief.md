@@ -36,11 +36,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   closed fields out of 13, or 38.5%, and marks the suite environment schema
   full-conformance axis open.
 - The `checked_metadata_support_matrix.tsv` denominator now tracks 18
-  checked-AST metadata categories: 9 supported, 9 partial, and 0 missing.
+  checked-AST metadata categories: 10 supported, 8 partial, and 0 missing.
   Remaining checked-metadata work is in the partial categories, especially
-  checker-owned macro metadata, descriptor-provider-backed field types, and
-  overload resolution. The generated progress snapshot reports 9 supported
-  categories out of 18, or 50.0%, and marks the checked AST metadata
+  descriptor-provider-backed field types and overload resolution. The generated
+  progress snapshot reports 10 supported categories out of 18, or 55.6%, and marks the checked AST metadata
   full-conformance axis open.
 - The generated progress report now separates raw admitted-case counts from
   full-conformance axes: the loaded-corpus regression gate is closed at
@@ -100,7 +99,8 @@ This is not the final roadmap. It is the room-preparation brief for review.
   selects, and canonical comprehension expansion for `exists`, `all`,
   `existsOne`/`exists_one`, `filter`, `map`, `transformList`, and
   `transformMap`, with `SourceInfo.macro_calls` entries for expanded `has()`,
-  protos extension macros, and standard receiver macros. The core parser now expands those
+  protos extension macros, and standard receiver macros that retain the
+  replacement expression IDs. The core parser now expands those
   standard receiver macros into native comprehension nodes by default, while
   `ParseRequest.disable_macros` uses raw parsing to keep those macro surfaces
   as calls and report no macro replacements. Eval can also execute inbound
@@ -130,10 +130,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   encoders, strings, math unary/binary/list extrema, optionals, optional
   select/index operators, and `cel.block`, plus deterministic rust-cel
   compatibility overload IDs for supported network extension calls. Full checked-AST conversion,
-  descriptor-backed field metadata, checker-owned macro metadata, and
-  checker-owned overload resolution are not implemented. The next
-  service-bridge gaps are complete checked metadata, descriptor-backed
-  protobuf support, checker-owned macro metadata integration, and network transport.
+  descriptor-backed field metadata, and checker-owned overload resolution are
+  not implemented. The next service-bridge gaps are complete checked metadata,
+  descriptor-backed protobuf support, and network transport.
 - An initial Criterion benchmark harness exists for parse, compile, and eval
   baselines over conformance-derived workloads covering arithmetic,
   aggregates, strings/regex, macros, unknowns, optionals, network values,

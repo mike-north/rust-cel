@@ -1806,7 +1806,7 @@ impl<'a> ProtoAstBuilder<'a> {
                 // checked-AST consumers can reconstruct source macro syntax.
                 if let Expr::Select { target, field } = &args[0] {
                     pb_expr.set_select_expr(self.select_expr(target, field, true)?);
-                    let macro_call = self.macro_call_expr(name.clone(), None, args.iter())?;
+                    let macro_call = self.macro_call_expr(id, name.clone(), None, args.iter())?;
                     self.macro_calls.insert(id, macro_call);
                 }
             }
@@ -1827,15 +1827,23 @@ impl<'a> ProtoAstBuilder<'a> {
                             &extension_field,
                             test_only,
                         )?);
-                        let macro_call =
-                            self.macro_call_expr(name.clone(), Some(target.as_ref()), args.iter())?;
+                        let macro_call = self.macro_call_expr(
+                            id,
+                            name.clone(),
+                            Some(target.as_ref()),
+                            args.iter(),
+                        )?;
                         self.macro_calls.insert(id, macro_call);
                     } else if let Some(comprehension) =
                         self.receiver_macro_comprehension_expr(target, name, args)
                     {
                         pb_expr.set_comprehension_expr(self.comprehension_expr(&comprehension)?);
-                        let macro_call =
-                            self.macro_call_expr(name.clone(), Some(target.as_ref()), args.iter())?;
+                        let macro_call = self.macro_call_expr(
+                            id,
+                            name.clone(),
+                            Some(target.as_ref()),
+                            args.iter(),
+                        )?;
                         self.macro_calls.insert(id, macro_call);
                     } else {
                         pb_expr.set_call_expr(self.call_expr(
@@ -1967,6 +1975,7 @@ impl<'a> ProtoAstBuilder<'a> {
 
     fn macro_call_expr<'b>(
         &mut self,
+        replacement_id: i64,
         function: String,
         target: Option<&Expr>,
         args: impl IntoIterator<Item = &'b Expr>,
@@ -1977,6 +1986,10 @@ impl<'a> ProtoAstBuilder<'a> {
         self.expand_macros = previous_expand_macros;
 
         let mut expr = pb::syntax::Expr::new();
+        // SourceInfo.macro_calls maps the replacement expression id to the
+        // original call expression, and that call should retain the replaced
+        // node id so downstream checked/unparse consumers can correlate them.
+        expr.id = replacement_id;
         expr.set_call_expr(call?);
         Ok(expr)
     }

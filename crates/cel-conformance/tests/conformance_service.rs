@@ -223,6 +223,80 @@ fn checked_root_overload_ids_with_type_env(
         .clone()
 }
 
+fn assert_macro_call_ids_match_replacement(source: &str, type_env: Vec<pb::checked::Decl>) {
+    let service = NativeConformanceService::new();
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = source.to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "{source} parse issues: {:?}",
+        parse_response.issues
+    );
+
+    let parsed_expr = parse_response.parsed_expr.as_ref().expect("parsed expr");
+    let root_id = parsed_expr.expr.as_ref().expect("root expr").id;
+    let parse_macro_call = parsed_expr
+        .source_info
+        .as_ref()
+        .expect("parse source info")
+        .macro_calls
+        .get(&root_id)
+        .unwrap_or_else(|| panic!("{source} parse macro call metadata"));
+    assert_eq!(
+        parse_macro_call.id, root_id,
+        "{source} parse macro call should retain the replaced expression id"
+    );
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = protobuf::MessageField::some(parsed_expr.clone());
+    check_request.type_env = type_env;
+    let check_response = service.check(check_request);
+    assert!(
+        check_response.issues.as_ref().is_none(),
+        "{source} check issues: {:?}",
+        check_response.issues
+    );
+    let checked_expr = check_response.checked_expr.as_ref().expect("checked expr");
+    let checked_macro_call = checked_expr
+        .source_info
+        .as_ref()
+        .expect("checked source info")
+        .macro_calls
+        .get(&root_id)
+        .unwrap_or_else(|| panic!("{source} checked macro call metadata"));
+    assert_eq!(
+        checked_macro_call.id, root_id,
+        "{source} checked macro call should retain the replaced expression id"
+    );
+}
+
+fn assert_parse_macro_call_id_matches_replacement(source: &str) {
+    let service = NativeConformanceService::new();
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = source.to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "{source} parse issues: {:?}",
+        parse_response.issues
+    );
+
+    let parsed_expr = parse_response.parsed_expr.as_ref().expect("parsed expr");
+    let root_id = parsed_expr.expr.as_ref().expect("root expr").id;
+    let macro_call = parsed_expr
+        .source_info
+        .as_ref()
+        .expect("parse source info")
+        .macro_calls
+        .get(&root_id)
+        .unwrap_or_else(|| panic!("{source} parse macro call metadata"));
+    assert_eq!(
+        macro_call.id, root_id,
+        "{source} parse macro call should retain the replaced expression id"
+    );
+}
+
 fn checked_expr_with_type_env(
     source: &str,
     type_env: Vec<pb::checked::Decl>,
@@ -2558,6 +2632,37 @@ fn conformance_service_parse_expands_has_macro_to_presence_select() {
     };
     assert!(!macro_select.test_only);
     assert_eq!(macro_select.field, "single_int64");
+}
+
+#[test]
+fn conformance_service_source_info_macro_calls_use_replacement_expr_ids() {
+    for source in [
+        "[1, 2].exists(x, x > 1)",
+        "[1, 2].all(x, x > 0)",
+        "[1, 2].existsOne(x, x > 1)",
+        "[1, 2].exists_one(x, x > 1)",
+        "[1, 2].filter(x, x > 1)",
+        "[1, 2].map(x, x + 1)",
+        "[1, 2].transformList(i, v, v + i)",
+        "{'foo': 'bar'}.transformMap(k, v, k + v)",
+    ] {
+        assert_macro_call_ids_match_replacement(source, Vec::new());
+    }
+
+    assert_macro_call_ids_match_replacement(
+        "has(msg.single_int64)",
+        vec![ident_decl(
+            "msg",
+            &cel::Type::Message(PROTO3_TEST_ALL_TYPES.to_owned()),
+        )],
+    );
+
+    for source in [
+        "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)",
+        "proto.getExt(msg, cel.expr.conformance.proto2.int32_ext)",
+    ] {
+        assert_parse_macro_call_id_matches_replacement(source);
+    }
 }
 
 #[test]
