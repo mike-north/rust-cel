@@ -65,6 +65,12 @@ fn suite_format_cases_are_manifest_audited() {
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/suite_semantics/context_expr_exposes_message_fields"),
+        "mined suite-format cases should include context expression coverage"
+    );
 
     let audit = audit_workspace(&root).expect("audit runs");
     assert!(

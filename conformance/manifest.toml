@@ -16511,3 +16511,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Exercises suite.proto result_expr expected-output semantics with a deterministic expression that depends on a literal binding."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_expr_exposes_message_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto context_expr input-context semantics by evaluating a deterministic message expression and exposing its fields as top-level activation bindings."

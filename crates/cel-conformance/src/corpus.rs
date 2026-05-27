@@ -365,19 +365,25 @@ fn simple_test_file_from_suite_proto(
             };
             let (container, type_env, has_type_env) =
                 suite_env_metadata(upstream_test.env.as_ref());
-            let (bindings, unknown_bindings, mut unsupported_bindings) = suite_bindings_from_proto(
-                &upstream_test.input,
-                enum_mode,
-                container.as_deref(),
-                &type_env,
-            );
-            if upstream_test
-                .input_context
-                .as_ref()
-                .and_then(|context| context.input_context_kind.as_ref())
-                .is_some()
-            {
-                unsupported_bindings.push("input_context".to_owned());
+            let (mut bindings, unknown_bindings, mut unsupported_bindings) =
+                suite_bindings_from_proto(
+                    &upstream_test.input,
+                    enum_mode,
+                    container.as_deref(),
+                    &type_env,
+                );
+            if let Some(input_context) = upstream_test.input_context.as_ref() {
+                if upstream_test.input.is_empty() {
+                    unsupported_bindings.extend(suite_input_context_bindings_from_proto(
+                        input_context,
+                        &mut bindings,
+                        container.as_deref(),
+                        &type_env,
+                        enum_mode,
+                    ));
+                } else if input_context.input_context_kind.is_some() {
+                    unsupported_bindings.push("input_context.with_input".to_owned());
+                }
                 unsupported_bindings.sort();
             }
             let expected = expected_result_from_suite_proto(
@@ -550,6 +556,36 @@ fn evaluate_suite_expr(
         activation.insert(name.clone(), value.clone());
     }
     program.eval(&activation).ok()
+}
+
+fn suite_input_context_bindings_from_proto(
+    input_context: &pb::suite::InputContext,
+    bindings: &mut BTreeMap<String, Value>,
+    container: Option<&str>,
+    type_env: &TypeEnv,
+    enum_mode: EnumValueMode,
+) -> Vec<String> {
+    match input_context.input_context_kind.as_ref() {
+        Some(pb::suite::input_context::Input_context_kind::ContextExpr(expr)) => {
+            let Some(Value::Object { fields, .. }) =
+                evaluate_suite_expr(expr, bindings, container, type_env, enum_mode)
+            else {
+                return vec!["input_context".to_owned()];
+            };
+            // suite.proto defines context expressions as proto-message values
+            // whose fields become top-level activation variables. Flatten only
+            // evaluated message/object values; scalar context expressions stay
+            // fail-closed so they cannot silently act like bindings.
+            for (field, value) in fields {
+                bindings.insert(field, value);
+            }
+            Vec::new()
+        }
+        Some(pb::suite::input_context::Input_context_kind::ContextMessage(_)) => {
+            vec!["input_context.context_message".to_owned()]
+        }
+        None => vec!["input_context".to_owned()],
+    }
 }
 
 fn expected_result_from_suite_proto(
@@ -3244,6 +3280,19 @@ sections {
     output { result_expr: "x + 3" }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "context_expr_flattens_message_fields"
+    expr: "single_int64 + single_int32"
+    env { container: "cel.expr.conformance.proto3" }
+    input_context { context_expr: "TestAllTypes{single_int64: 5, single_int32: 7}" }
+    output { result_value { int64_value: 12 } }
+  }
+  tests {
+    name: "context_expr_requires_message"
+    expr: "true"
+    input_context { context_expr: "42" }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -3255,7 +3304,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 6);
+        assert_eq!(file.sections[0].tests.len(), 8);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3319,6 +3368,20 @@ sections {
                 deduced_type,
             })) if deduced_type == "int"
         ));
+
+        let context_expr = &file.sections[0].tests[6];
+        assert_eq!(context_expr.bindings["single_int64"], Value::Int(5));
+        assert_eq!(context_expr.bindings["single_int32"], Value::Int(7));
+        assert!(
+            context_expr.unsupported_bindings.is_empty(),
+            "suite context_expr values that evaluate to messages should expose fields as top-level bindings"
+        );
+
+        let scalar_context_expr = &file.sections[0].tests[7];
+        assert_eq!(
+            scalar_context_expr.unsupported_bindings,
+            vec!["input_context".to_owned()]
+        );
 
         let _ = std::fs::remove_dir_all(root);
     }
