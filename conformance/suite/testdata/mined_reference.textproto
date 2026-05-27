@@ -133,6 +133,14 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_default_stdlib_metadata"
+    description: "env_config.proto can include an explicit default stdlib subset; an empty subset is equivalent to the standard CEL environment."
+    expr: "1 + 1"
+    env { stdlib {} }
+    output { result_value { int64_value: 2 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"

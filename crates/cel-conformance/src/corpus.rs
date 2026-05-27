@@ -184,9 +184,33 @@ pub struct TypeEnv {
     /// Suite extension libraries that are already covered by the native
     /// environment's promoted extension subset.
     pub extensions: Vec<String>,
+    /// Explicit standard-library subset metadata from suite-format cases.
+    ///
+    /// An empty subset is equivalent to the default CEL environment and can be
+    /// preserved as supported metadata. Any disabled or narrowed subset is
+    /// surfaced through `unsupported` because the native runner cannot yet
+    /// enforce a per-case stdlib subset.
+    pub stdlib: Option<StdlibSubset>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
+}
+
+/// Parsed `LibrarySubset` metadata for suite `env.stdlib` declarations.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct StdlibSubset {
+    /// Whether the standard library is disabled for the case.
+    pub disabled: bool,
+    /// Whether standard-library macros are disabled for the case.
+    pub disable_macros: bool,
+    /// Macro names explicitly included by the subset.
+    pub include_macros: Vec<String>,
+    /// Macro names explicitly excluded by the subset.
+    pub exclude_macros: Vec<String>,
+    /// Function declarations explicitly included by the subset.
+    pub include_functions: Vec<String>,
+    /// Function declarations explicitly excluded by the subset.
+    pub exclude_functions: Vec<String>,
 }
 
 /// Returns the workspace root based on this crate's location.
@@ -443,6 +467,7 @@ fn suite_env_metadata(
     add_suite_context_variable_metadata(env, &mut type_env);
     add_suite_import_metadata(env, &mut type_env);
     add_suite_extension_metadata(env, &mut type_env);
+    add_suite_stdlib_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.extensions.sort();
     type_env.extensions.dedup();
@@ -452,6 +477,7 @@ fn suite_env_metadata(
         || !type_env.message_fields.is_empty()
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
+        || type_env.stdlib.is_some()
         || !type_env.unsupported.is_empty();
 
     (non_empty(env.container.clone()), type_env, has_type_env)
@@ -950,6 +976,62 @@ fn is_supported_suite_extension(name: &str) -> bool {
     )
 }
 
+fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    let Some(stdlib) = env.stdlib.as_ref() else {
+        return;
+    };
+
+    let metadata = StdlibSubset {
+        disabled: stdlib.disabled,
+        disable_macros: stdlib.disable_macros,
+        include_macros: stdlib.include_macros.clone(),
+        exclude_macros: stdlib.exclude_macros.clone(),
+        include_functions: stdlib
+            .include_functions
+            .iter()
+            .map(|decl| decl.name.clone())
+            .collect(),
+        exclude_functions: stdlib
+            .exclude_functions
+            .iter()
+            .map(|decl| decl.name.clone())
+            .collect(),
+    };
+
+    // A suite can spell the default CEL environment as `env { stdlib {} }`.
+    // Non-default subsets alter which macros/functions are available, which is
+    // not enforceable by the native runner yet, so those fields fail closed.
+    if metadata.disabled {
+        type_env.unsupported.push("env.stdlib.disabled".to_owned());
+    }
+    if metadata.disable_macros {
+        type_env
+            .unsupported
+            .push("env.stdlib.disable_macros".to_owned());
+    }
+    if !metadata.include_macros.is_empty() {
+        type_env
+            .unsupported
+            .push("env.stdlib.include_macros".to_owned());
+    }
+    if !metadata.exclude_macros.is_empty() {
+        type_env
+            .unsupported
+            .push("env.stdlib.exclude_macros".to_owned());
+    }
+    if !metadata.include_functions.is_empty() {
+        type_env
+            .unsupported
+            .push("env.stdlib.include_functions".to_owned());
+    }
+    if !metadata.exclude_functions.is_empty() {
+        type_env
+            .unsupported
+            .push("env.stdlib.exclude_functions".to_owned());
+    }
+    type_env.stdlib = Some(metadata);
+}
+
 fn add_suite_import_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     for import in &env.imports {
         let Some((alias, qualified)) = suite_import_alias(&import.name) else {
@@ -983,12 +1065,9 @@ fn add_suite_env_unsupported_features(
     // Suite environments can describe imports, extension libraries, validator
     // hooks, descriptor sets, and feature toggles. The current native runner
     // can consume declarations, imports, scoped context-variable metadata,
-    // context-variable descriptor fields, supported extension metadata, and
-    // container metadata, so every other present feature is surfaced as a
-    // precise fail-closed checker reason.
-    if env.stdlib.as_ref().is_some() {
-        type_env.unsupported.push("env.stdlib".to_owned());
-    }
+    // context-variable descriptor fields, supported extension metadata, default
+    // stdlib metadata, and container metadata, so every other present feature is
+    // surfaced as a precise fail-closed checker reason.
     if !env.validators.is_empty() {
         type_env.unsupported.push("env.validators".to_owned());
     }
@@ -4107,6 +4186,38 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "default_stdlib_metadata"
+    expr: "size([1, 2])"
+    env { stdlib {} }
+    output { result_value { int64_value: 2 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "disabled_stdlib_fails_closed"
+    expr: "true"
+    env { stdlib { disabled: true } }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "narrowed_stdlib_fails_closed"
+    expr: "true"
+    env { stdlib { include_macros: "exists" } }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "narrowed_stdlib_functions_fail_closed"
+    expr: "true"
+    env {
+      stdlib {
+        disable_macros: true
+        exclude_macros: "map"
+        include_functions { name: "size" }
+        exclude_functions { name: "string" }
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -4118,7 +4229,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 20);
+        assert_eq!(file.sections[0].tests.len(), 24);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4365,6 +4476,46 @@ sections {
         assert_eq!(
             conflicting_import_alias.type_env.unsupported,
             vec!["env.imports:TestAllTypes".to_owned()]
+        );
+
+        let default_stdlib = &file.sections[0].tests[20];
+        assert!(
+            default_stdlib.type_env.stdlib.is_some(),
+            "explicit default stdlib metadata should be preserved"
+        );
+        assert!(
+            default_stdlib.type_env.unsupported.is_empty(),
+            "stdlib {{}} should be a no-op standard environment declaration"
+        );
+        assert!(matches!(
+            &default_stdlib.expected,
+            Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: ConformanceValue::Int(2),
+                deduced_type,
+            })) if deduced_type == "int"
+        ));
+
+        let disabled_stdlib = &file.sections[0].tests[21];
+        assert_eq!(
+            disabled_stdlib.type_env.unsupported,
+            vec!["env.stdlib.disabled".to_owned()]
+        );
+
+        let narrowed_stdlib = &file.sections[0].tests[22];
+        assert_eq!(
+            narrowed_stdlib.type_env.unsupported,
+            vec!["env.stdlib.include_macros".to_owned()]
+        );
+
+        let narrowed_stdlib_functions = &file.sections[0].tests[23];
+        assert_eq!(
+            narrowed_stdlib_functions.type_env.unsupported,
+            vec![
+                "env.stdlib.disable_macros".to_owned(),
+                "env.stdlib.exclude_functions".to_owned(),
+                "env.stdlib.exclude_macros".to_owned(),
+                "env.stdlib.include_functions".to_owned(),
+            ]
         );
 
         let _ = std::fs::remove_dir_all(root);

@@ -16527,6 +16527,13 @@ features = ["suite_format", "protobuf"]
 reason = "Exercises env_config.proto import metadata by abbreviating a fully qualified protobuf message type to its simple CEL source name."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_default_stdlib_metadata"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib metadata for the default standard CEL environment without narrowing macros or functions."
+
+[[case]]
 id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

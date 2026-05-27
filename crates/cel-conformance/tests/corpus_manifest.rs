@@ -80,6 +80,12 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/env_default_stdlib_metadata"),
+        "mined suite-format cases should include default stdlib environment metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

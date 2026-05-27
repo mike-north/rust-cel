@@ -26,7 +26,7 @@ fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
 proto2_ext	18	0	0	18	100.0
 namespace	14	0	0	14	100.0
-suite_format	11	0	0	11	100.0
+suite_format	12	0	0	12	100.0
 bindings_ext	8	0	0	8	100.0
 plumbing	5	0	0	5	100.0
 encoders_ext	4	0	0	4	100.0
