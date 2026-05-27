@@ -33,13 +33,19 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `Environment` fields, separating supported, partial, and metadata-only
   surfaces with explicit remaining-gap notes. The generated
   `cargo run -p xtask -- conformance-progress` snapshot currently reports 5
-  closed fields out of 13, or 38.5%.
+  closed fields out of 13, or 38.5%, and marks the suite environment schema
+  full-conformance axis open.
 - The `checked_metadata_support_matrix.tsv` denominator now tracks 18
   checked-AST metadata categories: 8 supported, 10 partial, and 0 missing.
   Remaining checked-metadata work is in the partial categories, especially
   checker-owned macro metadata, descriptor-provider-backed field types, and
   overload resolution. The generated progress snapshot reports 8 supported
-  categories out of 18, or 44.4%.
+  categories out of 18, or 44.4%, and marks the checked AST metadata
+  full-conformance axis open.
+- The generated progress report now separates raw admitted-case counts from
+  full-conformance axes: the loaded-corpus regression gate is closed at
+  2525/2525, while suite environment schema, checked AST metadata, and the
+  performance-baseline archive gate remain open.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest

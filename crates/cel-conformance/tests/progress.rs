@@ -45,4 +45,24 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         report.contains("performance_baselines_archived\t0"),
         "report should keep performance baseline readiness visible"
     );
+    assert!(
+        report.contains("\nfull_conformance_axis\tcurrent\ttotal\tpct\tstate"),
+        "report should separate full-conformance axes from admitted-case counts"
+    );
+    assert!(
+        report.contains("loaded_corpus_regression_gate\t2525\t2525\t100.0\tclosed"),
+        "loaded corpus pass rate should be a regression gate, not the only progress signal"
+    );
+    assert!(
+        report.contains("suite_environment_schema\t5\t13\t38.5\topen"),
+        "report should expose remaining suite Environment schema work"
+    );
+    assert!(
+        report.contains("checked_ast_metadata\t8\t18\t44.4\topen"),
+        "report should expose remaining CheckedExpr metadata work"
+    );
+    assert!(
+        report.contains("performance_baseline_archive_gate\t0\t1\t0.0\topen"),
+        "report should expose that performance evidence is not archived yet"
+    );
 }

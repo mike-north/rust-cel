@@ -23,6 +23,20 @@ green while the implementation still has major architecture gaps.
 | Checked metadata supported categories | 8 / 18 (44.4%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
 
+## Machine-Readable Full-Conformance Axes
+
+`cargo run -p xtask -- conformance-progress` now emits these axes as a stable
+section. A `closed` axis is a regression gate that must stay closed. An `open`
+axis is a measurable remaining gap. These axes are intentionally not averaged
+into one percentage because the denominators measure different kinds of work.
+
+| Axis | Current | State | What moves it |
+|---|---:|---|---|
+| Loaded corpus regression gate | 2525 / 2525 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
+| Suite environment schema | 5 / 13 (38.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
+| Checked AST metadata | 8 / 18 (44.4%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
+| Performance baseline archive gate | 0 / 1 (0.0%) | Open | Archive at least one accepted Criterion baseline result set and define the threshold policy. |
+
 ## Progress Axes Toward Full CEL
 
 | Axis | Current state | Incremental progress metric |
@@ -38,7 +52,8 @@ green while the implementation still has major architecture gaps.
 ## Near-Term Measurement Targets
 
 1. Use `cargo run -p xtask -- conformance-progress` as the generated status
-   snapshot before and after each slice.
+   snapshot before and after each slice. Report both the raw case counts and
+   the `full_conformance_axis` section.
 2. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
    new suite-format and mined-reference cases.
 3. Maintain the `env_config` support matrix so every `Environment` field has a
@@ -49,3 +64,15 @@ green while the implementation still has major architecture gaps.
    conformance-specific `TestAllTypes` shortcuts.
 6. Run and archive initial Criterion baselines, then set performance regression
    thresholds.
+
+## Next Slice Order
+
+1. Checked-metadata slice: pick one partial metadata row, add a failing
+   service-level assertion first, then either mark the row supported or update
+   its remaining-gap note with narrower evidence.
+2. Descriptor-provider slice: keep adding descriptor-backed suite cases that
+   exercise real `FileDescriptorSet` shapes rather than descriptor-free
+   conformance shortcuts.
+3. Performance-evidence slice: capture and archive the first Criterion
+   baseline once the next checker/protobuf slice lands, then make the baseline
+   gate closed.

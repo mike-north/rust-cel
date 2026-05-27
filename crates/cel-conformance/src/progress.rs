@@ -144,6 +144,39 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
     )
     .expect("write to string");
 
+    writeln!(
+        &mut output,
+        "\nfull_conformance_axis\tcurrent\ttotal\tpct\tstate"
+    )
+    .expect("write to string");
+    write_axis(
+        &mut output,
+        "loaded_corpus_regression_gate",
+        progress.loaded_manifest.pass,
+        progress.loaded_manifest.total,
+    );
+    write_axis(
+        &mut output,
+        "suite_environment_schema",
+        progress.env_config.closed(),
+        progress.env_config.total,
+    );
+    write_axis(
+        &mut output,
+        "checked_ast_metadata",
+        progress.checked_metadata.supported,
+        progress.checked_metadata.total,
+    );
+    // A benchmark target compiling is useful, but full-conformance planning
+    // needs at least one archived baseline result set before performance has
+    // measurable regression evidence.
+    write_axis(
+        &mut output,
+        "performance_baseline_archive_gate",
+        usize::from(progress.performance_baselines_archived > 0),
+        1,
+    );
+
     writeln!(&mut output, "\nmanifest_status\tcount").expect("write to string");
     writeln!(&mut output, "pass\t{}", progress.loaded_manifest.pass).expect("write to string");
     writeln!(&mut output, "xfail\t{}", progress.loaded_manifest.xfail).expect("write to string");
@@ -219,6 +252,24 @@ fn write_metric(output: &mut String, name: &str, current: usize, total: usize) {
         percent(current, total)
     )
     .expect("write to string");
+}
+
+fn write_axis(output: &mut String, name: &str, current: usize, total: usize) {
+    writeln!(
+        output,
+        "{name}\t{current}\t{total}\t{:.1}\t{}",
+        percent(current, total),
+        axis_state(current, total)
+    )
+    .expect("write to string");
+}
+
+fn axis_state(current: usize, total: usize) -> &'static str {
+    if total != 0 && current >= total {
+        "closed"
+    } else {
+        "open"
+    }
 }
 
 fn write_support_counts(output: &mut String, name: &str, progress: SupportProgress) {
