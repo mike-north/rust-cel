@@ -955,9 +955,9 @@ reason = "Covered by the native parser/evaluator core slice for literal equality
 [[case]]
 id = "comparisons/eq_literal/eq_dyn_json_null"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf dynamic comparison slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_literal/not_eq_dyn_bool_null"
@@ -1471,9 +1471,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_proto2_any_unpack_equal"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf dynamic comparison slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_proto2_any_unpack_not_equal"
@@ -1499,9 +1499,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/eq_wrapper/eq_proto3_any_unpack_equal"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf dynamic comparison slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/eq_wrapper/eq_proto3_any_unpack_not_equal"
@@ -1803,9 +1803,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/ne_literal/ne_proto2_any_unpack"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf dynamic comparison slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/ne_literal/ne_proto2_any_unpack_bytewise_fallback"
@@ -1817,9 +1817,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "comparisons/ne_literal/ne_proto3_any_unpack"
 source = "third_party/cel-spec/tests/simple/testdata/comparisons.textproto"
-status = "unsupported"
+status = "pass"
 features = ["comparisons"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the protobuf dynamic comparison slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "comparisons/ne_literal/ne_proto3_any_unpack_bytewise_fallback"

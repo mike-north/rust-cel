@@ -905,6 +905,41 @@ fn evals_cel_spec_wrapper_literals_as_primitives() {
 }
 
 #[test]
+fn evals_cel_spec_protobuf_dynamic_comparison_edges() {
+    let env = Env::default();
+
+    // cel-spec comparisons.eq_literal.eq_dyn_json_null treats the default
+    // google.protobuf.Value kind as CEL null when compared dynamically.
+    assert_eq!(
+        eval(&env, "dyn(google.protobuf.Value{}) == null"),
+        Value::Bool(true)
+    );
+
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+    let any_left = r#"TestAllTypes{single_any: google.protobuf.Any{type_url: 'type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes', value: b'\020\256\366\377\377\377\377\377\377\377\001r\0041234'}}"#;
+    let any_right = r#"TestAllTypes{single_any: google.protobuf.Any{type_url: 'type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes', value: b'r\0041234\020\256\366\377\377\377\377\377\377\377\001'}}"#;
+
+    // cel-spec comparisons.eq_wrapper/ne_literal Any-unpack cases use the
+    // same embedded message serialized in different field orders. Equality
+    // must compare the unpacked message content, not the raw byte sequence.
+    for env in [&proto2, &proto3] {
+        assert_eq!(
+            eval(env, &format!("{any_left} == {any_right}")),
+            Value::Bool(true)
+        );
+        assert_eq!(
+            eval(env, &format!("{any_left} != {any_right}")),
+            Value::Bool(false)
+        );
+    }
+}
+
+#[test]
 fn evals_bound_comparisons_from_activation_values() {
     let env = Env::default();
     let eval_with_x = |source: &str, x: Value| {

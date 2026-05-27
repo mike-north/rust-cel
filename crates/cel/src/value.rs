@@ -3,6 +3,8 @@
 //! Rust structural equality remains available through `PartialEq`; evaluator
 //! code uses the helpers in this module when CEL equality rules differ.
 
+use std::collections::BTreeMap;
+
 /// CEL runtime value model.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -76,6 +78,9 @@ impl Value {
 }
 
 pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
+    if let Some((left, right)) = well_known_comparison_values(left, right) {
+        return values_equal(&left, &right);
+    }
     if let Some((left, right)) = wrapper_comparison_values(left, right) {
         return values_equal(&left, &right);
     }
@@ -133,6 +138,164 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
         (Value::Map(left), Value::Map(right)) => maps_equal(left, right),
         _ => numeric_equal(left, right).unwrap_or(false),
     }
+}
+
+fn well_known_comparison_values(left: &Value, right: &Value) -> Option<(Value, Value)> {
+    match (
+        protobuf_json_null_value(left),
+        protobuf_json_null_value(right),
+    ) {
+        (Some(left), Some(right)) => return Some((left, right)),
+        (Some(left), None) => return Some((left, right.clone())),
+        (None, Some(right)) => return Some((left.clone(), right)),
+        (None, None) => {}
+    }
+
+    match (
+        protobuf_any_unpacked_value(left),
+        protobuf_any_unpacked_value(right),
+    ) {
+        (Some(left), Some(right)) => Some((left, right)),
+        _ => None,
+    }
+}
+
+fn protobuf_json_null_value(value: &Value) -> Option<Value> {
+    let Value::Object { type_name, fields } = value else {
+        return None;
+    };
+    if type_name != "google.protobuf.Value" {
+        return None;
+    }
+    match fields.as_slice() {
+        [] => Some(Value::Null),
+        [(field, _)] if field == "null_value" => Some(Value::Null),
+        _ => None,
+    }
+}
+
+fn protobuf_any_unpacked_value(value: &Value) -> Option<Value> {
+    let Value::Object { type_name, fields } = value else {
+        return None;
+    };
+    if type_name != "google.protobuf.Any" {
+        return None;
+    }
+    let type_url = object_string_field(fields, "type_url")?;
+    let type_name = type_url.strip_prefix("type.googleapis.com/")?.to_owned();
+    let value = object_bytes_field(fields, "value").unwrap_or_default();
+    let fields = canonical_proto_wire_fields(&value)?;
+    Some(Value::Object { type_name, fields })
+}
+
+fn object_string_field(fields: &[(String, Value)], name: &str) -> Option<String> {
+    fields.iter().find_map(|(field, value)| {
+        if field == name {
+            match value {
+                Value::String(value) => Some(value.clone()),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    })
+}
+
+fn object_bytes_field(fields: &[(String, Value)], name: &str) -> Option<Vec<u8>> {
+    fields.iter().find_map(|(field, value)| {
+        if field == name {
+            match value {
+                Value::Bytes(value) => Some(value.clone()),
+                Value::String(value) => Some(value.as_bytes().to_vec()),
+                _ => None,
+            }
+        } else {
+            None
+        }
+    })
+}
+
+fn canonical_proto_wire_fields(bytes: &[u8]) -> Option<Vec<(String, Value)>> {
+    // Any equality needs protobuf field-order-insensitive comparison, but this
+    // crate does not have descriptors yet. Canonicalize only the top-level wire
+    // fields and keep each field payload raw; this preserves bytewise fallback
+    // behavior for nested unknown messages while allowing reordered known
+    // top-level fields to compare equal.
+    let mut index = 0usize;
+    let mut fields = Vec::new();
+
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field_number = key >> 3;
+        let wire_type = key & 0x07;
+        if field_number == 0 {
+            return None;
+        }
+        let payload_start = index;
+        match wire_type {
+            0 => {
+                read_varint(bytes, &mut index)?;
+            }
+            1 => {
+                index = index.checked_add(8)?;
+                if index > bytes.len() {
+                    return None;
+                }
+            }
+            2 => {
+                let len = usize::try_from(read_varint(bytes, &mut index)?).ok()?;
+                index = index.checked_add(len)?;
+                if index > bytes.len() {
+                    return None;
+                }
+            }
+            5 => {
+                index = index.checked_add(4)?;
+                if index > bytes.len() {
+                    return None;
+                }
+            }
+            _ => return None,
+        }
+        fields.push((
+            field_number,
+            wire_type,
+            bytes[payload_start..index].to_vec(),
+        ));
+    }
+
+    fields.sort_by_key(|(field_number, wire_type, _)| (*field_number, *wire_type));
+    let mut occurrences = BTreeMap::<(u64, u64), usize>::new();
+    Some(
+        fields
+            .into_iter()
+            .map(|(field_number, wire_type, payload)| {
+                let occurrence = occurrences
+                    .entry((field_number, wire_type))
+                    .and_modify(|count| *count += 1)
+                    .or_insert(0);
+                (
+                    format!("{field_number}:{wire_type}:{}", *occurrence),
+                    Value::Bytes(payload),
+                )
+            })
+            .collect(),
+    )
+}
+
+fn read_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {
+    let mut shift = 0u32;
+    let mut value = 0u64;
+    while *index < bytes.len() && shift < 64 {
+        let byte = bytes[*index];
+        *index += 1;
+        value |= u64::from(byte & 0x7f) << shift;
+        if byte & 0x80 == 0 {
+            return Some(value);
+        }
+        shift += 7;
+    }
+    None
 }
 
 fn wrapper_comparison_values(left: &Value, right: &Value) -> Option<(Value, Value)> {
