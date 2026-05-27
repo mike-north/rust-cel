@@ -406,6 +406,19 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_feature_cross_type_numeric_comparisons_disabled_dynamic"
+    description: "CEL-Go documents that disabling cross-type numeric comparisons still allows dynamic operands to compare across numeric domains."
+    expr: "dyn(1.0) < 2"
+    env {
+      features {
+        name: "cel.feature.cross_type_numeric_comparisons"
+        enabled: false
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "env_validator_timestamp_literal"
     description: "env_config.proto validators can request static validation of timestamp literal arguments."
     expr: "timestamp('2024-01-01T00:00:00Z') == timestamp('2024-01-01T00:00:00Z')"

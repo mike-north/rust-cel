@@ -140,6 +140,12 @@ fn suite_format_cases_are_manifest_audited() {
         }),
         "mined suite-format cases should include cross-type numeric comparison feature metadata"
     );
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_dynamic"
+        }),
+        "mined suite-format cases should include disabled cross-type numeric comparison feature metadata for dynamic operands"
+    );
     for case_id in [
         "mined_reference/suite_semantics/env_validator_timestamp_literal",
         "mined_reference/suite_semantics/env_validator_duration_literal",

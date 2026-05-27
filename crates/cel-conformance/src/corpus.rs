@@ -1238,6 +1238,13 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
             (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, true) => type_env
                 .features
                 .push(CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE.to_owned()),
+            (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, false) => {
+                // CEL-Go documents that disabled cross-type numeric
+                // comparisons still allow dynamic operands to use the runtime
+                // numeric comparison path. The native suite importer accepts
+                // the disabled flag as metadata for that dynamic subset while
+                // leaving static rejection as a future checker slice.
+            }
             (MACRO_CALL_TRACKING_FEATURE, false) => {
                 // Disabled macro-call tracking explicitly preserves the
                 // default no-tracking behavior; it should not make the suite
@@ -5625,6 +5632,18 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "feature_cross_type_numeric_comparisons_disabled_dynamic_metadata"
+    expr: "dyn(1.0) < 2"
+    env {
+      features {
+        name: "cel.feature.cross_type_numeric_comparisons"
+        enabled: false
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "validator_timestamp_literal_metadata"
     expr: "timestamp('2024-01-01T00:00:00Z') == timestamp('2024-01-01T00:00:00Z')"
     env { validators { name: "cel.validator.timestamp" } }
@@ -5917,7 +5936,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 48);
+        assert_eq!(file.sections[0].tests.len(), 49);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6395,7 +6414,17 @@ sections {
             "enabled cross-type numeric comparison feature metadata should be supported"
         );
 
-        let validator_timestamp = &file.sections[0].tests[37];
+        let disabled_dynamic_cross_type = &file.sections[0].tests[37];
+        assert!(
+            disabled_dynamic_cross_type.type_env.unsupported.is_empty(),
+            "disabled cross-type numeric feature metadata should still allow dynamic numeric comparisons"
+        );
+        assert!(
+            disabled_dynamic_cross_type.type_env.features.is_empty(),
+            "disabled cross-type numeric feature metadata should not be recorded as enabled"
+        );
+
+        let validator_timestamp = &file.sections[0].tests[38];
         assert_eq!(
             validator_timestamp.type_env.validators[0].name,
             "cel.validator.timestamp"
@@ -6405,7 +6434,7 @@ sections {
             "known timestamp validator should be supported metadata"
         );
 
-        let validator_duration = &file.sections[0].tests[38];
+        let validator_duration = &file.sections[0].tests[39];
         assert_eq!(
             validator_duration.type_env.validators[0].name,
             "cel.validator.duration"
@@ -6415,7 +6444,7 @@ sections {
             "known duration validator should be supported metadata"
         );
 
-        let validator_matches = &file.sections[0].tests[39];
+        let validator_matches = &file.sections[0].tests[40];
         assert_eq!(
             validator_matches.type_env.validators[0].name,
             "cel.validator.matches"
@@ -6425,7 +6454,7 @@ sections {
             "known regex validator should be supported metadata"
         );
 
-        let validator_homogeneous = &file.sections[0].tests[40];
+        let validator_homogeneous = &file.sections[0].tests[41];
         assert_eq!(
             validator_homogeneous.type_env.validators[0].name,
             "cel.validator.homogeneous_literals"
@@ -6435,7 +6464,7 @@ sections {
             "known homogeneous-literals validator should be supported metadata"
         );
 
-        let validator_nesting = &file.sections[0].tests[41];
+        let validator_nesting = &file.sections[0].tests[42];
         assert_eq!(
             validator_nesting.type_env.validators[0].name,
             "cel.validator.comprehension_nesting_limit"
@@ -6449,13 +6478,13 @@ sections {
             "known comprehension nesting validator should preserve numeric config"
         );
 
-        let unknown_feature = &file.sections[0].tests[42];
+        let unknown_feature = &file.sections[0].tests[43];
         assert_eq!(
             unknown_feature.type_env.unsupported,
             vec!["env.features:cel.feature.example_unknown".to_owned()]
         );
 
-        let disabled_macro_tracking = &file.sections[0].tests[43];
+        let disabled_macro_tracking = &file.sections[0].tests[44];
         assert!(
             disabled_macro_tracking.type_env.unsupported.is_empty(),
             "disabled macro-call-tracking should be supported as explicit no-op metadata"
@@ -6465,7 +6494,7 @@ sections {
             "disabled macro-call-tracking should not enable macro-call metadata"
         );
 
-        let descriptor_textproto_enum = &file.sections[0].tests[44];
+        let descriptor_textproto_enum = &file.sections[0].tests[45];
         assert_eq!(descriptor_textproto_enum.bindings["status"], Value::Int(2));
         assert!(
             descriptor_textproto_enum.unsupported_bindings.is_empty(),
@@ -6479,7 +6508,7 @@ sections {
             "message_type_extension should retain enum constants for expression resolution"
         );
 
-        let descriptor_textproto_repeated = &file.sections[0].tests[45];
+        let descriptor_textproto_repeated = &file.sections[0].tests[46];
         assert_eq!(
             descriptor_textproto_repeated.bindings["scores"],
             Value::List(vec![Value::Int(2), Value::Int(3)])
@@ -6495,7 +6524,7 @@ sections {
             "message_type_extension should decode adjacent textproto assignments as repeated fields"
         );
 
-        let descriptor_textproto_map_enum = &file.sections[0].tests[46];
+        let descriptor_textproto_map_enum = &file.sections[0].tests[47];
         assert_eq!(
             descriptor_textproto_map_enum.bindings["statuses"],
             Value::Map(vec![
@@ -6510,7 +6539,7 @@ sections {
             "message_type_extension should decode enum labels inside textproto map entries"
         );
 
-        let descriptor_binary_map_fixed = &file.sections[0].tests[47];
+        let descriptor_binary_map_fixed = &file.sections[0].tests[48];
         assert_eq!(
             descriptor_binary_map_fixed.bindings["values"],
             Value::Map(vec![
