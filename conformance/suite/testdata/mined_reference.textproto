@@ -1416,4 +1416,128 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_textproto_repeated_scalar_fields"
+    description: "message_type_extension descriptors should decode repeated scalar and enum labels from textproto Any context_message values."
+    expr: "scores[0] + scores[1] == 5 && statuses[0] == example.Status.RUNNING && statuses[1] == example.Status.STOPPED"
+    env {
+      context_variable { type_name: "example.Batch" }
+      message_type_extension {
+        file {
+          name: "example/batch.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "Batch"
+            field {
+              name: "scores"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT64
+            }
+            field {
+              name: "statuses"
+              number: 2
+              label: LABEL_REPEATED
+              type: TYPE_ENUM
+              type_name: ".example.Status"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Batch] {
+          scores: 2
+          scores: 3
+          statuses: RUNNING
+          statuses: STOPPED
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_textproto_repeated_scalar_input"
+    description: "message_type_extension descriptors should decode repeated scalar and enum labels from textproto Any values for declared message variables."
+    expr: "batch.scores[0] == 4 && batch.scores[1] == 6 && batch.statuses[0] == example.Status.RUNNING && batch.statuses[1] == example.Status.STOPPED"
+    env {
+      declarations {
+        name: "batch"
+        ident { type { message_type: "example.Batch" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/batch.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "Batch"
+            field {
+              name: "scores"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT64
+            }
+            field {
+              name: "statuses"
+              number: 2
+              label: LABEL_REPEATED
+              type: TYPE_ENUM
+              type_name: ".example.Status"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "batch"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.Batch] {
+              scores: 4
+              scores: 6
+              statuses: RUNNING
+              statuses: STOPPED
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

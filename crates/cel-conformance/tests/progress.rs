@@ -4,12 +4,12 @@ use cel_conformance::{conformance_progress, format_conformance_progress, workspa
 fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     let progress = conformance_progress(&workspace_root()).expect("progress report builds");
 
-    assert_eq!(progress.loaded_manifest.pass, 2519);
-    assert_eq!(progress.loaded_manifest.total, 2519);
+    assert_eq!(progress.loaded_manifest.pass, 2521);
+    assert_eq!(progress.loaded_manifest.total, 2521);
     assert_eq!(progress.loaded_manifest.xfail, 0);
     assert_eq!(progress.loaded_manifest.unsupported, 0);
     assert_eq!(progress.upstream_simple_cases, 2454);
-    assert_eq!(progress.mined_suite_cases, 65);
+    assert_eq!(progress.mined_suite_cases, 67);
     assert_eq!(progress.empty_corpus_files, 1);
     assert_eq!(progress.duplicate_canonical_cases, 0);
 
@@ -30,7 +30,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     let report = format_conformance_progress(&progress);
 
     assert!(
-        report.contains("loaded_manifest_pass\t2519\t2519\t100.0"),
+        report.contains("loaded_manifest_pass\t2521\t2521\t100.0"),
         "report should expose the loaded manifest pass ratio"
     );
     assert!(

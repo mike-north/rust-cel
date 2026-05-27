@@ -2864,7 +2864,11 @@ impl DescriptorFreeObjectParser {
                     context,
                 );
             }
-            return self.parse_scalar_descriptor_value(field_type, descriptor_field, context);
+            return self.parse_scalar_or_repeated_descriptor_value(
+                field_type,
+                descriptor_field,
+                context,
+            );
         }
 
         if self.peek() == Some('{') {
@@ -2940,6 +2944,23 @@ impl DescriptorFreeObjectParser {
             );
         }
         self.parse_scalar_descriptor_value(element_type, descriptor_field, context)
+    }
+
+    fn parse_scalar_or_repeated_descriptor_value(
+        &mut self,
+        field_type: &Type,
+        descriptor_field: Option<&DescriptorField>,
+        context: &DescriptorTextContext<'_>,
+    ) -> Option<Value> {
+        if let Type::List(element_type) = field_type {
+            // Textproto encodes repeated scalar fields as adjacent field
+            // assignments (`x: 1`, `x: 2`). Wrap each assignment so the shared
+            // object-field merge path appends it to the CEL list value.
+            let value =
+                self.parse_scalar_descriptor_value(element_type, descriptor_field, context)?;
+            return Some(Value::List(vec![value]));
+        }
+        self.parse_scalar_descriptor_value(field_type, descriptor_field, context)
     }
 
     fn parse_scalar_descriptor_value(
@@ -3482,7 +3503,7 @@ fn adapt_descriptor_backed_enum_field_value(
     let enum_type = descriptor_field.enum_type.as_deref()?;
     match (enum_mode, value) {
         (EnumValueMode::LegacyInt, value) => {
-            coerce_descriptor_scalar_value(&descriptor_field.ty, value)
+            coerce_descriptor_scalar_value(descriptor_field_scalar_type(descriptor_field), value)
         }
         (EnumValueMode::Strong, Value::Enum { type_name, value }) if type_name == enum_type => {
             Some(Value::Enum { type_name, value })
@@ -3491,6 +3512,13 @@ fn adapt_descriptor_backed_enum_field_value(
             .ok()
             .map(|value| descriptor_backed_enum_value(enum_type, value, enum_mode)),
         (EnumValueMode::Strong, _) => None,
+    }
+}
+
+fn descriptor_field_scalar_type(descriptor_field: &DescriptorField) -> &Type {
+    match &descriptor_field.ty {
+        Type::List(element_type) => element_type,
+        ty => ty,
     }
 }
 
@@ -5639,6 +5667,62 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "message_type_extension_textproto_repeated_scalar_fields"
+    expr: "scores[0] + scores[1] == 5 && statuses[0] == example.Status.RUNNING && statuses[1] == example.Status.STOPPED"
+    env {
+      context_variable { type_name: "example.Batch" }
+      message_type_extension {
+        file {
+          name: "example/batch.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+            value {
+              name: "STOPPED"
+              number: 3
+            }
+          }
+          message_type {
+            name: "Batch"
+            field {
+              name: "scores"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT64
+            }
+            field {
+              name: "statuses"
+              number: 2
+              label: LABEL_REPEATED
+              type: TYPE_ENUM
+              type_name: ".example.Status"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Batch] {
+          scores: 2
+          scores: 3
+          statuses: RUNNING
+          statuses: STOPPED
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -5650,7 +5734,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 45);
+        assert_eq!(file.sections[0].tests.len(), 46);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6206,6 +6290,22 @@ sections {
                 .enum_constants
                 .contains_key("example.Status.RUNNING"),
             "message_type_extension should retain enum constants for expression resolution"
+        );
+
+        let descriptor_textproto_repeated = &file.sections[0].tests[45];
+        assert_eq!(
+            descriptor_textproto_repeated.bindings["scores"],
+            Value::List(vec![Value::Int(2), Value::Int(3)])
+        );
+        assert_eq!(
+            descriptor_textproto_repeated.bindings["statuses"],
+            Value::List(vec![Value::Int(2), Value::Int(3)])
+        );
+        assert!(
+            descriptor_textproto_repeated
+                .unsupported_bindings
+                .is_empty(),
+            "message_type_extension should decode adjacent textproto assignments as repeated fields"
         );
 
         let _ = std::fs::remove_dir_all(root);
