@@ -18,7 +18,9 @@ green while the implementation still has major architecture gaps.
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
 | In-process ConformanceService corpus coverage | 2511 / 2511 loaded cases | `conformance_service_runs_full_loaded_corpus` |
 | Env config support matrix coverage | 13 / 13 `Environment` fields tracked | `cargo run -p xtask -- env-config-support` and `env_config_support_matrix.tsv` |
+| Env config closed fields | 5 / 13 (38.5%) | `cargo run -p xtask -- conformance-progress` |
 | Checked metadata coverage matrix | 18 categories tracked: 8 supported, 10 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
+| Checked metadata supported categories | 8 / 18 (44.4%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 0 archived baseline runs | Criterion bench target compiles, but no baseline artifact or threshold policy exists |
 
 ## Progress Axes Toward Full CEL
@@ -35,13 +37,15 @@ green while the implementation still has major architecture gaps.
 
 ## Near-Term Measurement Targets
 
-1. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
+1. Use `cargo run -p xtask -- conformance-progress` as the generated status
+   snapshot before and after each slice.
+2. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
    new suite-format and mined-reference cases.
-2. Maintain the `env_config` support matrix so every `Environment` field has a
+3. Maintain the `env_config` support matrix so every `Environment` field has a
    current support status and remaining-gap note.
-3. Use the checked-metadata coverage table to drive macro metadata,
+4. Use the checked-metadata coverage table to drive macro metadata,
    descriptor-provider, and overload-resolution slices.
-4. Add descriptor-backed protobuf provider cases that do not depend on
+5. Add descriptor-backed protobuf provider cases that do not depend on
    conformance-specific `TestAllTypes` shortcuts.
-5. Run and archive initial Criterion baselines, then set performance regression
+6. Run and archive initial Criterion baselines, then set performance regression
    thresholds.

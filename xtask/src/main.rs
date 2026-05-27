@@ -2,13 +2,15 @@ use std::env;
 use std::process::ExitCode;
 
 use cel_conformance::{
-    audit_workspace, checked_metadata_support_rows, env_config_support_rows, workspace_root,
+    audit_workspace, checked_metadata_support_rows, conformance_progress, env_config_support_rows,
+    format_conformance_progress, workspace_root,
 };
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("conformance-audit") => conformance_audit(),
+        Some("conformance-progress") => conformance_progress_command(),
         Some("env-config-support") => env_config_support(),
         Some("checked-metadata-support") => checked_metadata_support(),
         Some(command) => {
@@ -17,9 +19,23 @@ fn main() -> ExitCode {
         }
         None => {
             eprintln!(
-                "usage: cargo run -p xtask -- <conformance-audit|env-config-support|checked-metadata-support>"
+                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|env-config-support|checked-metadata-support>"
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+fn conformance_progress_command() -> ExitCode {
+    let root = workspace_root();
+    match conformance_progress(&root) {
+        Ok(progress) => {
+            print!("{}", format_conformance_progress(&progress));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
         }
     }
 }

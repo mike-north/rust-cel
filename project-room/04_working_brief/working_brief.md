@@ -31,12 +31,15 @@ This is not the final roadmap. It is the room-preparation brief for review.
 - Current `rust-cel` audit is clean: 2511 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus fifty-seven mined suite-format cases covering optional-library behavior, deterministic expression inputs including dependency chains, supported `env.imports`, `env.extensions` for optional, strings, encoders, math, network, bindings, block, and comprehensions libraries, enabled macro-call-tracking and cross-type numeric comparison feature metadata, standard validator metadata, default `env.stdlib`, `stdlib.disable_macros`, per-name stdlib macro subsets including `exists` and `all`, name-level and overload-specific stdlib function subsets including string conversion and string/int addition overload splits, and no-stdlib declaration metadata, result-expression fixture semantics, context-expression and context-message input contexts, context variables, descriptor-backed `message_type_extension` scalar, map-entry, nested-field, and declared-message field metadata, and descriptor-backed suite textproto/binary value decoding for context messages and declared message inputs.
 - The `env_config_support_matrix.tsv` denominator now tracks all 13 generated
   `Environment` fields, separating supported, partial, and metadata-only
-  surfaces with explicit remaining-gap notes.
+  surfaces with explicit remaining-gap notes. The generated
+  `cargo run -p xtask -- conformance-progress` snapshot currently reports 5
+  closed fields out of 13, or 38.5%.
 - The `checked_metadata_support_matrix.tsv` denominator now tracks 18
   checked-AST metadata categories: 8 supported, 10 partial, and 0 missing.
   Remaining checked-metadata work is in the partial categories, especially
   checker-owned macro metadata, descriptor-provider-backed field types, and
-  overload resolution.
+  overload resolution. The generated progress snapshot reports 8 supported
+  categories out of 18, or 44.4%.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest
