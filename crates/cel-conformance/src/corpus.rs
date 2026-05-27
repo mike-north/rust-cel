@@ -184,6 +184,17 @@ pub struct TypeEnv {
     /// Suite extension libraries that are already covered by the native
     /// environment's promoted extension subset.
     pub extensions: Vec<String>,
+    /// Suite feature flags that the native runner can safely preserve as
+    /// metadata without changing the executable environment.
+    pub features: Vec<String>,
+    /// True when suite metadata requests SourceInfo macro-call tracking.
+    ///
+    /// Macro-call tracking affects parse/check metadata rather than runtime
+    /// evaluation. The ConformanceService bridge already emits macro call
+    /// metadata for expanded macros, so the suite importer can treat the
+    /// enabled flag as supported metadata while still rejecting unsupported
+    /// behavioral feature flags.
+    pub macro_call_tracking: bool,
     /// True when suite metadata disables the standard CEL declarations.
     ///
     /// `env_config.proto` supports both the modern `stdlib.disabled` spelling
@@ -473,17 +484,22 @@ fn suite_env_metadata(
     add_suite_context_variable_metadata(env, &mut type_env);
     add_suite_import_metadata(env, &mut type_env);
     add_suite_extension_metadata(env, &mut type_env);
+    add_suite_feature_metadata(env, &mut type_env);
     add_suite_stdlib_metadata(env, &mut type_env);
     add_suite_standard_declarations_metadata(env, &mut type_env);
     add_suite_env_unsupported_features(env, &mut type_env, message_type_extension_consumed);
     type_env.extensions.sort();
     type_env.extensions.dedup();
+    type_env.features.sort();
+    type_env.features.dedup();
     type_env.unsupported.sort();
     let has_type_env = !type_env.variables.is_empty()
         || !type_env.functions.is_empty()
         || !type_env.message_fields.is_empty()
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
+        || !type_env.features.is_empty()
+        || type_env.macro_call_tracking
         || type_env.stdlib.is_some()
         || type_env.no_std_env
         || !type_env.unsupported.is_empty();
@@ -984,6 +1000,36 @@ fn is_supported_suite_extension(name: &str) -> bool {
     )
 }
 
+const MACRO_CALL_TRACKING_FEATURE: &str = "cel.feature.macro_call_tracking";
+
+fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    for feature in &env.features {
+        let name = feature.name.trim();
+        match (name, feature.enabled) {
+            (MACRO_CALL_TRACKING_FEATURE, true) => {
+                type_env.macro_call_tracking = true;
+                type_env
+                    .features
+                    .push(MACRO_CALL_TRACKING_FEATURE.to_owned());
+            }
+            ("", _) => type_env
+                .unsupported
+                .push("env.features:<missing>".to_owned()),
+            (name, false) => type_env
+                .unsupported
+                .push(format!("env.features:{name}:disabled")),
+            (name, true) => type_env.unsupported.push(format!("env.features:{name}")),
+        }
+    }
+
+    if env.enable_macro_call_tracking {
+        type_env.macro_call_tracking = true;
+        type_env
+            .features
+            .push(MACRO_CALL_TRACKING_FEATURE.to_owned());
+    }
+}
+
 fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     let Some(stdlib) = env.stdlib.as_ref() else {
         return;
@@ -1083,24 +1129,17 @@ fn add_suite_env_unsupported_features(
     // hooks, descriptor sets, feature toggles, and standard-library controls.
     // The current native runner can consume declarations, imports, scoped
     // context-variable metadata, context-variable descriptor fields, supported
-    // extension metadata, default stdlib metadata, no-stdlib metadata, and
-    // container metadata, so every other present feature is surfaced as a
-    // precise fail-closed checker reason.
+    // extension metadata, supported macro-call-tracking feature metadata,
+    // default stdlib metadata, no-stdlib metadata, and container metadata, so
+    // every other present feature is surfaced as a precise fail-closed checker
+    // reason.
     if !env.validators.is_empty() {
         type_env.unsupported.push("env.validators".to_owned());
-    }
-    if !env.features.is_empty() {
-        type_env.unsupported.push("env.features".to_owned());
     }
     if env.message_type_extension.as_ref().is_some() && !message_type_extension_consumed {
         type_env
             .unsupported
             .push("env.message_type_extension".to_owned());
-    }
-    if env.enable_macro_call_tracking {
-        type_env
-            .unsupported
-            .push("env.enable_macro_call_tracking".to_owned());
     }
 }
 
@@ -4281,6 +4320,47 @@ sections {
     }
     output { result_value { int64_value: 10 } }
   }
+  tests {
+    name: "feature_macro_call_tracking_metadata"
+    expr: "[1, 2].exists(x, x == 2)"
+    env {
+      features {
+        name: "cel.feature.macro_call_tracking"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "deprecated_enable_macro_call_tracking_metadata"
+    expr: "[1].exists(x, x == 1)"
+    env { enable_macro_call_tracking: true }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "unknown_feature_fails_closed"
+    expr: "true"
+    env {
+      features {
+        name: "cel.feature.cross_type_numeric_comparisons"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "disabled_macro_call_tracking_feature_fails_closed"
+    expr: "true"
+    env {
+      features {
+        name: "cel.feature.macro_call_tracking"
+        enabled: false
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -4292,7 +4372,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 26);
+        assert_eq!(file.sections[0].tests.len(), 30);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -4605,6 +4685,46 @@ sections {
         assert!(
             expression_chain.unsupported_bindings.is_empty(),
             "suite expression-valued inputs should resolve dependency chains deterministically"
+        );
+
+        let macro_tracking_feature = &file.sections[0].tests[26];
+        assert_eq!(
+            macro_tracking_feature.type_env.features,
+            vec!["cel.feature.macro_call_tracking".to_owned()]
+        );
+        assert!(
+            macro_tracking_feature.type_env.macro_call_tracking,
+            "enabled cel.feature.macro_call_tracking should be supported metadata"
+        );
+        assert!(
+            macro_tracking_feature.type_env.unsupported.is_empty(),
+            "supported macro-call-tracking feature should not fail the case closed"
+        );
+
+        let deprecated_macro_tracking = &file.sections[0].tests[27];
+        assert_eq!(
+            deprecated_macro_tracking.type_env.features,
+            vec!["cel.feature.macro_call_tracking".to_owned()]
+        );
+        assert!(
+            deprecated_macro_tracking.type_env.macro_call_tracking,
+            "deprecated enable_macro_call_tracking should map to supported feature metadata"
+        );
+        assert!(
+            deprecated_macro_tracking.type_env.unsupported.is_empty(),
+            "deprecated macro-call-tracking metadata should not fail the case closed"
+        );
+
+        let unknown_feature = &file.sections[0].tests[28];
+        assert_eq!(
+            unknown_feature.type_env.unsupported,
+            vec!["env.features:cel.feature.cross_type_numeric_comparisons".to_owned()]
+        );
+
+        let disabled_macro_tracking = &file.sections[0].tests[29];
+        assert_eq!(
+            disabled_macro_tracking.type_env.unsupported,
+            vec!["env.features:cel.feature.macro_call_tracking:disabled".to_owned()]
         );
 
         let _ = std::fs::remove_dir_all(root);

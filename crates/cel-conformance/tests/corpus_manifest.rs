@@ -104,6 +104,18 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/env_feature_macro_call_tracking"),
+        "mined suite-format cases should include enabled macro-call-tracking feature metadata"
+    );
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_enable_macro_call_tracking_legacy"
+        }),
+        "mined suite-format cases should include deprecated macro-call-tracking metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

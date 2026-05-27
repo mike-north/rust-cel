@@ -210,6 +210,27 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_feature_macro_call_tracking"
+    description: "env_config.proto declares macro call tracking with cel.feature.macro_call_tracking; this metadata is supported when enabled."
+    expr: "[1, 2].exists(x, x == 2)"
+    env {
+      features {
+        name: "cel.feature.macro_call_tracking"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_enable_macro_call_tracking_legacy"
+    description: "env_config.proto's deprecated enable_macro_call_tracking field is equivalent to enabled cel.feature.macro_call_tracking metadata."
+    expr: "[1].all(x, x == 1)"
+    env { enable_macro_call_tracking: true }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
