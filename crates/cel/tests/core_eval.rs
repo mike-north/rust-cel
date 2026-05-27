@@ -1,4 +1,7 @@
-use cel::{Activation, Env, ErrorKind, EvalResult, ProtoEnumSemantics, Type, UnknownSet, Value};
+use cel::{
+    Activation, Env, ErrorKind, EvalResult, FunctionDecl, FunctionOverload, ProtoEnumSemantics,
+    Type, UnknownSet, Value,
+};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -1236,6 +1239,69 @@ fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
     assert_eq!(
         checked_type("true ? msg.single_int64_wrapper : 42"),
         Type::Wrapper(Box::new(Type::Int))
+    );
+}
+
+#[test]
+fn checks_cel_spec_type_deduction_declared_function_result_types() {
+    let tuple_type = |parameters: Vec<Type>| Type::Abstract {
+        name: "tuple".to_owned(),
+        parameters,
+    };
+    let t = Type::TypeParam("T".to_owned());
+    let u = Type::TypeParam("U".to_owned());
+    let v = Type::TypeParam("V".to_owned());
+    let env = Env::builder()
+        .with_function(
+            "fn",
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![Type::String, Type::Int],
+                Type::String,
+            )]),
+        )
+        .with_function(
+            "tuple",
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![t.clone(), u.clone(), v.clone()],
+                tuple_type(vec![t.clone(), u.clone(), v.clone()]),
+            )]),
+        )
+        .with_function(
+            "sort",
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![tuple_type(vec![t.clone(), t.clone(), t.clone()])],
+                tuple_type(vec![t.clone(), t.clone(), t.clone()]),
+            )]),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let tuple_dyn = tuple_type(vec![Type::Dyn, Type::Dyn, Type::Dyn]);
+
+    // cel-spec type_deduction.functions and type_parameters declare functions
+    // in type_env blocks. The checker must instantiate overload result types
+    // from call arguments, including repeated flexible parameters that widen to
+    // dyn when any argument is dyn.
+    assert_eq!(checked_type("fn('abc', 123)"), Type::String);
+    assert_eq!(
+        checked_type("[tuple(1, 2u, 3.0), tuple(dyn(1), dyn(2u), dyn(3.0))][0]"),
+        tuple_dyn
+    );
+    assert_eq!(
+        checked_type("sort(tuple(dyn(1), 2u, 3.0))"),
+        tuple_type(vec![Type::Dyn, Type::Dyn, Type::Dyn])
+    );
+    assert_eq!(
+        checked_type("tuple(1, 2u, 3.0) == tuple(1, dyn(2u), dyn(3.0))"),
+        Type::Bool
+    );
+    assert_eq!(
+        checked_type("tuple(dyn(1), dyn(2u), 3.0) == tuple(1, 2u, 3.0)"),
+        Type::Bool
     );
 }
 

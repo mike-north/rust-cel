@@ -15990,9 +15990,9 @@ reason = "Covered by the first scoped checker slice: typed-result metadata prese
 [[case]]
 id = "type_deductions/functions/function_result_type"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Covered by the declared-function type-deduction slice: supported type_env function declarations, overload arity matching, and call result-type instantiation."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter"
@@ -16013,14 +16013,14 @@ id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Requires the next checker slice: comprehension element typing plus descriptor-backed nested message field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Requires the next checker slice: list-add type propagation plus descriptor-backed nested message field metadata."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"
@@ -16130,30 +16130,30 @@ reason = "Covered by the wrapper type-deduction slice: supported type_env ident 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Covered by the declared-function type-deduction slice: type-parameterized overload instantiation and dyn widening across flexible parameter assignments."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Covered by the declared-function type-deduction slice: type-parameterized overload instantiation and dyn widening across flexible parameter assignments."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Covered by the declared-function type-deduction slice: type-parameterized overload instantiation and dyn widening across flexible parameter assignments."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or checker-backed field metadata."
+reason = "Covered by the declared-function type-deduction slice: type-parameterized overload instantiation and dyn widening across flexible parameter assignments."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate"

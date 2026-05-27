@@ -67,6 +67,9 @@ impl CaseExecutor for NativeCelExecutor {
         for (name, ty) in &case.type_env.variables {
             env = env.with_variable(name.clone(), ty.clone());
         }
+        for (name, decl) in &case.type_env.functions {
+            env = env.with_function(name.clone(), decl.clone());
+        }
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;
@@ -241,7 +244,7 @@ mod tests {
     use crate::matcher::{
         ConformanceOutcome, ConformanceValue, ExpectedResult, TypedExpectedResult,
     };
-    use cel::UnknownSet;
+    use cel::{FunctionDecl, FunctionOverload, UnknownSet};
 
     #[test]
     fn xfail_wrong_output_is_expected_failure_not_unexpected_pass() {
@@ -345,6 +348,41 @@ mod tests {
         case.type_env.variables.insert(
             "msg".to_owned(),
             Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        );
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_applies_supported_type_env_function_declarations() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "abstract<tuple:dyn,dyn,dyn>".to_owned(),
+        }));
+        case.expr = Some("sort(tuple(dyn(1), 2u, 3.0))".to_owned());
+        case.check_only = true;
+        case.has_type_env = true;
+        let tuple_type = |parameters: Vec<Type>| Type::Abstract {
+            name: "tuple".to_owned(),
+            parameters,
+        };
+        let t = Type::TypeParam("T".to_owned());
+        let u = Type::TypeParam("U".to_owned());
+        let v = Type::TypeParam("V".to_owned());
+        case.type_env.functions.insert(
+            "tuple".to_owned(),
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![t.clone(), u.clone(), v.clone()],
+                tuple_type(vec![t.clone(), u.clone(), v.clone()]),
+            )]),
+        );
+        case.type_env.functions.insert(
+            "sort".to_owned(),
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![tuple_type(vec![t.clone(), t.clone(), t.clone()])],
+                tuple_type(vec![t.clone(), t.clone(), t.clone()]),
+            )]),
         );
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());

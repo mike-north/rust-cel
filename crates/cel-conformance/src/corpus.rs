@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cel::{Type, UnknownSet, Value};
+use cel::{FunctionDecl, FunctionOverload, Type, UnknownSet, Value};
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
@@ -158,6 +158,9 @@ pub struct TypeEnv {
     /// Identifier declarations that can be installed as CEL environment
     /// variables before checking the case expression.
     pub variables: BTreeMap<String, Type>,
+    /// Function declarations that can be installed as CEL environment
+    /// functions before checking the case expression.
+    pub functions: BTreeMap<String, FunctionDecl>,
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
@@ -411,13 +414,61 @@ fn merge_type_env_decl(type_env: &mut TypeEnv, decl: &pb::checked::Decl) {
                     .push(format!("{}: unsupported identifier type", decl.name));
             }
         }
-        Some(pb::checked::decl::Decl_kind::Function(_)) => type_env.unsupported.push(format!(
-            "{}: function declarations are not supported",
-            decl.name
-        )),
+        Some(pb::checked::decl::Decl_kind::Function(function)) => {
+            merge_function_decl(type_env, &decl.name, function);
+        }
         None => type_env
             .unsupported
             .push(format!("{}: missing declaration kind", decl.name)),
+    }
+}
+
+fn merge_function_decl(
+    type_env: &mut TypeEnv,
+    name: &str,
+    function: &pb::checked::decl::FunctionDecl,
+) {
+    let mut overloads = Vec::with_capacity(function.overloads.len());
+    for (index, overload) in function.overloads.iter().enumerate() {
+        if overload.is_instance_function {
+            type_env
+                .unsupported
+                .push(format!("{name}: overload {index} is an instance function"));
+            continue;
+        }
+        let Some(result_type) = overload.result_type.as_ref().and_then(type_from_proto) else {
+            type_env.unsupported.push(format!(
+                "{name}: overload {index} has unsupported result type"
+            ));
+            continue;
+        };
+        let Some(params) = overload
+            .params
+            .iter()
+            .map(type_from_proto)
+            .collect::<Option<Vec<_>>>()
+        else {
+            type_env.unsupported.push(format!(
+                "{name}: overload {index} has unsupported parameter type"
+            ));
+            continue;
+        };
+        overloads.push(FunctionOverload::new(params, result_type));
+    }
+
+    let unsupported_prefix = format!("{name}:");
+    if overloads.is_empty() {
+        type_env.unsupported.push(format!(
+            "{name}: function declaration has no supported overloads"
+        ));
+    } else if !type_env
+        .unsupported
+        .iter()
+        .any(|reason| reason.starts_with(&unsupported_prefix))
+    {
+        type_env
+            .functions
+            .insert(name.to_owned(), FunctionDecl::new(overloads));
     }
 }
 
@@ -2702,13 +2753,21 @@ mod tests {
             &check_only.expected,
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
         ));
+        let function = check_only
+            .type_env
+            .functions
+            .get("fn")
+            .expect("function type_env declaration should parse");
+        assert_eq!(
+            function.overloads(),
+            &[cel::FunctionOverload::new(
+                vec![cel::Type::String, cel::Type::Int],
+                cel::Type::String
+            )]
+        );
         assert!(
-            check_only
-                .type_env
-                .unsupported
-                .iter()
-                .any(|reason| reason.contains("fn") && reason.contains("function")),
-            "function declarations must remain fail-closed until overload resolution exists"
+            check_only.type_env.unsupported.is_empty(),
+            "supported function declarations should be available to the native runner"
         );
 
         let wrapper_promotion = type_deductions

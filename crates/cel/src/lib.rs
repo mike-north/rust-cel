@@ -103,10 +103,57 @@ pub enum CelErrorKind {
     Eval,
 }
 
+/// Function declaration visible to the CEL checker.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct FunctionDecl {
+    overloads: Vec<FunctionOverload>,
+}
+
+impl FunctionDecl {
+    /// Builds a declaration from the overloads associated with one CEL
+    /// function name.
+    pub fn new(overloads: Vec<FunctionOverload>) -> Self {
+        Self { overloads }
+    }
+
+    /// Returns the overload signatures in declaration order.
+    pub fn overloads(&self) -> &[FunctionOverload] {
+        &self.overloads
+    }
+}
+
+/// One declared CEL function overload.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FunctionOverload {
+    params: Vec<Type>,
+    result_type: Type,
+}
+
+impl FunctionOverload {
+    /// Builds an overload from positional parameter types and its result type.
+    pub fn new(params: Vec<Type>, result_type: Type) -> Self {
+        Self {
+            params,
+            result_type,
+        }
+    }
+
+    /// Returns this overload's positional parameter types.
+    pub fn params(&self) -> &[Type] {
+        &self.params
+    }
+
+    /// Returns this overload's declared result type.
+    pub fn result_type(&self) -> &Type {
+        &self.result_type
+    }
+}
+
 /// Builder for CEL environments.
 #[derive(Debug, Default, Clone)]
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
+    functions: BTreeMap<String, FunctionDecl>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -120,6 +167,12 @@ impl EnvBuilder {
     /// Adds a variable declaration to the environment under construction.
     pub fn with_variable(mut self, name: impl Into<String>, ty: Type) -> Self {
         self.variables.insert(name.into(), ty);
+        self
+    }
+
+    /// Adds a function declaration to the environment under construction.
+    pub fn with_function(mut self, name: impl Into<String>, decl: FunctionDecl) -> Self {
+        self.functions.insert(name.into(), decl);
         self
     }
 
@@ -145,6 +198,7 @@ impl EnvBuilder {
     pub fn build(self) -> Env {
         Env {
             variables: self.variables,
+            functions: self.functions,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
         }
@@ -165,6 +219,7 @@ pub enum ProtoEnumSemantics {
 #[derive(Debug, Clone)]
 pub struct Env {
     variables: BTreeMap<String, Type>,
+    functions: BTreeMap<String, FunctionDecl>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
 }
@@ -177,7 +232,7 @@ impl Env {
 
     /// Parses CEL source text into an AST.
     pub fn parse(&self, source: impl Into<String>) -> Result<ParsedAst> {
-        let _ = (&self.variables, &self.container);
+        let _ = (&self.variables, &self.functions, &self.container);
         let source = source.into();
         let expr = parser::parse(&source)?;
         Ok(ParsedAst { source, expr })
@@ -185,12 +240,16 @@ impl Env {
 
     /// Applies static checking to a parsed AST.
     pub fn check(&self, ast: ParsedAst) -> Result<CheckedAst> {
-        // This first checker slice is intentionally expression-local and
-        // descriptor-free. It covers CEL spec type_deduction cases whose types
-        // are stable without declarations, overload resolution, or a protobuf
-        // descriptor pool; later slices can replace it with full inference.
-        let output_type =
-            finalize_inferred_type(infer_type(&ast.expr, &self.container, &self.variables));
+        // This checker is still intentionally descriptor-free. It covers CEL
+        // spec type_deduction cases whose types are stable with the current
+        // variable declarations, simple function declarations, and expression
+        // local inference; later slices can replace it with full inference.
+        let output_type = finalize_inferred_type(infer_type(
+            &ast.expr,
+            &self.container,
+            &self.variables,
+            &self.functions,
+        ));
         Ok(CheckedAst {
             parsed: ast,
             output_type,
@@ -226,6 +285,13 @@ impl Env {
         self.variables.insert(name.into(), ty);
         self
     }
+
+    /// Returns a copy of this environment with one additional function
+    /// declaration.
+    pub fn with_function(mut self, name: impl Into<String>, decl: FunctionDecl) -> Self {
+        self.functions.insert(name.into(), decl);
+        self
+    }
 }
 
 impl Default for Env {
@@ -234,48 +300,53 @@ impl Default for Env {
     }
 }
 
-fn infer_type(expr: &Expr, container: &str, variables: &BTreeMap<String, Type>) -> Type {
+fn infer_type(
+    expr: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
     match expr {
         Expr::Literal(value) => infer_value_type(value),
-        Expr::List(values) => infer_list_type(values, container, variables),
+        Expr::List(values) => infer_list_type(values, container, variables, functions),
         Expr::Map(entries) => {
             let key_type = infer_homogeneous_type(entries.iter().map(|(key, _)| {
                 let key = match key {
                     Expr::OptionalMapEntryKey(key) => key.as_ref(),
                     key => key,
                 };
-                infer_type(key, container, variables)
+                infer_type(key, container, variables, functions)
             }));
             let value_type = infer_homogeneous_type(
                 entries
                     .iter()
-                    .map(|(_, value)| infer_type(value, container, variables)),
+                    .map(|(_, value)| infer_type(value, container, variables, functions)),
             );
             Type::Map(Box::new(key_type), Box::new(value_type))
         }
         Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
         Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
-            infer_select_type(&infer_type(target, container, variables), field)
+            infer_select_type(&infer_type(target, container, variables, functions), field)
         }
-        Expr::Index { target, .. } => match infer_type(target, container, variables) {
+        Expr::Index { target, .. } => match infer_type(target, container, variables, functions) {
             Type::List(element) => *element,
             Type::Map(_, value) => *value,
             _ => Type::Dyn,
         },
         Expr::Unary { op, expr } => match op {
             ast::UnaryOp::Not => Type::Bool,
-            ast::UnaryOp::Neg => infer_type(expr, container, variables),
+            ast::UnaryOp::Neg => infer_type(expr, container, variables, functions),
         },
         Expr::Binary { op, left, right } => {
-            infer_binary_type(*op, left, right, container, variables)
+            infer_binary_type(*op, left, right, container, variables, functions)
         }
         Expr::Conditional {
             then_expr,
             else_expr,
             ..
         } => unify_type(
-            infer_type(then_expr, container, variables),
-            infer_type(else_expr, container, variables),
+            infer_type(then_expr, container, variables, functions),
+            infer_type(else_expr, container, variables, functions),
         ),
         Expr::ReceiverCall { target, name, args }
             if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
@@ -289,10 +360,13 @@ fn infer_type(expr: &Expr, container: &str, variables: &BTreeMap<String, Type>) 
                 && matches!(name.as_str(), "of" | "ofNonZeroValue")
                 && args.len() == 1 =>
         {
-            optional_type(infer_type(&args[0], container, variables))
+            optional_type(infer_type(&args[0], container, variables, functions))
         }
         Expr::ReceiverCall { target, name, .. } => {
-            match (infer_type(target, container, variables), name.as_str()) {
+            match (
+                infer_type(target, container, variables, functions),
+                name.as_str(),
+            ) {
                 (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
                 _ => Type::Dyn,
             }
@@ -305,24 +379,32 @@ fn infer_type(expr: &Expr, container: &str, variables: &BTreeMap<String, Type>) 
             if matches!(name.as_str(), "optional.of" | "optional.ofNonZeroValue")
                 && args.len() == 1 =>
         {
-            optional_type(infer_type(&args[0], container, variables))
+            optional_type(infer_type(&args[0], container, variables, functions))
+        }
+        Expr::Call { name, args } => {
+            infer_declared_call_type(name, args, container, variables, functions)
+                .unwrap_or(Type::Dyn)
         }
         Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
             variables.get(name).cloned().unwrap_or(Type::Dyn)
         }
-        Expr::Call { .. }
-        | Expr::OptionalListElement(_)
+        Expr::OptionalListElement(_)
         | Expr::OptionalMapEntryKey(_)
         | Expr::OptionalMessageField(_)
         | Expr::OptionalIndexSelector(_) => Type::Dyn,
     }
 }
 
-fn infer_list_type(values: &[Expr], container: &str, variables: &BTreeMap<String, Type>) -> Type {
+fn infer_list_type(
+    values: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Type {
     let mut element_types = values
         .iter()
         .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
-        .map(|expr| infer_type(expr, container, variables))
+        .map(|expr| infer_type(expr, container, variables, functions))
         .peekable();
     let element_type = if element_types.peek().is_some() {
         infer_homogeneous_type(element_types)
@@ -330,6 +412,113 @@ fn infer_list_type(values: &[Expr], container: &str, variables: &BTreeMap<String
         Type::TypeParam("_empty_list".to_owned())
     };
     Type::List(Box::new(element_type))
+}
+
+fn infer_declared_call_type(
+    name: &str,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+) -> Option<Type> {
+    let decl = functions.get(name)?;
+    let actual_types = args
+        .iter()
+        .map(|arg| infer_type(arg, container, variables, functions))
+        .collect::<Vec<_>>();
+    let mut matched_results = Vec::new();
+
+    for overload in decl.overloads() {
+        if overload.params().len() != actual_types.len() {
+            continue;
+        }
+        let mut substitutions = BTreeMap::new();
+        let matches = overload
+            .params()
+            .iter()
+            .zip(&actual_types)
+            .all(|(expected, actual)| match_declared_type(expected, actual, &mut substitutions));
+        if matches {
+            matched_results.push(instantiate_type(overload.result_type(), &substitutions));
+        }
+    }
+
+    (!matched_results.is_empty()).then(|| infer_homogeneous_type(matched_results))
+}
+
+fn match_declared_type(
+    expected: &Type,
+    actual: &Type,
+    substitutions: &mut BTreeMap<String, Type>,
+) -> bool {
+    if let Type::TypeParam(name) = expected {
+        let next = substitutions
+            .remove(name)
+            .map(|existing| unify_type(existing, actual.clone()))
+            .unwrap_or_else(|| actual.clone());
+        substitutions.insert(name.clone(), next);
+        return true;
+    }
+
+    if expected == actual || matches!(expected, Type::Dyn) || matches!(actual, Type::Dyn) {
+        return true;
+    }
+
+    match (expected, actual) {
+        (Type::List(expected), Type::List(actual)) => {
+            match_declared_type(expected, actual, substitutions)
+        }
+        (Type::Map(expected_key, expected_value), Type::Map(actual_key, actual_value)) => {
+            match_declared_type(expected_key, actual_key, substitutions)
+                && match_declared_type(expected_value, actual_value, substitutions)
+        }
+        (Type::Wrapper(expected), Type::Wrapper(actual)) => {
+            match_declared_type(expected, actual, substitutions)
+        }
+        // CEL wrappers are nullable around primitive payloads, so declared
+        // wrapper parameters can accept either the boxed primitive or null.
+        (Type::Wrapper(expected), actual) if expected.as_ref() == actual => true,
+        (expected, Type::Null) if is_nullable_type(expected) => true,
+        (
+            Type::Abstract {
+                name: expected_name,
+                parameters: expected_params,
+            },
+            Type::Abstract {
+                name: actual_name,
+                parameters: actual_params,
+            },
+        ) if expected_name == actual_name && expected_params.len() == actual_params.len() => {
+            expected_params
+                .iter()
+                .zip(actual_params)
+                .all(|(expected, actual)| match_declared_type(expected, actual, substitutions))
+        }
+        _ => false,
+    }
+}
+
+fn instantiate_type(value: &Type, substitutions: &BTreeMap<String, Type>) -> Type {
+    match value {
+        Type::TypeParam(name) => substitutions
+            .get(name)
+            .cloned()
+            .unwrap_or_else(|| Type::TypeParam(name.clone())),
+        Type::List(element) => Type::List(Box::new(instantiate_type(element, substitutions))),
+        Type::Map(key, value) => Type::Map(
+            Box::new(instantiate_type(key, substitutions)),
+            Box::new(instantiate_type(value, substitutions)),
+        ),
+        Type::Wrapper(inner) => Type::Wrapper(Box::new(instantiate_type(inner, substitutions))),
+        Type::Abstract { name, parameters } => Type::Abstract {
+            name: name.clone(),
+            parameters: parameters
+                .iter()
+                .map(|parameter| instantiate_type(parameter, substitutions))
+                .collect(),
+        },
+        other => other.clone(),
+    }
 }
 
 fn infer_value_type(value: &Value) -> Type {
@@ -425,6 +614,7 @@ fn infer_binary_type(
     right: &Expr,
     container: &str,
     variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
 ) -> Type {
     match op {
         BinaryOp::Eq
@@ -437,8 +627,8 @@ fn infer_binary_type(
         | BinaryOp::Or
         | BinaryOp::And => Type::Bool,
         BinaryOp::Add => {
-            let left_type = infer_type(left, container, variables);
-            let right_type = infer_type(right, container, variables);
+            let left_type = infer_type(left, container, variables, functions);
+            let right_type = infer_type(right, container, variables, functions);
             if left_type == Type::String && right_type == Type::String {
                 Type::String
             } else if let Some(numeric_type) =
@@ -450,8 +640,8 @@ fn infer_binary_type(
             }
         }
         BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
-            let left_type = infer_type(left, container, variables);
-            let right_type = infer_type(right, container, variables);
+            let left_type = infer_type(left, container, variables, functions);
+            let right_type = infer_type(right, container, variables, functions);
             infer_unboxed_numeric_binary_type(&left_type, &right_type)
                 .unwrap_or_else(|| unify_type(left_type, right_type))
         }
