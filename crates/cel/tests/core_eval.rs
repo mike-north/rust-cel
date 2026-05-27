@@ -1041,6 +1041,173 @@ fn evals_cel_spec_wrapper_field_assignments_in_test_all_types() {
 }
 
 #[test]
+fn evals_cel_spec_well_known_json_message_literals() {
+    let env = Env::default();
+    let protobuf = Env::builder().with_container("google.protobuf").build();
+
+    // cel-spec dynamic.* treats google.protobuf.Value, ListValue, and Struct
+    // as their JSON-shaped CEL values rather than ordinary field bags.
+    assert_eq!(eval(&env, "google.protobuf.Value{}"), Value::Null);
+    assert_eq!(
+        eval(&protobuf, "Value{null_value: NullValue.NULL_VALUE}"),
+        Value::Null
+    );
+    assert_eq!(
+        eval(&env, "google.protobuf.Value{number_value: 12.5}"),
+        Value::Double(12.5)
+    );
+    assert_eq!(
+        eval(&env, "google.protobuf.Value{string_value: 'foo'}"),
+        Value::String("foo".to_owned())
+    );
+    assert_eq!(
+        eval(&env, "google.protobuf.Value{bool_value: true}"),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(&env, "google.protobuf.Value{list_value: ['a', 3.0]}"),
+        Value::List(vec![Value::String("a".to_owned()), Value::Double(3.0)])
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "google.protobuf.Value{struct_value: {'a': 1.0, 'b': 'two'}}"
+        ),
+        Value::Map(vec![
+            (Value::String("a".to_owned()), Value::Double(1.0)),
+            (
+                Value::String("b".to_owned()),
+                Value::String("two".to_owned())
+            ),
+        ])
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "google.protobuf.ListValue{values: [3.0, 'foo', null]}"
+        ),
+        Value::List(vec![
+            Value::Double(3.0),
+            Value::String("foo".to_owned()),
+            Value::Null,
+        ])
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "google.protobuf.Struct{fields: {'uno': 1.0, 'dos': 2.0}}"
+        ),
+        Value::Map(vec![
+            (Value::String("uno".to_owned()), Value::Double(1.0)),
+            (Value::String("dos".to_owned()), Value::Double(2.0)),
+        ])
+    );
+
+    for source in [
+        "google.protobuf.Value{number_value: 12.5}.number_value",
+        "google.protobuf.ListValue{values: [3.0, 'foo', null]}.values",
+        "google.protobuf.Struct{fields: {'uno': 1.0}}.fields",
+    ] {
+        let error = eval_error(&env, source);
+        assert!(
+            error.contains("no_matching_overload"),
+            "{source}: expected no_matching_overload, got {error:?}"
+        );
+    }
+
+    let invalid_struct_select =
+        eval_error(&env, "google.protobuf.Struct{fields: {1: 'uno'}}.fields");
+    assert!(
+        invalid_struct_select.contains("bad key type"),
+        "field selection must still evaluate and validate the message literal first: {invalid_struct_select:?}"
+    );
+}
+
+#[test]
+fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec dynamic.value_* cases assign the JSON-shaped google.protobuf
+    // Value payload directly to TestAllTypes.single_value.
+    for (env, type_name) in [
+        (&proto2, "cel.expr.conformance.proto2.TestAllTypes"),
+        (&proto3, "cel.expr.conformance.proto3.TestAllTypes"),
+    ] {
+        for (source, expected) in [
+            ("TestAllTypes{single_value: null}", Value::Null),
+            ("TestAllTypes{single_value: 7e23}", Value::Double(7e23)),
+            (
+                "TestAllTypes{single_value: 'baz'}",
+                Value::String("baz".to_owned()),
+            ),
+            ("TestAllTypes{single_value: true}", Value::Bool(true)),
+            (
+                "TestAllTypes{single_value: {'un': 1.0, 'deux': 2.0}}",
+                Value::Map(vec![
+                    (Value::String("un".to_owned()), Value::Double(1.0)),
+                    (Value::String("deux".to_owned()), Value::Double(2.0)),
+                ]),
+            ),
+            (
+                "TestAllTypes{single_value: ['un', 1.0]}",
+                Value::List(vec![Value::String("un".to_owned()), Value::Double(1.0)]),
+            ),
+        ] {
+            assert_eq!(
+                eval(env, source),
+                Value::Object {
+                    type_name: type_name.to_owned(),
+                    fields: vec![("single_value".to_owned(), expected)],
+                },
+                "{source}"
+            );
+        }
+
+        assert_eq!(
+            eval(env, "TestAllTypes{single_struct: {'un': 1.0}}"),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "single_struct".to_owned(),
+                    Value::Map(vec![(Value::String("un".to_owned()), Value::Double(1.0))])
+                )],
+            }
+        );
+        assert_eq!(
+            eval(env, "TestAllTypes{list_value: [1.0, 'one']}"),
+            Value::Object {
+                type_name: type_name.to_owned(),
+                fields: vec![(
+                    "list_value".to_owned(),
+                    Value::List(vec![Value::Double(1.0), Value::String("one".to_owned())])
+                )],
+            }
+        );
+
+        let bad_key = eval_error(env, "TestAllTypes{single_struct: {1: 'uno'}}");
+        assert!(
+            bad_key.contains("bad key type"),
+            "expected bad key type, got {bad_key:?}"
+        );
+    }
+
+    assert_eq!(eval(&proto2, "TestAllTypes{}.single_value"), Value::Null);
+    assert_eq!(
+        eval(&proto2, "TestAllTypes{}.single_struct"),
+        Value::Map(Vec::new())
+    );
+    assert_eq!(
+        eval(&proto2, "TestAllTypes{}.list_value"),
+        Value::List(Vec::new())
+    );
+}
+
+#[test]
 fn evals_cel_spec_protobuf_dynamic_comparison_edges() {
     let env = Env::default();
 

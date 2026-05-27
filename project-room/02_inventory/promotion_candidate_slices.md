@@ -11,7 +11,8 @@ namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
 receiver string-extension type-error, comprehension receiver macro, and
-descriptor-free wrapper field-assignment promotions.
+descriptor-free wrapper field-assignment and dynamic well-known JSON
+value/list/struct promotions.
 
 ## Recently Promoted Candidate
 
@@ -84,6 +85,11 @@ field assignments across bool, bytes, double, float, int, string, and uint
 wrappers, plus proto2/proto3 well-known wrapper literals whose expected
 objects use nested wrapper textproto blocks.
 
+The dynamic well-known JSON value slice promoted `google.protobuf.Value`,
+`ListValue`, and `Struct` literals, bindings, conformance `TestAllTypes` field
+assignments/defaults, internal field-access error shapes, and JSON null
+retention cases.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -100,8 +106,8 @@ literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
 descriptor-free object expected-value, message literal container, protobuf
 wrapper equality, protobuf wrapper literal/binding primitive adaptation,
-descriptor-free wrapper field assignment, and unset wrapper-field candidates
-have been cleared.
+descriptor-free wrapper field assignment, unset wrapper-field, and dynamic
+well-known JSON value/list/struct candidates have been cleared.
 `comparisons` and `parser` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 

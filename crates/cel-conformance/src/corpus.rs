@@ -3,6 +3,9 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cel::{UnknownSet, Value};
+use protobuf::well_known_types::struct_::{
+    value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
+};
 use thiserror::Error;
 
 use crate::matcher::{ConformanceValue, ExpectedResult, TypedExpectedResult};
@@ -363,8 +366,68 @@ fn value_from_any(value: &protobuf::well_known_types::any::Any) -> Option<Value>
                 .ok()
                 .map(|nanos| Value::Timestamp { seconds, nanos })
         }
+        "type.googleapis.com/google.protobuf.Value" => parse_any_well_known_message(value)
+            .and_then(|value| value_from_well_known_json_value(&value)),
+        "type.googleapis.com/google.protobuf.ListValue" => parse_any_well_known_message(value)
+            .and_then(|value| value_from_well_known_json_list(&value)),
+        "type.googleapis.com/google.protobuf.Struct" => parse_any_well_known_message(value)
+            .and_then(|value| value_from_well_known_json_struct(&value)),
         _ => descriptor_free_object_from_any(value),
     }
+}
+
+fn parse_any_well_known_message<M>(value: &protobuf::well_known_types::any::Any) -> Option<M>
+where
+    M: protobuf::MessageFull,
+{
+    // rust-protobuf preserves unknown Any extension payloads from textproto as
+    // text bytes. Try real wire bytes first so this also works for binary Any
+    // fixtures, then fall back to the text body used by cel-spec files.
+    M::parse_from_bytes(&value.value).ok().or_else(|| {
+        let body = std::str::from_utf8(&value.value).ok()?;
+        protobuf::text_format::parse_from_str::<M>(body).ok()
+    })
+}
+
+fn value_from_well_known_json_value(value: &PbJsonValue) -> Option<Value> {
+    match value.kind.as_ref() {
+        None | Some(pb_struct_value::Kind::NullValue(_)) => Some(Value::Null),
+        Some(pb_struct_value::Kind::NumberValue(value)) => Some(Value::Double(*value)),
+        Some(pb_struct_value::Kind::StringValue(value)) => Some(Value::String(value.clone())),
+        Some(pb_struct_value::Kind::BoolValue(value)) => Some(Value::Bool(*value)),
+        Some(pb_struct_value::Kind::StructValue(value)) => value_from_well_known_json_struct(value),
+        Some(pb_struct_value::Kind::ListValue(value)) => value_from_well_known_json_list(value),
+        // rust-protobuf marks generated WKT oneofs as non-exhaustive, so keep
+        // unknown future JSON value kinds unsupported instead of guessing.
+        Some(_) => None,
+    }
+}
+
+fn value_from_well_known_json_struct(value: &PbStruct) -> Option<Value> {
+    let mut fields = value.fields.iter().collect::<Vec<_>>();
+    // protobuf map field iteration order is not stable. Sort Struct keys so
+    // generated conformance values remain deterministic across runs.
+    fields.sort_by_key(|(key, _)| *key);
+
+    fields
+        .into_iter()
+        .map(|(key, value)| {
+            Some((
+                Value::String(key.clone()),
+                value_from_well_known_json_value(value)?,
+            ))
+        })
+        .collect::<Option<Vec<_>>>()
+        .map(Value::Map)
+}
+
+fn value_from_well_known_json_list(value: &PbListValue) -> Option<Value> {
+    value
+        .values
+        .iter()
+        .map(value_from_well_known_json_value)
+        .collect::<Option<Vec<_>>>()
+        .map(Value::List)
 }
 
 fn is_protobuf_wrapper_type_url(type_url: &str) -> bool {
@@ -451,7 +514,7 @@ impl DescriptorFreeObjectParser {
         }
         if self.peek() == Some('{') {
             let body = self.parse_braced_block()?;
-            return parse_descriptor_free_wrapper_block_value(field, &body);
+            return parse_descriptor_free_message_block_value(field, &body);
         }
         None
     }
@@ -696,6 +759,32 @@ fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<
         [(name, value)] if name == "value" => {
             descriptor_free_wrapper_block_payload(kind, body, value)
         }
+        _ => None,
+    }
+}
+
+fn parse_descriptor_free_message_block_value(field: &str, body: &str) -> Option<Value> {
+    parse_descriptor_free_wrapper_block_value(field, body)
+        .or_else(|| parse_descriptor_free_well_known_json_field_block_value(field, body))
+}
+
+fn parse_descriptor_free_well_known_json_field_block_value(
+    field: &str,
+    body: &str,
+) -> Option<Value> {
+    // Descriptor-free TestAllTypes expected objects contain nested textproto
+    // blocks for the JSON well-known types. Use rust-protobuf's WKT text
+    // parser for those blocks rather than growing another ad hoc parser.
+    match field {
+        "single_value" => protobuf::text_format::parse_from_str::<PbJsonValue>(body)
+            .ok()
+            .and_then(|value| value_from_well_known_json_value(&value)),
+        "list_value" => protobuf::text_format::parse_from_str::<PbListValue>(body)
+            .ok()
+            .and_then(|value| value_from_well_known_json_list(&value)),
+        "single_struct" => protobuf::text_format::parse_from_str::<PbStruct>(body)
+            .ok()
+            .and_then(|value| value_from_well_known_json_struct(&value)),
         _ => None,
     }
 }
@@ -1763,6 +1852,220 @@ section {
                         if field == "single_float_wrapper"
                             && value.to_bits() == (-0.0f64).to_bits()
                 )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_well_known_json_object_bindings() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-wkt-binding-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("dynamic.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "dynamic"
+section {
+  name: "well_known_json_bindings"
+  test {
+    name: "value_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.Value] {
+              list_value {
+                values { number_value: 1.0 }
+                values { bool_value: true }
+                values { string_value: "hi" }
+              }
+            }
+          }
+        }
+      }
+    }
+    value { list_value { values { double_value: 1.0 } } }
+  }
+  test {
+    name: "struct_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.Struct] {
+              fields {
+                key: "first"
+                value { string_value: "Abraham" }
+              }
+              fields {
+                key: "last"
+                value { string_value: "Lincoln" }
+              }
+            }
+          }
+        }
+      }
+    }
+    value { map_value { } }
+  }
+  test {
+    name: "list_binding"
+    expr: "x"
+    bindings {
+      key: "x"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/google.protobuf.ListValue] {
+              values { string_value: "bar" }
+              values { list_value {
+                  values { string_value: "a" }
+                  values { string_value: "b" }
+                } }
+            }
+          }
+        }
+      }
+    }
+    value { list_value { } }
+  }
+}
+"#,
+        )
+        .expect("wkt textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("wkt textproto parses");
+        let tests = &file.sections[0].tests;
+
+        assert_eq!(
+            tests[0].bindings["x"],
+            Value::List(vec![
+                Value::Double(1.0),
+                Value::Bool(true),
+                Value::String("hi".to_owned()),
+            ])
+        );
+        assert_eq!(
+            tests[1].bindings["x"],
+            Value::Map(vec![
+                (
+                    Value::String("first".to_owned()),
+                    Value::String("Abraham".to_owned()),
+                ),
+                (
+                    Value::String("last".to_owned()),
+                    Value::String("Lincoln".to_owned()),
+                ),
+            ])
+        );
+        assert_eq!(
+            tests[2].bindings["x"],
+            Value::List(vec![
+                Value::String("bar".to_owned()),
+                Value::List(vec![
+                    Value::String("a".to_owned()),
+                    Value::String("b".to_owned()),
+                ]),
+            ])
+        );
+        assert!(tests
+            .iter()
+            .all(|test| test.unsupported_bindings.is_empty()));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_decodes_descriptor_free_well_known_json_field_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-wkt-field-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("dynamic.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "dynamic"
+section {
+  name: "well_known_json_fields"
+  test {
+    name: "assignment"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_value: ['x', 2.0]}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_value {
+            list_value {
+              values { string_value: "x" }
+              values { number_value: 2.0 }
+            }
+          }
+          single_struct {
+            fields {
+              key: "one"
+              value { number_value: 1.0 }
+            }
+          }
+          list_value {
+            values { bool_value: true }
+          }
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("wkt field textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("wkt field textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (single_value, ConformanceValue::List(single_value_items)),
+                            (single_struct, ConformanceValue::Map(single_struct_entries)),
+                            (list_value, ConformanceValue::List(list_value_items)),
+                        ]
+                            if single_value == "single_value"
+                                && matches!(
+                                    single_value_items.as_slice(),
+                                    [
+                                        ConformanceValue::String(item),
+                                        ConformanceValue::Double(value),
+                                    ] if item == "x" && *value == 2.0
+                                )
+                                && single_struct == "single_struct"
+                                && matches!(
+                                    single_struct_entries.as_slice(),
+                                    [(
+                                        ConformanceValue::String(key),
+                                        ConformanceValue::Double(value),
+                                    )] if key == "one" && *value == 1.0
+                                )
+                                && list_value == "list_value"
+                                && matches!(
+                                    list_value_items.as_slice(),
+                                    [ConformanceValue::Bool(true)]
+                                )
+                    )
         ));
 
         let _ = std::fs::remove_dir_all(root);

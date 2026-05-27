@@ -204,8 +204,11 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
         Expr::Index { target, index } => {
             eval_index_outcome(eval_outcome(target, context), eval_outcome(index, context))
         }
-        Expr::Select { target, field } => eval_qualified_select(expr, context)
-            .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, context), field)),
+        Expr::Select { target, field } => {
+            eval_well_known_internal_field_select(target, field, context)
+                .or_else(|| eval_qualified_select(expr, context))
+                .unwrap_or_else(|| eval_select_outcome(eval_outcome(target, context), field))
+        }
         Expr::Call { name, args } => eval_call(name, args, context),
         Expr::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
@@ -507,6 +510,10 @@ fn eval_message(
     let mut evaluated = Vec::with_capacity(fields.len());
     let mut unknown = None;
     for (field, value) in fields {
+        if type_name == "google.protobuf.Value" && field == "null_value" {
+            evaluated.push((field.clone(), Value::Null));
+            continue;
+        }
         match eval_outcome(value, context) {
             EvalResult::Value(value) => {
                 match adapt_conformance_message_field_value(&type_name, field, value) {
@@ -525,9 +532,50 @@ fn eval_message(
                 type_name,
                 fields: evaluated,
             };
-            EvalResult::Value(object.as_protobuf_wrapper_value().unwrap_or(object))
+            match adapt_well_known_message_literal(object) {
+                Ok(value) => EvalResult::Value(value),
+                Err(error) => EvalResult::Error(error),
+            }
         }
     }
+}
+
+fn eval_well_known_internal_field_select(
+    target: &Expr,
+    field: &str,
+    context: EvalContext<'_>,
+) -> Option<EvalResult> {
+    let Expr::Message { type_name, .. } = target else {
+        return None;
+    };
+    let type_name = qualified_message_type_name(type_name, context.container);
+    // CEL exposes these well-known messages as their JSON-shaped CEL values.
+    // Their protobuf implementation fields are not selectable after
+    // conversion, but the target literal still has to be evaluated first so
+    // construction errors such as invalid Struct keys are not masked.
+    if matches!(
+        (type_name.as_str(), field),
+        (
+            "google.protobuf.Value",
+            "null_value"
+                | "number_value"
+                | "string_value"
+                | "bool_value"
+                | "struct_value"
+                | "list_value"
+        ) | ("google.protobuf.ListValue", "values")
+            | ("google.protobuf.Struct", "fields")
+    ) {
+        let target = eval_outcome(target, context);
+        return Some(match target {
+            EvalResult::Value(_) => EvalResult::Error(no_overload(format!(
+                "cannot select protobuf implementation field {field:?} on {type_name}"
+            ))),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
+        });
+    }
+    None
 }
 
 fn adapt_conformance_message_field_value(
@@ -535,9 +583,8 @@ fn adapt_conformance_message_field_value(
     field: &str,
     value: Value,
 ) -> Result<Value> {
-    // CEL assigns wrapper-typed protobuf fields from the boxed primitive value.
-    // Without descriptors, keep this behavior scoped to the conformance
-    // TestAllTypes messages whose wrapper field names are stable fixtures.
+    // Without descriptors, keep protobuf field adaptation scoped to the
+    // conformance TestAllTypes messages whose field names are stable fixtures.
     if !matches!(
         type_name,
         "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
@@ -546,6 +593,14 @@ fn adapt_conformance_message_field_value(
     }
 
     match (field, value) {
+        ("list_value", Value::List(values)) => Ok(Value::List(values)),
+        ("single_struct", Value::Map(entries)) => validate_well_known_struct_entries(entries),
+        ("single_value", value @ Value::Null)
+        | ("single_value", value @ Value::Bool(_))
+        | ("single_value", value @ Value::Double(_))
+        | ("single_value", value @ Value::String(_))
+        | ("single_value", value @ Value::List(_))
+        | ("single_value", value @ Value::Map(_)) => Ok(value),
         ("single_bool_wrapper", Value::Bool(value)) => Ok(Value::Bool(value)),
         ("single_bytes_wrapper", Value::Bytes(value)) => Ok(Value::Bytes(value)),
         ("single_double_wrapper", Value::Double(value)) => Ok(Value::Double(value)),
@@ -562,6 +617,77 @@ fn adapt_conformance_message_field_value(
             .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range")),
         ("single_uint64_wrapper", Value::Uint(value)) => Ok(Value::Uint(value)),
         (_, value) => Ok(value),
+    }
+}
+
+fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
+    if let Some(value) = object.as_protobuf_wrapper_value() {
+        return Ok(value);
+    }
+
+    let Value::Object { type_name, fields } = object else {
+        return Ok(object);
+    };
+    match type_name.as_str() {
+        "google.protobuf.Value" => adapt_google_protobuf_value(fields),
+        "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields),
+        "google.protobuf.Struct" => adapt_google_protobuf_struct(fields),
+        _ => Ok(Value::Object { type_name, fields }),
+    }
+}
+
+fn adapt_google_protobuf_value(fields: Vec<(String, Value)>) -> Result<Value> {
+    match fields.as_slice() {
+        [] => Ok(Value::Null),
+        [(field, _)] if field == "null_value" => Ok(Value::Null),
+        [(field, value)] if field == "number_value" => Ok(value.clone()),
+        [(field, value)] if field == "string_value" => Ok(value.clone()),
+        [(field, value)] if field == "bool_value" => Ok(value.clone()),
+        [(field, Value::List(values))] if field == "list_value" => Ok(Value::List(values.clone())),
+        [(field, Value::Map(entries))] if field == "struct_value" => {
+            validate_well_known_struct_entries(entries.clone())
+        }
+        _ => Ok(Value::Object {
+            type_name: "google.protobuf.Value".to_owned(),
+            fields,
+        }),
+    }
+}
+
+fn adapt_google_protobuf_list_value(fields: Vec<(String, Value)>) -> Result<Value> {
+    match fields.as_slice() {
+        [] => Ok(Value::List(Vec::new())),
+        [(field, Value::List(values))] if field == "values" => Ok(Value::List(values.clone())),
+        _ => Ok(Value::Object {
+            type_name: "google.protobuf.ListValue".to_owned(),
+            fields,
+        }),
+    }
+}
+
+fn adapt_google_protobuf_struct(fields: Vec<(String, Value)>) -> Result<Value> {
+    match fields.as_slice() {
+        [] => Ok(Value::Map(Vec::new())),
+        [(field, Value::Map(entries))] if field == "fields" => {
+            validate_well_known_struct_entries(entries.clone())
+        }
+        _ => Ok(Value::Object {
+            type_name: "google.protobuf.Struct".to_owned(),
+            fields,
+        }),
+    }
+}
+
+fn validate_well_known_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> {
+    if entries
+        .iter()
+        .all(|(key, _)| matches!(key, Value::String(_)))
+    {
+        Ok(Value::Map(entries))
+    } else {
+        Err(ErrorSet::eval(
+            "bad key type: google.protobuf.Struct requires string keys",
+        ))
     }
 }
 
@@ -915,6 +1041,7 @@ fn eval_select(target: Value, field: &str) -> Result<Value> {
             .into_iter()
             .find_map(|(key, value)| (key == field).then_some(value))
             .or_else(|| unset_wrapper_field_value(&type_name, field))
+            .or_else(|| proto2_conformance_default_field_value(&type_name, field))
             .or_else(|| proto3_conformance_default_field_value(&type_name, field))
             .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'"))),
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
@@ -953,6 +1080,21 @@ fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
         return None;
     }
     Some(Value::Null)
+}
+
+fn proto2_conformance_default_field_value(type_name: &str, field: &str) -> Option<Value> {
+    // The dynamic WKT fixtures treat absent proto2 JSON well-known fields on
+    // TestAllTypes like their empty JSON forms. This is scoped until real
+    // descriptor-backed presence and default semantics are implemented.
+    if type_name != "cel.expr.conformance.proto2.TestAllTypes" {
+        return None;
+    }
+    match field {
+        "list_value" => Some(Value::List(Vec::new())),
+        "single_struct" => Some(Value::Map(Vec::new())),
+        "single_value" => Some(Value::Null),
+        _ => None,
+    }
 }
 
 fn proto3_conformance_default_field_value(type_name: &str, field: &str) -> Option<Value> {
