@@ -23,4 +23,7 @@ pub use corpus::{
 };
 pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
 pub use service::NativeConformanceService;
-pub use support::{env_config_support_rows, SupportRow, SupportStatus};
+pub use support::{
+    checked_metadata_support_rows, env_config_support_rows, CheckedMetadataSupportRow, SupportRow,
+    SupportStatus,
+};

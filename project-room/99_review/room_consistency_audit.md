@@ -11,11 +11,11 @@ drafting; it records the state that needs human review.
 | Area | Files | Status |
 |---|---:|---|
 | `00_originals` | 1 | Pointer-only policy note present; no copied source trees retained. |
-| `02_inventory` | 19 | Source inventory, full file index, manifest matrices, env config support matrix, probe outputs, candidate slices, and capability inputs present. |
+| `02_inventory` | 20 | Source inventory, full file index, manifest matrices, env config and checked metadata support matrices, probe outputs, candidate slices, and capability inputs present. |
 | `03_source_summaries` | 6 | High/medium relevance source summaries present. |
 | `04_working_brief` | 2 | Working brief and full-conformance progress scorecard present. |
 | `99_review` | 6 | Duplicate, conflict, missing-context, review checklist, consistency audit, and ready-for-review marker present. |
-| **Total** | **34** | Room is structurally complete for review. |
+| **Total** | **35** | Room is structurally complete for review. |
 
 ## Verification Checks
 
@@ -25,6 +25,7 @@ drafting; it records the state that needs human review.
 | Manifest case table reconciliation | `manifest_cases.tsv` status counts | Matches audit: `2495` pass, `0` unsupported. |
 | Source file table reconciliation | `conformance_source_status_matrix.tsv` | Includes the zero-case `unknowns.textproto` source file with `0` total cases. |
 | Env config support reconciliation | `env_config_support_matrix.tsv` and `cargo run -p xtask -- env-config-support` | Tracks all 13 generated `Environment` fields with supported, partial, or metadata-only status. |
+| Checked metadata support reconciliation | `checked_metadata_support_matrix.tsv` and `cargo run -p xtask -- checked-metadata-support` | Tracks 18 checked metadata categories: 7 supported, 10 partial, and 1 missing descriptor-field-reference category. |
 | Compatibility bridge reconciliation | `conformance_service.rs` | Service-backed corpus runner covers all 2495 loaded cases, including supported service `type_env` declarations, typed-result comparison, proto2 extension bindings, descriptor-free `TestAllTypes` object values for the pinned corpus field subset, mined suite-format optional-extension cases, supported suite `env.imports`, `env.extensions`, enabled macro-call-tracking and cross-type numeric comparison feature metadata, default `env.stdlib`, `stdlib.disable_macros`, per-name stdlib macro subsets, name-level stdlib function subsets, standard suite validators, and no-stdlib declaration cases, the suite-format expression-input dependency-chain case, the suite-format result-expression case, the suite-format context-expression input-context case, the suite-format context-message input-context case, and suite-format environment checker cases including descriptor-backed `message_type_extension` scalar, map-entry, nested-field, and declared-message metadata. |
 | Unsupported probe reconciliation | `unsupported_probe_status_matrix.tsv` | No unsupported cases remain to probe. |
 | Pointer-only source policy | `project-room/00_originals/README.md` and file listing | No source tree copies retained. |

@@ -32,6 +32,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
 - The `env_config_support_matrix.tsv` denominator now tracks all 13 generated
   `Environment` fields, separating supported, partial, and metadata-only
   surfaces with explicit remaining-gap notes.
+- The `checked_metadata_support_matrix.tsv` denominator now tracks 18
+  checked-AST metadata categories: 7 supported, 10 partial, and 1 missing
+  descriptor-field-reference category.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest

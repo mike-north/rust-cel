@@ -14,6 +14,7 @@ final gap analysis.
 | `conformance_feature_status_matrix.tsv` | One row per feature tag | Feature-level pass/xfail/unsupported counts. Multi-feature cases count under each feature. |
 | `conformance_source_status_matrix.tsv` | One row per upstream source file | Source-file-level pass/xfail/unsupported counts, counted once per case. |
 | `env_config_support_matrix.tsv` | One row per `env_config.proto` Environment field | Suite-format environment support denominator, with supported, partial, and metadata-only status. |
+| `checked_metadata_support_matrix.tsv` | One row per checked metadata category | `CheckedExpr` type-map, reference-map, source-info, and overload metadata denominator. |
 | `unsupported_probe_summary.md` | Probe summary | Evidence about unsupported cases that already match current native executor behavior. |
 | `unsupported_probe.tsv` | One row per unsupported case | Raw probe result for each unsupported manifest case. |
 | `unsupported_probe_would_pass.tsv` | One row per unsupported case that matched expected behavior | Candidate promotion backlog input, subject to tests and review. |
@@ -44,6 +45,8 @@ also belong to `dynamic`, `proto2`, `wrappers`, or `type_deduction`.
   clusters and architectural dependency groups.
 - Use `env_config_support_matrix.tsv` when measuring suite-format environment
   support beyond loaded case counts.
+- Use `checked_metadata_support_matrix.tsv` when measuring checked-AST fidelity
+  beyond service corpus pass/fail status.
 - Use `unsupported_cases.tsv` when selecting concrete promotion slices.
 - Use `unsupported_probe_would_pass.tsv` to find unsupported cases that may be
   promotable without new evaluator behavior, but do not promote any case without

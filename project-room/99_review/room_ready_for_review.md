@@ -24,6 +24,7 @@ The project room is ready for human review under the
 | `project-room/02_inventory/manifest_cases.tsv` | One row per conformance manifest case. |
 | `project-room/02_inventory/conformance_feature_status_matrix.tsv` | Feature-level conformance counts. |
 | `project-room/02_inventory/env_config_support_matrix.tsv` | Suite-format `env_config.proto` field support denominator. |
+| `project-room/02_inventory/checked_metadata_support_matrix.tsv` | Checked AST metadata support denominator. |
 | `project-room/02_inventory/unsupported_probe_summary.md` | Probe evidence for unsupported cases. |
 | `project-room/02_inventory/promotion_candidate_slices.md` | Candidate conformance promotion sections. |
 | `project-room/02_inventory/capability_envelope_inputs.md` | Capability matrix against CEL spec and reference implementations. |

@@ -7,6 +7,8 @@ pub enum SupportStatus {
     Partial,
     /// The field is non-semantic metadata for runner behavior.
     MetadataOnly,
+    /// The category is tracked but not implemented yet.
+    Missing,
 }
 
 impl SupportStatus {
@@ -16,6 +18,7 @@ impl SupportStatus {
             Self::Supported => "supported",
             Self::Partial => "partial",
             Self::MetadataOnly => "metadata_only",
+            Self::Missing => "missing",
         }
     }
 }
@@ -134,6 +137,135 @@ pub fn env_config_support_rows() -> &'static [SupportRow] {
     ENV_CONFIG_SUPPORT_ROWS
 }
 
+/// One row in the checked-expression metadata coverage matrix.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CheckedMetadataSupportRow {
+    /// Stable category identifier used by TSV outputs and project-room notes.
+    pub category: &'static str,
+    /// Current implementation status for this checked metadata category.
+    pub status: SupportStatus,
+    /// Current behavior that is covered by tests or conformance cases.
+    pub current_support: &'static str,
+    /// Remaining gap before this category can be called complete.
+    pub remaining: &'static str,
+}
+
+const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
+    CheckedMetadataSupportRow {
+        category: "checked_expr_envelope",
+        status: SupportStatus::Supported,
+        current_support: "CheckResponse returns a CheckedExpr envelope with parsed expr, source_info, and expr_version for source-backed and proto-backed native subsets.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "source_info_line_offsets",
+        status: SupportStatus::Supported,
+        current_support: "Parse and check responses preserve SourceInfo location, line offsets, and expression positions for the native parser subset.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "source_info_macro_calls",
+        status: SupportStatus::Partial,
+        current_support: "Parse responses and checked source_info include macro_calls for expanded has() and standard receiver macro forms.",
+        remaining: "Checker-owned macro metadata for every upstream macro surface and exact compatibility for future macro IDs remains.",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_root",
+        status: SupportStatus::Supported,
+        current_support: "Root expression type is populated from the native checked AST output type.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_constants",
+        status: SupportStatus::Supported,
+        current_support: "Primitive, null, bytes, string, type, timestamp, duration, enum, and native abstract literal types are encoded for typed protobuf expressions.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_aggregate_literals",
+        status: SupportStatus::Partial,
+        current_support: "List, map, optional aggregate markers, and message literal types are emitted for the native AST subset.",
+        remaining: "Full aggregate typing still depends on descriptor-backed providers and complete checker unification.",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_selects",
+        status: SupportStatus::Partial,
+        current_support: "Select type_map entries cover declared variables, descriptor-free TestAllTypes fields, descriptor-derived suite message fields, and has() test-only selects.",
+        remaining: "General descriptor-backed field selects and checker-owned presence/nullability semantics remain.",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_calls",
+        status: SupportStatus::Partial,
+        current_support: "Call type_map entries cover native builtin calls, supported declared functions, and promoted extension subsets.",
+        remaining: "Complete standard-library and extension overload resolution remains checker-owned future work.",
+    },
+    CheckedMetadataSupportRow {
+        category: "type_map_comprehension_locals",
+        status: SupportStatus::Partial,
+        current_support: "Comprehension iteration and accumulator local types are inferred for parser-expanded receiver macros and inbound canonical comprehension loops.",
+        remaining: "Full macro/checker integration for all comprehension-producing libraries remains.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_declared_identifiers",
+        status: SupportStatus::Supported,
+        current_support: "Declared identifiers from service type_env are recorded in reference_map unless shadowed by comprehension locals.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_qualified_select_declarations",
+        status: SupportStatus::Supported,
+        current_support: "Qualified dotted variable declarations are resolved on the select expression that names the declared symbol.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_type_denotations",
+        status: SupportStatus::Supported,
+        current_support: "CEL type denotations such as int, type, optional_type, net.IP, net.CIDR, and well-known time types receive reference entries.",
+        remaining: "",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_message_constructors",
+        status: SupportStatus::Partial,
+        current_support: "Message literal constructors receive container-qualified references for the native descriptor-free and imported-type subset.",
+        remaining: "Constructor references should come from a real descriptor/type provider rather than fixture-scoped qualification.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_enum_constants",
+        status: SupportStatus::Partial,
+        current_support: "Conformance proto2/proto3 enum constants receive fixture-scoped reference_map entries.",
+        remaining: "Descriptor-backed enum constant references for arbitrary proto descriptors remain.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_builtin_overload_ids",
+        status: SupportStatus::Partial,
+        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types.",
+        remaining: "Complete standard overload tables and checker-owned overload resolution remain.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_extension_overload_ids",
+        status: SupportStatus::Partial,
+        current_support: "Promoted extension overload IDs are emitted for encoders, strings, math, optional, block, and network subsets.",
+        remaining: "Versioned extension libraries and unpromoted extension overloads remain.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_declared_function_overload_ids",
+        status: SupportStatus::Partial,
+        current_support: "Supported service type_env function declarations emit deterministic overload IDs from request declaration order.",
+        remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and upstream overload identity preservation remain.",
+    },
+    CheckedMetadataSupportRow {
+        category: "reference_map_descriptor_field_selects",
+        status: SupportStatus::Missing,
+        current_support: "Field select types can be inferred for descriptor-derived message fields, but select references are not emitted as field references.",
+        remaining: "Emit checker-owned descriptor field references once message fields come from a descriptor-backed provider.",
+    },
+];
+
+/// Returns the maintained support matrix for checked-expression metadata categories.
+pub fn checked_metadata_support_rows() -> &'static [CheckedMetadataSupportRow] {
+    CHECKED_METADATA_SUPPORT_ROWS
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -185,6 +317,56 @@ mod tests {
                 .remaining
                 .contains("runtime descriptor provider"),
             "message_type_extension row should expose descriptor-provider gap"
+        );
+    }
+
+    #[test]
+    fn checked_metadata_support_matrix_tracks_required_categories() {
+        let categories = checked_metadata_support_rows()
+            .iter()
+            .map(|row| row.category.to_owned())
+            .collect::<BTreeSet<_>>();
+
+        for category in [
+            "checked_expr_envelope",
+            "source_info_macro_calls",
+            "type_map_root",
+            "type_map_comprehension_locals",
+            "reference_map_declared_identifiers",
+            "reference_map_builtin_overload_ids",
+            "reference_map_descriptor_field_selects",
+        ] {
+            assert!(
+                categories.contains(category),
+                "checked metadata matrix missing category {category}"
+            );
+        }
+    }
+
+    #[test]
+    fn checked_metadata_support_matrix_exposes_known_gaps() {
+        let rows = checked_metadata_support_rows();
+
+        let descriptor_fields = rows
+            .iter()
+            .find(|row| row.category == "reference_map_descriptor_field_selects")
+            .expect("descriptor field select row");
+        assert_eq!(descriptor_fields.status, SupportStatus::Missing);
+        assert!(
+            descriptor_fields.remaining.contains("field references"),
+            "descriptor field row should keep field-reference gap visible"
+        );
+
+        let overloads = rows
+            .iter()
+            .find(|row| row.category == "reference_map_declared_function_overload_ids")
+            .expect("declared function overload row");
+        assert_eq!(overloads.status, SupportStatus::Partial);
+        assert!(
+            overloads
+                .remaining
+                .contains("checker-owned overload resolution"),
+            "declared overload row should keep checker-owned overload gap visible"
         );
     }
 }

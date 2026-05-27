@@ -1,22 +1,41 @@
 use std::env;
 use std::process::ExitCode;
 
-use cel_conformance::{audit_workspace, env_config_support_rows, workspace_root};
+use cel_conformance::{
+    audit_workspace, checked_metadata_support_rows, env_config_support_rows, workspace_root,
+};
 
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
         Some("conformance-audit") => conformance_audit(),
         Some("env-config-support") => env_config_support(),
+        Some("checked-metadata-support") => checked_metadata_support(),
         Some(command) => {
             eprintln!("unknown xtask command: {command}");
             ExitCode::from(2)
         }
         None => {
-            eprintln!("usage: cargo run -p xtask -- <conformance-audit|env-config-support>");
+            eprintln!(
+                "usage: cargo run -p xtask -- <conformance-audit|env-config-support|checked-metadata-support>"
+            );
             ExitCode::from(2)
         }
     }
+}
+
+fn checked_metadata_support() -> ExitCode {
+    println!("category\tstatus\tcurrent_support\tremaining");
+    for row in checked_metadata_support_rows() {
+        println!(
+            "{}\t{}\t{}\t{}",
+            row.category,
+            row.status.as_str(),
+            row.current_support,
+            row.remaining
+        );
+    }
+    ExitCode::SUCCESS
 }
 
 fn env_config_support() -> ExitCode {
