@@ -17,4 +17,64 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "empty_list_first_has_value"
+    description: "cel-go documents first() as optional-library v2 behavior; cel-java asserts empty lists return optional.none()."
+    expr: "[].first().hasValue()"
+    output { result_value { bool_value: false } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "non_empty_list_first_value"
+    description: "cel-go documents first() returning the first list value; cel-java asserts the first string element is returned."
+    expr: "['a', 'b', 'c'].first().value()"
+    output { result_value { string_value: "a" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "empty_list_last_has_value"
+    description: "cel-go documents last() as optional-library v2 behavior; cel-java asserts empty lists return optional.none()."
+    expr: "[].last().hasValue()"
+    output { result_value { bool_value: false } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "non_empty_list_last_value"
+    description: "cel-go documents last() returning the last list value; cel-java asserts the final integer element is returned."
+    expr: "[1, 2, 3].last().value()"
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "optional_unwrap_all_none"
+    description: "cel-go documents optional.unwrap(List<T>) as discarding optional.none() elements."
+    expr: "optional.unwrap([optional.none(), optional.none()])"
+    output { result_value { list_value {} } }
+  }
+  tests {
+    name: "optional_unwrap_mixed_present"
+    description: "cel-go documents optional.unwrap(List<T>) and tests mixed present optional values."
+    expr: "optional.unwrap([optional.of(42), optional.none(), optional.of('a')])"
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 42 }
+          values { string_value: "a" }
+        }
+      }
+    }
+  }
+  tests {
+    name: "list_unwrap_opt_mixed_present"
+    description: "cel-go documents postfix unwrapOpt() as equivalent to optional.unwrap(List<T>)."
+    expr: "[optional.of(42), optional.none(), optional.of('a')].unwrapOpt()"
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 42 }
+          values { string_value: "a" }
+        }
+      }
+    }
+  }
 }

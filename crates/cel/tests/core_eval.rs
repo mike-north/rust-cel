@@ -722,9 +722,9 @@ fn evals_cel_spec_block_extension_message_bindings() {
 fn evals_cel_spec_optional_extension_core_forms() {
     let env = Env::default();
 
-    // These cases come from cel-spec optionals.textproto. They pin the first
-    // native optional slice: construction, non-zero filtering, optional
-    // aggregate entries, optional indexing, equality, and optional chaining.
+    // The base cases come from cel-spec optionals.textproto; the optional-list
+    // helper cases extend the same suite with behavior mined from the CEL
+    // reference optional-library docs and tests.
     for (source, expected) in [
         ("optional.of(null).hasValue()", Value::Bool(true)),
         (
@@ -779,6 +779,25 @@ fn evals_cel_spec_optional_extension_core_forms() {
         ("optional.of(1) != optional.none()", Value::Bool(true)),
         ("optional.of(1) == optional.of(1)", Value::Bool(true)),
         ("type(optional.none()) == optional_type", Value::Bool(true)),
+        ("[].first().hasValue()", Value::Bool(false)),
+        (
+            "['a', 'b', 'c'].first().value()",
+            Value::String("a".to_owned()),
+        ),
+        ("[].last().hasValue()", Value::Bool(false)),
+        ("[1, 2, 3].last().value()", Value::Int(3)),
+        (
+            "optional.unwrap([optional.none(), optional.none()])",
+            Value::List(Vec::new()),
+        ),
+        (
+            "optional.unwrap([optional.of(42), optional.none(), optional.of('a')])",
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+        ),
+        (
+            "[optional.of(42), optional.none(), optional.of('a')].unwrapOpt()",
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+        ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
     }
@@ -1497,7 +1516,21 @@ fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
     assert_eq!(checked_type("optional.of(1).orValue(2)"), Type::Int);
     assert_eq!(
         checked_type("optional.of(1).optMap(x, x + 1)"),
-        optional_int
+        optional_int.clone()
+    );
+
+    // CEL optional library v2 list helpers are mined from the reference
+    // implementations. `first` and `last` wrap a list element into an optional,
+    // while unwrap helpers discard absent optionals and return the payload list.
+    assert_eq!(checked_type("[1, 2].first()"), optional_int.clone());
+    assert_eq!(checked_type("[1, 2].last()"), optional_int.clone());
+    assert_eq!(
+        checked_type("optional.unwrap([optional.of(1), optional.none()])"),
+        Type::List(Box::new(Type::Int))
+    );
+    assert_eq!(
+        checked_type("[optional.of(1), optional.none()].unwrapOpt()"),
+        Type::List(Box::new(Type::Int))
     );
 }
 

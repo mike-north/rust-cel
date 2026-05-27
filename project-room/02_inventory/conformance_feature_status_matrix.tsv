@@ -10,8 +10,8 @@ conversions	109	0	0	109	100.0
 macros	90	0	0	90	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
+optionals	79	0	0	79	100.0
 timestamps	76	0	0	76	100.0
-optionals	72	0	0	72	100.0
 network_ext	69	0	0	69	100.0
 integer_math	64	0	0	64	100.0
 fields	60	0	0	60	100.0

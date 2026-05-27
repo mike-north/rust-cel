@@ -441,6 +441,13 @@ fn infer_type(
         {
             optional_type(infer_type(&args[0], container, variables, functions))
         }
+        Expr::ReceiverCall { target, name, args }
+            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+                && name == "unwrap"
+                && args.len() == 1 =>
+        {
+            infer_optional_unwrap_result(infer_type(&args[0], container, variables, functions))
+        }
         Expr::ReceiverCall { target, name, args } => {
             infer_receiver_call_type(target, name, args, container, variables, functions)
         }
@@ -514,6 +521,9 @@ fn infer_type(
                 && args.len() == 1 =>
         {
             optional_type(infer_type(&args[0], container, variables, functions))
+        }
+        Expr::Call { name, args } if name == "optional.unwrap" && args.len() == 1 => {
+            infer_optional_unwrap_result(infer_type(&args[0], container, variables, functions))
         }
         Expr::Call { name, args } => {
             infer_declared_call_type(name, args, container, variables, functions)
@@ -722,6 +732,12 @@ fn infer_receiver_call_type(
         (target, "ip") if is_network_cidr_type(target) => network_ip_type(),
         (target, "masked") if is_network_cidr_type(target) => network_cidr_type(),
         (target, "prefixLength") if is_network_cidr_type(target) => Type::Int,
+        (Type::List(element), "first" | "last") if args.is_empty() => {
+            optional_type(element.as_ref().clone())
+        }
+        (Type::List(element), "unwrapOpt") if args.is_empty() => optional_parameter(element)
+            .map(|parameter| Type::List(Box::new(parameter.clone())))
+            .unwrap_or(Type::Dyn),
         (target, "hasValue") if args.is_empty() && optional_parameter(target).is_some() => {
             Type::Bool
         }
@@ -780,6 +796,15 @@ fn infer_optional_map_receiver_type(
         }
     } else {
         optional_type(body_type)
+    }
+}
+
+fn infer_optional_unwrap_result(list_type: Type) -> Type {
+    match list_type {
+        Type::List(element) => optional_parameter(&element)
+            .map(|parameter| Type::List(Box::new(parameter.clone())))
+            .unwrap_or(Type::Dyn),
+        _ => Type::Dyn,
     }
 }
 

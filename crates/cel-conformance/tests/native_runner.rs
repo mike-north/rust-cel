@@ -28,13 +28,20 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2456
+        2463
     );
 
     for case_id in [
         "enums/strong_proto2/literal_global",
         "mined_reference/optionals/of_non_zero_int_zero_has_value",
         "mined_reference/optionals/of_non_zero_int_nonzero_has_value",
+        "mined_reference/optionals/empty_list_first_has_value",
+        "mined_reference/optionals/non_empty_list_first_value",
+        "mined_reference/optionals/empty_list_last_has_value",
+        "mined_reference/optionals/non_empty_list_last_value",
+        "mined_reference/optionals/optional_unwrap_all_none",
+        "mined_reference/optionals/optional_unwrap_mixed_present",
+        "mined_reference/optionals/list_unwrap_opt_mixed_present",
         "enums/strong_proto2/convert_string",
         "enums/strong_proto3/select_neg",
         "enums/strong_proto3/convert_unnamed_to_int",

@@ -3997,6 +3997,13 @@ fn conformance_service_checked_expr_includes_extension_optional_overload_ids() {
         ("optional.of(1).value()", "optional_value"),
         ("optional.none().or(optional.of(1))", "optional_or_optional"),
         ("optional.none().orValue(1)", "optional_orValue_value"),
+        (
+            "optional.unwrap([optional.of(1), optional.none()])",
+            "optional_unwrap",
+        ),
+        ("[1].first()", "list_first"),
+        ("[1].last()", "list_last"),
+        ("[optional.of(1)].unwrapOpt()", "list_unwrapOpt"),
         ("{'a': 1}.?a", "select_optional_field"),
         ("[1, 2][?0]", "list_optindex_optional_int"),
         ("{'a': 1}[?'a']", "map_optindex_optional_value"),
@@ -4773,5 +4780,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2456);
+    assert_eq!(passed, 2463);
 }

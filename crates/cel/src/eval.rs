@@ -2202,6 +2202,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             .and_then_value(|value| Ok(optional_some(value))),
         "optional.ofNonZeroValue" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_optional_of_non_zero_value),
+        "optional.unwrap" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_optional_unwrap)
+        }
         "size" => eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_size),
         "int" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_int_conversion)
@@ -2333,6 +2336,7 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "optional.none"
             | "optional.of"
             | "optional.ofNonZeroValue"
+            | "optional.unwrap"
             | "strings.quote"
     ) || is_supported_math_function(name)
 }
@@ -2772,6 +2776,50 @@ fn eval_size(value: Value) -> Result<Value> {
         Value::Map(value) => Ok(Value::Int(value.len() as i64)),
         other => Err(no_overload(format!("size({other:?}) is not supported"))),
     }
+}
+
+fn eval_list_first(values: Vec<Value>) -> Value {
+    // Optional library v2 list accessors never fail on empty lists; they return
+    // optional.none() when no element exists and optional.of(element) otherwise.
+    values
+        .into_iter()
+        .next()
+        .map(optional_some)
+        .unwrap_or_else(optional_none)
+}
+
+fn eval_list_last(values: Vec<Value>) -> Value {
+    values
+        .into_iter()
+        .last()
+        .map(optional_some)
+        .unwrap_or_else(optional_none)
+}
+
+fn eval_optional_unwrap(value: Value) -> Result<Value> {
+    let Value::List(values) = value else {
+        return Err(no_overload("optional.unwrap argument must be a list"));
+    };
+    unwrap_optional_list(values)
+}
+
+fn unwrap_optional_list(values: Vec<Value>) -> Result<Value> {
+    // CEL optional library v2 treats unwrap as a filter-map over optional
+    // elements: present payloads are preserved in order and absent optionals
+    // are discarded. Non-optional elements fail closed instead of guessing.
+    let mut unwrapped = Vec::new();
+    for value in values {
+        match value {
+            Value::Optional(Some(value)) => unwrapped.push(*value),
+            Value::Optional(None) => {}
+            other => {
+                return Err(no_overload(format!(
+                    "optional unwrap element must be optional, got {other:?}"
+                )))
+            }
+        }
+    }
+    Ok(Value::List(unwrapped))
 }
 
 fn is_zero_value(value: &Value) -> bool {
@@ -3844,7 +3892,7 @@ fn is_supported_receiver(name: &str) -> bool {
         || is_supported_timestamp_receiver(name)
         || is_supported_duration_receiver(name)
         || is_supported_network_receiver(name)
-        || matches!(name, "join" | "size")
+        || matches!(name, "first" | "last" | "join" | "size" | "unwrapOpt")
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -3972,6 +4020,15 @@ fn eval_receiver_call(
             },
             _ => EvalResult::Error(no_overload("size expects no arguments")),
         }
+    } else if matches!(name, "first" | "last") {
+        let Value::List(target) = target else {
+            return EvalResult::Error(no_overload(format!("{name} receiver must be a list")));
+        };
+        match args {
+            [] if name == "first" => EvalResult::Value(eval_list_first(target)),
+            [] => EvalResult::Value(eval_list_last(target)),
+            _ => EvalResult::Error(no_overload(format!("{name} expects no arguments"))),
+        }
     } else if name == "join" {
         let Value::List(target) = target else {
             return EvalResult::Error(no_overload("join receiver must be a list"));
@@ -3984,6 +4041,17 @@ fn eval_receiver_call(
         match eval_list_join(target, &args) {
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
+        }
+    } else if name == "unwrapOpt" {
+        let Value::List(target) = target else {
+            return EvalResult::Error(no_overload("unwrapOpt receiver must be a list"));
+        };
+        match args {
+            [] => match unwrap_optional_list(target) {
+                Ok(value) => EvalResult::Value(value),
+                Err(error) => EvalResult::Error(error),
+            },
+            _ => EvalResult::Error(no_overload("unwrapOpt expects no arguments")),
         }
     } else {
         EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
@@ -4026,6 +4094,11 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         }
     } else if is_supported_network_receiver(name) {
         validate_network_receiver_args(name, args)
+    } else if matches!(name, "first" | "last" | "unwrapOpt") {
+        match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        }
     } else if name == "join" {
         match args {
             [] | [Value::String(_)] => Ok(()),

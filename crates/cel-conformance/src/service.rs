@@ -964,6 +964,7 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
             | "optional.none"
             | "optional.of"
             | "optional.ofNonZeroValue"
+            | "optional.unwrap"
             | "ip.isCanonical"
             | "strings.quote"
     ) || name.starts_with("math.")
@@ -1100,6 +1101,10 @@ fn builtin_call_overload_id(
         ("optional.none", []) => Some("optional_none"),
         ("optional.of", [_]) => Some("optional_of"),
         ("optional.ofNonZeroValue", [_]) => Some("optional_ofNonZeroValue"),
+        ("optional.unwrap", [Type::List(_)]) => Some("optional_unwrap"),
+        ("first", [Type::List(_)]) if receiver => Some("list_first"),
+        ("last", [Type::List(_)]) if receiver => Some("list_last"),
+        ("unwrapOpt", [Type::List(_)]) if receiver => Some("list_unwrapOpt"),
         ("hasValue" | "value" | "or" | "orValue", _) if receiver => {
             optional_receiver_overload_id(function, actual_types)
         }

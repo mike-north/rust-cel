@@ -16448,3 +16448,52 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["optionals"]
 reason = "Mined from CEL reference implementation optional-library tests; covers optional.ofNonZeroValue non-zero int presence without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/empty_list_first_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers first() on an empty list without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/non_empty_list_first_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers first() returning the first list element without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/empty_list_last_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers last() on an empty list without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/non_empty_list_last_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers last() returning the final list element without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/optional_unwrap_all_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs; covers optional.unwrap discarding absent optional elements without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/optional_unwrap_mixed_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers optional.unwrap preserving present optional payloads without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/list_unwrap_opt_mixed_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers postfix unwrapOpt preserving present optional payloads without duplicating the upstream simple corpus."
