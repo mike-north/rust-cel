@@ -1013,6 +1013,13 @@ fn infer_receiver_call_type(
             }
             "base64.encode" if args.len() == 1 => return Type::String,
             "base64.decode" if args.len() == 1 => return Type::Bytes,
+            "proto.hasExt" if args.len() == 2 => {
+                // The protos extension presence helper is a predicate over a
+                // message and extension field reference. Exact extension
+                // value typing remains descriptor-backed future work, but the
+                // presence result is always bool.
+                return Type::Bool;
+            }
             "ip.isCanonical" if args.len() == 1 => return Type::Bool,
             "math.greatest" | "math.least" => {
                 return infer_math_extremum_type(

@@ -201,6 +201,39 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_extension_protos_has_ext"
+    description: "env_config.proto declares extension libraries on a TestSuite environment; the protos extension entry should be recognized for supported proto extension helper calls."
+    expr: "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)"
+    env {
+      extensions {
+        name: "protos"
+        version: "latest"
+      }
+      declarations {
+        name: "msg"
+        ident {
+          type {
+            message_type: "cel.expr.conformance.proto2.TestAllTypes"
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+              [cel.expr.conformance.proto2.int32_ext]: 42
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
 sections {
   name: "suite_semantics"

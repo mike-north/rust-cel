@@ -2664,6 +2664,16 @@ fn evals_cel_spec_proto2_extension_accessors() {
             "{source}"
         );
     }
+
+    assert_eq!(
+        env.check(
+            env.parse("proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)")
+                .unwrap()
+        )
+        .unwrap()
+        .output_type(),
+        &Type::Bool
+    );
 }
 
 #[test]

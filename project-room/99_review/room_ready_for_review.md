@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2535` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2536` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Progress axes: loaded-corpus regression and performance-baseline archive
   gates are closed; suite environment schema and checked AST metadata remain
@@ -58,11 +58,11 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2535 loaded corpus cases through
+  and now runs all 2536 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
-  mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, and comprehensions libraries/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset/name-level and overload-specific function subset/standard validator/no-stdlib metadata,
+  mined suite-format optional-extension, supported `env.imports`/`env.extensions` for promoted optional, strings, encoders, math, network, bindings, block, comprehensions, and protos libraries/macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset/name-level and overload-specific function subset/standard validator/no-stdlib metadata,
   result-expression, context-expression, context-message, and context-variable
   cases, including descriptor-backed
   suite `message_type_extension` scalar, enum-label, repeated textproto scalar, map-entry enum-label, binary map signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, enum constant, map-entry, nested-field,
