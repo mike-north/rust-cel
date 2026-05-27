@@ -121,4 +121,18 @@ sections {
     input_context { context_expr: "TestAllTypes{single_int64: 5, single_int32: 7}" }
     output { result_value { int64_value: 12 } }
   }
+  tests {
+    name: "context_message_exposes_message_fields"
+    description: "suite.proto defines context_message as a proto message whose fields become top-level activation variables."
+    expr: "single_int64 - single_int32"
+    input_context {
+      context_message {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_int64: 20
+          single_int32: 3
+        }
+      }
+    }
+    output { result_value { int64_value: 17 } }
+  }
 }

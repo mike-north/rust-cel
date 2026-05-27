@@ -567,25 +567,40 @@ fn suite_input_context_bindings_from_proto(
 ) -> Vec<String> {
     match input_context.input_context_kind.as_ref() {
         Some(pb::suite::input_context::Input_context_kind::ContextExpr(expr)) => {
-            let Some(Value::Object { fields, .. }) =
-                evaluate_suite_expr(expr, bindings, container, type_env, enum_mode)
-            else {
-                return vec!["input_context".to_owned()];
-            };
-            // suite.proto defines context expressions as proto-message values
-            // whose fields become top-level activation variables. Flatten only
-            // evaluated message/object values; scalar context expressions stay
-            // fail-closed so they cannot silently act like bindings.
-            for (field, value) in fields {
-                bindings.insert(field, value);
-            }
-            Vec::new()
+            suite_flatten_input_context_value(
+                evaluate_suite_expr(expr, bindings, container, type_env, enum_mode),
+                "input_context",
+                bindings,
+            )
         }
-        Some(pb::suite::input_context::Input_context_kind::ContextMessage(_)) => {
-            vec!["input_context.context_message".to_owned()]
+        Some(pb::suite::input_context::Input_context_kind::ContextMessage(message)) => {
+            suite_flatten_input_context_value(
+                value_from_any(message, enum_mode),
+                "input_context.context_message",
+                bindings,
+            )
         }
         None => vec!["input_context".to_owned()],
     }
+}
+
+fn suite_flatten_input_context_value(
+    value: Option<Value>,
+    unsupported_reason: &str,
+    bindings: &mut BTreeMap<String, Value>,
+) -> Vec<String> {
+    let Some(Value::Object { fields, .. }) = value else {
+        return vec![unsupported_reason.to_owned()];
+    };
+
+    // suite.proto input contexts expose fields from the context proto message
+    // as top-level activation variables. Flatten only decoded message/object
+    // values; scalar or unsupported context payloads stay fail-closed so they
+    // cannot silently act like bindings.
+    for (field, value) in fields {
+        bindings.insert(field, value);
+    }
+    Vec::new()
 }
 
 fn expected_result_from_suite_proto(
@@ -3293,6 +3308,31 @@ sections {
     input_context { context_expr: "42" }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "context_message_flattens_any_message_fields"
+    expr: "single_int64 - single_int32"
+    input_context {
+      context_message {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_int64: 20
+          single_int32: 3
+        }
+      }
+    }
+    output { result_value { int64_value: 17 } }
+  }
+  tests {
+    name: "context_message_requires_message_object"
+    expr: "true"
+    input_context {
+      context_message {
+        [type.googleapis.com/google.protobuf.Int32Value] {
+          value: 1
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -3304,7 +3344,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 8);
+        assert_eq!(file.sections[0].tests.len(), 10);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -3381,6 +3421,20 @@ sections {
         assert_eq!(
             scalar_context_expr.unsupported_bindings,
             vec!["input_context".to_owned()]
+        );
+
+        let context_message = &file.sections[0].tests[8];
+        assert_eq!(context_message.bindings["single_int64"], Value::Int(20));
+        assert_eq!(context_message.bindings["single_int32"], Value::Int(3));
+        assert!(
+            context_message.unsupported_bindings.is_empty(),
+            "suite context_message Any values should expose message fields as top-level bindings"
+        );
+
+        let scalar_context_message = &file.sections[0].tests[9];
+        assert_eq!(
+            scalar_context_message.unsupported_bindings,
+            vec!["input_context.context_message".to_owned()]
         );
 
         let _ = std::fs::remove_dir_all(root);

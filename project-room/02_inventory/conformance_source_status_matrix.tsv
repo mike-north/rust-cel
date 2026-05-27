@@ -25,7 +25,7 @@ third_party/cel-spec/tests/simple/testdata/fp_math.textproto	30	0	0	30	100.0
 third_party/cel-spec/tests/simple/testdata/logic.textproto	30	0	0	30	100.0
 third_party/cel-spec/tests/simple/testdata/proto2_ext.textproto	18	0	0	18	100.0
 third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
-conformance/suite/testdata/mined_reference.textproto	12	0	0	12	100.0
+conformance/suite/testdata/mined_reference.textproto	13	0	0	13	100.0
 third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	8	0	0	8	100.0
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	5	0	0	5	100.0
 third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	4	0	0	4	100.0
