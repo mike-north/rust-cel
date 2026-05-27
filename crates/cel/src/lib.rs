@@ -219,6 +219,13 @@ impl Env {
         self.proto_enum_semantics = semantics;
         self
     }
+
+    /// Returns a copy of this environment with one additional variable
+    /// declaration.
+    pub fn with_variable(mut self, name: impl Into<String>, ty: Type) -> Self {
+        self.variables.insert(name.into(), ty);
+        self
+    }
 }
 
 impl Default for Env {
@@ -374,6 +381,20 @@ fn unify_type(left: Type, right: Type) -> Type {
             Box::new(unify_type(*left_key, *right_key)),
             Box::new(unify_type(*left_value, *right_value)),
         ),
+        (Type::Wrapper(left), Type::Wrapper(right)) => {
+            let inner = unify_type(*left, *right);
+            if inner == Type::Dyn {
+                Type::Dyn
+            } else {
+                Type::Wrapper(Box::new(inner))
+            }
+        }
+        // CEL wrapper types are nullable unions around primitive payloads. In
+        // aggregate and ternary inference, combining a wrapper with its
+        // primitive payload preserves the wider wrapper type.
+        (Type::Wrapper(inner), other) | (other, Type::Wrapper(inner)) if *inner == other => {
+            Type::Wrapper(inner)
+        }
         (
             Type::Abstract {
                 name: left_name,
@@ -420,14 +441,35 @@ fn infer_binary_type(
             let right_type = infer_type(right, container, variables);
             if left_type == Type::String && right_type == Type::String {
                 Type::String
+            } else if let Some(numeric_type) =
+                infer_unboxed_numeric_binary_type(&left_type, &right_type)
+            {
+                numeric_type
             } else {
                 unify_type(left_type, right_type)
             }
         }
-        BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => unify_type(
-            infer_type(left, container, variables),
-            infer_type(right, container, variables),
-        ),
+        BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
+            let left_type = infer_type(left, container, variables);
+            let right_type = infer_type(right, container, variables);
+            infer_unboxed_numeric_binary_type(&left_type, &right_type)
+                .unwrap_or_else(|| unify_type(left_type, right_type))
+        }
+    }
+}
+
+fn infer_unboxed_numeric_binary_type(left: &Type, right: &Type) -> Option<Type> {
+    // Arithmetic operators auto-unbox protobuf wrappers, so wrapper<int> + int
+    // checks as int even though aggregate unification preserves wrapper<int>.
+    let left = wrapper_inner_type(left).unwrap_or(left);
+    let right = wrapper_inner_type(right).unwrap_or(right);
+    (left == right && matches!(left, Type::Int | Type::Uint | Type::Double)).then(|| left.clone())
+}
+
+fn wrapper_inner_type(value: &Type) -> Option<&Type> {
+    match value {
+        Type::Wrapper(inner) => Some(inner),
+        _ => None,
     }
 }
 
@@ -443,6 +485,8 @@ fn infer_select_type(target_type: &Type, field: &str) -> Type {
 fn conformance_proto3_test_all_types_field_type(field: &str) -> Type {
     match field {
         "single_int64" | "standalone_enum" => Type::Int,
+        "single_int64_wrapper" => Type::Wrapper(Box::new(Type::Int)),
+        "single_string_wrapper" => Type::Wrapper(Box::new(Type::String)),
         "repeated_int64" | "repeated_nested_enum" => Type::List(Box::new(Type::Int)),
         "map_bool_int64" => Type::Map(Box::new(Type::Bool), Box::new(Type::Int)),
         "map_int32_enum" => Type::Map(Box::new(Type::Int), Box::new(Type::Int)),
@@ -467,7 +511,10 @@ fn optional_type(parameter: Type) -> Type {
 }
 
 fn is_nullable_type(value: &Type) -> bool {
-    matches!(value, Type::Abstract { .. } | Type::Message(_))
+    matches!(
+        value,
+        Type::Abstract { .. } | Type::Message(_) | Type::Wrapper(_)
+    )
 }
 
 fn finalize_inferred_type(value: Type) -> Type {
@@ -477,6 +524,7 @@ fn finalize_inferred_type(value: Type) -> Type {
             Box::new(finalize_inferred_type(*key)),
             Box::new(finalize_inferred_type(*value)),
         ),
+        Type::Wrapper(inner) => Type::Wrapper(Box::new(finalize_inferred_type(*inner))),
         Type::Abstract { name, parameters } => Type::Abstract {
             name,
             parameters: parameters.into_iter().map(finalize_inferred_type).collect(),
@@ -589,6 +637,8 @@ pub enum Type {
     Map(Box<Type>, Box<Type>),
     /// CEL null type.
     Null,
+    /// CEL protobuf wrapper type, represented by its wrapped primitive type.
+    Wrapper(Box<Type>),
     /// CEL protobuf message type, represented by its fully-qualified type
     /// name until descriptor-backed type metadata is available.
     Message(String),

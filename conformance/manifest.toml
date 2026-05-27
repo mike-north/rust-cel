@@ -15992,7 +15992,7 @@ id = "type_deductions/functions/function_result_type"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameter"
@@ -16013,14 +16013,14 @@ id = "type_deductions/flexible_type_parameter_assignment/comprehension_type_var_
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/overload_type_var_aliasing"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn"
@@ -16032,9 +16032,9 @@ reason = "Covered by the check-only type-deduction slice: type-only typed_result
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/list_parameters_do_not_unify"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/flexible_type_parameter_assignment/optional_none"
@@ -16074,107 +16074,107 @@ reason = "Covered by the check-only type-deduction slice: type-only typed_result
 [[case]]
 id = "type_deductions/wrappers/wrapper_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_dyn_promotion"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_dyn_promotion_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_primitive_assignable"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_null_assignable"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_ternary_parameter_assignment"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/wrappers/wrapper_ternary_parameter_assignment_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
-status = "unsupported"
+status = "pass"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Covered by the wrapper type-deduction slice: supported type_env ident declarations, wrapper field metadata, wrapper/primitive unification, and wrapper null assignability."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_generality_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/type_parameters/multiple_parameters_parameterized_ovl_2"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_message_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_duration_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_timestamp_parameter_candidate"
 source = "third_party/cel-spec/tests/simple/testdata/type_deduction.textproto"
 status = "unsupported"
 features = ["checker", "type_deduction"]
-reason = "Requires the next checker slice: check-only execution, type environments, flexible type parameters, wrapper promotion, overload typing, or legacy nullable type assignment."
+reason = "Requires a fuller checker slice: function declarations, overload/type-parameter inference, comprehension element typing, or legacy nullable message/time assignment."
 
 [[case]]
 id = "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate"

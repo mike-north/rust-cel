@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2434
+        2443
     );
 
     for case_id in [
@@ -1732,6 +1732,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "type_deductions/functions/nested_calls",
         "type_deductions/flexible_type_parameter_assignment/list_parameter",
         "type_deductions/flexible_type_parameter_assignment/list_parameter_order_independent",
+        "type_deductions/flexible_type_parameter_assignment/list_parameters_do_not_unify",
         "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion",
         "type_deductions/flexible_type_parameter_assignment/optional_dyn_promotion_2",
         "type_deductions/flexible_type_parameter_assignment/optional_in_ternary",
@@ -1739,6 +1740,14 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "type_deductions/flexible_type_parameter_assignment/optional_none_2",
         "type_deductions/flexible_type_parameter_assignment/unconstrained_type_var_as_dyn",
         "type_deductions/legacy_nullable_types/null_assignable_to_abstract_parameter_candidate",
+        "type_deductions/wrappers/wrapper_dyn_promotion",
+        "type_deductions/wrappers/wrapper_dyn_promotion_2",
+        "type_deductions/wrappers/wrapper_null_assignable",
+        "type_deductions/wrappers/wrapper_primitive_assignable",
+        "type_deductions/wrappers/wrapper_promotion",
+        "type_deductions/wrappers/wrapper_promotion_2",
+        "type_deductions/wrappers/wrapper_ternary_parameter_assignment",
+        "type_deductions/wrappers/wrapper_ternary_parameter_assignment_2",
         "wrappers/bool/to_null",
         "wrappers/bytes/to_json",
         "wrappers/bytes/to_null",

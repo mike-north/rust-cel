@@ -56,17 +56,22 @@ impl CaseExecutor for NativeCelExecutor {
         if let Some(container) = case.container.as_deref() {
             env = env.with_container(container);
         }
+        if !case.type_env.unsupported.is_empty() {
+            return Err(ExecutionFailure {
+                message: format!(
+                    "unsupported type_env declarations: {:?}",
+                    case.type_env.unsupported
+                ),
+            });
+        }
+        for (name, ty) in &case.type_env.variables {
+            env = env.with_variable(name.clone(), ty.clone());
+        }
         let program = env.compile(expr).map_err(|error| ExecutionFailure {
             message: format_error_set(&error),
         })?;
         let deduced_type = native_type_key(program.output_type());
         if case.check_only {
-            if case.has_type_env {
-                return Err(ExecutionFailure {
-                    message: "type_env declarations are not supported by the native checker yet"
-                        .to_owned(),
-                });
-            }
             return Ok(ConformanceOutcome::TypeOnly { deduced_type });
         }
         if !case.unsupported_bindings.is_empty() {
@@ -113,6 +118,7 @@ fn native_type_key(value: &Type) -> String {
             format!("map<{},{}>", native_type_key(key), native_type_key(value))
         }
         Type::Null => "null".to_owned(),
+        Type::Wrapper(inner) => format!("wrapper<{}>", native_type_key(inner)),
         Type::Message(message) => format!("message<{message}>"),
         Type::Abstract { name, parameters } => {
             let parameters = parameters
@@ -326,12 +332,33 @@ mod tests {
     }
 
     #[test]
-    fn native_runner_fails_check_only_type_env_cases_closed() {
+    fn native_runner_applies_supported_type_env_ident_declarations() {
+        let mut case = single_case(Some(ExpectedResult::TypeOnly {
+            deduced_type: "list<wrapper<int>>".to_owned(),
+        }));
+        case.expr = Some("[msg.single_int64_wrapper, msg.single_int64]".to_owned());
+        case.check_only = true;
+        case.has_type_env = true;
+        case.type_env.variables.insert(
+            "msg".to_owned(),
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        );
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_fails_unsupported_type_env_declarations_closed() {
         let mut case = single_case(Some(ExpectedResult::TypeOnly {
             deduced_type: "dyn".to_owned(),
         }));
         case.check_only = true;
         case.has_type_env = true;
+        case.type_env
+            .unsupported
+            .push("fn: function declarations are not supported".to_owned());
 
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
 
@@ -362,6 +389,7 @@ mod tests {
             disable_check: false,
             check_only: false,
             has_type_env: false,
+            type_env: Default::default(),
         }
     }
 

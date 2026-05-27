@@ -1189,6 +1189,57 @@ fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
 }
 
 #[test]
+fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
+    let env = Env::builder()
+        .with_variable(
+            "msg",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let wrapper_int = Type::Wrapper(Box::new(Type::Int));
+
+    // cel-spec type_deduction.wrappers declares msg as TestAllTypes through
+    // type_env and requires wrapper fields to unify with their primitive
+    // payload type without losing wrapper/null assignability.
+    assert_eq!(
+        checked_type("[msg.single_int64_wrapper, msg.single_int64]"),
+        Type::List(Box::new(wrapper_int.clone()))
+    );
+    assert_eq!(
+        checked_type("[msg.single_int64, msg.single_int64_wrapper]"),
+        Type::List(Box::new(wrapper_int.clone()))
+    );
+    assert_eq!(
+        checked_type("[msg.single_int64_wrapper, msg.single_int64, dyn(1)]"),
+        Type::List(Box::new(Type::Dyn))
+    );
+    assert_eq!(
+        checked_type("[dyn(1), msg.single_int64_wrapper, msg.single_int64]"),
+        Type::List(Box::new(Type::Dyn))
+    );
+    assert_eq!(
+        checked_type("[msg.single_int64_wrapper, msg.single_string_wrapper]"),
+        Type::List(Box::new(Type::Dyn))
+    );
+    assert_eq!(checked_type("msg.single_int64_wrapper + 1"), Type::Int);
+    assert_eq!(checked_type("msg.single_int64_wrapper == null"), Type::Bool);
+    assert_eq!(
+        checked_type("false ? msg.single_int64_wrapper : null"),
+        wrapper_int
+    );
+    assert_eq!(
+        checked_type("true ? msg.single_int64_wrapper : 42"),
+        Type::Wrapper(Box::new(Type::Int))
+    );
+}
+
+#[test]
 fn map_literals_reject_invalid_and_duplicate_keys() {
     let env = Env::default();
 

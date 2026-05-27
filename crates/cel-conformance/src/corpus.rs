@@ -2,7 +2,7 @@ use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-use cel::{UnknownSet, Value};
+use cel::{Type, UnknownSet, Value};
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
@@ -147,6 +147,20 @@ pub struct SimpleTestCase {
     pub check_only: bool,
     /// True when the upstream case declares additional checker symbols.
     pub has_type_env: bool,
+    /// Parsed checker declarations that the native runner can either apply or
+    /// reject with a precise unsupported reason.
+    pub type_env: TypeEnv,
+}
+
+/// Native subset of upstream checker declarations attached to a test case.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct TypeEnv {
+    /// Identifier declarations that can be installed as CEL environment
+    /// variables before checking the case expression.
+    pub variables: BTreeMap<String, Type>,
+    /// Declaration names and reasons that remain unsupported by the native
+    /// checker. The runner fails closed when this list is non-empty.
+    pub unsupported: Vec<String>,
 }
 
 /// Returns the workspace root based on this crate's location.
@@ -234,6 +248,8 @@ fn simple_test_file_from_proto(
             };
             let (bindings, unknown_bindings, unsupported_bindings) =
                 bindings_from_proto(&upstream_test, enum_mode);
+            let has_type_env = !upstream_test.type_env.is_empty();
+            let type_env = type_env_from_proto(&upstream_test.type_env);
             section.tests.push(SimpleTestCase {
                 id,
                 name: upstream_test.name.clone(),
@@ -245,7 +261,8 @@ fn simple_test_file_from_proto(
                 unsupported_bindings,
                 disable_check: upstream_test.disable_check,
                 check_only: upstream_test.check_only,
-                has_type_env: !upstream_test.type_env.is_empty(),
+                has_type_env,
+                type_env,
             });
         }
         sections.push(section);
@@ -355,6 +372,100 @@ fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'stat
         PrimitiveType::DOUBLE => Some("double"),
         PrimitiveType::STRING => Some("string"),
         PrimitiveType::BYTES => Some("bytes"),
+        PrimitiveType::PRIMITIVE_TYPE_UNSPECIFIED => None,
+    }
+}
+
+fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
+    let mut type_env = TypeEnv::default();
+    for decl in decls {
+        merge_type_env_decl(&mut type_env, decl);
+    }
+    type_env.unsupported.sort();
+    type_env
+}
+
+fn type_env_from_fallback_blocks(blocks: Vec<String>) -> TypeEnv {
+    let mut type_env = TypeEnv::default();
+    for body in blocks {
+        let normalized = normalize_textproto_for_rust_protobuf(&body);
+        match protobuf::text_format::parse_from_str::<pb::checked::Decl>(&normalized) {
+            Ok(decl) => merge_type_env_decl(&mut type_env, &decl),
+            Err(error) => type_env
+                .unsupported
+                .push(format!("unparsed type_env declaration: {error}")),
+        }
+    }
+    type_env.unsupported.sort();
+    type_env
+}
+
+fn merge_type_env_decl(type_env: &mut TypeEnv, decl: &pb::checked::Decl) {
+    match decl.decl_kind.as_ref() {
+        Some(pb::checked::decl::Decl_kind::Ident(ident)) => {
+            if let Some(ty) = ident.type_.as_ref().and_then(type_from_proto) {
+                type_env.variables.insert(decl.name.clone(), ty);
+            } else {
+                type_env
+                    .unsupported
+                    .push(format!("{}: unsupported identifier type", decl.name));
+            }
+        }
+        Some(pb::checked::decl::Decl_kind::Function(_)) => type_env.unsupported.push(format!(
+            "{}: function declarations are not supported",
+            decl.name
+        )),
+        None => type_env
+            .unsupported
+            .push(format!("{}: missing declaration kind", decl.name)),
+    }
+}
+
+fn type_from_proto(value: &pb::checked::Type) -> Option<Type> {
+    use pb::checked::type_::Type_kind;
+
+    match value.type_kind.as_ref()? {
+        Type_kind::Dyn(_) => Some(Type::Dyn),
+        Type_kind::Null(_) => Some(Type::Null),
+        Type_kind::Primitive(primitive) => {
+            primitive_type_from_proto(primitive.enum_value_or_default())
+        }
+        Type_kind::Wrapper(primitive) => {
+            primitive_type_from_proto(primitive.enum_value_or_default())
+                .map(|inner| Type::Wrapper(Box::new(inner)))
+        }
+        Type_kind::ListType(list) => Some(Type::List(Box::new(type_from_proto(
+            list.elem_type.as_ref()?,
+        )?))),
+        Type_kind::MapType(map) => Some(Type::Map(
+            Box::new(type_from_proto(map.key_type.as_ref()?)?),
+            Box::new(type_from_proto(map.value_type.as_ref()?)?),
+        )),
+        Type_kind::MessageType(message) => Some(Type::Message(message.clone())),
+        Type_kind::AbstractType(abstract_type) => Some(Type::Abstract {
+            name: abstract_type.name.clone(),
+            parameters: abstract_type
+                .parameter_types
+                .iter()
+                .map(type_from_proto)
+                .collect::<Option<Vec<_>>>()?,
+        }),
+        Type_kind::TypeParam(param) => Some(Type::TypeParam(param.clone())),
+        Type_kind::Type(inner) => type_from_proto(inner),
+        Type_kind::WellKnown(_) | Type_kind::Function(_) | Type_kind::Error(_) => None,
+    }
+}
+
+fn primitive_type_from_proto(value: pb::checked::type_::PrimitiveType) -> Option<Type> {
+    use pb::checked::type_::PrimitiveType;
+
+    match value {
+        PrimitiveType::BOOL => Some(Type::Bool),
+        PrimitiveType::INT64 => Some(Type::Int),
+        PrimitiveType::UINT64 => Some(Type::Uint),
+        PrimitiveType::DOUBLE => Some(Type::Double),
+        PrimitiveType::STRING => Some(Type::String),
+        PrimitiveType::BYTES => Some(Type::Bytes),
         PrimitiveType::PRIMITIVE_TYPE_UNSPECIFIED => None,
     }
 }
@@ -1769,6 +1880,7 @@ fn parse_simple_test_file_metadata(
                         disable_check: false,
                         check_only: false,
                         has_type_env: false,
+                        type_env: TypeEnv::default(),
                     });
                     *name_seen = true;
                 }
@@ -1825,7 +1937,9 @@ fn enrich_metadata_fallback_cases(file: &mut SimpleTestFile, text: &str) {
             test.container = parse_quoted_field(&test_body, "container");
             test.disable_check = parse_bool_field(&test_body, "disable_check").unwrap_or(false);
             test.check_only = parse_bool_field(&test_body, "check_only").unwrap_or(false);
-            test.has_type_env = find_block_body(&test_body, "type_env").is_some();
+            let type_env_bodies = extract_block_bodies(&test_body, "type_env");
+            test.has_type_env = !type_env_bodies.is_empty();
+            test.type_env = type_env_from_fallback_blocks(type_env_bodies);
             test.expected = parse_typed_result_from_fallback_block(&test_body);
         }
     }
@@ -2509,6 +2623,32 @@ mod tests {
             &check_only.expected,
             Some(ExpectedResult::TypeOnly { deduced_type }) if deduced_type == "string"
         ));
+        assert!(
+            check_only
+                .type_env
+                .unsupported
+                .iter()
+                .any(|reason| reason.contains("fn") && reason.contains("function")),
+            "function declarations must remain fail-closed until overload resolution exists"
+        );
+
+        let wrapper_promotion = type_deductions
+            .sections
+            .iter()
+            .flat_map(|section| &section.tests)
+            .find(|test| test.id == "type_deductions/wrappers/wrapper_promotion")
+            .expect("wrapper promotion case exists");
+        assert!(wrapper_promotion.has_type_env);
+        assert_eq!(
+            wrapper_promotion.type_env.variables.get("msg"),
+            Some(&cel::Type::Message(
+                "cel.expr.conformance.proto3.TestAllTypes".to_owned()
+            ))
+        );
+        assert!(
+            wrapper_promotion.type_env.unsupported.is_empty(),
+            "simple ident type_env declarations should be available to the native runner"
+        );
     }
 
     #[test]
