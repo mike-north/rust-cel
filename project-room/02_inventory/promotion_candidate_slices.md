@@ -10,8 +10,8 @@ No would-pass candidate sections remain after the primitive conversion,
 namespace qualified-lookup, namespace container resolution, absolute namespace
 disambiguation, base64 encoder extension, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, numeric
-receiver string-extension type-error, and comprehension receiver macro
-promotions.
+receiver string-extension type-error, comprehension receiver macro, and
+descriptor-free wrapper field-assignment promotions.
 
 ## Recently Promoted Candidate
 
@@ -79,6 +79,11 @@ The descriptor-free proto3 default-field slice completed the `parser` feature
 and promoted simple proto3 empty-field, dynamic unset WKT, and wrapper default
 JSON cases that only depend on known conformance message defaults.
 
+The descriptor-free wrapper field-assignment slice promoted dynamic wrapper
+field assignments across bool, bytes, double, float, int, string, and uint
+wrappers, plus proto2/proto3 well-known wrapper literals whose expected
+objects use nested wrapper textproto blocks.
+
 `string_ext/format` is now promoted after adding the `format` receiver
 method, CEL percent-clause parsing, string/list/map rendering, integer base
 formatting, fixed/scientific double formatting, and conformance-shaped format
@@ -94,8 +99,9 @@ strings.quote, floating-point math, math extension, explicit message
 literal/object field, CEL string format, timestamp/duration runtime, and
 numeric receiver string-extension type-error, comprehension receiver macro,
 descriptor-free object expected-value, message literal container, protobuf
-wrapper equality, protobuf wrapper literal/binding primitive adaptation, and
-unset wrapper-field candidates have been cleared.
+wrapper equality, protobuf wrapper literal/binding primitive adaptation,
+descriptor-free wrapper field assignment, and unset wrapper-field candidates
+have been cleared.
 `comparisons` and `parser` are now complete in the manifest. There are no remaining
 promotion-only candidates in the current probe output.
 

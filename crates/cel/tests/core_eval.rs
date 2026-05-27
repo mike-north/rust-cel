@@ -905,6 +905,142 @@ fn evals_cel_spec_wrapper_literals_as_primitives() {
 }
 
 #[test]
+fn evals_cel_spec_wrapper_field_assignments_in_test_all_types() {
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec dynamic.* field_assign cases assign wrapper-typed protobuf
+    // fields from CEL primitives. The descriptor-free TestAllTypes model keeps
+    // the selected field's CEL payload, including protobuf defaults for the
+    // wrapper's empty serialized form.
+    for (env, type_name, cases) in [
+        (
+            &proto2,
+            "cel.expr.conformance.proto2.TestAllTypes",
+            [
+                (
+                    "TestAllTypes{single_int32_wrapper: 2147483647}",
+                    "single_int32_wrapper",
+                    Value::Int(2_147_483_647),
+                ),
+                (
+                    "TestAllTypes{single_uint32_wrapper: 4294967295u}",
+                    "single_uint32_wrapper",
+                    Value::Uint(4_294_967_295),
+                ),
+                (
+                    "TestAllTypes{single_float_wrapper: 1e-40}",
+                    "single_float_wrapper",
+                    Value::Double(f64::from(1e-40f32)),
+                ),
+                (
+                    "TestAllTypes{single_float_wrapper: 1.4e55}",
+                    "single_float_wrapper",
+                    Value::Double(f64::INFINITY),
+                ),
+                (
+                    "TestAllTypes{single_double_wrapper: 1.4e55}",
+                    "single_double_wrapper",
+                    Value::Double(1.4e55),
+                ),
+                (
+                    "TestAllTypes{single_bool_wrapper: false}",
+                    "single_bool_wrapper",
+                    Value::Bool(false),
+                ),
+                (
+                    "TestAllTypes{single_string_wrapper: ''}",
+                    "single_string_wrapper",
+                    Value::String(String::new()),
+                ),
+                (
+                    "TestAllTypes{single_bytes_wrapper: b''}",
+                    "single_bytes_wrapper",
+                    Value::Bytes(Vec::new()),
+                ),
+            ],
+        ),
+        (
+            &proto3,
+            "cel.expr.conformance.proto3.TestAllTypes",
+            [
+                (
+                    "TestAllTypes{single_int32_wrapper: -2147483648}",
+                    "single_int32_wrapper",
+                    Value::Int(-2_147_483_648),
+                ),
+                (
+                    "TestAllTypes{single_uint32_wrapper: 4294967295u}",
+                    "single_uint32_wrapper",
+                    Value::Uint(4_294_967_295),
+                ),
+                (
+                    "TestAllTypes{single_float_wrapper: -9.9e-100}",
+                    "single_float_wrapper",
+                    Value::Double(f64::from((-9.9e-100f64) as f32)),
+                ),
+                (
+                    "TestAllTypes{single_float_wrapper: -9.9e100}",
+                    "single_float_wrapper",
+                    Value::Double(f64::NEG_INFINITY),
+                ),
+                (
+                    "TestAllTypes{single_double_wrapper: -9.9e100}",
+                    "single_double_wrapper",
+                    Value::Double(-9.9e100),
+                ),
+                (
+                    "TestAllTypes{single_bool_wrapper: false}",
+                    "single_bool_wrapper",
+                    Value::Bool(false),
+                ),
+                (
+                    "TestAllTypes{single_string_wrapper: ''}",
+                    "single_string_wrapper",
+                    Value::String(String::new()),
+                ),
+                (
+                    "TestAllTypes{single_bytes_wrapper: b''}",
+                    "single_bytes_wrapper",
+                    Value::Bytes(Vec::new()),
+                ),
+            ],
+        ),
+    ] {
+        for (source, field, expected_value) in cases {
+            assert_eq!(
+                eval(env, source),
+                Value::Object {
+                    type_name: type_name.to_owned(),
+                    fields: vec![(field.to_owned(), expected_value)],
+                },
+                "{source}"
+            );
+        }
+    }
+
+    for (env, source) in [
+        (&proto2, "TestAllTypes{single_int32_wrapper: 12345678900}"),
+        (
+            &proto3,
+            "TestAllTypes{single_int32_wrapper: -998877665544332211}",
+        ),
+        (&proto2, "TestAllTypes{single_uint32_wrapper: 6111222333u}"),
+        (&proto3, "TestAllTypes{single_uint32_wrapper: 6111222333u}"),
+    ] {
+        let error = eval_error(env, source);
+        assert!(
+            error.contains("range error"),
+            "{source}: expected range error, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn evals_cel_spec_protobuf_dynamic_comparison_edges() {
     let env = Env::default();
 

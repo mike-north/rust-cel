@@ -14,7 +14,7 @@ for cases that are still `unsupported` in the real manifest.
 |---|---:|---|
 | `would_pass` | 0 | No currently unsupported cases matched the upstream expected result at the last probe refresh. |
 | `requires_checker_or_bindings` | 157 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 430 | Probe failure appears to involve parser syntax gaps, unimplemented optional/protobuf/network syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `parse_or_syntax_gap` | 360 | Probe failure appears to involve parser syntax gaps, unimplemented optional/protobuf/network syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 
@@ -24,7 +24,7 @@ disambiguation, base64 encoder extension, math extension, explicit message
 literal, object field selection, `has()` object presence, parse
 whitespace/comment, descriptor-free object expected-value parsing, message
 literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive
-adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, CEL string format, timestamp/duration runtime, numeric
+adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, CEL string format, timestamp/duration runtime, numeric
 receiver string-extension type-error, and comprehension receiver macro
 promotions.
 
@@ -60,7 +60,7 @@ extension search/replace/split/join, strings.quote, strings.format, primitive
 conversion, CEL type reflection, namespace qualified-lookup, base64 encoder
 extension, explicit message literal/object field, descriptor-free object
 expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper
-literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, timestamp/duration runtime, numeric receiver
+literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, timestamp/duration runtime, numeric receiver
 string-extension type-error, and comprehension receiver macro slices have been
 promoted.
 The next conformance slice needs new parser, checker, binding, or runtime

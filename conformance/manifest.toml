@@ -4027,37 +4027,37 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/int32/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto2_max"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto2_min"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto2_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_read_proto2"
@@ -4083,37 +4083,37 @@ reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice
 [[case]]
 id = "dynamic/int32/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto3_max"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto3_min"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_assign_proto3_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int32/field_read_proto3"
@@ -4167,30 +4167,30 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/int64/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int64/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int64/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/int64/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/literal"
@@ -4223,58 +4223,58 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/uint32/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto2_max"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto2_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto3_max"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_assign_proto3_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint32/field_read_proto2"
@@ -4328,30 +4328,30 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/uint64/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint64/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint64/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint64/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/uint64/field_read_proto2"
@@ -4412,37 +4412,37 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/float/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto2_subnorm"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto2_round_to_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto2_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_read_proto2"
@@ -4468,37 +4468,37 @@ reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice
 [[case]]
 id = "dynamic/float/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto2_subnorm#2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto3_round_to_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_assign_proto3_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/float/field_read_proto3"
@@ -4552,23 +4552,23 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/double/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_assign_proto2_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_assign_proto2_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_read_proto2"
@@ -4594,23 +4594,23 @@ reason = "Covered by the protobuf wrapper equality and unset-wrapper-field slice
 [[case]]
 id = "dynamic/double/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_assign_proto3_zero"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_assign_proto3_range"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/double/field_read_proto3"
@@ -4664,30 +4664,30 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/bool/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bool/field_assign_proto2_false"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bool/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bool/field_assign_proto3_false"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/string/literal"
@@ -4727,30 +4727,30 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/string/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/string/field_assign_proto2_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/string/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/string/field_assign_proto3_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bytes/literal"
@@ -4790,30 +4790,30 @@ reason = "Covered by the protobuf wrapper literal and binding adaptation slice; 
 [[case]]
 id = "dynamic/bytes/field_assign_proto2"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bytes/field_assign_proto2_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bytes/field_assign_proto3"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/bytes/field_assign_proto3_empty"
 source = "third_party/cel-spec/tests/simple/testdata/dynamic.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "dynamic"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "dynamic/list/literal"
@@ -12290,58 +12290,58 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/literal_wellknown/int64_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/int32_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/double_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/float_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/uint64_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/uint32_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/string_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/bool_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto2/literal_wellknown/bytes_wrapper"
@@ -13158,58 +13158,58 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto3/literal_wellknown/int64_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/int32_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/double_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/float_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/uint64_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/uint32_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/string_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/bool_wrapper"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
+reason = "Covered by the descriptor-free wrapper field-assignment slice; native probe matched the upstream CEL spec expected result before promotion."
 
 [[case]]
 id = "proto3/literal_wellknown/bytes_wrapper"

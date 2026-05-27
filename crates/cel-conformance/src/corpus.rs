@@ -408,9 +408,7 @@ fn parse_descriptor_free_object_fields(body: &str) -> Option<Vec<(String, Value)
 
         let name = parser.parse_field_name()?;
         parser.skip_separators();
-        parser.consume(':')?;
-        parser.skip_separators();
-        let value = parser.parse_scalar_value()?;
+        let value = parser.parse_field_value(&name)?;
         fields.push((name, value));
     }
 }
@@ -443,6 +441,19 @@ impl DescriptorFreeObjectParser {
         } else {
             None
         }
+    }
+
+    fn parse_field_value(&mut self, field: &str) -> Option<Value> {
+        if self.consume(':').is_some() {
+            self.skip_separators();
+            let value = self.parse_scalar_value()?;
+            return adapt_descriptor_free_wrapper_field_value(field, value);
+        }
+        if self.peek() == Some('{') {
+            let body = self.parse_braced_block()?;
+            return parse_descriptor_free_wrapper_block_value(field, &body);
+        }
+        None
     }
 
     fn skip_separators(&mut self) {
@@ -484,9 +495,21 @@ impl DescriptorFreeObjectParser {
     fn parse_scalar_value(&mut self) -> Option<Value> {
         match self.peek()? {
             '"' | '\'' => self.parse_quoted_value().map(Value::String),
-            '+' | '-' | '0'..='9' => self.parse_number_value(),
+            '+' | '-' => self
+                .parse_signed_infinity_value()
+                .or_else(|| self.parse_number_value()),
+            '0'..='9' => self.parse_number_value(),
             'f' if self.consume_keyword("false") => Some(Value::Bool(false)),
-            'n' if self.consume_keyword("null") => Some(Value::Null),
+            'i' if self.consume_keyword("inf") => Some(Value::Double(f64::INFINITY)),
+            'n' => {
+                if self.consume_keyword("null") {
+                    Some(Value::Null)
+                } else if self.consume_keyword("nan") {
+                    Some(Value::Double(f64::NAN))
+                } else {
+                    None
+                }
+            }
             't' if self.consume_keyword("true") => Some(Value::Bool(true)),
             // Nested messages, lists, maps, enums, and extensions need real
             // protobuf descriptors. Keep them unsupported until that slice.
@@ -514,6 +537,37 @@ impl DescriptorFreeObjectParser {
                 return Some(output);
             } else {
                 output.push(ch);
+            }
+        }
+        None
+    }
+
+    fn parse_braced_block(&mut self) -> Option<String> {
+        self.consume('{')?;
+        let start = self.index;
+        let mut depth = 1usize;
+        let mut quote = None;
+        let mut escaped = false;
+
+        while let Some(ch) = self.peek() {
+            self.index += 1;
+            if escaped {
+                escaped = false;
+            } else if quote.is_some() && ch == '\\' {
+                escaped = true;
+            } else if ch == '"' || ch == '\'' {
+                if quote == Some(ch) {
+                    quote = None;
+                } else if quote.is_none() {
+                    quote = Some(ch);
+                }
+            } else if quote.is_none() && ch == '{' {
+                depth += 1;
+            } else if quote.is_none() && ch == '}' {
+                depth -= 1;
+                if depth == 0 {
+                    return Some(self.chars[start..self.index - 1].iter().collect());
+                }
             }
         }
         None
@@ -568,6 +622,25 @@ impl DescriptorFreeObjectParser {
         }
     }
 
+    fn parse_signed_infinity_value(&mut self) -> Option<Value> {
+        let start = self.index;
+        let sign = self.peek()?;
+        if sign != '-' && sign != '+' {
+            return None;
+        }
+        self.index += 1;
+        if self.consume_keyword("inf") {
+            Some(Value::Double(if sign == '-' {
+                f64::NEG_INFINITY
+            } else {
+                f64::INFINITY
+            }))
+        } else {
+            self.index = start;
+            None
+        }
+    }
+
     fn consume_digits(&mut self) -> bool {
         let start = self.index;
         while matches!(self.peek(), Some('0'..='9')) {
@@ -600,6 +673,143 @@ impl DescriptorFreeObjectParser {
         self.peek()
             .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '#')
     }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum DescriptorFreeWrapperFieldKind {
+    Bool,
+    Bytes,
+    Double,
+    Float,
+    Int32,
+    Int64,
+    String,
+    Uint32,
+    Uint64,
+}
+
+fn parse_descriptor_free_wrapper_block_value(field: &str, body: &str) -> Option<Value> {
+    let kind = descriptor_free_wrapper_field_kind(field)?;
+    let fields = parse_descriptor_free_object_fields(body)?;
+    match fields.as_slice() {
+        [] => Some(descriptor_free_wrapper_default(kind)),
+        [(name, value)] if name == "value" => {
+            descriptor_free_wrapper_block_payload(kind, body, value)
+        }
+        _ => None,
+    }
+}
+
+fn adapt_descriptor_free_wrapper_field_value(field: &str, value: Value) -> Option<Value> {
+    match descriptor_free_wrapper_field_kind(field) {
+        Some(kind) => descriptor_free_wrapper_payload(kind, &value),
+        None => Some(value),
+    }
+}
+
+fn descriptor_free_wrapper_field_kind(field: &str) -> Option<DescriptorFreeWrapperFieldKind> {
+    match field {
+        "single_bool_wrapper" => Some(DescriptorFreeWrapperFieldKind::Bool),
+        "single_bytes_wrapper" => Some(DescriptorFreeWrapperFieldKind::Bytes),
+        "single_double_wrapper" => Some(DescriptorFreeWrapperFieldKind::Double),
+        "single_float_wrapper" => Some(DescriptorFreeWrapperFieldKind::Float),
+        "single_int32_wrapper" => Some(DescriptorFreeWrapperFieldKind::Int32),
+        "single_int64_wrapper" => Some(DescriptorFreeWrapperFieldKind::Int64),
+        "single_string_wrapper" => Some(DescriptorFreeWrapperFieldKind::String),
+        "single_uint32_wrapper" => Some(DescriptorFreeWrapperFieldKind::Uint32),
+        "single_uint64_wrapper" => Some(DescriptorFreeWrapperFieldKind::Uint64),
+        _ => None,
+    }
+}
+
+fn descriptor_free_wrapper_default(kind: DescriptorFreeWrapperFieldKind) -> Value {
+    // Expected TestAllTypes objects in dynamic.textproto serialize wrapper
+    // fields as nested messages. Empty wrapper blocks carry the protobuf
+    // default for the boxed primitive payload.
+    match kind {
+        DescriptorFreeWrapperFieldKind::Bool => Value::Bool(false),
+        DescriptorFreeWrapperFieldKind::Bytes => Value::Bytes(Vec::new()),
+        DescriptorFreeWrapperFieldKind::Double | DescriptorFreeWrapperFieldKind::Float => {
+            Value::Double(0.0)
+        }
+        DescriptorFreeWrapperFieldKind::Int32 | DescriptorFreeWrapperFieldKind::Int64 => {
+            Value::Int(0)
+        }
+        DescriptorFreeWrapperFieldKind::String => Value::String(String::new()),
+        DescriptorFreeWrapperFieldKind::Uint32 | DescriptorFreeWrapperFieldKind::Uint64 => {
+            Value::Uint(0)
+        }
+    }
+}
+
+fn descriptor_free_wrapper_payload(
+    kind: DescriptorFreeWrapperFieldKind,
+    value: &Value,
+) -> Option<Value> {
+    match (kind, value) {
+        (DescriptorFreeWrapperFieldKind::Bool, Value::Bool(value)) => Some(Value::Bool(*value)),
+        (DescriptorFreeWrapperFieldKind::Bytes, Value::Bytes(value)) => {
+            Some(Value::Bytes(value.clone()))
+        }
+        (DescriptorFreeWrapperFieldKind::Bytes, Value::String(value)) => {
+            Some(Value::Bytes(value.as_bytes().to_vec()))
+        }
+        (DescriptorFreeWrapperFieldKind::Double, Value::Double(value)) => {
+            Some(Value::Double(*value))
+        }
+        (DescriptorFreeWrapperFieldKind::Float, Value::Double(value)) => {
+            Some(Value::Double(f64::from(*value as f32)))
+        }
+        (DescriptorFreeWrapperFieldKind::Int32, Value::Int(value)) => i32::try_from(*value)
+            .ok()
+            .map(|value| Value::Int(value.into())),
+        (DescriptorFreeWrapperFieldKind::Int64, Value::Int(value)) => Some(Value::Int(*value)),
+        (DescriptorFreeWrapperFieldKind::String, Value::String(value)) => {
+            Some(Value::String(value.clone()))
+        }
+        (DescriptorFreeWrapperFieldKind::Uint32, Value::Int(value)) => u32::try_from(*value)
+            .ok()
+            .map(|value| Value::Uint(value.into())),
+        (DescriptorFreeWrapperFieldKind::Uint32, Value::Uint(value)) => u32::try_from(*value)
+            .ok()
+            .map(|value| Value::Uint(value.into())),
+        (DescriptorFreeWrapperFieldKind::Uint64, Value::Int(value)) => {
+            u64::try_from(*value).ok().map(Value::Uint)
+        }
+        (DescriptorFreeWrapperFieldKind::Uint64, Value::Uint(value)) => Some(Value::Uint(*value)),
+        _ => None,
+    }
+}
+
+fn descriptor_free_wrapper_block_payload(
+    kind: DescriptorFreeWrapperFieldKind,
+    body: &str,
+    value: &Value,
+) -> Option<Value> {
+    if matches!(
+        kind,
+        DescriptorFreeWrapperFieldKind::Double | DescriptorFreeWrapperFieldKind::Float
+    ) && block_value_is_negative_zero(body)
+    {
+        return Some(Value::Double(-0.0));
+    }
+    descriptor_free_wrapper_payload(kind, value)
+}
+
+fn block_value_is_negative_zero(body: &str) -> bool {
+    let Some((_, after_name)) = body.split_once("value") else {
+        return false;
+    };
+    let Some(after_colon) = after_name.trim_start().strip_prefix(':') else {
+        return false;
+    };
+    let after_colon = after_colon.trim_start();
+    let Some(rest) = after_colon.strip_prefix("-0") else {
+        return false;
+    };
+    rest.chars()
+        .next()
+        .map_or(true, |ch| ch.is_whitespace() || ch == ',' || ch == '}')
 }
 
 fn decode_seconds_nanos_message(bytes: &[u8]) -> Option<(i64, i32)> {
@@ -1456,6 +1666,103 @@ section {
                                 && *double_value == 4.5
                                 && null_field == "null_value"
                     )
+        ));
+
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn parser_unboxes_descriptor_free_wrapper_field_expected_values() {
+        let root = std::env::temp_dir().join(format!(
+            "rust-cel-wrapper-field-corpus-test-{}",
+            std::process::id()
+        ));
+        let testdata = root.join(SIMPLE_TESTDATA_DIR);
+        std::fs::create_dir_all(&testdata).expect("testdata directory created");
+        let path = testdata.join("dynamic.textproto");
+        std::fs::write(
+            &path,
+            r#"
+name: "dynamic"
+section {
+  name: "wrapper_fields"
+  test {
+    name: "assignment"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_int32_wrapper: 432}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_int32_wrapper { value: 432 }
+          single_uint32_wrapper { value: 4294967295 }
+          single_float_wrapper { value: 1e-40 }
+          single_double_wrapper { value: -inf }
+          single_bool_wrapper { }
+          single_string_wrapper { }
+          single_bytes_wrapper { }
+        }
+      }
+    }
+  }
+  test {
+    name: "negative_zero"
+    container: "cel.expr.conformance.proto3"
+    expr: "TestAllTypes{single_float_wrapper: -9.9e-100}"
+    value {
+      object_value {
+        [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+          single_float_wrapper { value: -0 }
+        }
+      }
+    }
+  }
+}
+"#,
+        )
+        .expect("object textproto written");
+
+        let file = parse_simple_test_file(&root, &path).expect("object textproto parses");
+        let test = &file.sections[0].tests[0];
+
+        assert!(matches!(
+            &test.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { type_name, fields }))
+                if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+                    && matches!(
+                        fields.as_slice(),
+                        [
+                            (int_field, ConformanceValue::Int(432)),
+                            (uint_field, ConformanceValue::Uint(4_294_967_295)),
+                            (float_field, ConformanceValue::Double(float_value)),
+                            (double_field, ConformanceValue::Double(double_value)),
+                            (bool_field, ConformanceValue::Bool(false)),
+                            (string_field, ConformanceValue::String(string_value)),
+                            (bytes_field, ConformanceValue::Bytes(bytes_value)),
+                        ]
+                            if int_field == "single_int32_wrapper"
+                                && uint_field == "single_uint32_wrapper"
+                                && float_field == "single_float_wrapper"
+                                && *float_value == f64::from(1e-40f32)
+                                && double_field == "single_double_wrapper"
+                                && *double_value == f64::NEG_INFINITY
+                                && bool_field == "single_bool_wrapper"
+                                && string_field == "single_string_wrapper"
+                                && string_value.is_empty()
+                                && bytes_field == "single_bytes_wrapper"
+                                && bytes_value.is_empty()
+                    )
+        ));
+
+        let negative_zero = &file.sections[0].tests[1];
+        assert!(matches!(
+            &negative_zero.expected,
+            Some(ExpectedResult::Value(ConformanceValue::Object { fields, .. }))
+                if matches!(
+                    fields.as_slice(),
+                    [(field, ConformanceValue::Double(value))]
+                        if field == "single_float_wrapper"
+                            && value.to_bits() == (-0.0f64).to_bits()
+                )
         ));
 
         let _ = std::fs::remove_dir_all(root);
