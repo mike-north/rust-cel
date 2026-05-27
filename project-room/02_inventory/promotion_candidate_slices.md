@@ -6,18 +6,12 @@ not a bulk-promotion plan.
 
 ## Candidate Sections
 
-The current probe found 16 would-pass cases after the legacy enum-as-int slice.
+The current probe found 8 would-pass cases after the protobuf presence slice.
 
 | Candidate section | Feature | Cases |
 |---|---|---:|
 | `enums/strong_proto2` | `enums` | 4 |
 | `enums/strong_proto3` | `enums` | 4 |
-| `proto2/empty_field` | `proto2` | 1 |
-| `proto2/empty_field` | `protobuf` | 1 |
-| `proto2/has` | `proto2` | 4 |
-| `proto2/has` | `protobuf` | 4 |
-| `proto3/has` | `proto3` | 3 |
-| `proto3/has` | `protobuf` | 3 |
 
 The strong enum candidates need review before promotion because they pass only
 where bool/int outcomes overlap with the eventual distinct enum value model.
@@ -138,6 +132,11 @@ The legacy enum-as-int slice promoted all `enums/legacy_proto2` and
 TestAllTypes enum defaults, enum field range checks, repeated enum fields, and
 descriptor-free expected-object enum label parsing.
 
+The protobuf presence slice promoted proto2/proto3 `has()` cases for empty
+repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum default
+absence, oneof presence, unknown-field errors, and the proto2 empty repeated
+enum default.
+
 ## Recommended Next Promotion Candidates
 
 The comparison literal-ordering, primitive conversion, CEL type reflection,
@@ -156,8 +155,9 @@ wrapper equality, protobuf wrapper literal/binding primitive adaptation,
   `comparisons`, `parser`, `dynamic`, `bindings_ext`, `optionals`, `block_ext`,
   and `network_ext` are now complete in the manifest.
 
-The next slice should review the 16 current would-pass cases with
-spec-derived tests or start stronger enum/protobuf modeling. Promotion still
+The next slice should review the 8 current strong enum would-pass cases with
+spec-derived tests and an explicit enum value-model decision, or start stronger
+enum/protobuf modeling. Promotion still
 requires spec-derived Rust tests, manifest updates, per-case native runner
 assertions, and the normal verification loop.
 

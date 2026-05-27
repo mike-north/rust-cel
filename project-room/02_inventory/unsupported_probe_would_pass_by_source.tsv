@@ -1,4 +1,2 @@
 source	would_pass_cases
 third_party/cel-spec/tests/simple/testdata/enums.textproto	8
-third_party/cel-spec/tests/simple/testdata/proto2.textproto	5
-third_party/cel-spec/tests/simple/testdata/proto3.textproto	3

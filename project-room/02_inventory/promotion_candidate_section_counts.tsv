@@ -1,9 +1,3 @@
 candidate_section	feature	case_count
 enums/strong_proto2	enums	4
 enums/strong_proto3	enums	4
-proto2/empty_field	proto2	1
-proto2/empty_field	protobuf	1
-proto2/has	proto2	4
-proto2/has	protobuf	4
-proto3/has	proto3	3
-proto3/has	protobuf	3

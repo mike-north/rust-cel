@@ -12409,10 +12409,9 @@ reason = "Initial conformance infrastructure slice; CEL parser, checker, and eva
 [[case]]
 id = "proto2/empty_field/repeated_enum"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/empty_field/repeated_nested"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12430,10 +12429,9 @@ reason = "Covered by the CEL optional extension slice; native probe matched the 
 [[case]]
 id = "proto2/has/undefined"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/repeated_none_implicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12444,10 +12442,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/has/repeated_none_explicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/repeated_one"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12472,10 +12469,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/has/map_none_explicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/map_one_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12563,17 +12559,15 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/has/optional_enum_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/optional_enum_set_zero"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/oneof_unset"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12584,10 +12578,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/has/oneof_other_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/has/oneof_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -12598,10 +12591,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto2/has/oneof_set_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto2"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto2/set_null/single_message"
 source = "third_party/cel-spec/tests/simple/testdata/proto2.textproto"
@@ -13291,10 +13283,9 @@ reason = "Covered by the descriptor-free proto3 default-field slice; native prob
 [[case]]
 id = "proto3/has/undefined"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/repeated_none_implicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13305,10 +13296,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/repeated_none_explicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/repeated_one"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13333,10 +13323,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/map_none_explicit"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/map_one_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13375,10 +13364,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/single_set_to_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/single_message_unset"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13410,17 +13398,15 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/single_enum_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/single_enum_set_zero"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/oneof_unset"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13431,10 +13417,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/oneof_other_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/has/oneof_set"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
@@ -13445,10 +13430,9 @@ reason = "Covered by the explicit message literal/object field semantics slice; 
 [[case]]
 id = "proto3/has/oneof_set_default"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"
-status = "unsupported"
+status = "pass"
 features = ["protobuf", "proto3"]
-reason = "Initial conformance infrastructure slice; CEL parser, checker, and evaluator are not implemented yet."
-
+reason = "Covered by scoped descriptor-free protobuf presence semantics for TestAllTypes empty repeated/map fields, proto2 enum presence, proto3 implicit scalar/enum defaults, oneof presence, and unknown-field has() errors."
 [[case]]
 id = "proto3/set_null/single_message"
 source = "third_party/cel-spec/tests/simple/testdata/proto3.textproto"

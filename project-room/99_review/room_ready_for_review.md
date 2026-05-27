@@ -31,7 +31,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2235` pass, `219` unsupported.
+- Conformance audit: `2251` pass, `203` unsupported.
 - Manifest drift: none detected.
 - Source code changes: `comparisons/bound`, dynamic comparison literal
   ordering cases, numeric and primitive conversion cases, CEL type reflection,
@@ -43,7 +43,7 @@ The project room is ready for human review under the
   runtime, string extension search/replace/split/join, numeric receiver
   string-extension type-errors, receiver comprehension macros, math extension cases, explicit message
   literals, object field selection, `has()` object presence, parse whitespace,
-  parse line comments, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct cases, remaining dynamic Any/WKT conversion cases, bindings extension macro cases, block extension macro cases, descriptor-free message binding cases, CEL optional extension cases, CEL network extension cases, and legacy enum-as-int cases were promoted during the current implementation work.
+  parse line comments, descriptor-free object expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field null selection, dynamic well-known JSON value/list/struct cases, remaining dynamic Any/WKT conversion cases, bindings extension macro cases, block extension macro cases, descriptor-free message binding cases, CEL optional extension cases, CEL network extension cases, legacy enum-as-int cases, and protobuf presence cases were promoted during the current implementation work.
 - Room source policy: pointer-only; no copied source trees retained.
 - Completed post-review candidates: `comparisons/bound`, dynamic
   `comparisons/gt_literal`, dynamic `comparisons/gte_literal`, and dynamic
@@ -53,8 +53,8 @@ The project room is ready for human review under the
   strings.format, timestamp/duration runtime, numeric receiver string-extension
   type-errors, receiver comprehension macros, floating-point math, math extension, map presence, quoted map
   field, qualified identifier resolution, explicit message literal, object
-  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, and legacy enum-as-int slices.
-  The current probe has 16 enum/protobuf would-pass candidates for later review.
+  field, parse whitespace/comment, descriptor-free object expected-value, message literal container, protobuf wrapper equality, wrapper literal/binding adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper-field, dynamic well-known JSON value/list/struct, remaining dynamic Any/WKT conversion, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, and protobuf presence slices.
+  The current probe has 8 strong enum would-pass candidates for later review.
 
 ## Decision Needed
 

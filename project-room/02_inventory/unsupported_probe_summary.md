@@ -12,21 +12,18 @@ for cases that are still `unsupported` in the real manifest.
 
 | Probe status | Count | Meaning |
 |---|---:|---|
-| `would_pass` | 16 | These currently unsupported cases matched the upstream expected result at the last probe refresh. |
+| `would_pass` | 8 | These currently unsupported cases matched the upstream expected result at the last probe refresh. |
 | `requires_checker_or_bindings` | 48 | Probe failure appears to involve check-only cases, unsupported bindings, or undeclared references. |
-| `parse_or_syntax_gap` | 155 | Probe failure appears to involve parser syntax gaps, unimplemented protobuf syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
+| `parse_or_syntax_gap` | 147 | Probe failure appears to involve parser syntax gaps, unimplemented protobuf syntax, or a broader runtime mismatch surfaced through parse/eval errors. |
 
 ## Would-Pass Cases By Feature
 
-The current would-pass set is concentrated in enum/protobuf cases unlocked by
+The current would-pass set is concentrated in strong enum cases unlocked by
 the legacy enum-as-int slice:
 
 | Feature | Would-pass cases |
 |---|---:|
 | `enums` | 8 |
-| `protobuf` | 8 |
-| `proto2` | 5 |
-| `proto3` | 3 |
 
 The enum would-pass cases are in the strong enum sections and need explicit
 review before promotion because they can pass through overlapping bool/int
@@ -37,8 +34,6 @@ outcomes while the broader strong enum value model remains unsupported.
 | Source | Would-pass cases |
 |---|---:|
 | `third_party/cel-spec/tests/simple/testdata/enums.textproto` | 8 |
-| `third_party/cel-spec/tests/simple/testdata/proto2.textproto` | 5 |
-| `third_party/cel-spec/tests/simple/testdata/proto3.textproto` | 3 |
 
 ## Files
 
@@ -69,8 +64,9 @@ conversion, CEL type reflection, namespace qualified-lookup, base64 encoder
 extension, explicit message literal/object field, descriptor-free object
 expected-value parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper
 literal/binding primitive adaptation, descriptor-free wrapper field assignment, protobuf dynamic comparison, descriptor-free proto3 default fields, unset wrapper field null selection, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, timestamp/duration runtime, numeric receiver
-string-extension type-error, comprehension receiver macro, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, and legacy enum-as-int slices have been
+string-extension type-error, comprehension receiver macro, bindings extension macro, block extension macro, descriptor-free message binding, CEL optional extension, CEL network extension, legacy enum-as-int, and protobuf presence slices have been
 promoted.
-The next conformance slice can either review the 16 would-pass enum/protobuf
-cases with spec-derived tests, or start the stronger enum/protobuf value-model
-work needed by the remaining unsupported corpus.
+The next conformance slice can either review the 8 would-pass strong enum
+cases with spec-derived tests and an explicit enum-model decision, or start the
+stronger enum/protobuf value-model work needed by the remaining unsupported
+corpus.

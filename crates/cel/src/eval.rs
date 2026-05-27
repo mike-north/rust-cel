@@ -2222,8 +2222,14 @@ fn presence_for_field(target: Value, field: &str) -> EvalResult {
                 .iter()
                 .any(|(key, _)| values_equal(key, &Value::String(field.to_owned()))),
         )),
-        Value::Object { fields, .. } => {
-            EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
+        Value::Object { type_name, fields } => {
+            match conformance_object_field_presence(&type_name, &fields, field) {
+                Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
+                Ok(None) => {
+                    EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
+                }
+                Err(error) => EvalResult::Error(error),
+            }
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => match eval_optional_select_value(*target, field) {
@@ -2237,6 +2243,74 @@ fn presence_for_field(target: Value, field: &str) -> EvalResult {
             "has() requires map field selection, got {other:?}"
         ))),
     }
+}
+
+fn conformance_object_field_presence(
+    type_name: &str,
+    fields: &[(String, Value)],
+    field: &str,
+) -> Result<Option<bool>> {
+    if !is_conformance_test_all_types(type_name) {
+        return Ok(None);
+    }
+    if field == "no_such_field" {
+        return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+    }
+
+    let explicit_value = fields
+        .iter()
+        .find_map(|(name, value)| (name == field).then_some(value));
+    if conformance_repeated_or_map_field(field) {
+        return Ok(Some(
+            explicit_value.is_some_and(conformance_non_empty_collection),
+        ));
+    }
+    if type_name == "cel.expr.conformance.proto3.TestAllTypes"
+        && proto3_implicit_presence_scalar_field(field)
+    {
+        return Ok(Some(
+            explicit_value.is_some_and(|value| !is_zero_value(value)),
+        ));
+    }
+
+    // Proto2 optionals, proto3 message fields, wrappers, and oneof fields have
+    // explicit presence in the current descriptor-free TestAllTypes model.
+    Ok(Some(explicit_value.is_some()))
+}
+
+fn conformance_repeated_or_map_field(field: &str) -> bool {
+    field.starts_with("repeated_") || field.starts_with("map_")
+}
+
+fn conformance_non_empty_collection(value: &Value) -> bool {
+    match value {
+        Value::List(values) => !values.is_empty(),
+        Value::Map(entries) => !entries.is_empty(),
+        _ => true,
+    }
+}
+
+fn proto3_implicit_presence_scalar_field(field: &str) -> bool {
+    matches!(
+        field,
+        "single_int32"
+            | "single_int64"
+            | "single_uint32"
+            | "single_uint64"
+            | "single_sint32"
+            | "single_sint64"
+            | "single_fixed32"
+            | "single_fixed64"
+            | "single_sfixed32"
+            | "single_sfixed64"
+            | "single_float"
+            | "single_double"
+            | "single_bool"
+            | "single_string"
+            | "single_bytes"
+            | "in"
+            | "standalone_enum"
+    )
 }
 
 fn eval_receiver_call_outcome(

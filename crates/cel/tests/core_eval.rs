@@ -2178,6 +2178,97 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
 }
 
 #[test]
+fn evals_cel_spec_protobuf_has_presence_edges() {
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+    let proto3 = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .build();
+
+    // cel-spec proto2.has and proto3.has define protobuf presence rather than
+    // raw descriptor-free object field existence. Empty repeated/map fields
+    // are absent, proto2 enum fields are present when explicitly set even to
+    // their default value, and proto3 scalar enum fields set to zero remain
+    // absent outside oneof fields.
+    let proto2_cases = [
+        ("has(TestAllTypes{}.repeated_int32)", false),
+        ("has(TestAllTypes{repeated_int32: []}.repeated_int32)", false),
+        ("has(TestAllTypes{repeated_int32: [1]}.repeated_int32)", true),
+        ("has(TestAllTypes{}.map_string_string)", false),
+        ("has(TestAllTypes{map_string_string: {}}.map_string_string)", false),
+        (
+            "has(TestAllTypes{map_string_string: {'one': 'uno'}}.map_string_string)",
+            true,
+        ),
+        ("has(TestAllTypes{}.standalone_enum)", false),
+        (
+            "has(TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAR}.standalone_enum)",
+            true,
+        ),
+        (
+            "has(TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.FOO}.standalone_enum)",
+            true,
+        ),
+        (
+            "has(TestAllTypes{single_nested_enum: TestAllTypes.NestedEnum.BAZ}.single_nested_message)",
+            false,
+        ),
+        (
+            "has(TestAllTypes{single_nested_enum: TestAllTypes.NestedEnum.FOO}.single_nested_enum)",
+            true,
+        ),
+    ];
+    let proto3_cases = [
+        ("has(TestAllTypes{}.repeated_int32)", false),
+        ("has(TestAllTypes{repeated_int32: []}.repeated_int32)", false),
+        ("has(TestAllTypes{repeated_int32: [1]}.repeated_int32)", true),
+        ("has(TestAllTypes{}.map_string_string)", false),
+        ("has(TestAllTypes{map_string_string: {}}.map_string_string)", false),
+        (
+            "has(TestAllTypes{map_string_string: {'one': 'uno'}}.map_string_string)",
+            true,
+        ),
+        ("has(TestAllTypes{single_int32: 16}.single_int32)", true),
+        ("has(TestAllTypes{single_int32: 0}.single_int32)", false),
+        ("has(TestAllTypes{}.standalone_enum)", false),
+        (
+            "has(TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.BAR}.standalone_enum)",
+            true,
+        ),
+        (
+            "has(TestAllTypes{standalone_enum: TestAllTypes.NestedEnum.FOO}.standalone_enum)",
+            false,
+        ),
+        (
+            "has(TestAllTypes{single_nested_enum: TestAllTypes.NestedEnum.BAZ}.single_nested_message)",
+            false,
+        ),
+        (
+            "has(TestAllTypes{single_nested_enum: TestAllTypes.NestedEnum.FOO}.single_nested_enum)",
+            true,
+        ),
+    ];
+
+    for (env, cases) in [
+        (&proto2, proto2_cases.as_slice()),
+        (&proto3, proto3_cases.as_slice()),
+    ] {
+        for (source, expected) in cases {
+            assert_eq!(eval(env, source), Value::Bool(*expected), "{source}");
+        }
+    }
+
+    for env in [&proto2, &proto3] {
+        let error = eval_error(env, "has(TestAllTypes{}.no_such_field)");
+        assert!(
+            error.contains("no_such_field"),
+            "expected unknown protobuf field error, got {error:?}"
+        );
+    }
+}
+
+#[test]
 fn evals_qualified_identifier_resolution_from_cel_spec() {
     let env = Env::default();
 
