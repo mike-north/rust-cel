@@ -122,6 +122,18 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/suite_semantics/env_stdlib_include_macro_exists"),
+        "mined suite-format cases should include stdlib.include_macros metadata"
+    );
+    assert!(
+        case_ids.iter().any(|id| {
+            id == "mined_reference/suite_semantics/env_stdlib_exclude_macro_keeps_operators"
+        }),
+        "mined suite-format cases should include stdlib.exclude_macros metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/suite_semantics/result_expr_uses_literal_binding"),
         "mined suite-format cases should include result expression coverage"
     );

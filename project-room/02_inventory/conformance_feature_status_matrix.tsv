@@ -7,7 +7,7 @@ string_ext	217	0	0	217	100.0
 math_ext	199	0	0	199	100.0
 proto2	136	0	0	136	100.0
 conversions	109	0	0	109	100.0
-macros	93	0	0	93	100.0
+macros	95	0	0	95	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
 optionals	81	0	0	81	100.0
@@ -25,7 +25,7 @@ wrappers	36	0	0	36	100.0
 fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
 proto2_ext	18	0	0	18	100.0
-suite_format	18	0	0	18	100.0
+suite_format	20	0	0	20	100.0
 namespace	14	0	0	14	100.0
 bindings_ext	8	0	0	8	100.0
 plumbing	5	0	0	5	100.0

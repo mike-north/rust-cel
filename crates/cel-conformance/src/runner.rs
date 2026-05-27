@@ -4,7 +4,7 @@ use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{Activation, Env, ErrorSet, EvalResult, ProtoEnumSemantics, Type};
 use thiserror::Error;
 
-use crate::corpus::{Corpus, SimpleTestCase, TypeEnv};
+use crate::corpus::{Corpus, SimpleTestCase, StdlibSubset, TypeEnv};
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
 
@@ -77,18 +77,19 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
-        let expand_macros = !case
+        let restricted_stdlib_macros = case
             .type_env
             .stdlib
             .as_ref()
-            .is_some_and(|stdlib| stdlib.disable_macros);
+            .filter(|stdlib| stdlib_restricts_macros(stdlib));
+        let expand_macros = restricted_stdlib_macros.is_none();
         let parsed = env
             .parse_with_macros(expr, expand_macros)
             .map_err(|error| ExecutionFailure {
                 message: format_error_set(&error),
             })?;
-        if !expand_macros {
-            validate_stdlib_macros_disabled_expr(parsed.expr())
+        if let Some(stdlib) = restricted_stdlib_macros {
+            validate_stdlib_macro_subset_expr(parsed.expr(), stdlib)
                 .map_err(|message| ExecutionFailure { message })?;
         }
         if case.type_env.no_std_env {
@@ -137,69 +138,71 @@ impl CaseExecutor for NativeCelExecutor {
     }
 }
 
-// Suite `stdlib.disable_macros` disables the standard macro set while leaving
+fn stdlib_restricts_macros(stdlib: &StdlibSubset) -> bool {
+    stdlib.disable_macros || !stdlib.include_macros.is_empty() || !stdlib.exclude_macros.is_empty()
+}
+
+// Suite stdlib macro subsets alter the standard macro set while leaving
 // standard functions/operators available. The native evaluator can execute
-// source-level macro receiver calls directly for legacy parser compatibility,
-// so the conformance runner rejects those calls before compilation when the
-// suite environment has disabled standard macros.
-fn validate_stdlib_macros_disabled_expr(expr: &Expr) -> Result<(), String> {
+// source-level macro calls directly for legacy parser compatibility, so the
+// conformance runner parses without expansion and rejects unavailable macro
+// names before compilation.
+fn validate_stdlib_macro_subset_expr(expr: &Expr, stdlib: &StdlibSubset) -> Result<(), String> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_stdlib_macros_disabled_exprs(values),
+        Expr::List(values) => validate_stdlib_macro_subset_exprs(values, stdlib),
         Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
-            validate_stdlib_macros_disabled_expr(value)
+            validate_stdlib_macro_subset_expr(value, stdlib)
         }
         Expr::Map(entries) => {
             for (key, value) in entries {
-                validate_stdlib_macros_disabled_expr(key)?;
-                validate_stdlib_macros_disabled_expr(value)?;
+                validate_stdlib_macro_subset_expr(key, stdlib)?;
+                validate_stdlib_macro_subset_expr(value, stdlib)?;
             }
             Ok(())
         }
         Expr::Message { fields, .. } => {
             for (_, value) in fields {
-                validate_stdlib_macros_disabled_expr(value)?;
+                validate_stdlib_macro_subset_expr(value, stdlib)?;
             }
             Ok(())
         }
         Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
-            validate_stdlib_macros_disabled_expr(value)
+            validate_stdlib_macro_subset_expr(value, stdlib)
         }
-        Expr::Unary { expr, .. } => validate_stdlib_macros_disabled_expr(expr),
+        Expr::Unary { expr, .. } => validate_stdlib_macro_subset_expr(expr, stdlib),
         Expr::Binary { left, right, .. } => {
-            validate_stdlib_macros_disabled_expr(left)?;
-            validate_stdlib_macros_disabled_expr(right)
+            validate_stdlib_macro_subset_expr(left, stdlib)?;
+            validate_stdlib_macro_subset_expr(right, stdlib)
         }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
-            validate_stdlib_macros_disabled_expr(condition)?;
-            validate_stdlib_macros_disabled_expr(then_expr)?;
-            validate_stdlib_macros_disabled_expr(else_expr)
+            validate_stdlib_macro_subset_expr(condition, stdlib)?;
+            validate_stdlib_macro_subset_expr(then_expr, stdlib)?;
+            validate_stdlib_macro_subset_expr(else_expr, stdlib)
         }
         Expr::Index { target, index } => {
-            validate_stdlib_macros_disabled_expr(target)?;
-            validate_stdlib_macros_disabled_expr(index)
+            validate_stdlib_macro_subset_expr(target, stdlib)?;
+            validate_stdlib_macro_subset_expr(index, stdlib)
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
-            validate_stdlib_macros_disabled_expr(target)
+            validate_stdlib_macro_subset_expr(target, stdlib)
         }
         Expr::Call { name, args } => {
             if name == "has" {
-                return Err("stdlib.disable_macros rejects standard macro \"has\"".to_owned());
+                validate_stdlib_macro_allowed("has", stdlib)?;
             }
-            validate_stdlib_macros_disabled_exprs(args)
+            validate_stdlib_macro_subset_exprs(args, stdlib)
         }
         Expr::ReceiverCall { target, name, args } => {
             if is_standard_receiver_macro_name(name) {
-                return Err(format!(
-                    "stdlib.disable_macros rejects standard macro {name:?}"
-                ));
+                validate_stdlib_macro_allowed(name, stdlib)?;
             }
-            validate_stdlib_macros_disabled_expr(target)?;
-            validate_stdlib_macros_disabled_exprs(args)
+            validate_stdlib_macro_subset_expr(target, stdlib)?;
+            validate_stdlib_macro_subset_exprs(args, stdlib)
         }
         Expr::Comprehension {
             iter_range,
@@ -209,20 +212,54 @@ fn validate_stdlib_macros_disabled_expr(expr: &Expr) -> Result<(), String> {
             result,
             ..
         } => {
-            validate_stdlib_macros_disabled_expr(iter_range)?;
-            validate_stdlib_macros_disabled_expr(accu_init)?;
-            validate_stdlib_macros_disabled_expr(loop_condition)?;
-            validate_stdlib_macros_disabled_expr(loop_step)?;
-            validate_stdlib_macros_disabled_expr(result)
+            validate_stdlib_macro_subset_expr(iter_range, stdlib)?;
+            validate_stdlib_macro_subset_expr(accu_init, stdlib)?;
+            validate_stdlib_macro_subset_expr(loop_condition, stdlib)?;
+            validate_stdlib_macro_subset_expr(loop_step, stdlib)?;
+            validate_stdlib_macro_subset_expr(result, stdlib)
         }
     }
 }
 
-fn validate_stdlib_macros_disabled_exprs(exprs: &[Expr]) -> Result<(), String> {
+fn validate_stdlib_macro_subset_exprs(exprs: &[Expr], stdlib: &StdlibSubset) -> Result<(), String> {
     for expr in exprs {
-        validate_stdlib_macros_disabled_expr(expr)?;
+        validate_stdlib_macro_subset_expr(expr, stdlib)?;
     }
     Ok(())
+}
+
+fn validate_stdlib_macro_allowed(name: &str, stdlib: &StdlibSubset) -> Result<(), String> {
+    if stdlib.disable_macros {
+        return Err(format!(
+            "env.stdlib.disable_macros rejects standard macro {name:?}"
+        ));
+    }
+    if !stdlib.include_macros.is_empty() {
+        return macro_list_contains(&stdlib.include_macros, name)
+            .then_some(())
+            .ok_or_else(|| {
+                format!("env.stdlib.include_macros does not include standard macro {name:?}")
+            });
+    }
+    if macro_list_contains(&stdlib.exclude_macros, name) {
+        return Err(format!(
+            "env.stdlib.exclude_macros rejects standard macro {name:?}"
+        ));
+    }
+    Ok(())
+}
+
+fn macro_list_contains(names: &[String], actual: &str) -> bool {
+    names.iter().any(|configured| {
+        configured == actual || canonical_macro_name(configured) == canonical_macro_name(actual)
+    })
+}
+
+fn canonical_macro_name(name: &str) -> &str {
+    match name {
+        "existsOne" => "exists_one",
+        other => other,
+    }
 }
 
 fn is_standard_receiver_macro_name(name: &str) -> bool {
@@ -602,7 +639,6 @@ fn is_plumbing_synthetic_error_result(test: &SimpleTestCase, outcome: &Conforman
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::corpus::StdlibSubset;
     use crate::corpus::{Corpus, SimpleTestCase, SimpleTestFile, SimpleTestSection};
     use crate::manifest::{Manifest, ManifestEntry};
     use crate::matcher::{
@@ -816,6 +852,82 @@ mod tests {
                 );
             }
             status => panic!("expected disable_macros failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_include_macro_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].exists(x, true)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_macros: vec!["exists".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_macros_outside_include_subset() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].all(x, true)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_macros: vec!["exists".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("all") && message.contains("include_macros"),
+                    "expected include_macros rejection for all(), got {message}"
+                );
+            }
+            status => panic!("expected include_macros failure, got {status:?}"),
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_stdlib_exclude_macro_metadata() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].all(x, true)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_macros: vec!["exists".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_stdlib_excluded_macros() {
+        let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::Bool(true))));
+        case.expr = Some("[1].exists(x, true)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            exclude_macros: vec!["exists".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        match &report.cases["suite/section/case"] {
+            CaseRunStatus::UnexpectedFailure(message) => {
+                assert!(
+                    message.contains("exists") && message.contains("exclude_macros"),
+                    "expected exclude_macros rejection for exists(), got {message}"
+                );
+            }
+            status => panic!("expected exclude_macros failure, got {status:?}"),
         }
     }
 

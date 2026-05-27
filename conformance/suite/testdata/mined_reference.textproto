@@ -239,6 +239,21 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_stdlib_include_macro_exists"
+    description: "env_config.proto stdlib.include_macros restricts macro expansion to the named standard macro."
+    expr: "[1, 2].exists(x, x == 2)"
+    env { stdlib { include_macros: "exists" } }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "env_stdlib_exclude_macro_keeps_operators"
+    description: "env_config.proto stdlib.exclude_macros disables a named macro without disabling standard operators."
+    expr: "1 + 2"
+    env { stdlib { exclude_macros: "exists" } }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
