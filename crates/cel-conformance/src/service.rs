@@ -1799,13 +1799,11 @@ impl<'a> ProtoAstBuilder<'a> {
                 pb_expr.set_call_expr(self.optional_select_expr(target, field)?);
             }
             Expr::Call { name, args } if self.expand_macros && is_has_macro_call(name, args) => {
-                // The current canonical AST bridge only performs one macro
-                // rewrite: CEL's `has(x.y)` presence macro becomes a
-                // test-only select. ParseRequest.disable_macros leaves it as a
-                // normal call below, which matches the conformance-service
-                // contract. The original call is kept in SourceInfo.macro_calls
-                // so unparser and checked-AST consumers can reconstruct source
-                // macro syntax.
+                // CEL's `has(x.y)` presence macro becomes a test-only select.
+                // ParseRequest.disable_macros leaves it as a normal call below,
+                // which matches the conformance-service contract. The original
+                // call is kept in SourceInfo.macro_calls so unparser and
+                // checked-AST consumers can reconstruct source macro syntax.
                 if let Expr::Select { target, field } = &args[0] {
                     pb_expr.set_select_expr(self.select_expr(target, field, true)?);
                     let macro_call = self.macro_call_expr(name.clone(), None, args.iter())?;
@@ -1817,7 +1815,22 @@ impl<'a> ProtoAstBuilder<'a> {
             }
             Expr::ReceiverCall { target, name, args } => {
                 if self.expand_macros {
-                    if let Some(comprehension) =
+                    if let Some((message, extension_field, test_only)) =
+                        proto_extension_macro_select(target, name, args)?
+                    {
+                        // The protos extension is specified as parser macros in
+                        // the reference implementations: proto.hasExt becomes
+                        // a test-only select and proto.getExt becomes a normal
+                        // select on the extension field name.
+                        pb_expr.set_select_expr(self.select_expr(
+                            message,
+                            &extension_field,
+                            test_only,
+                        )?);
+                        let macro_call =
+                            self.macro_call_expr(name.clone(), Some(target.as_ref()), args.iter())?;
+                        self.macro_calls.insert(id, macro_call);
+                    } else if let Some(comprehension) =
                         self.receiver_macro_comprehension_expr(target, name, args)
                     {
                         pb_expr.set_comprehension_expr(self.comprehension_expr(&comprehension)?);
@@ -2021,6 +2034,61 @@ impl<'a> ProtoAstBuilder<'a> {
         // complete until a source-location slice can provide precise offsets.
         self.positions.insert(id, 0);
         id
+    }
+}
+
+fn proto_extension_macro_select<'a>(
+    target: &'a Expr,
+    name: &str,
+    args: &'a [Expr],
+) -> Result<Option<(&'a Expr, String, bool)>, String> {
+    if !matches!(name, "hasExt" | "getExt") || !is_proto_namespace_target(target) {
+        return Ok(None);
+    }
+    let [message, extension] = args else {
+        return Ok(None);
+    };
+    let Some(extension_field) = proto_extension_select_path(extension) else {
+        return Err("invalid extension field".to_owned());
+    };
+    Ok(Some((message, extension_field, name == "hasExt")))
+}
+
+fn is_proto_namespace_target(target: &Expr) -> bool {
+    matches!(
+        target,
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) if name == "proto"
+    )
+}
+
+fn proto_extension_select_path(expr: &Expr) -> Option<String> {
+    // CEL-Go and CEL-C++ only expand proto extension macros when the extension
+    // argument is a non-test-only identifier/select chain. The native AST does
+    // not represent test-only selects directly, so rejecting non-select roots
+    // preserves the same fail-closed behavior for calls and bare identifiers.
+    match expr {
+        Expr::Select { .. } => {
+            let mut path = Vec::new();
+            collect_proto_extension_select_path(expr, &mut path).then(|| path.join("."))
+        }
+        _ => None,
+    }
+}
+
+fn collect_proto_extension_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
+    match expr {
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+            path.push(name.clone());
+            true
+        }
+        Expr::Select { target, field } => {
+            if !collect_proto_extension_select_path(target, path) {
+                return false;
+            }
+            path.push(field.clone());
+            true
+        }
+        _ => false,
     }
 }
 

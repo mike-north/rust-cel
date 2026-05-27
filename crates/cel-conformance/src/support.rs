@@ -166,7 +166,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "source_info_macro_calls",
         status: SupportStatus::Partial,
-        current_support: "Parse responses and checked source_info include macro_calls for expanded has() and standard receiver macro forms.",
+        current_support: "Parse responses and checked source_info include macro_calls for expanded has(), standard receiver macro forms, and protos extension macros.",
         remaining: "Checker-owned macro metadata for every upstream macro surface and exact compatibility for future macro IDs remains.",
     },
     CheckedMetadataSupportRow {

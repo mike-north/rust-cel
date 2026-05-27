@@ -2602,6 +2602,132 @@ fn conformance_service_parse_disable_macros_keeps_has_as_call() {
 }
 
 #[test]
+fn conformance_service_parse_expands_proto_extension_macros_to_selects() {
+    use pb::syntax::expr::Expr_kind;
+
+    let service = NativeConformanceService::new();
+
+    let cases = [
+        (
+            "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)",
+            "hasExt",
+            true,
+        ),
+        (
+            "proto.getExt(msg, cel.expr.conformance.proto2.int32_ext)",
+            "getExt",
+            false,
+        ),
+    ];
+
+    for (source, macro_name, test_only) in cases {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+
+        assert!(
+            parse_response.issues.as_ref().is_none(),
+            "parse issues for {source}: {:?}",
+            parse_response.issues
+        );
+        let parsed_expr = parse_response.parsed_expr.as_ref().expect("parsed expr");
+        let root = parsed_expr.expr.as_ref().expect("root expr");
+        let Expr_kind::SelectExpr(select) = root.expr_kind.as_ref().expect("root kind") else {
+            panic!(
+                "expected {source} to expand to select, got {:?}",
+                root.expr_kind
+            );
+        };
+        assert_eq!(select.test_only, test_only, "{source}");
+        assert_eq!(
+            select.field, "cel.expr.conformance.proto2.int32_ext",
+            "{source}"
+        );
+        let Expr_kind::IdentExpr(operand) = select
+            .operand
+            .as_ref()
+            .expect("select operand")
+            .expr_kind
+            .as_ref()
+            .expect("operand kind")
+        else {
+            panic!(
+                "expected proto extension select operand ident, got {:?}",
+                select.operand.as_ref().expect("select operand").expr_kind
+            );
+        };
+        assert_eq!(operand.name, "msg");
+
+        let source_info = parsed_expr.source_info.as_ref().expect("source info");
+        let macro_call = source_info
+            .macro_calls
+            .get(&root.id)
+            .expect("proto extension macro call metadata");
+        let Expr_kind::CallExpr(call) = macro_call.expr_kind.as_ref().expect("macro call kind")
+        else {
+            panic!("expected proto extension macro call metadata, got {macro_call:?}");
+        };
+        assert_eq!(call.function, macro_name);
+        let target = call.target.as_ref().expect("macro target");
+        let Expr_kind::IdentExpr(target_ident) = target.expr_kind.as_ref().expect("target kind")
+        else {
+            panic!(
+                "expected proto namespace target, got {:?}",
+                target.expr_kind
+            );
+        };
+        assert_eq!(target_ident.name, "proto");
+        assert_eq!(call.args.len(), 2);
+    }
+}
+
+#[test]
+fn conformance_service_parse_disable_macros_keeps_proto_extension_call() {
+    use pb::syntax::expr::Expr_kind;
+
+    let service = NativeConformanceService::new();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source =
+        "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)".to_owned();
+    parse_request.disable_macros = true;
+    let parse_response = service.parse(parse_request);
+
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse issues: {:?}",
+        parse_response.issues
+    );
+    let parsed_expr = parse_response.parsed_expr.as_ref().expect("parsed expr");
+    let root = parsed_expr.expr.as_ref().expect("root expr");
+    let Expr_kind::CallExpr(call) = root.expr_kind.as_ref().expect("root kind") else {
+        panic!(
+            "expected disable_macros proto.hasExt to remain a call, got {:?}",
+            root.expr_kind
+        );
+    };
+    assert_eq!(call.function, "hasExt");
+    assert_eq!(call.args.len(), 2);
+    let target = call.target.as_ref().expect("call target");
+    let Expr_kind::IdentExpr(target_ident) = target.expr_kind.as_ref().expect("target kind") else {
+        panic!(
+            "expected proto namespace target, got {:?}",
+            target.expr_kind
+        );
+    };
+    assert_eq!(target_ident.name, "proto");
+    assert!(
+        parsed_expr
+            .source_info
+            .as_ref()
+            .expect("source info")
+            .macro_calls
+            .is_empty(),
+        "disable_macros parse should not report proto macro replacements"
+    );
+}
+
+#[test]
 fn conformance_service_parse_expands_exists_macro_to_comprehension() {
     use pb::syntax::constant::Constant_kind;
     use pb::syntax::expr::Expr_kind;

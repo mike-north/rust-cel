@@ -94,10 +94,11 @@ This is not the final roadmap. It is the room-preparation brief for review.
   the pinned service runner. Parse responses now include a canonical
   `ParsedExpr` tree for the native AST subset, including core operators,
   selects, calls, list/map/message creation, optional aggregate markers, source
-  line offsets, `has()` presence selects, and canonical comprehension
-  expansion for `exists`, `all`, `existsOne`/`exists_one`, `filter`, `map`,
-  `transformList`, and `transformMap`, with `SourceInfo.macro_calls` entries
-  for expanded `has()` and standard receiver macros. The core parser now expands those
+  line offsets, `has()` presence selects, protos extension macro expansion to
+  selects, and canonical comprehension expansion for `exists`, `all`,
+  `existsOne`/`exists_one`, `filter`, `map`, `transformList`, and
+  `transformMap`, with `SourceInfo.macro_calls` entries for expanded `has()`,
+  protos extension macros, and standard receiver macros. The core parser now expands those
   standard receiver macros into native comprehension nodes by default, while
   `ParseRequest.disable_macros` uses raw parsing to keep those macro surfaces
   as calls and report no macro replacements. Eval can also execute inbound

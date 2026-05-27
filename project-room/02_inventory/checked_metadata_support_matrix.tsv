@@ -1,7 +1,7 @@
 category	status	current_support	remaining
 checked_expr_envelope	supported	CheckResponse returns a CheckedExpr envelope with parsed expr, source_info, and expr_version for source-backed and proto-backed native subsets.	
 source_info_line_offsets	supported	Parse and check responses preserve SourceInfo location, line offsets, and expression positions for the native parser subset.	
-source_info_macro_calls	partial	Parse responses and checked source_info include macro_calls for expanded has() and standard receiver macro forms.	Checker-owned macro metadata for every upstream macro surface and exact compatibility for future macro IDs remains.
+source_info_macro_calls	partial	Parse responses and checked source_info include macro_calls for expanded has(), standard receiver macro forms, and protos extension macros.	Checker-owned macro metadata for every upstream macro surface and exact compatibility for future macro IDs remains.
 type_map_root	supported	Root expression type is populated from the native checked AST output type.	
 type_map_constants	supported	Primitive, null, bytes, string, type, timestamp, duration, enum, and native abstract literal types are encoded for typed protobuf expressions.	
 type_map_aggregate_literals	partial	List, map, optional aggregate markers, and message literal types are emitted for the native AST subset.	Full aggregate typing still depends on descriptor-backed providers and complete checker unification.
