@@ -30,7 +30,7 @@ final gap analysis.
 
 | Status | Count |
 |---|---:|
-| `pass` | 2603 |
+| `pass` | 2607 |
 | `unsupported` | 0 |
 | `xfail` | 0 |
 

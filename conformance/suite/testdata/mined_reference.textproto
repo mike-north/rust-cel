@@ -3273,6 +3273,112 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_decodes_binary_map_double_input"
+    description: "message_type_extension descriptors should decode double values inside binary Any map entries for declared message variables."
+    expr: "holder.values['low'] == 1.5 && holder.values['high'] == -2.25"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.DoubleMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/double_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "DoubleMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_DOUBLE
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.DoubleMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.DoubleMap"
+            value: "\012\016\012\003\154\157\167\021\000\000\000\000\000\000\370\077\012\017\012\004\150\151\147\150\021\000\000\000\000\000\000\002\300"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_binary_map_float_values"
+    description: "message_type_extension descriptors should decode float values inside binary Any map entries for context_message values."
+    expr: "values['a'] == 1.25 && values['b'] == -3.5"
+    env {
+      context_variable { type_name: "example.FloatMap" }
+      message_type_extension {
+        file {
+          name: "example/float_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "FloatMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_FLOAT
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.FloatMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.FloatMap"
+        value: "\012\010\012\001\141\025\000\000\240\077\012\010\012\001\142\025\000\000\140\300"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_binary_map_float_input"
     description: "message_type_extension descriptors should decode float values inside binary Any map entries for declared message variables."
     expr: "holder.values['a'] == 1.25 && holder.values['b'] == -3.5"
@@ -3373,6 +3479,112 @@ sections {
       context_message {
         type_url: "type.googleapis.com/example.IntMap"
         value: "\012\020\012\003neg\020\377\377\377\377\377\377\377\377\377\001\012\007\012\003pos\020\052"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_binary_map_int_input"
+    description: "message_type_extension descriptors should decode signed varint values inside binary Any map entries for declared message variables."
+    expr: "holder.values['neg'] == -1 && holder.values['pos'] == 42"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.IntMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/int_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "IntMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.IntMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.IntMap"
+            value: "\012\020\012\003neg\020\377\377\377\377\377\377\377\377\377\001\012\007\012\003pos\020\052"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_binary_map_uint_values"
+    description: "message_type_extension descriptors should decode unsigned varint values inside binary Any map entries for context_message values."
+    expr: "values['small'] == 7u && values['wide'] == 300u"
+    env {
+      context_variable { type_name: "example.UintMap" }
+      message_type_extension {
+        file {
+          name: "example/uint_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "UintMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_UINT64
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.UintMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.UintMap"
+        value: "\012\011\012\005small\020\007\012\011\012\004wide\020\254\002"
       }
     }
     output { result_value { bool_value: true } }

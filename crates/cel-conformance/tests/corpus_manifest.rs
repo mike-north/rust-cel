@@ -358,8 +358,12 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/context_message_decodes_binary_map_bytes_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_bytes_input",
         "mined_reference/suite_semantics/context_message_decodes_binary_map_double_values",
+        "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_double_input",
+        "mined_reference/suite_semantics/context_message_decodes_binary_map_float_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_float_input",
         "mined_reference/suite_semantics/context_message_decodes_binary_map_int_values",
+        "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_int_input",
+        "mined_reference/suite_semantics/context_message_decodes_binary_map_uint_values",
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_uint_input",
     ] {
         assert!(

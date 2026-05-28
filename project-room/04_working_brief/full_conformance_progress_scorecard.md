@@ -10,13 +10,13 @@ green while the implementation still has major architecture gaps.
 
 | Measure | Current value | Evidence |
 |---|---:|---|
-| Loaded manifest cases passing | 2603 / 2603 | `cargo run -p xtask -- conformance-audit` |
+| Loaded manifest cases passing | 2607 / 2607 | `cargo run -p xtask -- conformance-audit` |
 | Upstream simple executable cases passing | 2454 / 2454 | Vendored `third_party/cel-spec/tests/simple/testdata` plus one zero-case `unknowns.textproto` file |
-| Mined suite-format cases passing | 149 / 149 | `conformance/suite/testdata/mined_reference.textproto` |
+| Mined suite-format cases passing | 153 / 153 | `conformance/suite/testdata/mined_reference.textproto` |
 | Manifest unsupported cases | 0 | `conformance/manifest.toml` audit |
 | Manifest xfail cases | 0 | `conformance/manifest.toml` audit |
 | Duplicate canonical mined cases | 0 | `xtask conformance-audit` duplicate-canonical check |
-| In-process ConformanceService corpus coverage | 2603 / 2603 loaded cases | `conformance_service_runs_full_loaded_corpus` |
+| In-process ConformanceService corpus coverage | 2607 / 2607 loaded cases | `conformance_service_runs_full_loaded_corpus` |
 | Env config support matrix coverage | 13 / 13 `Environment` fields tracked | `cargo run -p xtask -- env-config-support` and `env_config_support_matrix.tsv` |
 | Env config closed fields | 8 / 13 (61.5%) | `cargo run -p xtask -- conformance-progress` |
 | Checked metadata coverage matrix | 18 categories tracked: 12 supported, 6 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
@@ -33,7 +33,7 @@ into one percentage because the denominators measure different kinds of work.
 
 | Axis | Current | State | What moves it |
 |---|---:|---|---|
-| Loaded corpus regression gate | 2603 / 2603 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
+| Loaded corpus regression gate | 2607 / 2607 (100.0%) | Closed | Keep every admitted case passing while broadening the admitted corpus. |
 | Suite environment schema | 8 / 13 (61.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
 | Checked AST metadata | 12 / 18 (66.7%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
 | Performance baseline archive gate | 1 / 1 (100.0%) | Closed | Keep an accepted Criterion baseline result set and review threshold policy available for regression comparisons. |
@@ -72,7 +72,7 @@ are:
 
 | Axis | Current state | Incremental progress metric |
 |---|---|---|
-| Corpus breadth | Upstream simple corpus and 149 mined suite-format cases are green, including the mined strings-library v0 receiver-helper version slice, mined `transformMapEntry` map-entry insertion slice, and descriptor-backed binary zig-zag declared-message input slice. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
+| Corpus breadth | Upstream simple corpus and 153 mined suite-format cases are green, including the mined strings-library v0 receiver-helper version slice, mined `transformMapEntry` map-entry insertion slice, and descriptor-backed binary map counterpart coverage for zig-zag, double, float, signed varint, and unsigned varint values. | Count suite-format cases imported from upstream-style fixtures and mined Go/Java/C++ language-neutral cases after duplicate-canonical audit. |
 | Suite-format environment support | Supports declarations, container, imports, recognized extension metadata including protos helper calls and optional-library v1/v2, math-library v0/v1/v2, strings-library v0/v1/v2/v3 helper gating for charAt, indexOf, lastIndexOf, lowerAscii, replace, split, substring, trim, upperAscii, strings.quote, format, join, and reverse, and lists-library v0/v1/v2 helper gating for slice, flatten, reverse, lists.range, distinct, sort, and sortBy, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets with both allowed and rejected macro coverage, name-level and overload-specific stdlib function subsets with both allowed and rejected function/overload coverage, macro-call-tracking, cross-type numeric comparison, backtick escape syntax, and JSON field-name feature metadata, validator metadata with unsupported validator fail-closed coverage, context variables, descriptor-backed message field and enum constant metadata, and descriptor-guided suite textproto/binary value decoding including enum labels, repeated scalar fields in textproto and packed/unpacked binary forms, signed/unsigned varint map-entry values, fixed-width map-entry values, signed zig-zag/fixed map-entry values, and floating-point map-entry values. Unknown feature flags and advanced environment options still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
 | Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata including protos extension macro expansion with replacement expression IDs, and many overload IDs. The matrix currently tracks 18 categories: 12 supported, 6 partial, and 0 missing. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus remaining partial categories: descriptor-provider-backed field types and full overload resolution. |
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested, and packed/unpacked repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
