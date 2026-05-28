@@ -3130,6 +3130,87 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_any_extension_map_message_values"
+    description: "message_type_extension descriptors should pack nested message values inside map fields in bracketed google.protobuf.Any payloads from textproto Any context_message values."
+    expr: "payload.type_url == 'type.googleapis.com/example.MapInner' && payload.value == b'\012\011\012\001a\022\004\010\001\020\001\012\011\012\001b\022\004\010\002\020\001'"
+    env {
+      context_variable { type_name: "example.AnyCarrier" }
+      message_type_extension {
+        file {
+          name: "example/any_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "AnyCarrier"
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Any"
+            }
+          }
+          message_type {
+            name: "MapInner"
+            field {
+              name: "items"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.MapInner.ItemsEntry"
+            }
+            nested_type {
+              name: "Nested"
+              field {
+                name: "count"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              field {
+                name: "flag"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+            }
+            nested_type {
+              name: "ItemsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".example.MapInner.Nested"
+              }
+              options { map_entry: true }
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.AnyCarrier] {
+          payload {
+            [type.googleapis.com/example.MapInner] {
+              items { key: "a" value { count: 1 flag: true } }
+              items { key: "b" value { count: 2 flag: true } }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_field_mask_and_empty_fields"
     description: "message_type_extension descriptors should decode google.protobuf.FieldMask and Empty fields from binary Any values."
     expr: "holder.mask == 'foo,bar' && has(holder.empty)"
