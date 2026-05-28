@@ -341,9 +341,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
         status: SupportStatus::Partial,
-        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers.",
+        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers, and Activation now supports attribute-pattern unknown matching for root identifiers, selects, has() presence paths, constant index qualifiers, wildcard qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local shadowing.",
         completion_signal: "Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs",
-        next_measurement: "Add the first attribute-pattern unknown or trace-state fixture after canonical IDs stabilize.",
+        next_measurement: "Add residual/prune behavior, evaluation tracing, function-result unknowns, and descriptor-qualified/complex attribute paths after canonical IDs stabilize.",
     },
 ];
 
@@ -588,6 +588,18 @@ mod tests {
                 .current_support
                 .contains("comprehension-iteration limit"),
             "resource-control milestone should describe the implemented bounded-comprehension slice"
+        );
+
+        let partial_eval = rows
+            .iter()
+            .find(|row| row.axis == "partial_eval_residual_tracing")
+            .expect("partial eval milestone");
+        assert_eq!(partial_eval.status, SupportStatus::Partial);
+        assert!(
+            partial_eval
+                .current_support
+                .contains("attribute-pattern unknown"),
+            "partial-eval milestone should describe the implemented attribute-pattern slice"
         );
     }
 }

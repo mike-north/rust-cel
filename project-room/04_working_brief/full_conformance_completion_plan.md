@@ -106,8 +106,13 @@ closed.
      for cost, cancellation, and bounded comprehensions.
 
 8. **Partial Evaluation, Residuals, And Tracing**
-   - Add attribute-pattern unknowns or trace-state support once expression IDs
-     are stable enough.
+   - The first attribute-pattern unknown slice now covers root identifiers,
+     select and `has()` presence paths, constant index qualifiers, wildcard
+     qualifiers, merged unknown IDs, sibling non-overlap, and
+     comprehension-local shadowing through the public `Activation` API.
+   - Next: add residual/prune behavior, evaluation tracing, function-result
+     unknowns, descriptor-qualified/complex attribute paths, and service-level
+     stable-ID coverage.
    - Acceptance: unknown/residual/tracing fixtures prove behavior through
      stable IDs.
 

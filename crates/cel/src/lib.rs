@@ -3085,3 +3085,95 @@ impl UnknownSet {
         &self.expr_ids
     }
 }
+
+/// A CEL attribute pattern used to mark partial activation inputs unknown.
+///
+/// CEL reference implementations let embedders say that an attribute such as
+/// `request.auth.claims.email` is unknown even when other request fields are
+/// present. Patterns overlap an evaluated attribute when they have the same
+/// root and every shared qualifier matches; wildcard qualifiers match any
+/// single select or index qualifier.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AttributePattern {
+    root: String,
+    qualifiers: Vec<AttributeQualifier>,
+}
+
+impl AttributePattern {
+    /// Creates a pattern rooted at a CEL variable name.
+    pub fn new(root: impl Into<String>) -> Self {
+        Self {
+            root: root.into(),
+            qualifiers: Vec::new(),
+        }
+    }
+
+    /// Adds a string field or string-key qualifier to the pattern.
+    pub fn qual_string(mut self, qualifier: impl Into<String>) -> Self {
+        self.qualifiers
+            .push(AttributeQualifier::String(qualifier.into()));
+        self
+    }
+
+    /// Adds a signed integer index qualifier to the pattern.
+    pub fn qual_int(mut self, qualifier: i64) -> Self {
+        self.qualifiers.push(AttributeQualifier::Int(qualifier));
+        self
+    }
+
+    /// Adds an unsigned integer index qualifier to the pattern.
+    pub fn qual_uint(mut self, qualifier: u64) -> Self {
+        self.qualifiers.push(AttributeQualifier::Uint(qualifier));
+        self
+    }
+
+    /// Adds a boolean index qualifier to the pattern.
+    pub fn qual_bool(mut self, qualifier: bool) -> Self {
+        self.qualifiers.push(AttributeQualifier::Bool(qualifier));
+        self
+    }
+
+    /// Adds a single-qualifier wildcard to the pattern.
+    pub fn wildcard(mut self) -> Self {
+        self.qualifiers.push(AttributeQualifier::Wildcard);
+        self
+    }
+
+    /// Returns the root variable name.
+    pub fn root(&self) -> &str {
+        &self.root
+    }
+
+    /// Returns the ordered attribute qualifiers after the root.
+    pub fn qualifiers(&self) -> &[AttributeQualifier] {
+        &self.qualifiers
+    }
+
+    /// Returns true when this pattern overlaps an evaluated attribute path.
+    pub fn overlaps_attribute(&self, root: &str, qualifiers: &[AttributeQualifier]) -> bool {
+        if self.root != root {
+            return false;
+        }
+        self.qualifiers
+            .iter()
+            .zip(qualifiers)
+            .all(|(pattern, qualifier)| {
+                matches!(pattern, AttributeQualifier::Wildcard) || pattern == qualifier
+            })
+    }
+}
+
+/// One qualifier in an [`AttributePattern`].
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AttributeQualifier {
+    /// String field selection or string-key map/list index.
+    String(String),
+    /// Signed integer index.
+    Int(i64),
+    /// Unsigned integer index.
+    Uint(u64),
+    /// Boolean index.
+    Bool(bool),
+    /// Wildcard matching any single qualifier.
+    Wildcard,
+}

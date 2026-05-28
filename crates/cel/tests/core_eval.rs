@@ -1,7 +1,7 @@
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, Env, ErrorKind, EvalOptions, EvalResult, FunctionDecl, FunctionOverload, ParsedAst,
-    ProtoEnumSemantics, Type, UnknownSet, Value,
+    Activation, AttributePattern, Env, ErrorKind, EvalOptions, EvalResult, FunctionDecl,
+    FunctionOverload, ParsedAst, ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 
 #[test]
@@ -258,6 +258,151 @@ fn eval_result_reports_and_combines_unknown_bindings() {
     assert_eq!(
         env.compile("x == y").unwrap().eval_result(&activation),
         EvalResult::Unknown(UnknownSet::new(vec![1, 2]))
+    );
+}
+
+#[test]
+fn eval_result_reports_attribute_pattern_unknowns_for_selects_and_indexes() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![
+                    (
+                        Value::String("email".to_owned()),
+                        Value::String("alice@example.com".to_owned()),
+                    ),
+                    (
+                        Value::String("roles".to_owned()),
+                        Value::List(vec![Value::String("admin".to_owned())]),
+                    ),
+                ]),
+            )]),
+        )]),
+    );
+
+    // cel-go and cel-java model partial activation with attribute patterns:
+    // an unknown pattern that overlaps the selected attribute produces an
+    // unknown result even when a concrete activation binding is present.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims")
+            .qual_string("email"),
+        UnknownSet::new(vec![7]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email == 'alice@example.com'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![7]))
+    );
+
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims")
+            .qual_string("roles")
+            .wildcard(),
+        UnknownSet::new(vec![9]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.roles[0] == 'admin'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![9]))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_respect_comprehension_local_shadowing() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(1));
+    activation.insert_unknown_attribute(AttributePattern::new("x"), UnknownSet::new(vec![1]));
+
+    assert_eq!(
+        env.compile("x + 1").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1]))
+    );
+    assert_eq!(
+        env.compile("[2].map(x, x + 1)")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Value(Value::List(vec![Value::Int(3)]))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_do_not_match_sibling_paths() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![
+                (
+                    Value::String("claims".to_owned()),
+                    Value::String("hidden".to_owned()),
+                ),
+                (
+                    Value::String("principal".to_owned()),
+                    Value::String("alice".to_owned()),
+                ),
+            ]),
+        )]),
+    );
+
+    // Attribute patterns use overlap semantics, but non-overlapping siblings
+    // must still evaluate from the concrete activation value.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims"),
+        UnknownSet::new(vec![3]),
+    );
+    assert_eq!(
+        env.compile("request.auth.principal")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::String("alice".to_owned()))
+    );
+    assert_eq!(
+        env.compile("has(request.auth.principal)")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::Bool(true))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_do_not_poison_sibling_indexes() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "a",
+        Value::Map(vec![
+            (Value::Int(0), Value::Bool(false)),
+            (Value::Int(1), Value::Bool(true)),
+        ]),
+    );
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![2]),
+    );
+
+    assert_eq!(
+        env.compile("a[0]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![2]))
+    );
+    assert_eq!(
+        env.compile("a[1]").unwrap().eval(&activation),
+        Ok(Value::Bool(true))
     );
 }
 

@@ -19,7 +19,10 @@ use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{Cidr, ErrorSet, ProtoEnumConstant, ProtoEnumSemantics, Result, UnknownSet, Value};
+use crate::{
+    AttributePattern, AttributeQualifier, Cidr, ErrorSet, ProtoEnumConstant, ProtoEnumSemantics,
+    Result, UnknownSet, Value,
+};
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const NANOS_PER_MILLISECOND: i128 = 1_000_000;
@@ -101,6 +104,7 @@ impl EvalRuntime {
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Activation {
     values: BTreeMap<String, ActivationBinding>,
+    unknown_attributes: Vec<(AttributePattern, UnknownSet)>,
 }
 
 #[derive(Clone)]
@@ -242,6 +246,15 @@ impl Activation {
             .insert(name.into(), ActivationBinding::Unknown(unknown));
     }
 
+    /// Adds an attribute pattern whose overlapping evaluated paths are unknown.
+    ///
+    /// This supports CEL partial activation: a concrete root object can be
+    /// present while selected subfields are still treated as unknown. Multiple
+    /// matching patterns merge their expression-id sets.
+    pub fn insert_unknown_attribute(&mut self, pattern: AttributePattern, unknown: UnknownSet) {
+        self.unknown_attributes.push((pattern, unknown));
+    }
+
     /// Returns a concrete variable binding by name.
     pub fn get(&self, name: &str) -> Option<&Value> {
         match self.values.get(name) {
@@ -254,6 +267,20 @@ impl Activation {
 
     fn get_binding(&self, name: &str) -> Option<&ActivationBinding> {
         self.values.get(name)
+    }
+
+    fn unknown_for_attribute(
+        &self,
+        root: &str,
+        qualifiers: &[AttributeQualifier],
+    ) -> Option<UnknownSet> {
+        let mut unknown = None;
+        for (pattern, next) in &self.unknown_attributes {
+            if pattern.overlaps_attribute(root, qualifiers) {
+                merge_optional_unknown(&mut unknown, next.clone());
+            }
+        }
+        unknown
     }
 }
 
@@ -396,6 +423,10 @@ struct EvalContext<'a> {
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     runtime: &'a Rc<EvalRuntime>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
+    // Attribute unknowns are matched against the whole attribute path before
+    // target evaluation. Intermediate target reads disable pattern matching so
+    // `a[0]` unknown does not make sibling `a[1]` unknown through the root `a`.
+    match_unknown_attributes: bool,
 }
 
 impl<'a> EvalContext<'a> {
@@ -413,6 +444,7 @@ impl<'a> EvalContext<'a> {
             proto_enum_constants,
             runtime,
             locals: None,
+            match_unknown_attributes: true,
         }
     }
 
@@ -431,6 +463,7 @@ impl<'a> EvalContext<'a> {
             proto_enum_constants,
             runtime,
             locals: Some(locals),
+            match_unknown_attributes: true,
         }
     }
 
@@ -440,6 +473,13 @@ impl<'a> EvalContext<'a> {
 
     fn note_comprehension_iteration(&self) -> Result<()> {
         self.runtime.note_comprehension_iteration()
+    }
+
+    fn without_attribute_unknowns(self) -> Self {
+        Self {
+            match_unknown_attributes: false,
+            ..self
+        }
     }
 }
 
@@ -488,26 +528,41 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             BoolOutcome::Error(error) => EvalResult::Error(error),
             BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        Expr::Index { target, index } => eval_index_expr(target, index, context),
+        Expr::Index { target, index } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            eval_index_expr(target, index, context)
+        }
         Expr::OptionalIndexSelector(_) => EvalResult::Error(ErrorSet::eval(
             "optional index marker is only valid inside index expressions",
         )),
         Expr::Select { target, field } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            let target_context = attribute_target_context(target, context);
             eval_well_known_internal_field_select(target, field, context)
                 .or_else(|| eval_qualified_select(expr, context))
                 .unwrap_or_else(|| {
                     eval_select_outcome(
-                        eval_outcome(target, context),
+                        eval_outcome(target, target_context),
                         field,
                         context.proto_enum_semantics,
                     )
                 })
         }
-        Expr::OptionalSelect { target, field } => eval_optional_select_outcome(
-            eval_outcome(target, context),
-            field,
-            context.proto_enum_semantics,
-        ),
+        Expr::OptionalSelect { target, field } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            let target_context = attribute_target_context(target, context);
+            eval_optional_select_outcome(
+                eval_outcome(target, target_context),
+                field,
+                context.proto_enum_semantics,
+            )
+        }
         Expr::Call { name, args } => eval_call(name, args, context),
         Expr::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
@@ -543,6 +598,11 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     if let Some(binding) = context.local_binding(name) {
         return binding_outcome(binding);
     }
+    if context.match_unknown_attributes {
+        if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
+            return EvalResult::Unknown(unknown);
+        }
+    }
     match lookup_identifier(name, context) {
         Some(binding) => binding_outcome(binding),
         None => type_denotation(name)
@@ -556,7 +616,98 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
+fn attribute_target_context<'a>(target: &Expr, context: EvalContext<'a>) -> EvalContext<'a> {
+    if attribute_for_expr(target, context).is_some() {
+        context.without_attribute_unknowns()
+    } else {
+        context
+    }
+}
+
+fn unknown_for_expr(expr: &Expr, context: EvalContext<'_>) -> Option<UnknownSet> {
+    if !context.match_unknown_attributes {
+        return None;
+    }
+    let attribute = attribute_for_expr(expr, context)?;
+    context
+        .activation
+        .unknown_for_attribute(&attribute.root, &attribute.qualifiers)
+}
+
+#[derive(Debug, Clone)]
+struct Attribute {
+    root: String,
+    qualifiers: Vec<AttributeQualifier>,
+}
+
+fn attribute_for_expr(expr: &Expr, context: EvalContext<'_>) -> Option<Attribute> {
+    let mut attribute = Attribute {
+        root: String::new(),
+        qualifiers: Vec::new(),
+    };
+    // CEL partial activation only treats source attributes as unknown. Local
+    // comprehension variables shadow activation attributes, so an expression
+    // like `[1].map(x, x.y)` must not inherit an outer unknown pattern for `x`.
+    collect_attribute(expr, &mut attribute).then(|| {
+        if context.local_binding(&attribute.root).is_some() {
+            None
+        } else {
+            Some(attribute)
+        }
+    })?
+}
+
+fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
+    match expr {
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+            attribute.root = name.clone();
+            true
+        }
+        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+            if !collect_attribute(target, attribute) {
+                return false;
+            }
+            // Selects and string-key indexes share the same qualifier kind in
+            // CEL attribute patterns, matching reference implementation APIs.
+            attribute
+                .qualifiers
+                .push(AttributeQualifier::String(field.clone()));
+            true
+        }
+        Expr::Index { target, index } => {
+            if !collect_attribute(target, attribute) {
+                return false;
+            }
+            let index = match index.as_ref() {
+                Expr::OptionalIndexSelector(index) => index.as_ref(),
+                index => index,
+            };
+            let Some(qualifier) = attribute_qualifier_from_expr(index) else {
+                return false;
+            };
+            attribute.qualifiers.push(qualifier);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn attribute_qualifier_from_expr(expr: &Expr) -> Option<AttributeQualifier> {
+    match expr {
+        Expr::Literal(Value::String(value)) => Some(AttributeQualifier::String(value.clone())),
+        Expr::Literal(Value::Int(value)) => Some(AttributeQualifier::Int(*value)),
+        Expr::Literal(Value::Uint(value)) => Some(AttributeQualifier::Uint(*value)),
+        Expr::Literal(Value::Bool(value)) => Some(AttributeQualifier::Bool(*value)),
+        _ => None,
+    }
+}
+
 fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
+    if context.match_unknown_attributes {
+        if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
+            return EvalResult::Unknown(unknown);
+        }
+    }
     match context.activation.get_binding(name) {
         Some(binding) => binding_outcome(binding),
         None => type_denotation(name)
@@ -1864,13 +2015,17 @@ fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
 }
 
 fn eval_index_expr(target: &Expr, index: &Expr, context: EvalContext<'_>) -> EvalResult {
+    let target_context = attribute_target_context(target, context);
     if let Expr::OptionalIndexSelector(index) = index {
         return eval_optional_index_outcome(
-            eval_outcome(target, context),
+            eval_outcome(target, target_context),
             eval_outcome(index, context),
         );
     }
-    eval_index_outcome(eval_outcome(target, context), eval_outcome(index, context))
+    eval_index_outcome(
+        eval_outcome(target, target_context),
+        eval_outcome(index, context),
+    )
 }
 
 fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
@@ -3078,17 +3233,22 @@ fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
 }
 
 fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    if let Some(unknown) = unknown_for_expr(expr, context) {
+        return EvalResult::Unknown(unknown);
+    }
     match expr {
-        Expr::Select { target, field } => match eval_outcome(target, context) {
-            EvalResult::Value(target) => {
-                presence_for_field(target, field, context.proto_enum_semantics)
+        Expr::Select { target, field } => {
+            match eval_outcome(target, attribute_target_context(target, context)) {
+                EvalResult::Value(target) => {
+                    presence_for_field(target, field, context.proto_enum_semantics)
+                }
+                EvalResult::Error(error) => EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
             }
-            EvalResult::Error(error) => EvalResult::Error(error),
-            EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
-        },
+        }
         Expr::OptionalSelect { target, field } => {
             match eval_optional_select_outcome(
-                eval_outcome(target, context),
+                eval_outcome(target, attribute_target_context(target, context)),
                 field,
                 context.proto_enum_semantics,
             ) {
