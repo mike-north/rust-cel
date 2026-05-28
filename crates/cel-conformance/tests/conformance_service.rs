@@ -4529,6 +4529,9 @@ fn conformance_service_checked_expr_includes_extension_math_overload_ids() {
         ("math.sign(-1)", "math_sign_int"),
         ("math.sign(1u)", "math_sign_uint"),
         ("math.sign(-1.0)", "math_sign_double"),
+        ("math.sqrt(1)", "math_sqrt_int"),
+        ("math.sqrt(1u)", "math_sqrt_uint"),
+        ("math.sqrt(1.0)", "math_sqrt_double"),
         ("math.bitAnd(1, 2)", "math_bitAnd_int_int"),
         ("math.bitAnd(1u, 2u)", "math_bitAnd_uint_uint"),
         ("math.bitOr(1, 2)", "math_bitOr_int_int"),
@@ -5454,5 +5457,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2564);
+    assert_eq!(passed, 2569);
 }

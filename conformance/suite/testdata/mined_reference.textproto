@@ -176,6 +176,81 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_extension_math_v0_greatest"
+    description: "cel-go keeps math.greatest in the base math extension version, so env_config.proto math@0 should admit the helper."
+    expr: "math.greatest(1, 5, 3)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 5 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_math_v1_bit_and"
+    description: "cel-go introduced math.bitAnd in math-library v1, so env_config.proto math@1 should admit that helper."
+    expr: "math.bitAnd(3, 5)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_math_v0_rejects_bit_and"
+    description: "cel-go introduced math.bitAnd in math-library v1, so env_config.proto math@0 must reject the helper instead of running the latest math subset."
+    expr: "math.bitAnd(3, 5)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.bitAnd\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_math_v2_sqrt"
+    description: "cel-go introduced math.sqrt in math-library v2, so env_config.proto math@2 should admit that helper."
+    expr: "math.sqrt(25)"
+    env {
+      extensions {
+        name: "math"
+        version: "2"
+      }
+    }
+    output { result_value { double_value: 5.0 } }
+    deduced_type { primitive: DOUBLE }
+  }
+  tests {
+    name: "env_extension_math_v1_rejects_sqrt"
+    description: "cel-go introduced math.sqrt in math-library v2, so env_config.proto math@1 must reject the helper instead of running the latest math subset."
+    expr: "math.sqrt(25)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@1 does not include \"math.sqrt\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_network_ip_family"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the network extension entry should be recognized for supported IP functions."
     expr: "ip('192.168.0.1').family()"

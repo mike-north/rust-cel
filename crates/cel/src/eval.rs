@@ -2595,6 +2595,7 @@ fn is_supported_math_function(name: &str) -> bool {
             | "math.least"
             | "math.round"
             | "math.sign"
+            | "math.sqrt"
             | "math.trunc"
     )
 }
@@ -2631,6 +2632,9 @@ fn eval_math_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
             .and_then_value(|value| eval_math_double_unary("round", value, f64::round)),
         "math.sign" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_sign)
+        }
+        "math.sqrt" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_sqrt)
         }
         "math.trunc" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(|value| eval_math_double_unary("trunc", value, f64::trunc)),
@@ -4838,6 +4842,15 @@ fn eval_math_sign(value: Value) -> Result<Value> {
         Value::Double(value) if value < 0.0 => Ok(Value::Double(-1.0)),
         Value::Double(_) => Ok(Value::Double(0.0)),
         other => Err(no_overload(format!("math.sign cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_sqrt(value: Value) -> Result<Value> {
+    match value {
+        Value::Int(value) => Ok(Value::Double((value as f64).sqrt())),
+        Value::Uint(value) => Ok(Value::Double((value as f64).sqrt())),
+        Value::Double(value) => Ok(Value::Double(value.sqrt())),
+        other => Err(no_overload(format!("math.sqrt cannot accept {other:?}"))),
     }
 }
 

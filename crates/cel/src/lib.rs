@@ -1463,6 +1463,16 @@ fn infer_receiver_call_type(
                     message_fields,
                 );
             }
+            name if name.starts_with("math.") => {
+                return infer_math_call_type(
+                    name,
+                    args,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
             _ => {}
         }
     }
@@ -1625,6 +1635,37 @@ fn infer_math_extremum_type(
         .try_fold(first, |acc, ty| (acc == ty).then_some(acc))
         .filter(|ty| matches!(ty, Type::Int | Type::Uint | Type::Double))
         .unwrap_or(Type::Dyn)
+}
+
+fn infer_math_call_type(
+    name: &str,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Type {
+    let arg_types = args
+        .iter()
+        .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+        .collect::<Vec<_>>();
+    match (name, arg_types.as_slice()) {
+        ("math.ceil" | "math.floor" | "math.round" | "math.trunc", [Type::Double]) => Type::Double,
+        ("math.isInf" | "math.isNaN" | "math.isFinite", [Type::Double]) => Type::Bool,
+        ("math.abs" | "math.sign", [ty]) if is_math_numeric_type(ty) => ty.clone(),
+        ("math.sqrt", [ty]) if is_math_numeric_type(ty) => Type::Double,
+        ("math.bitAnd" | "math.bitOr" | "math.bitXor", [Type::Int, Type::Int]) => Type::Int,
+        ("math.bitAnd" | "math.bitOr" | "math.bitXor", [Type::Uint, Type::Uint]) => Type::Uint,
+        ("math.bitNot", [Type::Int]) => Type::Int,
+        ("math.bitNot", [Type::Uint]) => Type::Uint,
+        ("math.bitShiftLeft" | "math.bitShiftRight", [Type::Int, Type::Int]) => Type::Int,
+        ("math.bitShiftLeft" | "math.bitShiftRight", [Type::Uint, Type::Int]) => Type::Uint,
+        _ => Type::Dyn,
+    }
+}
+
+fn is_math_numeric_type(ty: &Type) -> bool {
+    matches!(ty, Type::Int | Type::Uint | Type::Double)
 }
 
 fn infer_network_constructor_type(

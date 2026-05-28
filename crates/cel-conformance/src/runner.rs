@@ -500,28 +500,61 @@ fn validate_suite_validators(expr: &Expr, validators: &[SuiteValidator]) -> Resu
 pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool {
     minimum_numeric_suite_extension_version(&case.type_env.extensions, "optional")
         .is_some_and(|version| version < 2)
+        || minimum_numeric_suite_extension_version(&case.type_env.extensions, "math")
+            .is_some_and(|version| version < 2)
 }
 
 // Reference optional-library versions are cumulative. The promoted native
 // environment exposes the latest optional helper set, so versioned suite cases
 // need a preflight to keep older extension requests from silently admitting
-// later helper functions.
+// later helper functions. Apply the same rule to the promoted math subset,
+// which cel-go documents as base extrema helpers, v1 scalar/bit helpers, and
+// v2 sqrt.
 fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
-    let Some(optional_version) =
+    if let Some(optional_version) =
         minimum_numeric_suite_extension_version(&type_env.extensions, "optional")
-    else {
-        return Ok(());
-    };
-    if optional_version >= 2 {
-        return Ok(());
+    {
+        if optional_version < 2 {
+            validate_suite_extension_function_version(
+                expr,
+                "optional",
+                optional_version,
+                optional_helper_introduced_version,
+            )?;
+        }
     }
 
+    if let Some(math_version) =
+        minimum_numeric_suite_extension_version(&type_env.extensions, "math")
+    {
+        if math_version < 2 {
+            validate_suite_extension_function_version(
+                expr,
+                "math",
+                math_version,
+                math_helper_introduced_version,
+            )?;
+        }
+    }
+
+    Ok(())
+}
+
+fn validate_suite_extension_function_version(
+    expr: &Expr,
+    extension: &str,
+    requested_version: u32,
+    introduced_version: fn(&Expr) -> Option<(&'static str, u32)>,
+) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
-        let Some(function) = optional_v2_helper_name(expr) else {
+        let Some((function, function_version)) = introduced_version(expr) else {
             return Ok(());
         };
+        if requested_version >= function_version {
+            return Ok(());
+        }
         Err(format!(
-            "env.extensions:optional@{optional_version} does not include {function:?}"
+            "env.extensions:{extension}@{requested_version} does not include {function:?}"
         ))
     })
 }
@@ -535,19 +568,73 @@ fn minimum_numeric_suite_extension_version(extensions: &[String], name: &str) ->
         .min()
 }
 
-fn optional_v2_helper_name(expr: &Expr) -> Option<&str> {
+fn optional_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
     match expr {
-        Expr::Call { name, .. } if name == "optional.unwrap" => Some(name),
+        Expr::Call { name, .. } if name == "optional.unwrap" => Some(("optional.unwrap", 2)),
         Expr::ReceiverCall { target, name, .. }
             if matches!(target.as_ref(), Expr::Ident(namespace) if namespace == "optional")
                 && name == "unwrap" =>
         {
-            Some("optional.unwrap")
+            Some(("optional.unwrap", 2))
         }
         Expr::ReceiverCall { name, .. }
             if matches!(name.as_str(), "first" | "last" | "unwrapOpt") =>
         {
-            Some(name)
+            Some((optional_v2_helper_static_name(name), 2))
+        }
+        _ => None,
+    }
+}
+
+fn optional_v2_helper_static_name(name: &str) -> &'static str {
+    match name {
+        "first" => "first",
+        "last" => "last",
+        "unwrapOpt" => "unwrapOpt",
+        _ => unreachable!("optional v2 helper name is matched before conversion"),
+    }
+}
+
+fn math_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
+    let function = qualified_extension_call_name(expr, "math")?;
+    match function.as_str() {
+        "math.greatest" | "math.least" => None,
+        "math.ceil" | "math.floor" | "math.round" | "math.trunc" | "math.isInf" | "math.isNaN"
+        | "math.isFinite" | "math.abs" | "math.sign" | "math.bitAnd" | "math.bitOr"
+        | "math.bitXor" | "math.bitNot" | "math.bitShiftLeft" | "math.bitShiftRight" => {
+            Some((math_v1_helper_static_name(&function), 1))
+        }
+        "math.sqrt" => Some(("math.sqrt", 2)),
+        _ => None,
+    }
+}
+
+fn math_v1_helper_static_name(name: &str) -> &'static str {
+    match name {
+        "math.ceil" => "math.ceil",
+        "math.floor" => "math.floor",
+        "math.round" => "math.round",
+        "math.trunc" => "math.trunc",
+        "math.isInf" => "math.isInf",
+        "math.isNaN" => "math.isNaN",
+        "math.isFinite" => "math.isFinite",
+        "math.abs" => "math.abs",
+        "math.sign" => "math.sign",
+        "math.bitAnd" => "math.bitAnd",
+        "math.bitOr" => "math.bitOr",
+        "math.bitXor" => "math.bitXor",
+        "math.bitNot" => "math.bitNot",
+        "math.bitShiftLeft" => "math.bitShiftLeft",
+        "math.bitShiftRight" => "math.bitShiftRight",
+        _ => unreachable!("math v1 helper name is matched before conversion"),
+    }
+}
+
+fn qualified_extension_call_name(expr: &Expr, namespace: &str) -> Option<String> {
+    match expr {
+        Expr::Call { name, .. } if name.starts_with(&format!("{namespace}.")) => Some(name.clone()),
+        Expr::ReceiverCall { target, name, .. } if matches!(target.as_ref(), Expr::Ident(target) if target == namespace) => {
+            Some(format!("{namespace}.{name}"))
         }
         _ => None,
     }
@@ -2003,6 +2090,72 @@ mod tests {
                 report.cases["suite/section/case"],
                 CaseRunStatus::Passed,
                 "{expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_math_extension_versions() {
+        for (extension, expr, expected) in [
+            (
+                "math@0",
+                "math.greatest(1, 3, 2)",
+                ExpectedResult::Typed(TypedExpectedResult {
+                    value: ConformanceValue::Int(3),
+                    deduced_type: "int".to_owned(),
+                }),
+            ),
+            (
+                "math@1",
+                "math.bitAnd(3, 5)",
+                ExpectedResult::Typed(TypedExpectedResult {
+                    value: ConformanceValue::Int(1),
+                    deduced_type: "int".to_owned(),
+                }),
+            ),
+            (
+                "math@2",
+                "math.sqrt(25)",
+                ExpectedResult::Typed(TypedExpectedResult {
+                    value: ConformanceValue::Double(5.0),
+                    deduced_type: "double".to_owned(),
+                }),
+            ),
+        ] {
+            let mut case = single_case(Some(expected));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_math_helpers_above_requested_extension_version() {
+        for (extension, expr, helper) in [
+            ("math@0", "math.bitAnd(3, 5)", "math.bitAnd"),
+            ("math@1", "math.sqrt(25)", "math.sqrt"),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
+                "env.extensions:{extension} does not include {helper:?}"
+            )])));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
             );
         }
     }

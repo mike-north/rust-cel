@@ -1308,6 +1308,7 @@ fn math_overload_id(function: &str, actual_types: &[Type]) -> Option<&'static st
         ("math.isFinite", [Type::Double]) => Some("math_isFinite_double"),
         ("math.abs", [value]) => math_unary_numeric_overload_id("math_abs", value),
         ("math.sign", [value]) => math_unary_numeric_overload_id("math_sign", value),
+        ("math.sqrt", [value]) => math_unary_numeric_overload_id("math_sqrt", value),
         ("math.bitAnd", [left, right]) => {
             math_binary_homogeneous_int_overload_id("math_bitAnd", left, right)
         }
@@ -1339,6 +1340,9 @@ fn math_unary_numeric_overload_id(prefix: &str, value: &Type) -> Option<&'static
         ("math_sign", "int") => Some("math_sign_int"),
         ("math_sign", "uint") => Some("math_sign_uint"),
         ("math_sign", "double") => Some("math_sign_double"),
+        ("math_sqrt", "int") => Some("math_sqrt_int"),
+        ("math_sqrt", "uint") => Some("math_sqrt_uint"),
+        ("math_sqrt", "double") => Some("math_sqrt_double"),
         _ => None,
     })
 }

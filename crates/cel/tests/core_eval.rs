@@ -3819,6 +3819,9 @@ fn evals_cel_spec_math_extension_scalar_functions() {
         ("math.ceil(1.2)", Value::Double(2.0)),
         ("math.floor(-1.2)", Value::Double(-2.0)),
         ("math.floor(1.2)", Value::Double(1.0)),
+        ("math.sqrt(81)", Value::Double(9.0)),
+        ("math.sqrt(81u)", Value::Double(9.0)),
+        ("math.sqrt(81.0)", Value::Double(9.0)),
         ("math.round(-1.6)", Value::Double(-2.0)),
         ("math.round(-1.4)", Value::Double(-1.0)),
         ("math.round(-1.5)", Value::Double(-2.0)),
@@ -3841,11 +3844,13 @@ fn evals_cel_spec_math_extension_scalar_functions() {
         "math.isNaN(math.round(0.0/0.0))",
         "math.isNaN(math.trunc(0.0/0.0))",
         "math.isNaN(math.sign(0.0/0.0))",
+        "math.isNaN(math.sqrt(-1))",
     ] {
         assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
     }
 
     assert!(eval_error(&env, "math.abs(-9223372036854775808)").contains("overflow"));
+    assert!(eval_error(&env, "math.sqrt(dyn(true))").contains("no such overload"));
     assert!(eval_error(&env, "math.ceil(dyn(1))").contains("no such overload"));
     assert!(eval_error(&env, "math.sign(dyn(true))").contains("no such overload"));
     assert!(eval_error(&env, "math.isNaN(dyn(true))").contains("no such overload"));

@@ -86,6 +86,11 @@ fn suite_format_cases_are_manifest_audited() {
     for case_id in [
         "mined_reference/optionals/env_extension_encoders_base64_round_trip",
         "mined_reference/optionals/env_extension_math_greatest",
+        "mined_reference/optionals/env_extension_math_v0_greatest",
+        "mined_reference/optionals/env_extension_math_v1_bit_and",
+        "mined_reference/optionals/env_extension_math_v0_rejects_bit_and",
+        "mined_reference/optionals/env_extension_math_v2_sqrt",
+        "mined_reference/optionals/env_extension_math_v1_rejects_sqrt",
         "mined_reference/optionals/env_extension_network_ip_family",
         "mined_reference/optionals/env_extension_bindings_bind_add",
         "mined_reference/optionals/env_extension_block_index",
