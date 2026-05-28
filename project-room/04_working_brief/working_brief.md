@@ -48,8 +48,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
 - The generated progress report also tracks nine broad full-conformance
   milestones. Only the loaded-corpus regression milestone is closed today:
   `roadmap_milestones_closed` is 1/9, or 11.1%. The support split is now 1
-  supported, 7 partial, and 1 missing after adding the cross-process stdio
-  harness for Parse/Check/Eval protobuf requests. The open milestone rows cover
+  supported, 8 partial, and 0 missing after adding the cross-process stdio
+  harness for Parse/Check/Eval protobuf requests and the first public
+  comprehension-iteration runtime limit. The open milestone rows cover
   suite environment schema, checked AST metadata, descriptor-backed protobuf
   provider work, typed overload dispatch, upstream-driver service compatibility,
   performance threshold enforcement, runtime resource controls, and

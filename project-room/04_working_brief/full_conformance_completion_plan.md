@@ -95,9 +95,12 @@ closed.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**
-   - Add bounded comprehension or cost/cancellation behavior from a
-     spec-derived test first.
-   - Acceptance: runtime API and evaluator behavior expose a measurable limit.
+   - The first bounded runtime API now exposes a total comprehension-iteration
+     limit on `Program` evaluation options.
+   - Next: add cost accounting, cancellation/deadline hooks, and service-level
+     wiring for runtime limits.
+   - Acceptance: runtime API and evaluator behavior expose measurable limits
+     for cost, cancellation, and bounded comprehensions.
 
 8. **Partial Evaluation, Residuals, And Tracing**
    - Add attribute-pattern unknowns or trace-state support once expression IDs

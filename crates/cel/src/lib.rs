@@ -15,7 +15,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
-pub use eval::{Activation, EvalResult};
+pub use eval::{Activation, EvalOptions, EvalResult};
 pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.
@@ -2967,6 +2967,44 @@ impl Program {
             self.ast.container(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
+        )
+    }
+
+    /// Evaluates the program with explicit runtime options.
+    ///
+    /// This is the public entry point for bounded native evaluation. The
+    /// default `eval` method delegates here with unbounded options so existing
+    /// callers keep the same behavior while embedders can opt into resource
+    /// controls.
+    pub fn eval_with_options(
+        &self,
+        activation: &Activation,
+        options: EvalOptions,
+    ) -> Result<Value> {
+        eval::eval_expr_with_options(
+            &self.ast.parsed.expr,
+            activation,
+            self.ast.container(),
+            self.ast.proto_enum_semantics(),
+            self.ast.proto_enum_constants(),
+            options,
+        )
+    }
+
+    /// Evaluates the program with explicit runtime options and preserves CEL
+    /// value, error, and unknown outcomes distinctly.
+    pub fn eval_result_with_options(
+        &self,
+        activation: &Activation,
+        options: EvalOptions,
+    ) -> EvalResult {
+        eval::eval_expr_result_with_options(
+            &self.ast.parsed.expr,
+            activation,
+            self.ast.container(),
+            self.ast.proto_enum_semantics(),
+            self.ast.proto_enum_constants(),
+            options,
         )
     }
 

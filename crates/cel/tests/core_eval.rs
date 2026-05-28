@@ -1,6 +1,6 @@
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, Env, ErrorKind, EvalResult, FunctionDecl, FunctionOverload, ParsedAst,
+    Activation, Env, ErrorKind, EvalOptions, EvalResult, FunctionDecl, FunctionOverload, ParsedAst,
     ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 
@@ -392,6 +392,90 @@ fn evals_cel_spec_comprehension_macros() {
             "{source}: expected divide by zero, got {error:?}"
         );
     }
+}
+
+#[test]
+fn eval_options_bound_total_comprehension_iterations() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].map(n, n * 2)").unwrap();
+
+    // cel-spec langdef "Performance Limits" calls out macros other than
+    // has() as the avenue for exponential behavior. The first runtime control
+    // exposes a deterministic total iteration budget for those macro-expanded
+    // comprehensions.
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_comprehension_iterations(3),
+        ),
+        EvalResult::Value(Value::List(vec![
+            Value::Int(2),
+            Value::Int(4),
+            Value::Int(6)
+        ]))
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(2),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected iteration limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("comprehension iteration limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+
+    let nested = env.compile("[1, 2].map(x, [3, 4].map(y, x + y))").unwrap();
+    assert_eq!(
+        nested
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_comprehension_iterations(6),
+            )
+            .unwrap(),
+        Value::List(vec![
+            Value::List(vec![Value::Int(4), Value::Int(5)]),
+            Value::List(vec![Value::Int(5), Value::Int(6)]),
+        ]),
+        "nested comprehensions should share one total iteration budget"
+    );
+    let nested_error = nested.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(5),
+    );
+    assert!(
+        matches!(nested_error, EvalResult::Error(_)),
+        "one budget should be shared across nested comprehensions, got {nested_error:?}"
+    );
+}
+
+#[test]
+fn comprehension_iteration_limit_counts_only_executed_short_circuit_iterations() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].exists(n, n == 2)").unwrap();
+
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_comprehension_iterations(2),
+        ),
+        EvalResult::Value(Value::Bool(true))
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(1),
+    );
+    assert!(
+        matches!(error, EvalResult::Error(_)),
+        "budget should be exhausted before the exists() macro can short-circuit, got {error:?}"
+    );
 }
 
 #[test]

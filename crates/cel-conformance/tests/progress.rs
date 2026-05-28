@@ -25,8 +25,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.performance_baselines_archived, 1);
     assert_eq!(progress.roadmap_milestones.total, 9);
     assert_eq!(progress.roadmap_milestones.supported, 1);
-    assert_eq!(progress.roadmap_milestones.partial, 7);
-    assert_eq!(progress.roadmap_milestones.missing, 1);
+    assert_eq!(progress.roadmap_milestones.partial, 8);
+    assert_eq!(progress.roadmap_milestones.missing, 0);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should keep broad full-conformance work visible as an open axis"
     );
     assert!(
-        report.contains("roadmap_milestones\t1\t7\t0\t1\t9"),
+        report.contains("roadmap_milestones\t1\t8\t0\t0\t9"),
         "report should summarize broad milestone support levels"
     );
     assert!(
@@ -93,5 +93,11 @@ fn progress_report_format_is_stable_for_project_room_updates() {
             "upstream_driver_conformance_service\tpartial\tA cross-process ConformanceService target can be exercised by upstream-style drivers"
         ),
         "report should list upstream-driver compatibility as an open gap"
+    );
+    assert!(
+        report.contains(
+            "runtime_resource_controls\tpartial\tEvaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations"
+        ),
+        "report should show that resource controls have moved from missing to partial while keeping the remaining safety gap visible"
     );
 }

@@ -333,10 +333,10 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     },
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
-        status: SupportStatus::Missing,
-        current_support: "No cost tracker, cancellation hook, or comprehension iteration guard is available in the public runtime.",
+        status: SupportStatus::Partial,
+        current_support: "Program evaluation accepts EvalOptions with a deterministic total comprehension-iteration limit shared across nested source-level and canonical comprehension loops; default evaluation remains unbounded.",
         completion_signal: "Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations",
-        next_measurement: "Add a spec-derived cost or comprehension-limit test before runtime API design.",
+        next_measurement: "Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits.",
     },
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
@@ -539,8 +539,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 1);
-        assert_eq!(partial, 7);
-        assert_eq!(missing, 1);
+        assert_eq!(partial, 8);
+        assert_eq!(missing, 0);
 
         let protobuf = rows
             .iter()
@@ -564,6 +564,18 @@ mod tests {
                 .completion_signal
                 .contains("cross-process ConformanceService"),
             "service milestone should expose upstream-driver compatibility"
+        );
+
+        let resource_controls = rows
+            .iter()
+            .find(|row| row.axis == "runtime_resource_controls")
+            .expect("runtime resource controls milestone");
+        assert_eq!(resource_controls.status, SupportStatus::Partial);
+        assert!(
+            resource_controls
+                .current_support
+                .contains("comprehension-iteration limit"),
+            "resource-control milestone should describe the implemented bounded-comprehension slice"
         );
     }
 }

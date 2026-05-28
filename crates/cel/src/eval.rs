@@ -5,7 +5,7 @@
 //! rules local to evaluation code as the language surface grows.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
@@ -30,6 +30,72 @@ const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 // the minimum timestamp from the maximum timestamp a range error.
 const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
+
+/// Runtime options applied to one program evaluation.
+///
+/// CEL is commonly embedded for untrusted expressions, and cel-spec calls out
+/// comprehension-style macros as the construct that can drive exponential
+/// behavior. This options object is intentionally small today, but it gives the
+/// public API a stable place for cost, cancellation, and tracing controls as
+/// those conformance slices are added.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct EvalOptions {
+    max_comprehension_iterations: Option<usize>,
+}
+
+impl EvalOptions {
+    /// Creates default evaluation options with no resource limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Limits the total number of comprehension iterations for one eval call.
+    ///
+    /// The counter is shared across nested comprehensions and counts iterations
+    /// that are actually entered. Short-circuiting quantifiers such as
+    /// `exists` only consume iterations up to the point where CEL semantics
+    /// determine the result.
+    pub fn with_max_comprehension_iterations(mut self, max: usize) -> Self {
+        self.max_comprehension_iterations = Some(max);
+        self
+    }
+
+    /// Returns the configured total comprehension-iteration limit.
+    pub fn max_comprehension_iterations(&self) -> Option<usize> {
+        self.max_comprehension_iterations
+    }
+}
+
+struct EvalRuntime {
+    options: EvalOptions,
+    comprehension_iterations: Cell<usize>,
+}
+
+impl EvalRuntime {
+    fn new(options: EvalOptions) -> Self {
+        Self {
+            options,
+            comprehension_iterations: Cell::new(0),
+        }
+    }
+
+    fn note_comprehension_iteration(&self) -> Result<()> {
+        let next = self
+            .comprehension_iterations
+            .get()
+            .checked_add(1)
+            .ok_or_else(|| ErrorSet::eval("comprehension iteration counter overflowed"))?;
+        if let Some(max) = self.options.max_comprehension_iterations {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "comprehension iteration limit exceeded: attempted iteration {next} with max {max}"
+                )));
+            }
+        }
+        self.comprehension_iterations.set(next);
+        Ok(())
+    }
+}
 
 /// Variable bindings supplied at evaluation time.
 #[derive(Debug, Default, Clone, PartialEq)]
@@ -75,6 +141,7 @@ struct BlockLazyScope {
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
+    runtime: Rc<EvalRuntime>,
 }
 
 #[derive(Debug, Clone)]
@@ -94,6 +161,7 @@ impl BlockLazyScope {
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
+            runtime: Rc::clone(context.runtime),
         });
 
         // cel.block exposes each list element as a synthetic @indexN variable.
@@ -145,6 +213,7 @@ impl BlockLazyScope {
                     &self.container,
                     self.proto_enum_semantics,
                     &self.proto_enum_constants,
+                    &self.runtime,
                     &locals,
                 ),
             )
@@ -249,6 +318,25 @@ pub(crate) fn eval_expr_with_container(
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> Result<Value> {
+    eval_expr_with_options(
+        expr,
+        activation,
+        container,
+        proto_enum_semantics,
+        proto_enum_constants,
+        EvalOptions::default(),
+    )
+}
+
+pub(crate) fn eval_expr_with_options(
+    expr: &Expr,
+    activation: &Activation,
+    container: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    options: EvalOptions,
+) -> Result<Value> {
+    let runtime = Rc::new(EvalRuntime::new(options));
     eval_outcome(
         expr,
         EvalContext::new(
@@ -256,6 +344,7 @@ pub(crate) fn eval_expr_with_container(
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            &runtime,
         ),
     )
     .into_result()
@@ -268,6 +357,25 @@ pub(crate) fn eval_expr_result_with_container(
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> EvalResult {
+    eval_expr_result_with_options(
+        expr,
+        activation,
+        container,
+        proto_enum_semantics,
+        proto_enum_constants,
+        EvalOptions::default(),
+    )
+}
+
+pub(crate) fn eval_expr_result_with_options(
+    expr: &Expr,
+    activation: &Activation,
+    container: &str,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    options: EvalOptions,
+) -> EvalResult {
+    let runtime = Rc::new(EvalRuntime::new(options));
     eval_outcome(
         expr,
         EvalContext::new(
@@ -275,6 +383,7 @@ pub(crate) fn eval_expr_result_with_container(
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            &runtime,
         ),
     )
 }
@@ -285,6 +394,7 @@ struct EvalContext<'a> {
     container: &'a str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    runtime: &'a Rc<EvalRuntime>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
 }
 
@@ -294,12 +404,14 @@ impl<'a> EvalContext<'a> {
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        runtime: &'a Rc<EvalRuntime>,
     ) -> Self {
         Self {
             activation,
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            runtime,
             locals: None,
         }
     }
@@ -309,6 +421,7 @@ impl<'a> EvalContext<'a> {
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        runtime: &'a Rc<EvalRuntime>,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
         Self {
@@ -316,12 +429,17 @@ impl<'a> EvalContext<'a> {
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            runtime,
             locals: Some(locals),
         }
     }
 
     fn local_binding(&self, name: &str) -> Option<&'a ActivationBinding> {
         self.locals.and_then(|locals| locals.get(name))
+    }
+
+    fn note_comprehension_iteration(&self) -> Result<()> {
+        self.runtime.note_comprehension_iteration()
     }
 }
 
@@ -2442,6 +2560,7 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.runtime,
             &locals,
         ),
     )
@@ -2563,6 +2682,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.runtime,
             &locals,
         ),
     )
@@ -3249,6 +3369,7 @@ fn eval_optional_map(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.runtime,
             &locals,
         ),
     ) {
@@ -3575,6 +3696,9 @@ fn eval_quantifier_macro(
     let mut deferred_unknown = None;
 
     for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match eval_bool_with_bindings(predicate, context, &binding) {
             BoolOutcome::Bool(true) => match kind {
                 QuantifierKind::Exists => return EvalResult::Value(Value::Bool(true)),
@@ -3647,6 +3771,9 @@ fn eval_filter_macro(
     };
     let mut selected = Vec::new();
     for (bindings, value) in items {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match eval_bool_with_bindings(predicate, context, &bindings) {
             BoolOutcome::Bool(true) => selected.push(value),
             BoolOutcome::Bool(false) => {}
@@ -3670,6 +3797,9 @@ fn eval_map_macro(
     };
     let mut mapped = Vec::new();
     for (bindings, _) in items {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match macro_filter_allows(predicate, context, &bindings) {
             Ok(true) => {}
             Ok(false) => continue,
@@ -3698,6 +3828,9 @@ fn eval_transform_list_macro(
     };
     let mut mapped = Vec::new();
     for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match macro_filter_allows(predicate, context, &binding) {
             Ok(true) => {}
             Ok(false) => continue,
@@ -3725,6 +3858,9 @@ fn eval_transform_map_macro(
     };
     let mut mapped = Vec::with_capacity(entries.len());
     for (key, value) in entries {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         let bindings = vec![
             (key_var.to_owned(), key.clone()),
             (value_var.to_owned(), value.clone()),
@@ -3757,6 +3893,9 @@ fn eval_transform_map_entry_macro(
     };
     let mut mapped = Vec::new();
     for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match macro_filter_allows(predicate, context, &binding) {
             Ok(true) => {}
             Ok(false) => continue,
@@ -3837,6 +3976,9 @@ fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) ->
     };
 
     for mut binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         binding.insert(0, (parts.accu_var.to_owned(), accumulator.clone()));
         match eval_bool_with_bindings(parts.loop_condition, context, &binding) {
             BoolOutcome::Bool(true) => {}
@@ -3987,6 +4129,7 @@ fn eval_bool_with_bindings(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.runtime,
             &locals,
         ),
     )
@@ -4005,6 +4148,7 @@ fn eval_outcome_with_bindings(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.runtime,
             &locals,
         ),
     )
