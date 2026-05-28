@@ -2774,10 +2774,15 @@ fn standard_conversion_accepts_call(name: &str, actual_types: &[Type]) -> Option
             is_well_known_type(actual, "timestamp") || matches!(actual, Type::Int | Type::String)
         }
         "uint" => matches!(actual, Type::Uint | Type::Int | Type::Double | Type::String),
-        // String conversion has extension-owned overloads for IP and CIDR in
-        // the current evaluator, so keep it out of this small standard table
-        // until conversion overloads are represented as data.
-        "string" => true,
+        "string" => {
+            matches!(
+                actual,
+                Type::String | Type::Bool | Type::Bytes | Type::Double | Type::Int | Type::Uint
+            ) || is_well_known_type(actual, "timestamp")
+                || is_well_known_type(actual, "duration")
+                || is_network_ip_type(actual)
+                || is_network_cidr_type(actual)
+        }
         _ => return None,
     };
     Some(accepts)

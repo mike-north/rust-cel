@@ -2154,6 +2154,25 @@ sections {
     }
   }
   tests {
+    name: "standard_string_conversion_accepts_static_bool_argument"
+    description: "CEL standard string conversion overloads should accept static bool arguments and evaluate them to CEL lowercase boolean strings."
+    expr: "string(true)"
+    output { result_value { string_value: "true" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "standard_string_conversion_rejects_static_list_argument"
+    description: "CEL standard string conversion overloads should reject statically incompatible list arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "string([1])"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'string' applied to '(list<int>)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

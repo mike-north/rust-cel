@@ -6404,6 +6404,7 @@ fn eval_double_conversion(value: Value) -> Result<Value> {
 fn eval_string_conversion(value: Value) -> Result<Value> {
     match value {
         Value::String(value) => Ok(Value::String(value)),
+        Value::Bool(value) => Ok(Value::String(value.to_string())),
         Value::Int(value) => Ok(Value::String(value.to_string())),
         Value::Uint(value) => Ok(Value::String(value.to_string())),
         Value::Double(value) => Ok(Value::String(value.to_string())),

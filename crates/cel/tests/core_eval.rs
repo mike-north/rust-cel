@@ -1665,6 +1665,8 @@ fn evals_primitive_conversions_from_cel_spec() {
         ("string(9876u)", Value::String("9876".to_owned())),
         ("string(123.456)", Value::String("123.456".to_owned())),
         ("string(-4.5e-3)", Value::String("-0.0045".to_owned())),
+        ("string(true)", Value::String("true".to_owned())),
+        ("string(false)", Value::String("false".to_owned())),
         ("string(b'abc')", Value::String("abc".to_owned())),
         ("string(b'\\303\\277')", Value::String("ÿ".to_owned())),
         ("string('hello')", Value::String("hello".to_owned())),
@@ -1917,6 +1919,10 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "uint(true)",
             "found no matching overload for 'uint' applied to '(bool)'",
         ),
+        (
+            "string([1])",
+            "found no matching overload for 'string' applied to '(list<int>)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(
@@ -1935,6 +1941,7 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             Type::WellKnown("timestamp".to_owned()),
         ),
         ("uint(dyn(true))", Type::Uint),
+        ("string(dyn([1]))", Type::String),
     ] {
         assert_eq!(checked_type(&env, source), expected, "{source}");
     }
