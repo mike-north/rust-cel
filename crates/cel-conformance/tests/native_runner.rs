@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2555
+        2556
     );
 
     for case_id in [
@@ -102,6 +102,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/suite_semantics/context_expr_exposes_message_fields",
         "mined_reference/suite_semantics/context_message_exposes_message_fields",
         "mined_reference/suite_semantics/context_variable_declares_message_fields",
+        "mined_reference/suite_semantics/context_variable_rejects_declarations",
         "mined_reference/suite_semantics/context_variable_uses_message_type_extension",
         "mined_reference/suite_semantics/context_variable_message_type_extension_map_field",
         "mined_reference/suite_semantics/context_variable_message_type_extension_nested_field",

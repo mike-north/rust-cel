@@ -16898,6 +16898,13 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto context_variable semantics by declaring deterministic TestAllTypes fields as top-level checker variables for a suite-format context input."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_variable_rejects_declarations"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto fail-closed behavior when mutually exclusive context_variable and declarations metadata are both present."
+
+[[case]]
 id = "mined_reference/suite_semantics/context_variable_uses_message_type_extension"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

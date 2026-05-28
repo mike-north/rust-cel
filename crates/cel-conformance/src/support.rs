@@ -85,7 +85,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "context_variable",
         status: SupportStatus::Partial,
-        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, and descriptor-backed suite context messages can decode scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested textproto/binary values plus binary packed repeated scalar values.",
+        current_support: "Conformance TestAllTypes context variables and descriptor-derived message fields are lowered into checker variables, mutually exclusive context_variable plus declarations metadata fails closed, and descriptor-backed suite context messages can decode scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested textproto/binary values plus binary packed repeated scalar values.",
         remaining: "General context message activation and runtime descriptor-backed context providers are not complete.",
     },
     SupportRow {

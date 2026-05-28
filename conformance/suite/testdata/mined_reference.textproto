@@ -934,6 +934,25 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "context_variable_rejects_declarations"
+    description: "env_config.proto says context_variable and explicit declarations are mutually exclusive environment configuration forms."
+    expr: "x"
+    env {
+      context_variable { type_name: "cel.expr.conformance.proto3.TestAllTypes" }
+      declarations {
+        name: "x"
+        ident { type { primitive: INT64 } }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.context_variable.with_declarations"
+        }
+      }
+    }
+  }
+  tests {
     name: "context_variable_uses_message_type_extension"
     description: "env_config.proto allows message_type_extension descriptors to define context_variable field metadata for checker-only suite cases."
     expr: "score + count"
