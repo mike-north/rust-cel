@@ -50,6 +50,7 @@ const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 pub struct EvalOptions {
     max_comprehension_iterations: Option<usize>,
     max_evaluation_steps: Option<usize>,
+    max_evaluation_cost: Option<u64>,
     cancellation_token: Option<CancellationToken>,
     deadline: Option<Instant>,
 }
@@ -126,6 +127,26 @@ impl EvalOptions {
         self.max_evaluation_steps
     }
 
+    /// Limits the total accumulated evaluation cost for one eval call.
+    ///
+    /// This is the first slice of the runtime cost-accounting milestone:
+    /// every evaluation step contributes a weight to a shared cost counter,
+    /// and evaluation halts when the counter would exceed the configured
+    /// budget. Initial weights are 1 per AST expression evaluation, with
+    /// future calibration via per-operation cost tables once the standard
+    /// overload registry is in place. The counter is independent of
+    /// `with_max_evaluation_steps`, so callers can apply either or both
+    /// limits in the same `EvalOptions`.
+    pub fn with_max_evaluation_cost(mut self, max: u64) -> Self {
+        self.max_evaluation_cost = Some(max);
+        self
+    }
+
+    /// Returns the configured total evaluation-cost limit.
+    pub fn max_evaluation_cost(&self) -> Option<u64> {
+        self.max_evaluation_cost
+    }
+
     /// Attaches a cancellation token checked during evaluation.
     pub fn with_cancellation_token(mut self, token: CancellationToken) -> Self {
         self.cancellation_token = Some(token);
@@ -157,6 +178,7 @@ struct EvalRuntime {
     interruption_checks_enabled: bool,
     comprehension_iterations: Cell<usize>,
     evaluation_steps: Cell<usize>,
+    evaluation_cost: Cell<u64>,
 }
 
 impl EvalRuntime {
@@ -168,6 +190,7 @@ impl EvalRuntime {
             interruption_checks_enabled,
             comprehension_iterations: Cell::new(0),
             evaluation_steps: Cell::new(0),
+            evaluation_cost: Cell::new(0),
         }
     }
 
@@ -188,6 +211,28 @@ impl EvalRuntime {
             }
         }
         self.evaluation_steps.set(next);
+        // Initial cost calibration: every evaluation step has weight 1. Once
+        // the standard overload registry is in place, per-operation weights
+        // can replace this uniform default without changing the public
+        // EvalOptions surface.
+        self.charge_evaluation_cost(1)?;
+        Ok(())
+    }
+
+    fn charge_evaluation_cost(&self, weight: u64) -> Result<()> {
+        let next = self
+            .evaluation_cost
+            .get()
+            .checked_add(weight)
+            .ok_or_else(|| ErrorSet::eval("evaluation cost counter overflowed"))?;
+        if let Some(max) = self.options.max_evaluation_cost {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "evaluation cost limit exceeded: attempted cost {next} with max {max}"
+                )));
+            }
+        }
+        self.evaluation_cost.set(next);
         Ok(())
     }
 

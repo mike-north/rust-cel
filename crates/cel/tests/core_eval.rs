@@ -774,6 +774,40 @@ fn eval_options_bound_executed_expression_steps() {
 }
 
 #[test]
+fn eval_options_bound_evaluation_cost() {
+    let env = Env::default();
+    let program = env.compile("1 + 2 * 3").unwrap();
+
+    // Initial cost calibration: every evaluation step has weight 1, so this
+    // five-node arithmetic expression spends exactly five units of budget.
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_evaluation_cost(5),
+            )
+            .unwrap(),
+        Value::Int(7)
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_cost(4),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected evaluation cost limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("evaluation cost limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
 fn evaluation_step_limit_counts_only_executed_short_circuit_branches() {
     let env = Env::default();
     let program = env
