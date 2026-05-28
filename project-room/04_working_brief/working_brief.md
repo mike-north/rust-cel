@@ -36,10 +36,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   closed fields out of 13, or 61.5%, and marks the suite environment schema
   full-conformance axis open.
 - The `checked_metadata_support_matrix.tsv` denominator now tracks 18
-  checked-AST metadata categories: 11 supported, 7 partial, and 0 missing.
+  checked-AST metadata categories: 12 supported, 6 partial, and 0 missing.
   Remaining checked-metadata work is in the partial categories, especially
   descriptor-provider-backed field types and overload resolution. The generated
-  progress snapshot reports 11 supported categories out of 18, or 61.1%, and marks the checked AST metadata
+  progress snapshot reports 12 supported categories out of 18, or 66.7%, and marks the checked AST metadata
   full-conformance axis open.
 - The generated progress report now separates raw admitted-case counts from
   full-conformance axes: the loaded-corpus regression gate is closed at

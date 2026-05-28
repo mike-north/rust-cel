@@ -48,7 +48,7 @@ snapshot. The current state is:
 | Mined suite-format corpus | 140 / 140 |
 | In-process service corpus gate | 2594 / 2594 |
 | Env config closed fields | 8 / 13 |
-| Checked metadata supported categories | 11 / 18 |
+| Checked metadata supported categories | 12 / 18 |
 | Performance baselines archived | 1 |
 | Broad roadmap milestones closed | 1 / 9 |
 

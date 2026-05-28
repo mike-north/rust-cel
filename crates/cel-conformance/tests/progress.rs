@@ -19,8 +19,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.env_config.metadata_only, 2);
     assert_eq!(progress.env_config.missing, 0);
     assert_eq!(progress.checked_metadata.total, 18);
-    assert_eq!(progress.checked_metadata.supported, 11);
-    assert_eq!(progress.checked_metadata.partial, 7);
+    assert_eq!(progress.checked_metadata.supported, 12);
+    assert_eq!(progress.checked_metadata.partial, 6);
     assert_eq!(progress.checked_metadata.missing, 0);
     assert_eq!(progress.performance_baselines_archived, 1);
     assert_eq!(progress.roadmap_milestones.total, 9);
@@ -43,7 +43,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should quantify fully handled or non-semantic Environment fields"
     );
     assert!(
-        report.contains("checked_metadata_supported_categories\t11\t18\t61.1"),
+        report.contains("checked_metadata_supported_categories\t12\t18\t66.7"),
         "report should quantify checked metadata categories that are fully supported"
     );
     assert!(
@@ -63,7 +63,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should expose remaining suite Environment schema work"
     );
     assert!(
-        report.contains("checked_ast_metadata\t11\t18\t61.1\topen"),
+        report.contains("checked_ast_metadata\t12\t18\t66.7\topen"),
         "report should expose remaining CheckedExpr metadata work"
     );
     assert!(

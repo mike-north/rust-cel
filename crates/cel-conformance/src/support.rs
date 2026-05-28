@@ -183,9 +183,9 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     },
     CheckedMetadataSupportRow {
         category: "type_map_aggregate_literals",
-        status: SupportStatus::Partial,
-        current_support: "List, map, optional aggregate markers, and message literal types are emitted for the native AST subset.",
-        remaining: "Full aggregate typing still depends on descriptor-backed providers and complete checker unification.",
+        status: SupportStatus::Supported,
+        current_support: "List, map, optional aggregate marker, and message literal type_map entries are emitted for the native AST subset, including non-root aggregate literals and optional aggregate entries typed by their present value type.",
+        remaining: "",
     },
     CheckedMetadataSupportRow {
         category: "type_map_selects",
@@ -447,6 +447,18 @@ mod tests {
                 .current_support
                 .contains("declared message base"),
             "descriptor field row should describe checked.proto reference placement"
+        );
+
+        let aggregates = rows
+            .iter()
+            .find(|row| row.category == "type_map_aggregate_literals")
+            .expect("aggregate literal row");
+        assert_eq!(aggregates.status, SupportStatus::Supported);
+        assert!(
+            aggregates
+                .current_support
+                .contains("optional aggregate entries"),
+            "aggregate literal row should include optional aggregate type coverage"
         );
 
         let overloads = rows

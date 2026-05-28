@@ -2451,6 +2451,106 @@ fn message_expr_id(expr: &pb::syntax::Expr, message_name: &str) -> Option<i64> {
     }
 }
 
+fn list_expr_ids(expr: &pb::syntax::Expr) -> Vec<i64> {
+    use pb::syntax::expr::create_struct::entry::Key_kind;
+    use pb::syntax::expr::Expr_kind;
+
+    let Some(kind) = expr.expr_kind.as_ref() else {
+        return Vec::new();
+    };
+    match kind {
+        Expr_kind::ListExpr(list) => {
+            let mut ids = vec![expr.id];
+            ids.extend(list.elements.iter().flat_map(list_expr_ids));
+            ids
+        }
+        Expr_kind::SelectExpr(select) => {
+            select.operand.as_ref().map_or_else(Vec::new, list_expr_ids)
+        }
+        Expr_kind::CallExpr(call) => {
+            let mut ids = call.target.as_ref().map_or_else(Vec::new, list_expr_ids);
+            ids.extend(call.args.iter().flat_map(list_expr_ids));
+            ids
+        }
+        Expr_kind::StructExpr(value) => value
+            .entries
+            .iter()
+            .flat_map(|entry| {
+                let mut ids = match entry.key_kind.as_ref() {
+                    Some(Key_kind::MapKey(key)) => list_expr_ids(key),
+                    Some(Key_kind::FieldKey(_)) | None | Some(_) => Vec::new(),
+                };
+                if let Some(value) = entry.value.as_ref() {
+                    ids.extend(list_expr_ids(value));
+                }
+                ids
+            })
+            .collect(),
+        Expr_kind::ComprehensionExpr(comprehension) => [
+            comprehension.iter_range.as_ref(),
+            comprehension.accu_init.as_ref(),
+            comprehension.loop_condition.as_ref(),
+            comprehension.loop_step.as_ref(),
+            comprehension.result.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(list_expr_ids)
+        .collect(),
+        Expr_kind::ConstExpr(_) | Expr_kind::IdentExpr(_) | _ => Vec::new(),
+    }
+}
+
+fn map_expr_ids(expr: &pb::syntax::Expr) -> Vec<i64> {
+    use pb::syntax::expr::create_struct::entry::Key_kind;
+    use pb::syntax::expr::Expr_kind;
+
+    let Some(kind) = expr.expr_kind.as_ref() else {
+        return Vec::new();
+    };
+    match kind {
+        Expr_kind::StructExpr(value) => {
+            let mut ids = if value.message_name.is_empty() {
+                vec![expr.id]
+            } else {
+                Vec::new()
+            };
+            ids.extend(value.entries.iter().flat_map(|entry| {
+                let mut nested = match entry.key_kind.as_ref() {
+                    Some(Key_kind::MapKey(key)) => map_expr_ids(key),
+                    Some(Key_kind::FieldKey(_)) | None | Some(_) => Vec::new(),
+                };
+                if let Some(value) = entry.value.as_ref() {
+                    nested.extend(map_expr_ids(value));
+                }
+                nested
+            }));
+            ids
+        }
+        Expr_kind::SelectExpr(select) => {
+            select.operand.as_ref().map_or_else(Vec::new, map_expr_ids)
+        }
+        Expr_kind::CallExpr(call) => {
+            let mut ids = call.target.as_ref().map_or_else(Vec::new, map_expr_ids);
+            ids.extend(call.args.iter().flat_map(map_expr_ids));
+            ids
+        }
+        Expr_kind::ListExpr(list) => list.elements.iter().flat_map(map_expr_ids).collect(),
+        Expr_kind::ComprehensionExpr(comprehension) => [
+            comprehension.iter_range.as_ref(),
+            comprehension.accu_init.as_ref(),
+            comprehension.loop_condition.as_ref(),
+            comprehension.loop_step.as_ref(),
+            comprehension.result.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(map_expr_ids)
+        .collect(),
+        Expr_kind::ConstExpr(_) | Expr_kind::IdentExpr(_) | _ => Vec::new(),
+    }
+}
+
 #[test]
 fn conformance_service_evaluates_parse_response_with_bindings() {
     let service = NativeConformanceService::new();
@@ -3853,6 +3953,85 @@ fn conformance_service_checked_expr_includes_native_subset_metadata() {
     assert!(
         !checked_expr.reference_map.contains_key(&7002),
         "literal nodes should not receive resolved references"
+    );
+}
+
+#[test]
+fn conformance_service_checked_expr_types_aggregate_literals() {
+    let checked_expr = checked_expr_with_type_env("[1, 2] + [3]", Vec::new());
+    let root = checked_expr.expr.as_ref().expect("checked root expr");
+    let list_ids = list_expr_ids(root);
+    assert_eq!(
+        list_ids.len(),
+        2,
+        "list-add expression should contain two list literals"
+    );
+    for list_id in list_ids {
+        assert_eq!(
+            checked_expr_type_key_for_id(&checked_expr, list_id),
+            "list<int>",
+            "list literal {list_id} should have element type metadata"
+        );
+    }
+
+    let checked_expr = checked_expr_with_type_env("{'a': 1}['a']", Vec::new());
+    let root = checked_expr.expr.as_ref().expect("checked root expr");
+    let map_id = map_expr_ids(root)
+        .into_iter()
+        .next()
+        .expect("map literal id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, map_id),
+        "map<string,int>"
+    );
+
+    let checked_expr = checked_expr_with_type_env(
+        "[?optional.of(1), 2] == {?\"k\": optional.of(3)}['k']",
+        Vec::new(),
+    );
+    let root = checked_expr.expr.as_ref().expect("checked root expr");
+    let list_id = list_expr_ids(root)
+        .into_iter()
+        .next()
+        .expect("optional list literal id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, list_id),
+        "list<int>"
+    );
+    let map_id = map_expr_ids(root)
+        .into_iter()
+        .next()
+        .expect("optional map literal id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, map_id),
+        "map<string,int>"
+    );
+
+    let service = NativeConformanceService::new();
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "[TestAllTypes{single_int64: 1}][0]".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse issues: {:?}",
+        parse_response.issues
+    );
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    check_request.container = "cel.expr.conformance.proto3".to_owned();
+    let check_response = service.check(check_request);
+    assert!(
+        check_response.issues.as_ref().is_none(),
+        "check issues: {:?}",
+        check_response.issues
+    );
+    let checked_expr = check_response.checked_expr.as_ref().expect("checked expr");
+    let root = checked_expr.expr.as_ref().expect("checked root expr");
+    let message_id = message_expr_id(root, "TestAllTypes").expect("message literal id");
+    assert_eq!(
+        checked_expr_type_key_for_id(checked_expr, message_id),
+        format!("message<{PROTO3_TEST_ALL_TYPES}>")
     );
 }
 

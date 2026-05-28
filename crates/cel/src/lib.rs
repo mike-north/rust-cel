@@ -981,8 +981,18 @@ fn infer_type(
                 };
                 infer_type(key, container, variables, functions, message_fields)
             }));
-            let value_type = infer_homogeneous_type(entries.iter().map(|(_, value)| {
-                infer_type(value, container, variables, functions, message_fields)
+            let value_type = infer_homogeneous_type(entries.iter().map(|(key, value)| {
+                if matches!(key, Expr::OptionalMapEntryKey(_)) {
+                    infer_optional_aggregate_value_type(
+                        value,
+                        container,
+                        variables,
+                        functions,
+                        message_fields,
+                    )
+                } else {
+                    infer_type(value, container, variables, functions, message_fields)
+                }
             }));
             Type::Map(Box::new(key_type), Box::new(value_type))
         }
@@ -1323,8 +1333,16 @@ fn infer_list_type(
 ) -> Type {
     let mut element_types = values
         .iter()
-        .filter(|expr| !matches!(expr, Expr::OptionalListElement(_)))
-        .map(|expr| infer_type(expr, container, variables, functions, message_fields))
+        .map(|expr| match expr {
+            Expr::OptionalListElement(value) => infer_optional_aggregate_value_type(
+                value,
+                container,
+                variables,
+                functions,
+                message_fields,
+            ),
+            expr => infer_type(expr, container, variables, functions, message_fields),
+        })
         .peekable();
     let element_type = if element_types.peek().is_some() {
         infer_homogeneous_type(element_types)
@@ -1332,6 +1350,27 @@ fn infer_list_type(
         Type::TypeParam("_empty_list".to_owned())
     };
     Type::List(Box::new(element_type))
+}
+
+fn infer_optional_aggregate_value_type(
+    value: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Type {
+    // Optional aggregate entries contribute their present value type to the
+    // containing list or map. The optional wrapper controls entry presence; it
+    // is not part of the aggregate's element/value type.
+    optional_parameter(&infer_type(
+        value,
+        container,
+        variables,
+        functions,
+        message_fields,
+    ))
+    .cloned()
+    .unwrap_or(Type::Dyn)
 }
 
 fn infer_declared_call_type(
