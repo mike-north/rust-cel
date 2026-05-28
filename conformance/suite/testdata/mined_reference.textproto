@@ -2204,6 +2204,54 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_decodes_well_known_time_fields"
+    description: "message_type_extension descriptors should decode well-known duration and timestamp fields from binary Any values."
+    expr: "holder.delay == duration('2.000000003s') && holder.at == timestamp(1000000000)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.Temporal" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/temporal.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Temporal"
+            field {
+              name: "delay"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Duration"
+            }
+            field {
+              name: "at"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Timestamp"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.Temporal"
+            value: "\012\004\010\002\020\003\022\006\010\200\224\353\334\003"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_packed_repeated_fields"
     description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any context_message values."
     expr: "values == [1, 2, 3] && size(values) == 3"

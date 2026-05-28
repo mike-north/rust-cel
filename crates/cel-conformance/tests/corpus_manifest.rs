@@ -339,6 +339,7 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/message_type_extension_decodes_binary_declared_input",
         "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
+        "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields",
         "mined_reference/suite_semantics/context_message_decodes_packed_repeated_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_packed_repeated_input",
         "mined_reference/suite_semantics/context_message_decodes_fixed_width_packed_repeated_fields",

@@ -17255,6 +17255,13 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed repeated-field presence semantics for empty packed repeated values decoded from suite binary Any message inputs."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed well-known Duration and Timestamp field decoding for suite binary Any message inputs."
+
+[[case]]
 id = "mined_reference/suite_semantics/context_message_decodes_packed_repeated_fields"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

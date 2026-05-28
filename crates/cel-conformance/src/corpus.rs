@@ -930,10 +930,26 @@ fn descriptor_singular_field_cel_type(
         field_descriptor_proto::Type::TYPE_BYTES => Type::Bytes,
         field_descriptor_proto::Type::TYPE_ENUM => Type::Int,
         field_descriptor_proto::Type::TYPE_MESSAGE => {
-            Type::Message(descriptor_field_type_name(field.type_name(), scope_name)?)
+            descriptor_well_known_cel_type(field.type_name()).or_else(|| {
+                Some(Type::Message(descriptor_field_type_name(
+                    field.type_name(),
+                    scope_name,
+                )?))
+            })?
         }
         field_descriptor_proto::Type::TYPE_GROUP => return None,
     })
+}
+
+fn descriptor_well_known_cel_type(type_name: &str) -> Option<Type> {
+    // Descriptor-backed suite cases refer to protobuf well-known types by their
+    // canonical fully-qualified descriptor name. CEL evaluates these as native
+    // well-known values rather than opaque message objects.
+    match type_name.trim_start_matches('.') {
+        "google.protobuf.Duration" => Some(Type::WellKnown("duration".to_owned())),
+        "google.protobuf.Timestamp" => Some(Type::WellKnown("timestamp".to_owned())),
+        _ => None,
+    }
 }
 
 fn descriptor_field_type_name(type_name: &str, scope_name: &str) -> Option<String> {
@@ -2542,6 +2558,12 @@ fn parse_descriptor_backed_wire_field(
             let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
             parse_descriptor_backed_wire_map_entry(entry, key_type, value_type, entry_type, context)
         }
+        Type::WellKnown(name) => {
+            if wire_type != 2 {
+                return None;
+            }
+            descriptor_well_known_wire_value(name, read_length_delimited_field(bytes, index)?)
+        }
         Type::Message(type_name) => {
             if wire_type != 2 {
                 return None;
@@ -2579,6 +2601,22 @@ fn parse_descriptor_backed_wire_field(
             Some(Value::List(vec![value]))
         }
         _ => parse_descriptor_backed_wire_scalar(field_type, proto_type, wire_type, bytes, index),
+    }
+}
+
+fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
+    match name {
+        "duration" => {
+            let (seconds, nanos) = decode_seconds_nanos_message(bytes)?;
+            Some(Value::Duration { seconds, nanos })
+        }
+        "timestamp" => {
+            let (seconds, nanos) = decode_seconds_nanos_message(bytes)?;
+            u32::try_from(nanos)
+                .ok()
+                .map(|nanos| Value::Timestamp { seconds, nanos })
+        }
+        _ => None,
     }
 }
 
