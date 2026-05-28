@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2665
+        2674
     );
 
     for case_id in [
@@ -78,9 +78,13 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/optionals/env_extension_lists_v2_sort_by",
         "mined_reference/optionals/env_extension_lists_v1_rejects_sort_by",
         "mined_reference/optionals/env_extension_encoders_base64_round_trip",
+        "mined_reference/optionals/env_extension_full_name_bindings_bind_add",
+        "mined_reference/optionals/env_extension_full_name_encoders_base64_round_trip",
         "mined_reference/optionals/env_extension_math_greatest",
         "mined_reference/optionals/env_extension_math_v0_greatest",
         "mined_reference/optionals/env_extension_math_v1_bit_and",
+        "mined_reference/optionals/env_extension_full_name_math_v1_ceil",
+        "mined_reference/optionals/env_extension_full_name_math_v0_rejects_ceil",
         "mined_reference/optionals/env_extension_math_v0_rejects_bit_and",
         "mined_reference/optionals/env_extension_math_v1_ceil",
         "mined_reference/optionals/env_extension_math_v0_rejects_ceil",
@@ -121,7 +125,12 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_duplicate_rejects",
         "mined_reference/optionals/env_extension_protos_has_ext",
         "mined_reference/optionals/env_extension_protos_get_ext",
+        "mined_reference/optionals/env_extension_two_var_comprehensions_alias_transform_map_entry",
+        "mined_reference/optionals/env_extension_full_name_comprev2_transform_map_entry",
+        "mined_reference/optionals/env_extension_full_name_protos_has_ext",
         "mined_reference/optionals/env_extension_unknown_rejects",
+        "mined_reference/optionals/env_extension_sets_alias_rejects",
+        "mined_reference/optionals/env_extension_regex_alias_rejects",
         "mined_reference/suite_semantics/env_extension_latest_version_metadata",
         "mined_reference/suite_semantics/env_extension_invalid_version_rejects",
         "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_macro_subset",

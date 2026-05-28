@@ -669,6 +669,31 @@ sections {
     deduced_type { primitive: BYTES }
   }
   tests {
+    name: "env_extension_full_name_bindings_bind_add"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.cel.bindings as the canonical bindings-library name; suite env.extensions should recognize the full name for supported cel.bind cases."
+    expr: "cel.bind(x, 1, x + 1)"
+    env {
+      extensions {
+        name: "cel.lib.ext.cel.bindings"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+  }
+  tests {
+    name: "env_extension_full_name_encoders_base64_round_trip"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.encoders as the canonical encoders-library name; suite env.extensions should recognize the full name for supported base64 cases."
+    expr: "base64.encode(base64.decode('aGVsbG8='))"
+    env {
+      extensions {
+        name: "cel.lib.ext.encoders"
+        version: "latest"
+      }
+    }
+    output { result_value { string_value: "aGVsbG8=" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
     name: "env_extension_math_greatest"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the math extension entry should be recognized for supported math functions."
     expr: "math.greatest(1, 5, 3)"
@@ -706,6 +731,37 @@ sections {
     }
     output { result_value { int64_value: 1 } }
     deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_full_name_math_v1_ceil"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.math as the canonical math-library name; suite env.extensions should canonicalize it before applying version gates for v1 helpers."
+    expr: "math.ceil(2.3) + math.floor(2.7)"
+    env {
+      extensions {
+        name: "cel.lib.ext.math"
+        version: "1"
+      }
+    }
+    output { result_value { double_value: 5.0 } }
+    deduced_type { primitive: DOUBLE }
+  }
+  tests {
+    name: "env_extension_full_name_math_v0_rejects_ceil"
+    description: "cel-go introduced math.ceil in math-library v1, so the canonical cel.lib.ext.math name with version 0 must reject the helper just like math@0."
+    expr: "math.ceil(1.2) + 1.0"
+    env {
+      extensions {
+        name: "cel.lib.ext.math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.ceil\""
+        }
+      }
+    }
   }
   tests {
     name: "env_extension_math_v0_rejects_bit_and"
@@ -1378,6 +1434,89 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_extension_two_var_comprehensions_alias_transform_map_entry"
+    description: "cel-go ExtensionOptionFactory exposes two-var-comprehensions as the alias for cel.lib.ext.comprev2; suite env.extensions should recognize it for supported transformMapEntry cases."
+    expr: "[1, 3].transformMapEntry(i, v, {string(v): i + 1})"
+    env {
+      extensions {
+        name: "two-var-comprehensions"
+        version: "latest"
+      }
+    }
+    output {
+      result_value {
+        map_value {
+          entries {
+            key { string_value: "1" }
+            value { int64_value: 1 }
+          }
+          entries {
+            key { string_value: "3" }
+            value { int64_value: 2 }
+          }
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_full_name_comprev2_transform_map_entry"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.comprev2 as the canonical two-variable comprehensions-library name; suite env.extensions should recognize it for supported transformMapEntry cases."
+    expr: "{'a': 1, 'b': 2}.transformMapEntry(k, v, {v: k})"
+    env {
+      extensions {
+        name: "cel.lib.ext.comprev2"
+        version: "latest"
+      }
+    }
+    output {
+      result_value {
+        map_value {
+          entries {
+            key { int64_value: 1 }
+            value { string_value: "a" }
+          }
+          entries {
+            key { int64_value: 2 }
+            value { string_value: "b" }
+          }
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_full_name_protos_has_ext"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.protos as the canonical protos-library name; suite env.extensions should recognize the full name for supported proto.hasExt cases."
+    expr: "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext) && true"
+    env {
+      extensions {
+        name: "cel.lib.ext.protos"
+        version: "latest"
+      }
+      declarations {
+        name: "msg"
+        ident {
+          type {
+            message_type: "cel.expr.conformance.proto2.TestAllTypes"
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes] {
+              [cel.expr.conformance.proto2.int32_ext]: 42
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "env_extension_unknown_rejects"
     description: "env_config.proto extension metadata must fail closed for unknown extension libraries so cases cannot silently run under the default environment."
     expr: "true"
@@ -1391,6 +1530,42 @@ sections {
       eval_error {
         errors {
           message: "env.extensions:example.experimental@v1"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_sets_alias_rejects"
+    description: "cel-go exposes a sets extension alias, but this Rust port has not promoted the sets library yet; suite env.extensions should fail closed instead of silently accepting unsupported library metadata."
+    expr: "true"
+    env {
+      extensions {
+        name: "sets"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:sets@latest"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_regex_alias_rejects"
+    description: "cel-go exposes a regex extension alias, but this Rust port has not promoted the regex library yet; suite env.extensions should fail closed instead of silently accepting unsupported library metadata."
+    expr: "true"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:regex@latest"
         }
       }
     }

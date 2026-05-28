@@ -1290,10 +1290,13 @@ fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
 
 fn add_suite_extension_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     for extension in &env.extensions {
-        let key = suite_extension_key(&extension.name, &extension.version);
         if is_supported_suite_extension(&extension.name, &extension.version) {
+            let canonical_name = canonical_suite_extension_name(&extension.name)
+                .expect("supported suite extension has canonical name");
+            let key = suite_extension_key(canonical_name, &extension.version);
             type_env.extensions.push(key);
         } else {
+            let key = suite_extension_key(&extension.name, &extension.version);
             type_env.unsupported.push(format!("env.extensions:{key}"));
         }
     }
@@ -1313,19 +1316,27 @@ fn is_supported_suite_extension(name: &str, version: &str) -> bool {
     // libraries are therefore metadata, while unknown extension names still
     // fail closed so future fixtures cannot silently execute under the wrong
     // environment.
-    matches!(
-        name,
-        "bindings"
-            | "block"
-            | "comprehensions"
-            | "encoders"
-            | "lists"
-            | "math"
-            | "network"
-            | "optional"
-            | "protos"
-            | "strings"
-    ) && is_valid_suite_extension_version(version)
+    canonical_suite_extension_name(name).is_some() && is_valid_suite_extension_version(version)
+}
+
+fn canonical_suite_extension_name(name: &str) -> Option<&'static str> {
+    // Accept the CEL-Go ExtensionOptionFactory spelling for promoted libraries
+    // and normalize it to the short internal key. The runner's version
+    // preflight uses these canonical keys, so full names such as
+    // `cel.lib.ext.math@0` must become `math@0` before evaluation.
+    Some(match name {
+        "bindings" | "cel.lib.ext.cel.bindings" => "bindings",
+        "block" => "block",
+        "comprehensions" | "cel.lib.ext.comprev2" | "two-var-comprehensions" => "comprehensions",
+        "encoders" | "cel.lib.ext.encoders" => "encoders",
+        "lists" | "cel.lib.ext.lists" => "lists",
+        "math" | "cel.lib.ext.math" => "math",
+        "network" => "network",
+        "optional" => "optional",
+        "protos" | "cel.lib.ext.protos" => "protos",
+        "strings" | "cel.lib.ext.strings" => "strings",
+        _ => return None,
+    })
 }
 
 fn is_valid_suite_extension_version(version: &str) -> bool {
@@ -7002,6 +7013,29 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_extension_full_name_math_v1"
+    expr: "math.ceil(1.2)"
+    env {
+      extensions {
+        name: "cel.lib.ext.math"
+        version: "1"
+      }
+    }
+    output { result_value { double_value: 2.0 } }
+    deduced_type { primitive: DOUBLE }
+  }
+  tests {
+    name: "env_extension_sets_alias_fails_closed"
+    expr: "true"
+    env {
+      extensions {
+        name: "sets"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -7013,7 +7047,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 56);
+        assert_eq!(file.sections[0].tests.len(), 58);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -7341,6 +7375,32 @@ sections {
         assert!(
             optional_v1_rejected.type_env.unsupported.is_empty(),
             "version-specific helper checks happen in the runner after parsing the expression"
+        );
+
+        let full_name_extension = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_full_name_math_v1")
+            .expect("full-name extension case");
+        assert_eq!(
+            full_name_extension.type_env.extensions,
+            vec!["math@1".to_owned()],
+            "canonical cel-go extension library names should be normalized before runner preflight"
+        );
+        assert!(
+            full_name_extension.type_env.unsupported.is_empty(),
+            "supported cel-go extension library names should not fail closed"
+        );
+
+        let sets_alias = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_sets_alias_fails_closed")
+            .expect("sets extension alias case");
+        assert_eq!(
+            sets_alias.type_env.unsupported,
+            vec!["env.extensions:sets@latest".to_owned()],
+            "cel-go aliases for libraries outside the promoted Rust subset should remain fail-closed"
         );
 
         let default_stdlib = &file.sections[0].tests[20];
