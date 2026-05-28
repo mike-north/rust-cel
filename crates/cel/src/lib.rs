@@ -1485,6 +1485,12 @@ fn infer_receiver_call_type(
             Type::Int
         }
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
+        (
+            Type::String,
+            "charAt" | "lowerAscii" | "upperAscii" | "replace" | "substring" | "trim" | "reverse",
+        ) => Type::String,
+        (Type::String, "indexOf" | "lastIndexOf") => Type::Int,
+        (Type::String, "split") => Type::List(Box::new(Type::String)),
         (Type::String, "format") if args.len() == 1 => Type::String,
         (target, "family") if is_network_ip_type(target) => Type::Int,
         (
@@ -1505,6 +1511,7 @@ fn infer_receiver_call_type(
         (Type::List(element), "unwrapOpt") if args.is_empty() => optional_parameter(element)
             .map(|parameter| Type::List(Box::new(parameter.clone())))
             .unwrap_or(Type::Dyn),
+        (Type::List(_), "join") if args.len() <= 1 => Type::String,
         (target, "hasValue") if args.is_empty() && optional_parameter(target).is_some() => {
             Type::Bool
         }

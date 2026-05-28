@@ -16534,6 +16534,55 @@ features = ["suite_format", "string_ext"]
 reason = "Exercises env_config.proto extension metadata for a supported strings-library suite case."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_char_at"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for a base receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_quote"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v1 metadata for the strings.quote helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_rejects_quote"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when strings.quote is requested under strings@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_format"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v1 metadata for the format receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_rejects_format"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when format is requested under strings@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v3_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v3 metadata for the reverse receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_rejects_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when reverse is requested under strings@1."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_encoders_base64_round_trip"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

@@ -502,6 +502,8 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
         .is_some_and(|version| version < 2)
         || minimum_numeric_suite_extension_version(&case.type_env.extensions, "math")
             .is_some_and(|version| version < 2)
+        || minimum_numeric_suite_extension_version(&case.type_env.extensions, "strings")
+            .is_some_and(|version| version < 3)
 }
 
 // Reference optional-library versions are cumulative. The promoted native
@@ -509,7 +511,7 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
 // need a preflight to keep older extension requests from silently admitting
 // later helper functions. Apply the same rule to the promoted math subset,
 // which cel-go documents as base extrema helpers, v1 scalar/bit helpers, and
-// v2 sqrt.
+// v2 sqrt, and to strings where v1 adds quote/format and v3 adds reverse.
 fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
     if let Some(optional_version) =
         minimum_numeric_suite_extension_version(&type_env.extensions, "optional")
@@ -533,6 +535,19 @@ fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<
                 "math",
                 math_version,
                 math_helper_introduced_version,
+            )?;
+        }
+    }
+
+    if let Some(strings_version) =
+        minimum_numeric_suite_extension_version(&type_env.extensions, "strings")
+    {
+        if strings_version < 3 {
+            validate_suite_extension_function_version(
+                expr,
+                "strings",
+                strings_version,
+                strings_helper_introduced_version,
             )?;
         }
     }
@@ -627,6 +642,19 @@ fn math_v1_helper_static_name(name: &str) -> &'static str {
         "math.bitShiftLeft" => "math.bitShiftLeft",
         "math.bitShiftRight" => "math.bitShiftRight",
         _ => unreachable!("math v1 helper name is matched before conversion"),
+    }
+}
+
+fn strings_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
+    if let Some(function) = qualified_extension_call_name(expr, "strings") {
+        if function == "strings.quote" {
+            return Some(("strings.quote", 1));
+        }
+    }
+    match expr {
+        Expr::ReceiverCall { name, .. } if name == "format" => Some(("format", 1)),
+        Expr::ReceiverCall { name, .. } if name == "reverse" => Some(("reverse", 3)),
+        _ => None,
     }
 }
 
@@ -2142,6 +2170,62 @@ mod tests {
         for (extension, expr, helper) in [
             ("math@0", "math.bitAnd(3, 5)", "math.bitAnd"),
             ("math@1", "math.sqrt(25)", "math.sqrt"),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
+                "env.extensions:{extension} does not include {helper:?}"
+            )])));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_applies_strings_extension_versions() {
+        for (extension, expr) in [
+            ("strings@0", "'suite'.charAt(1)"),
+            ("strings@1", "strings.quote('suite')"),
+            ("strings@1", "'suite %d'.format([1])"),
+            ("strings@3", "'taco'.reverse()"),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+                value: match expr {
+                    "'suite'.charAt(1)" => ConformanceValue::String("u".to_owned()),
+                    "strings.quote('suite')" => ConformanceValue::String("\"suite\"".to_owned()),
+                    "'suite %d'.format([1])" => ConformanceValue::String("suite 1".to_owned()),
+                    "'taco'.reverse()" => ConformanceValue::String("ocat".to_owned()),
+                    _ => unreachable!("test expressions are matched above"),
+                },
+                deduced_type: "string".to_owned(),
+            })));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_strings_helpers_above_requested_extension_version() {
+        for (extension, expr, helper) in [
+            ("strings@0", "strings.quote('suite')", "strings.quote"),
+            ("strings@0", "'suite %d'.format([1])", "format"),
+            ("strings@1", "'taco'.reverse()", "reverse"),
         ] {
             let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
                 "env.extensions:{extension} does not include {helper:?}"

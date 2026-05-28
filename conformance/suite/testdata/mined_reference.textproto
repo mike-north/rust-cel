@@ -150,6 +150,112 @@ sections {
     deduced_type { primitive: STRING }
   }
   tests {
+    name: "env_extension_strings_v0_char_at"
+    description: "cel-go documents charAt as a strings-library v0 helper, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'suite'.charAt(1)"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "u" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v1_quote"
+    description: "cel-go introduced strings.quote in strings-library v1, so env_config.proto strings@1 should admit the helper."
+    expr: "strings.quote('suite')"
+    env {
+      extensions {
+        name: "strings"
+        version: "1"
+      }
+    }
+    output { result_value { string_value: "\"suite\"" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_rejects_quote"
+    description: "cel-go introduced strings.quote in strings-library v1, so env_config.proto strings@0 must reject the helper instead of running the latest strings subset."
+    expr: "strings.quote('suite')"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:strings@0 does not include \"strings.quote\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_strings_v1_format"
+    description: "cel-go introduced string format in strings-library v1, so env_config.proto strings@1 should admit the receiver function."
+    expr: "'suite %d'.format([1])"
+    env {
+      extensions {
+        name: "strings"
+        version: "1"
+      }
+    }
+    output { result_value { string_value: "suite 1" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_rejects_format"
+    description: "cel-go introduced string format in strings-library v1, so env_config.proto strings@0 must reject the receiver function instead of running the latest strings subset."
+    expr: "'suite %d'.format([1])"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:strings@0 does not include \"format\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_strings_v3_reverse"
+    description: "cel-go introduced reverse in strings-library v3, so env_config.proto strings@3 should admit the receiver function."
+    expr: "'taco'.reverse()"
+    env {
+      extensions {
+        name: "strings"
+        version: "3"
+      }
+    }
+    output { result_value { string_value: "ocat" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v1_rejects_reverse"
+    description: "cel-go introduced reverse in strings-library v3, so env_config.proto strings@1 must reject the helper instead of running the latest strings subset."
+    expr: "'taco'.reverse()"
+    env {
+      extensions {
+        name: "strings"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:strings@1 does not include \"reverse\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_encoders_base64_round_trip"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the encoders extension entry should be recognized for supported base64 cases."
     expr: "base64.decode(base64.encode(b'suite'))"
