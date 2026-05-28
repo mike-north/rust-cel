@@ -17829,6 +17829,27 @@ features = ["suite_format", "checker", "comparisons"]
 reason = "Exercises checker-owned standard membership overload validation by rejecting a non-collection haystack before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_scalar_target"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned standard index overload validation by rejecting a scalar target before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_string_index_on_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned standard list index overload validation by rejecting a non-integer index before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_index_map_key_mismatch"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard map index overload validation by rejecting an index whose type does not match the map key before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

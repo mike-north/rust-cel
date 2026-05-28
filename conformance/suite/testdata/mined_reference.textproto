@@ -2981,6 +2981,42 @@ sections {
     }
   }
   tests {
+    name: "standard_index_rejects_static_scalar_target"
+    description: "CEL standard index operator requires a list, map, or container target; the checker should reject statically incompatible scalar targets at check time."
+    expr: "1[0]"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_[_]' applied to '(int, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_index_rejects_static_string_index_on_list"
+    description: "CEL standard index operator on lists accepts only int or uint indices; the checker should reject statically incompatible string indices at check time."
+    expr: "[1, 2, 3]['x']"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_[_]' applied to '(list<int>, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_index_rejects_static_index_map_key_mismatch"
+    description: "CEL standard index operator on maps requires the index type to match the map key type; the checker should reject statically incompatible bool indices against string-keyed maps at check time."
+    expr: "{'a': 1}[true]"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_[_]' applied to '(map<string,int>, bool)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

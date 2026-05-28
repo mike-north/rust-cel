@@ -2681,13 +2681,20 @@ fn validate_declared_function_calls(
             functions,
             message_fields,
         ),
-        Expr::Index { target, index } => validate_declared_function_exprs(
-            [target.as_ref(), index.as_ref()],
-            container,
-            variables,
-            functions,
-            message_fields,
-        ),
+        Expr::Index { target, index } => {
+            validate_declared_function_exprs(
+                [target.as_ref(), index.as_ref()],
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            let actual_types = [
+                infer_type(target, container, variables, functions, message_fields),
+                infer_type(index, container, variables, functions, message_fields),
+            ];
+            validate_function_overload("_[_]", &actual_types, functions, false)
+        }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
             validate_declared_function_calls(
                 target,
@@ -2888,6 +2895,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_index_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2981,6 +2993,39 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_index_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    if name != "_[_]" {
+        return None;
+    }
+    let [target, index] = actual_types else {
+        return Some(false);
+    };
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+    let target = wrapper_inner_type(target).unwrap_or(target);
+    let accepts = match target {
+        Type::List(_) => {
+            let index = wrapper_inner_type(index).unwrap_or(index);
+            // Cel-go accepts int and uint indices into lists.
+            matches!(index, Type::Int | Type::Uint)
+        }
+        Type::Map(key, _) => {
+            let key = wrapper_inner_type(key).unwrap_or(key);
+            let index = wrapper_inner_type(index).unwrap_or(index);
+            accepts_gradual_static_type(key)
+                || index == key
+                || (numeric_domain(index).is_some() && numeric_domain(key).is_some())
+        }
+        // Abstract types (optionals etc.), well-known types (Struct/Value/
+        // ListValue), and message types carry their own indexing semantics
+        // handled by the runtime; defer rather than reject.
+        Type::Abstract { .. } | Type::WellKnown(_) | Type::Message(_) => true,
+        _ => false,
+    };
+    Some(accepts)
 }
 
 fn standard_membership_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {

@@ -2071,6 +2071,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "true in true",
             "found no matching overload for '@in' applied to '(bool, bool)'",
         ),
+        (
+            "1[0]",
+            "found no matching overload for '_[_]' applied to '(int, int)'",
+        ),
+        (
+            "[1, 2, 3]['x']",
+            "found no matching overload for '_[_]' applied to '(list<int>, string)'",
+        ),
+        (
+            "{'a': 1}[true]",
+            "found no matching overload for '_[_]' applied to '(map<string,int>, bool)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(
