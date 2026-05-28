@@ -1508,6 +1508,78 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_unpacked_repeated_fields"
+    description: "message_type_extension descriptors should decode unpacked repeated varint scalar fields in binary Any context_message values."
+    expr: "values == [1, 2, 3] && values[1] == 2"
+    env {
+      context_variable { type_name: "example.Unpacked" }
+      message_type_extension {
+        file {
+          name: "example/unpacked.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Unpacked"
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.Unpacked"
+        value: "\010\001\010\002\010\003"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_unpacked_repeated_input"
+    description: "message_type_extension descriptors should decode unpacked repeated varint scalar fields in binary Any values for declared message variables."
+    expr: "msg.values == [4, 5, 6] && msg.values[0] == 4"
+    env {
+      declarations {
+        name: "msg"
+        ident { type { message_type: "example.Unpacked" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/unpacked.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Unpacked"
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.Unpacked"
+            value: "\010\004\010\005\010\006"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_fixed_width_packed_repeated_fields"
     description: "message_type_extension descriptors should decode fixed-width packed repeated scalar fields in binary Any context_message values."
     expr: "values == [1u, 2u, 3u] && values[1] == 2u"

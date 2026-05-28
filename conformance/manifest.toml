@@ -16975,6 +16975,20 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed packed repeated varint scalar decoding for env.declarations message input values using message_type_extension descriptors."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_unpacked_repeated_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unpacked repeated varint scalar decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_unpacked_repeated_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unpacked repeated varint scalar decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
 id = "mined_reference/suite_semantics/context_message_decodes_fixed_width_packed_repeated_fields"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
