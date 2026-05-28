@@ -5654,6 +5654,7 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
         "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
         "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields",
+        "mined_reference/suite_semantics/context_message_decodes_textproto_well_known_time_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_well_known_json_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_wrapper_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_any_fields",
@@ -5714,5 +5715,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2615);
+    assert_eq!(passed, 2616);
 }

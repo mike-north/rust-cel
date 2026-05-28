@@ -2666,9 +2666,43 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
 
 fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
     match name {
+        "duration" => descriptor_seconds_nanos_text_value(name, body),
+        "timestamp" => descriptor_seconds_nanos_text_value(name, body),
         "field_mask" => descriptor_field_mask_text_value(body),
         "empty" => descriptor_empty_text_value(body),
         _ => None,
+    }
+}
+
+fn descriptor_seconds_nanos_text_value(name: &str, body: &str) -> Option<Value> {
+    // Duration and Timestamp textproto values share the same seconds/nanos
+    // field layout. Decode only those canonical fields so unexpected WKT text
+    // shapes fail closed instead of being treated as empty defaults.
+    let mut parser = DescriptorFreeObjectParser::new("", body, EnumValueMode::LegacyInt);
+    let mut seconds = 0i64;
+    let mut nanos = 0i32;
+
+    loop {
+        parser.skip_separators();
+        if parser.is_eof() {
+            return match name {
+                "duration" => Some(Value::Duration { seconds, nanos }),
+                "timestamp" => u32::try_from(nanos)
+                    .ok()
+                    .map(|nanos| Value::Timestamp { seconds, nanos }),
+                _ => None,
+            };
+        }
+        let field = parser.parse_field_name()?;
+        parser.skip_separators();
+        parser.consume(':')?;
+        parser.skip_separators();
+        let value = parser.parse_scalar_value()?;
+        match (field.as_str(), value) {
+            ("seconds", Value::Int(value)) => seconds = value,
+            ("nanos", Value::Int(value)) => nanos = i32::try_from(value).ok()?,
+            _ => return None,
+        }
     }
 }
 
