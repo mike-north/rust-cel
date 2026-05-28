@@ -5660,6 +5660,7 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
         "mined_reference/suite_semantics/message_type_extension_decodes_wrapper_fields",
         "mined_reference/suite_semantics/context_message_decodes_textproto_wrapper_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_any_fields",
+        "mined_reference/suite_semantics/context_message_decodes_textproto_any_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_field_mask_and_empty_fields",
         "mined_reference/suite_semantics/context_message_decodes_textproto_field_mask_and_empty_fields",
     ] {
@@ -5717,5 +5718,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2618);
+    assert_eq!(passed, 2619);
 }

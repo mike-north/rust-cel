@@ -2668,6 +2668,8 @@ fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
     match name {
         "duration" => descriptor_seconds_nanos_text_value(name, body),
         "timestamp" => descriptor_seconds_nanos_text_value(name, body),
+        "any" => parse_well_known_text::<PbAny>(body)
+            .and_then(|value| value_from_google_protobuf_any(&value)),
         "field_mask" => descriptor_field_mask_text_value(body),
         "empty" => descriptor_empty_text_value(body),
         "struct" => parse_well_known_text::<PbStruct>(body)
