@@ -6793,6 +6793,34 @@ fn conformance_service_rejects_inbound_id_only_parsed_expr() {
 }
 
 #[test]
+fn conformance_service_applies_configured_eval_options_max_cost() {
+    let service = NativeConformanceService::new()
+        .with_eval_options(cel::EvalOptions::new().with_max_evaluation_cost(2));
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "1 + 2 * 3".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    let check_response = service.check(check_request);
+    assert!(check_response.issues.as_ref().is_none());
+
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+    let eval_response = service.eval(eval_request);
+
+    let result = eval_response.result.as_ref().expect("eval result");
+    let error = result.error().errors.first().expect("eval cost error");
+    assert!(
+        error.message.contains("evaluation cost limit"),
+        "expected cost-limit diagnostic, got {}",
+        error.message
+    );
+}
+
+#[test]
 fn conformance_service_runs_full_loaded_corpus() {
     let root = workspace_root();
     let corpus = load_corpus(&root).expect("corpus loads");

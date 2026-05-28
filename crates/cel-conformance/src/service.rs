@@ -52,6 +52,7 @@ const PROTO3_NESTED_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto3.NestedTe
 pub struct NativeConformanceService {
     next_expr_id: AtomicI64,
     expressions: Mutex<HashMap<i64, CachedExpression>>,
+    eval_options: cel::EvalOptions,
 }
 
 #[derive(Debug, Clone)]
@@ -82,7 +83,24 @@ impl NativeConformanceService {
         Self {
             next_expr_id: AtomicI64::new(1),
             expressions: Mutex::new(HashMap::new()),
+            eval_options: cel::EvalOptions::default(),
         }
+    }
+
+    /// Returns a new service that applies `options` to every Eval request.
+    ///
+    /// This is the service-level entry point for the runtime cost-accounting
+    /// milestone: callers can install max-cost, max-step, max-iteration,
+    /// cancellation, and deadline budgets that span the entire admitted
+    /// corpus without changing the EvalRequest protobuf surface.
+    pub fn with_eval_options(mut self, options: cel::EvalOptions) -> Self {
+        self.eval_options = options;
+        self
+    }
+
+    /// Returns a reference to the configured default eval options.
+    pub fn eval_options(&self) -> &cel::EvalOptions {
+        &self.eval_options
     }
 
     /// Handles a conformance `Parse` request using the native Rust parser.
@@ -318,7 +336,9 @@ impl NativeConformanceService {
             Ok(activation) => activation,
             Err(message) => return eval_issue(UNIMPLEMENTED, message),
         };
-        let result = match expr_value_from_eval_result(program.eval_result(&activation)) {
+        let result = match expr_value_from_eval_result(
+            program.eval_result_with_options(&activation, self.eval_options.clone()),
+        ) {
             Ok(result) => result,
             Err(message) => return eval_issue(UNIMPLEMENTED, message),
         };

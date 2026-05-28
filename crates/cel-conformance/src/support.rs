@@ -569,7 +569,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "cost_cancellation_deadline_limits",
         status: SupportStatus::Partial,
         completion_signal: "Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths.",
-        next_measurement: "Add explicit cost accounting and service-level runtime-limit wiring.",
+        next_measurement: "Calibrate per-operation cost weights from a typed overload registry and broaden corpus-side cost coverage beyond the initial uniform weighting.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
@@ -1000,8 +1000,8 @@ mod tests {
         assert!(
             runtime_limits
                 .next_measurement
-                .contains("cost accounting"),
-            "runtime limits slice should keep cost accounting visible after cancellation/deadline support"
+                .contains("per-operation cost weights"),
+            "runtime limits slice should reflect remaining weighted cost-calibration work"
         );
 
         let residuals = rows
