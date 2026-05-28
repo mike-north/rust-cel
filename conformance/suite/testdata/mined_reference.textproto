@@ -163,6 +163,118 @@ sections {
     deduced_type { primitive: STRING }
   }
   tests {
+    name: "env_extension_strings_v0_index_of"
+    description: "CEL-Go and CEL-C++ keep indexOf in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'tacocat'.indexOf('c')"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_strings_v0_last_index_of"
+    description: "CEL-Go and CEL-C++ keep lastIndexOf in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'tacocat'.lastIndexOf('c')"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 4 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_strings_v0_lower_ascii"
+    description: "CEL-Go and CEL-C++ keep lowerAscii in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'UPPER lower'.lowerAscii()"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "upper lower" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_replace"
+    description: "CEL-Go and CEL-C++ keep replace in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'hello hello'.replace('he', 'we', 1)"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "wello hello" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_split"
+    description: "CEL-Go and CEL-C++ keep split in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'a|b|c'.split('|')"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { string_value: "a" }
+          values { string_value: "b" }
+          values { string_value: "c" }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: STRING } } }
+  }
+  tests {
+    name: "env_extension_strings_v0_substring"
+    description: "CEL-Go and CEL-C++ keep substring in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'tacocat'.substring(0, 4)"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "taco" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_trim"
+    description: "CEL-Go and CEL-C++ keep trim in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'  hello world  '.trim()"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "hello world" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v0_upper_ascii"
+    description: "CEL-Go and CEL-C++ keep upperAscii in strings-library v0, so env_config.proto strings@0 should admit the receiver function."
+    expr: "'aBc'.upperAscii()"
+    env {
+      extensions {
+        name: "strings"
+        version: "0"
+      }
+    }
+    output { result_value { string_value: "ABC" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
     name: "env_extension_strings_v1_quote"
     description: "cel-go introduced strings.quote in strings-library v1, so env_config.proto strings@1 should admit the helper."
     expr: "strings.quote('suite')"

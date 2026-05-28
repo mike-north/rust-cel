@@ -16541,6 +16541,62 @@ features = ["suite_format", "string_ext"]
 reason = "Exercises env_config.proto strings-library v0 metadata for a base receiver helper."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_index_of"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the indexOf receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_last_index_of"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the lastIndexOf receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_lower_ascii"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the lowerAscii receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_replace"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the replace receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_split"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the split receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_substring"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the substring receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_trim"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the trim receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_upper_ascii"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the upperAscii receiver helper."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_strings_v1_quote"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

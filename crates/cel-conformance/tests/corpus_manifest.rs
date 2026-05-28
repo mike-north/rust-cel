@@ -85,6 +85,14 @@ fn suite_format_cases_are_manifest_audited() {
     );
     for case_id in [
         "mined_reference/optionals/env_extension_strings_v0_char_at",
+        "mined_reference/optionals/env_extension_strings_v0_index_of",
+        "mined_reference/optionals/env_extension_strings_v0_last_index_of",
+        "mined_reference/optionals/env_extension_strings_v0_lower_ascii",
+        "mined_reference/optionals/env_extension_strings_v0_replace",
+        "mined_reference/optionals/env_extension_strings_v0_split",
+        "mined_reference/optionals/env_extension_strings_v0_substring",
+        "mined_reference/optionals/env_extension_strings_v0_trim",
+        "mined_reference/optionals/env_extension_strings_v0_upper_ascii",
         "mined_reference/optionals/env_extension_strings_v1_quote",
         "mined_reference/optionals/env_extension_strings_v0_rejects_quote",
         "mined_reference/optionals/env_extension_strings_v1_format",
