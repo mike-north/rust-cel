@@ -23,6 +23,7 @@ const UNIMPLEMENTED: i32 = 12;
 const ANY_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Any";
 const DURATION_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Duration";
 const TIMESTAMP_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Timestamp";
+const EMPTY_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Empty";
 const PROTOBUF_ANY: &str = "google.protobuf.Any";
 const TYPE_URL_PREFIX: &str = "type.googleapis.com/";
 const PROTO2_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto2.TestAllTypes";
@@ -3072,6 +3073,12 @@ fn value_from_any(value: &Any) -> Result<Value, String> {
                 })?,
             })
         }
+        EMPTY_TYPE_URL => Empty::parse_from_bytes(&value.value)
+            .map(|_| Value::Object {
+                type_name: "google.protobuf.Empty".to_owned(),
+                fields: Vec::new(),
+            })
+            .map_err(|error| format!("invalid Empty Any payload: {error}")),
         type_url if is_conformance_test_all_types_type_url(type_url) => {
             let type_name = type_url
                 .strip_prefix(TYPE_URL_PREFIX)
@@ -3157,6 +3164,11 @@ fn value_to_proto(value: &Value) -> Result<pb::value::Value, String> {
             pb_value.set_object_value(conformance_test_all_types_nested_message_any(
                 type_name, fields,
             )?);
+        }
+        Value::Object { type_name, fields }
+            if type_name == "google.protobuf.Empty" && fields.is_empty() =>
+        {
+            pb_value.set_object_value(any_from_message(EMPTY_TYPE_URL, &Empty::new())?);
         }
         Value::Object { .. } | Value::Ip(_) | Value::Cidr(_) | Value::Optional(_) => {
             return Err(format!(

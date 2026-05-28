@@ -962,6 +962,8 @@ fn descriptor_well_known_cel_type(type_name: &str) -> Option<Type> {
         "google.protobuf.Duration" => Some(Type::WellKnown("duration".to_owned())),
         "google.protobuf.Timestamp" => Some(Type::WellKnown("timestamp".to_owned())),
         "google.protobuf.Any" => Some(Type::WellKnown("any".to_owned())),
+        "google.protobuf.FieldMask" => Some(Type::WellKnown("field_mask".to_owned())),
+        "google.protobuf.Empty" => Some(Type::WellKnown("empty".to_owned())),
         "google.protobuf.Struct" => Some(Type::WellKnown("struct".to_owned())),
         "google.protobuf.ListValue" => Some(Type::WellKnown("list_value".to_owned())),
         "google.protobuf.Value" => Some(Type::WellKnown("value".to_owned())),
@@ -2644,6 +2646,8 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
         "any" => PbAny::parse_from_bytes(bytes)
             .ok()
             .and_then(|value| value_from_google_protobuf_any(&value)),
+        "field_mask" => descriptor_field_mask_wire_value(bytes),
+        "empty" => descriptor_empty_wire_value(bytes),
         // Descriptor-backed JSON well-known fields carry nested protobuf
         // messages on the wire, but CEL exposes them as native dyn/map/list
         // values just like top-level Any-packed JSON well-known messages.
@@ -2658,6 +2662,42 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
             .and_then(|value| value_from_well_known_json_value(&value)),
         _ => None,
     }
+}
+
+fn descriptor_field_mask_wire_value(bytes: &[u8]) -> Option<Value> {
+    // CEL exposes FieldMask through its JSON string representation in the
+    // existing WKT fixtures, so descriptor-backed fields use the same adapter.
+    let mut index = 0usize;
+    let mut paths = Vec::new();
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field_number = key >> 3;
+        let wire_type = key & 0x07;
+        match field_number {
+            1 if wire_type == 2 => {
+                paths.push(
+                    String::from_utf8(read_length_delimited_field(bytes, &mut index)?.to_vec())
+                        .ok()?,
+                );
+            }
+            _ => skip_wire_field(bytes, &mut index, wire_type)?,
+        }
+    }
+    Some(Value::String(paths.join(",")))
+}
+
+fn descriptor_empty_wire_value(bytes: &[u8]) -> Option<Value> {
+    // Empty has no declared fields; preserve presence at the containing object
+    // field by returning an object value even when the payload is empty.
+    let mut index = 0usize;
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        skip_wire_field(bytes, &mut index, key & 0x07)?;
+    }
+    Some(Value::Object {
+        type_name: "google.protobuf.Empty".to_owned(),
+        fields: Vec::new(),
+    })
 }
 
 fn descriptor_wrapper_wire_value(inner: &Type, bytes: &[u8]) -> Option<Value> {

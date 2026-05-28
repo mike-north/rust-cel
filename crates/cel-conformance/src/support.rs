@@ -120,7 +120,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields, and descriptor-backed enum constant resolution.",
+        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields, google.protobuf.FieldMask fields, google.protobuf.Empty fields, and descriptor-backed enum constant resolution.",
         remaining: "Full runtime descriptor provider, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
     },
     SupportRow {

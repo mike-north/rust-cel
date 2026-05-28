@@ -12,6 +12,7 @@ use cel_conformance::NativeConformanceService;
 use cel_conformance::{load_corpus, workspace_root, SimpleTestCase};
 use protobuf::well_known_types::any::Any;
 use protobuf::well_known_types::duration::Duration;
+use protobuf::well_known_types::empty::Empty;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, NullValue, Struct as PbStruct,
     Value as PbJsonValue,
@@ -21,6 +22,7 @@ use protobuf::Message;
 
 const DURATION_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Duration";
 const TIMESTAMP_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Timestamp";
+const EMPTY_TYPE_URL: &str = "type.googleapis.com/google.protobuf.Empty";
 const PROTOBUF_ANY: &str = "google.protobuf.Any";
 const TYPE_URL_PREFIX: &str = "type.googleapis.com/";
 const PROTO2_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto2.TestAllTypes";
@@ -104,6 +106,11 @@ fn value_to_proto(value: &cel::Value) -> pb::value::Value {
                 type_name, fields,
             ));
         }
+        cel::Value::Object { type_name, fields }
+            if type_name == "google.protobuf.Empty" && fields.is_empty() =>
+        {
+            pb_value.set_object_value(empty_any());
+        }
         cel::Value::Object { fields, .. } => {
             // Suite-format message_type_extension descriptors are lowered into
             // CheckRequest declarations because the conformance service proto
@@ -142,6 +149,10 @@ fn timestamp_any(seconds: i64, nanos: i32) -> Any {
     timestamp.seconds = seconds;
     timestamp.nanos = nanos;
     any_from_message(TIMESTAMP_TYPE_URL, &timestamp)
+}
+
+fn empty_any() -> Any {
+    any_from_message(EMPTY_TYPE_URL, &Empty::new())
 }
 
 fn any_from_message<M>(type_url: &str, message: &M) -> Any
@@ -5646,6 +5657,7 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
         "mined_reference/suite_semantics/message_type_extension_decodes_well_known_json_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_wrapper_fields",
         "mined_reference/suite_semantics/message_type_extension_decodes_any_fields",
+        "mined_reference/suite_semantics/message_type_extension_decodes_field_mask_and_empty_fields",
     ] {
         let case = corpus
             .test_files
@@ -5701,5 +5713,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2613);
+    assert_eq!(passed, 2614);
 }
