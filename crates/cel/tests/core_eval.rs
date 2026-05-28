@@ -407,6 +407,75 @@ fn attribute_pattern_unknowns_do_not_poison_sibling_indexes() {
 }
 
 #[test]
+fn attribute_pattern_unknowns_support_qualified_variable_roots() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![
+                    (
+                        Value::String("email".to_owned()),
+                        Value::String("alice@example.com".to_owned()),
+                    ),
+                    (
+                        Value::String("phone".to_owned()),
+                        Value::String("+15551234567".to_owned()),
+                    ),
+                ]),
+            )]),
+        )]),
+    );
+
+    // CEL reference APIs accept dotted attribute roots for qualified variables,
+    // then treat later selects/indexes as qualifiers on that root.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request.auth.claims").qual_string("email"),
+        UnknownSet::new(vec![11]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![11]))
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.phone")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::String("+15551234567".to_owned()))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![(
+                    Value::String("email".to_owned()),
+                    Value::String("alice@example.com".to_owned()),
+                )]),
+            )]),
+        )]),
+    );
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request.auth.claims.email"),
+        UnknownSet::new(vec![12]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![12]))
+    );
+}
+
+#[test]
 fn logical_operators_follow_cel_unknown_precedence_rules() {
     let env = Env::default();
     let mut activation = Activation::new();

@@ -275,12 +275,39 @@ impl Activation {
         qualifiers: &[AttributeQualifier],
     ) -> Option<UnknownSet> {
         let mut unknown = None;
-        for (pattern, next) in &self.unknown_attributes {
-            if pattern.overlaps_attribute(root, qualifiers) {
-                merge_optional_unknown(&mut unknown, next.clone());
-            }
+        self.merge_unknown_for_attribute_candidate(root, qualifiers, &mut unknown);
+
+        // Reference CEL APIs allow dotted roots for qualified variables, such
+        // as `request.auth.claims`, with any later selects or indexes modeled
+        // as qualifiers. Build those string-select prefixes from the evaluated
+        // path without crossing an index or non-string qualifier.
+        let mut qualified_root = root.to_owned();
+        for (index, qualifier) in qualifiers.iter().enumerate() {
+            let AttributeQualifier::String(field) = qualifier else {
+                break;
+            };
+            qualified_root.push('.');
+            qualified_root.push_str(field);
+            self.merge_unknown_for_attribute_candidate(
+                &qualified_root,
+                &qualifiers[index + 1..],
+                &mut unknown,
+            );
         }
         unknown
+    }
+
+    fn merge_unknown_for_attribute_candidate(
+        &self,
+        root: &str,
+        qualifiers: &[AttributeQualifier],
+        unknown: &mut Option<UnknownSet>,
+    ) {
+        for (pattern, next) in &self.unknown_attributes {
+            if pattern.overlaps_attribute(root, qualifiers) {
+                merge_optional_unknown(unknown, next.clone());
+            }
+        }
     }
 }
 

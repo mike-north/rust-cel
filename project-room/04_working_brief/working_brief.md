@@ -52,9 +52,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   harness for Parse/Check/Eval protobuf requests and the first public
   comprehension-iteration runtime limit. The partial-eval milestone has also
   narrowed with public `Activation` attribute-pattern unknown support for root
-  identifiers, select and `has()` presence paths, constant index qualifiers,
-  wildcard qualifiers, merged unknown IDs, sibling non-overlap, and
-  comprehension-local shadowing. The open milestone rows cover
+  identifiers, qualified dotted roots, select and `has()` presence paths,
+  constant index qualifiers, wildcard qualifiers, merged unknown IDs, sibling
+  non-overlap, and comprehension-local shadowing. The open milestone rows cover
   suite environment schema, checked AST metadata, descriptor-backed protobuf
   provider work, typed overload dispatch, upstream-driver service compatibility,
   performance threshold enforcement, runtime resource controls, and
