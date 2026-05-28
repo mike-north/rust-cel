@@ -245,6 +245,8 @@ pub struct TypeEnv {
 /// Descriptor-backed protobuf field metadata for suite-format fixtures.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DescriptorField {
+    /// Field number used for protobuf wire-format encoding and decoding.
+    pub number: i32,
     /// Field name as exposed through CEL selection.
     pub name: String,
     /// CEL type derived from the protobuf field descriptor.
@@ -802,6 +804,7 @@ fn descriptor_message_fields_by_number(
             Some((
                 field.number?,
                 DescriptorField {
+                    number: field.number?,
                     name: field.name().to_owned(),
                     ty: descriptor_field_cel_type(field, full_name, map_entry_types)?,
                     proto_type,
@@ -2664,12 +2667,15 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
     }
 }
 
-fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
+fn descriptor_well_known_text_value(
+    name: &str,
+    body: &str,
+    context: &DescriptorTextContext<'_>,
+) -> Option<Value> {
     match name {
         "duration" => descriptor_seconds_nanos_text_value(name, body),
         "timestamp" => descriptor_seconds_nanos_text_value(name, body),
-        "any" => parse_well_known_text::<PbAny>(body)
-            .and_then(|value| value_from_google_protobuf_any(&value)),
+        "any" => descriptor_any_text_value(body, context),
         "field_mask" => descriptor_field_mask_text_value(body),
         "empty" => descriptor_empty_text_value(body),
         "struct" => parse_well_known_text::<PbStruct>(body)
@@ -2680,6 +2686,48 @@ fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
             .and_then(|value| value_from_well_known_json_value(&value)),
         _ => None,
     }
+}
+
+fn descriptor_any_text_value(body: &str, context: &DescriptorTextContext<'_>) -> Option<Value> {
+    parse_well_known_text::<PbAny>(body)
+        .and_then(|value| value_from_google_protobuf_any(&value))
+        .or_else(|| descriptor_any_extension_text_value(body, context))
+}
+
+fn descriptor_any_extension_text_value(
+    body: &str,
+    context: &DescriptorTextContext<'_>,
+) -> Option<Value> {
+    // Text-format Any commonly uses a bracketed type URL field whose body is
+    // the embedded message in textproto form. The conformance runner keeps the
+    // public CEL value as google.protobuf.Any, but it must pack that embedded
+    // body into canonical wire bytes so `value` has the same shape as binary
+    // Any fixtures.
+    let mut parser = DescriptorFreeObjectParser::new("", body, context.enum_mode);
+    parser.skip_separators();
+    let type_url = parser.parse_field_name()?;
+    let type_name = type_url.strip_prefix("type.googleapis.com/")?;
+    context
+        .message_fields
+        .contains_key(type_name)
+        .then_some(())?;
+    parser.skip_separators();
+    if parser.consume(':').is_some() {
+        parser.skip_separators();
+    }
+    let payload_body = parser.parse_braced_block()?;
+    parser.skip_separators();
+    parser.is_eof().then_some(())?;
+
+    let fields = parse_descriptor_backed_object_fields(type_name, &payload_body, context)?;
+    let value = encode_descriptor_backed_object_fields(type_name, &fields, context)?;
+    Some(Value::Object {
+        type_name: "google.protobuf.Any".to_owned(),
+        fields: vec![
+            ("type_url".to_owned(), Value::String(type_url)),
+            ("value".to_owned(), Value::Bytes(value)),
+        ],
+    })
 }
 
 fn descriptor_seconds_nanos_text_value(name: &str, body: &str) -> Option<Value> {
@@ -3278,7 +3326,7 @@ impl DescriptorFreeObjectParser {
                 type_name: type_name.clone(),
                 fields: parse_descriptor_backed_object_fields(type_name, &body, context)?,
             }),
-            Type::WellKnown(name) => descriptor_well_known_text_value(name, &body),
+            Type::WellKnown(name) => descriptor_well_known_text_value(name, &body, context),
             Type::Wrapper(inner) => descriptor_wrapper_text_value(inner, descriptor_field, &body),
             Type::Map(key_type, value_type) => {
                 let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
@@ -3867,6 +3915,193 @@ fn parse_descriptor_backed_map_entry(
             _ => return None,
         }
     }
+}
+
+fn encode_descriptor_backed_object_fields(
+    type_name: &str,
+    fields: &[(String, Value)],
+    context: &DescriptorTextContext<'_>,
+) -> Option<Vec<u8>> {
+    let mut bytes = Vec::new();
+    for (name, value) in fields {
+        let field = descriptor_field_by_name(context.message_fields_by_number, type_name, name)?;
+        encode_descriptor_backed_field_value(field, value, context, &mut bytes)?;
+    }
+    Some(bytes)
+}
+
+fn encode_descriptor_backed_field_value(
+    field: &DescriptorField,
+    value: &Value,
+    context: &DescriptorTextContext<'_>,
+    bytes: &mut Vec<u8>,
+) -> Option<()> {
+    match (&field.ty, value) {
+        (Type::List(element_type), Value::List(values)) => {
+            for value in values {
+                encode_descriptor_backed_single_field(
+                    field.number,
+                    element_type,
+                    field.proto_type,
+                    field.message_type.as_deref(),
+                    value,
+                    context,
+                    bytes,
+                )?;
+            }
+            Some(())
+        }
+        _ => encode_descriptor_backed_single_field(
+            field.number,
+            &field.ty,
+            field.proto_type,
+            field.message_type.as_deref(),
+            value,
+            context,
+            bytes,
+        ),
+    }
+}
+
+fn encode_descriptor_backed_single_field(
+    number: i32,
+    field_type: &Type,
+    proto_type: field_descriptor_proto::Type,
+    message_type: Option<&str>,
+    value: &Value,
+    context: &DescriptorTextContext<'_>,
+    bytes: &mut Vec<u8>,
+) -> Option<()> {
+    let number = u64::try_from(number).ok()?;
+    match proto_type {
+        field_descriptor_proto::Type::TYPE_STRING => {
+            let Value::String(value) = value else {
+                return None;
+            };
+            write_length_delimited_descriptor_field(number, value.as_bytes(), bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_BYTES => {
+            let Value::Bytes(value) = value else {
+                return None;
+            };
+            write_length_delimited_descriptor_field(number, value, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_BOOL => {
+            let Value::Bool(value) = value else {
+                return None;
+            };
+            write_varint(number << 3, bytes);
+            write_varint(u64::from(*value), bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_INT32 | field_descriptor_proto::Type::TYPE_INT64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            write_varint(number << 3, bytes);
+            write_varint(*value as u64, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_ENUM => {
+            let value = match value {
+                Value::Uint(value) => *value,
+                Value::Int(value) => u64::try_from(*value).ok()?,
+                _ => return None,
+            };
+            write_varint(number << 3, bytes);
+            write_varint(value, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SINT32 | field_descriptor_proto::Type::TYPE_SINT64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            write_varint(number << 3, bytes);
+            write_varint(encode_zig_zag(*value), bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FIXED32 => {
+            let value = match value {
+                Value::Uint(value) => u32::try_from(*value).ok()?,
+                Value::Int(value) => u32::try_from(*value).ok()?,
+                _ => return None,
+            };
+            write_varint((number << 3) | 5, bytes);
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FIXED64 => {
+            let value = match value {
+                Value::Uint(value) => *value,
+                Value::Int(value) => u64::try_from(*value).ok()?,
+                _ => return None,
+            };
+            write_varint((number << 3) | 1, bytes);
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SFIXED32 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            let value = i32::try_from(*value).ok()?;
+            write_varint((number << 3) | 5, bytes);
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SFIXED64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            write_varint((number << 3) | 1, bytes);
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FLOAT => {
+            let Value::Double(value) = value else {
+                return None;
+            };
+            write_varint((number << 3) | 5, bytes);
+            bytes.extend_from_slice(&(*value as f32).to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_DOUBLE => {
+            let Value::Double(value) = value else {
+                return None;
+            };
+            write_varint((number << 3) | 1, bytes);
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_MESSAGE => {
+            let Type::Message(expected_type) = field_type else {
+                return None;
+            };
+            let Value::Object { type_name, fields } = value else {
+                return None;
+            };
+            let nested_type = message_type.unwrap_or(expected_type);
+            (type_name == nested_type).then_some(())?;
+            let payload = encode_descriptor_backed_object_fields(nested_type, fields, context)?;
+            write_length_delimited_descriptor_field(number, &payload, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_GROUP => None,
+    }
+}
+
+fn write_length_delimited_descriptor_field(number: u64, value: &[u8], bytes: &mut Vec<u8>) {
+    write_varint((number << 3) | 2, bytes);
+    write_varint(value.len() as u64, bytes);
+    bytes.extend_from_slice(value);
+}
+
+fn encode_zig_zag(value: i64) -> u64 {
+    ((value << 1) ^ (value >> 63)) as u64
 }
 
 fn coerce_descriptor_scalar_value(field_type: &Type, value: Value) -> Option<Value> {

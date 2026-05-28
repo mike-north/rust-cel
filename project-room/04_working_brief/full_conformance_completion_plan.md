@@ -43,10 +43,10 @@ snapshot. The current state is:
 
 | Measurement | Current |
 |---|---:|
-| Loaded manifest pass gate | 2619 / 2619 |
+| Loaded manifest pass gate | 2620 / 2620 |
 | Upstream simple corpus | 2454 / 2454 |
-| Mined suite-format corpus | 165 / 165 |
-| In-process service corpus gate | 2619 / 2619 |
+| Mined suite-format corpus | 166 / 166 |
+| In-process service corpus gate | 2620 / 2620 |
 | Env config closed fields | 8 / 13 |
 | Checked metadata supported categories | 12 / 18 |
 | Performance baselines archived | 1 |
