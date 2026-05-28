@@ -4303,6 +4303,60 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_constructs_enum_from_int"
+    description: "message_type_extension descriptors should make enum types callable as int constructors."
+    expr: "example.Status(2) == example.Status.RUNNING"
+    env {
+      message_type_extension {
+        file {
+          name: "example/enum_holder.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_constructs_enum_from_label"
+    description: "message_type_extension descriptors should make enum types callable as string-label constructors."
+    expr: "example.Status('RUNNING') == example.Status.RUNNING"
+    env {
+      message_type_extension {
+        file {
+          name: "example/enum_holder.proto"
+          package: "example"
+          syntax: "proto3"
+          enum_type {
+            name: "Status"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_textproto_enum_label"
     description: "message_type_extension descriptors should decode enum labels from textproto Any context_message values."
     expr: "status + example.Status.UNKNOWN == 2"

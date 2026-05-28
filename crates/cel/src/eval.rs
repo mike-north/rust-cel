@@ -2688,6 +2688,16 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             eval_conformance_enum_constructor(name, args, context)
                 .expect("enum type checked before constructor dispatch")
         }
+        name if descriptor_enum_type_name(
+            name,
+            context.container,
+            context.proto_enum_constants,
+        )
+        .is_some() =>
+        {
+            eval_descriptor_enum_constructor(name, args, context)
+                .expect("descriptor enum type checked before constructor dispatch")
+        }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
         "lists.range" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_lists_range)
@@ -2823,6 +2833,10 @@ fn eval_qualified_extension_call(
     if conformance_enum_type_name(&qualified_name, container).is_some() {
         return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
+    if descriptor_enum_type_name(&qualified_name, container, context.proto_enum_constants).is_some()
+    {
+        return eval_descriptor_enum_constructor(&qualified_name, args, context);
+    }
 
     // CEL extension libraries use dotted function names such as
     // `base64.encode`. The current AST models dotted calls as receiver calls,
@@ -2930,6 +2944,25 @@ fn eval_conformance_enum_constructor(
     )
 }
 
+fn eval_descriptor_enum_constructor(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> Option<EvalResult> {
+    let enum_type =
+        descriptor_enum_type_name(name, context.container, context.proto_enum_constants)?;
+    Some(
+        eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
+            construct_descriptor_enum_value(
+                &enum_type,
+                value,
+                context.proto_enum_semantics,
+                context.proto_enum_constants,
+            )
+        }),
+    )
+}
+
 fn construct_conformance_enum_value(
     enum_type: &str,
     value: Value,
@@ -2946,6 +2979,34 @@ fn construct_conformance_enum_value(
                 conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
             })
             .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}"))),
+        Value::Enum { type_name, value } if type_name == enum_type => Ok(
+            conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
+        ),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to enum {enum_type}"
+        ))),
+    }
+}
+
+fn construct_descriptor_enum_value(
+    enum_type: &str,
+    value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Result<Value> {
+    match value {
+        Value::Int(value) => i32::try_from(value)
+            .map(|value| {
+                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+            })
+            .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
+        Value::String(label) => {
+            descriptor_enum_number_by_label(enum_type, &label, proto_enum_constants)
+                .map(|value| {
+                    conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+                })
+                .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}")))
+        }
         Value::Enum { type_name, value } if type_name == enum_type => Ok(
             conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
         ),
@@ -3273,6 +3334,32 @@ fn enum_constant_denotation(
         }
     }
     None
+}
+
+fn descriptor_enum_type_name(
+    name: &str,
+    container: &str,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Option<String> {
+    namespace_candidates(container, name)
+        .into_iter()
+        .find(|candidate| {
+            proto_enum_constants
+                .values()
+                .any(|constant| constant.enum_type == *candidate)
+        })
+}
+
+fn descriptor_enum_number_by_label(
+    enum_type: &str,
+    label: &str,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Option<i32> {
+    // Descriptor-backed enum constants are registered by fully-qualified value
+    // name. That is enough to support CEL's string-label enum constructor form
+    // while the general descriptor provider is still being built.
+    let constant = proto_enum_constants.get(&format!("{enum_type}.{label}"))?;
+    (constant.enum_type == enum_type).then_some(constant.value)
 }
 
 fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {

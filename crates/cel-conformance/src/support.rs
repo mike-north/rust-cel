@@ -120,7 +120,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields including bracketed packed scalar, scalar-map, and nested-message-map payloads, google.protobuf.FieldMask fields, google.protobuf.Empty fields, and descriptor-backed enum constant resolution.",
+        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields including bracketed packed scalar, scalar-map, and nested-message-map payloads, google.protobuf.FieldMask fields, google.protobuf.Empty fields, descriptor-backed enum constant resolution, and descriptor-backed enum constructors from int values and string labels.",
         remaining: "Full runtime descriptor provider, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
     },
     SupportRow {
@@ -504,9 +504,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
         slice: "arbitrary_enum_type_value_provider",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Enum type names and numeric/string constants are resolved through the general descriptor provider.",
-        next_measurement: "Add descriptor-backed enum provider tests outside the conformance fixture shortcuts.",
+        next_measurement: "Move enum type names, field values, and constants behind the general descriptor provider instead of explicit constant registration.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -895,8 +895,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 13);
-        assert_eq!(partial, 15);
-        assert_eq!(missing, 4);
+        assert_eq!(partial, 16);
+        assert_eq!(missing, 3);
 
         let descriptor_provider = rows
             .iter()
@@ -908,6 +908,18 @@ mod tests {
                 .completion_signal
                 .contains("arbitrary protobuf messages"),
             "descriptor-provider slice should describe the runtime provider gap"
+        );
+
+        let enum_provider = rows
+            .iter()
+            .find(|row| row.slice == "arbitrary_enum_type_value_provider")
+            .expect("enum provider slice");
+        assert_eq!(enum_provider.status, SupportStatus::Partial);
+        assert!(
+            enum_provider
+                .next_measurement
+                .contains("general descriptor provider"),
+            "enum provider slice should keep the full provider gap visible"
         );
 
         let overload_dispatch = rows

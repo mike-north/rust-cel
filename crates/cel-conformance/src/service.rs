@@ -3,7 +3,10 @@ use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
-use cel::{Activation, Env, EvalResult, ParsedAst, ProtoEnumSemantics, Type, UnknownSet, Value};
+use cel::{
+    Activation, Env, EvalResult, ParsedAst, ProtoEnumConstant, ProtoEnumSemantics, Type,
+    UnknownSet, Value,
+};
 use protobuf::well_known_types::any::Any;
 use protobuf::well_known_types::duration::Duration;
 use protobuf::well_known_types::empty::Empty;
@@ -273,9 +276,11 @@ impl NativeConformanceService {
                 } else {
                     container_override.clone()
                 };
-                let env = env_from_cached_expression(&cached, container);
+                let type_env =
+                    type_env_with_bound_enum_constants(&cached.type_env, &request.bindings);
+                let env = env_from_type_env(&type_env, container, cached.proto_enum_semantics);
                 match env.compile(cached.source.clone()) {
-                    Ok(program) => (program, Some(cached.type_env.clone())),
+                    Ok(program) => (program, Some(type_env)),
                     Err(error) => {
                         let mut response = pb::conformance_service::EvalResponse::new();
                         response.issues = MessageField::some(error_set_from_cel_errors(&error));
@@ -322,6 +327,56 @@ impl NativeConformanceService {
 
 fn env_from_cached_expression(cached: &CachedExpression, container: String) -> Env {
     env_from_type_env(&cached.type_env, container, cached.proto_enum_semantics)
+}
+
+fn type_env_with_bound_enum_constants(
+    type_env: &TypeEnv,
+    bindings: &HashMap<String, pb::eval::ExprValue>,
+) -> TypeEnv {
+    let mut type_env = type_env.clone();
+    for (name, value) in bindings {
+        if type_env.enum_constants.contains_key(name) {
+            continue;
+        }
+        if !matches!(type_env.variables.get(name), Some(Type::Int)) {
+            continue;
+        }
+        let Some((enum_type, _label)) = name.rsplit_once('.') else {
+            continue;
+        };
+        if !enum_type.contains('.') {
+            continue;
+        }
+        let Some(value) = expr_value_int32(value) else {
+            continue;
+        };
+        // CheckRequest has no descriptor-set field. The suite service harness
+        // therefore sends descriptor enum constants as ordinary int bindings;
+        // recover enough enum metadata for Eval to execute enum constructors.
+        type_env.enum_constants.insert(
+            name.clone(),
+            ProtoEnumConstant {
+                enum_type: enum_type.to_owned(),
+                value,
+            },
+        );
+    }
+    type_env
+}
+
+fn expr_value_int32(value: &pb::eval::ExprValue) -> Option<i32> {
+    use pb::eval::expr_value::Kind as ExprValueKind;
+    use pb::value::value::Kind as ValueKind;
+
+    let ExprValueKind::Value(value) = value.kind.as_ref()? else {
+        return None;
+    };
+    match value.kind.as_ref()? {
+        ValueKind::Int64Value(value) => i32::try_from(*value).ok(),
+        ValueKind::Uint64Value(value) => i32::try_from(*value).ok(),
+        ValueKind::EnumValue(value) => Some(value.value),
+        _ => None,
+    }
 }
 
 fn env_from_type_env(

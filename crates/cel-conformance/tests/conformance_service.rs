@@ -5651,6 +5651,10 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
     let service = NativeConformanceService::new();
 
     for id in [
+        "mined_reference/suite_semantics/context_message_resolves_message_type_extension_enum_constants",
+        "mined_reference/suite_semantics/message_type_extension_resolves_enum_constant_input",
+        "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_int",
+        "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_label",
         "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
         "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields",
@@ -5726,5 +5730,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2674);
+    assert_eq!(passed, 2676);
 }

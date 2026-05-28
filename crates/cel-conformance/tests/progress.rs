@@ -29,12 +29,12 @@ fn ci_runs_performance_threshold_check() {
 fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     let progress = conformance_progress(&workspace_root()).expect("progress report builds");
 
-    assert_eq!(progress.loaded_manifest.pass, 2674);
-    assert_eq!(progress.loaded_manifest.total, 2674);
+    assert_eq!(progress.loaded_manifest.pass, 2676);
+    assert_eq!(progress.loaded_manifest.total, 2676);
     assert_eq!(progress.loaded_manifest.xfail, 0);
     assert_eq!(progress.loaded_manifest.unsupported, 0);
     assert_eq!(progress.upstream_simple_cases, 2454);
-    assert_eq!(progress.mined_suite_cases, 220);
+    assert_eq!(progress.mined_suite_cases, 222);
     assert_eq!(progress.empty_corpus_files, 1);
     assert_eq!(progress.duplicate_canonical_cases, 0);
 
@@ -54,8 +54,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
     assert_eq!(progress.completion_slices.supported, 13);
-    assert_eq!(progress.completion_slices.partial, 15);
-    assert_eq!(progress.completion_slices.missing, 4);
+    assert_eq!(progress.completion_slices.partial, 16);
+    assert_eq!(progress.completion_slices.missing, 3);
 }
 
 #[test]
@@ -64,7 +64,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     let report = format_conformance_progress(&progress);
 
     assert!(
-        report.contains("loaded_manifest_pass\t2674\t2674\t100.0"),
+        report.contains("loaded_manifest_pass\t2676\t2676\t100.0"),
         "report should expose the loaded manifest pass ratio"
     );
     assert!(
@@ -84,7 +84,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should separate full-conformance axes from admitted-case counts"
     );
     assert!(
-        report.contains("loaded_corpus_regression_gate\t2674\t2674\t100.0\tclosed"),
+        report.contains("loaded_corpus_regression_gate\t2676\t2676\t100.0\tclosed"),
         "loaded corpus pass rate should be a regression gate, not the only progress signal"
     );
     assert!(
@@ -116,7 +116,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t13\t15\t0\t4\t32"),
+        report.contains("completion_slices\t13\t16\t0\t3\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -130,6 +130,12 @@ fn progress_report_format_is_stable_for_project_room_updates() {
             "descriptor_backed_protobuf_provider\tgeneral_runtime_descriptor_provider\tmissing\tDescriptor-backed activation and value access work for arbitrary protobuf messages"
         ),
         "report should expose that the general runtime descriptor provider has not landed"
+    );
+    assert!(
+        report.contains(
+            "descriptor_backed_protobuf_provider\tarbitrary_enum_type_value_provider\tpartial\tEnum type names and numeric/string constants are resolved through the general descriptor provider"
+        ),
+        "report should expose arbitrary enum provider progress as a partial completion slice"
     );
     assert!(
         report.contains(

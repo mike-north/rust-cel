@@ -43,10 +43,10 @@ snapshot. The current state is:
 
 | Measurement | Current |
 |---|---:|
-| Loaded manifest pass gate | 2674 / 2674 |
+| Loaded manifest pass gate | 2676 / 2676 |
 | Upstream simple corpus | 2454 / 2454 |
-| Mined suite-format corpus | 220 / 220 |
-| In-process service corpus gate | 2674 / 2674 |
+| Mined suite-format corpus | 222 / 222 |
+| In-process service corpus gate | 2676 / 2676 |
 | Env config closed fields | 8 / 13 |
 | Checked metadata supported categories | 12 / 18 |
 | Performance baselines archived | 2 |
@@ -66,8 +66,8 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 | Slice status | Count |
 |---|---:|
 | Supported | 13 |
-| Partial | 15 |
-| Missing | 4 |
+| Partial | 16 |
+| Missing | 3 |
 | Total | 32 |
 
 ## Milestone Order
@@ -96,8 +96,8 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
      depend on `TestAllTypes` shortcuts.
    - Completion slices: `descriptor_metadata_extraction`,
      `descriptor_textproto_binary_decoding`,
-     `general_runtime_descriptor_provider`, and
-     `arbitrary_enum_type_value_provider`.
+     `arbitrary_enum_type_value_provider`, and
+     the still-missing `general_runtime_descriptor_provider`.
    - Acceptance: descriptor-provider cases pass through native runner and
      service; protobuf support notes identify less fixture-scoped behavior.
 

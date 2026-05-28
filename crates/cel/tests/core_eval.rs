@@ -2272,6 +2272,53 @@ fn evals_descriptor_backed_enum_constants() {
 }
 
 #[test]
+fn evals_descriptor_backed_enum_constructors() {
+    let env = Env::builder()
+        .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)
+        .with_proto_enum_constant("example.Status.RUNNING", "example.Status", 2)
+        .with_container("example")
+        .build();
+
+    // CEL protobuf enum types are callable as constructors. Registered
+    // descriptor-derived enum constants give the runtime enough information to
+    // construct enum values without relying on TestAllTypes fixture tables.
+    assert_eq!(eval(&env, "Status(2)"), Value::Int(2));
+    assert_eq!(eval(&env, "Status('RUNNING')"), Value::Int(2));
+    assert_eq!(
+        eval(&env, "example.Status('UNKNOWN') == Status(0)"),
+        Value::Bool(true)
+    );
+    assert!(
+        eval_error(&env, "Status('MISSING')").contains("invalid enum name"),
+        "unknown enum labels should be rejected"
+    );
+    assert!(
+        eval_error(&env, "Status(5000000000)").contains("range error"),
+        "enum constructors should preserve int32 range checks"
+    );
+
+    let strong = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+    assert_eq!(
+        eval(&strong, "Status(2)"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+    assert_eq!(
+        eval(&strong, "Status('RUNNING')"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+    assert_eq!(
+        eval(&strong, "type(Status('RUNNING'))"),
+        Value::Type("example.Status".to_owned())
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_declared_function_result_types() {
     let tuple_type = |parameters: Vec<Type>| Type::Abstract {
         name: "tuple".to_owned(),
