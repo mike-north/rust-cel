@@ -4,18 +4,18 @@ use cel_conformance::{conformance_progress, format_conformance_progress, workspa
 fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     let progress = conformance_progress(&workspace_root()).expect("progress report builds");
 
-    assert_eq!(progress.loaded_manifest.pass, 2558);
-    assert_eq!(progress.loaded_manifest.total, 2558);
+    assert_eq!(progress.loaded_manifest.pass, 2560);
+    assert_eq!(progress.loaded_manifest.total, 2560);
     assert_eq!(progress.loaded_manifest.xfail, 0);
     assert_eq!(progress.loaded_manifest.unsupported, 0);
     assert_eq!(progress.upstream_simple_cases, 2454);
-    assert_eq!(progress.mined_suite_cases, 104);
+    assert_eq!(progress.mined_suite_cases, 106);
     assert_eq!(progress.empty_corpus_files, 1);
     assert_eq!(progress.duplicate_canonical_cases, 0);
 
     assert_eq!(progress.env_config.total, 13);
-    assert_eq!(progress.env_config.supported, 5);
-    assert_eq!(progress.env_config.partial, 6);
+    assert_eq!(progress.env_config.supported, 6);
+    assert_eq!(progress.env_config.partial, 5);
     assert_eq!(progress.env_config.metadata_only, 2);
     assert_eq!(progress.env_config.missing, 0);
     assert_eq!(progress.checked_metadata.total, 18);
@@ -31,11 +31,11 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     let report = format_conformance_progress(&progress);
 
     assert!(
-        report.contains("loaded_manifest_pass\t2558\t2558\t100.0"),
+        report.contains("loaded_manifest_pass\t2560\t2560\t100.0"),
         "report should expose the loaded manifest pass ratio"
     );
     assert!(
-        report.contains("env_config_closed_fields\t7\t13\t53.8"),
+        report.contains("env_config_closed_fields\t8\t13\t61.5"),
         "report should quantify fully handled or non-semantic Environment fields"
     );
     assert!(
@@ -51,11 +51,11 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should separate full-conformance axes from admitted-case counts"
     );
     assert!(
-        report.contains("loaded_corpus_regression_gate\t2558\t2558\t100.0\tclosed"),
+        report.contains("loaded_corpus_regression_gate\t2560\t2560\t100.0\tclosed"),
         "loaded corpus pass rate should be a regression gate, not the only progress signal"
     );
     assert!(
-        report.contains("suite_environment_schema\t7\t13\t53.8\topen"),
+        report.contains("suite_environment_schema\t8\t13\t61.5\topen"),
         "report should expose remaining suite Environment schema work"
     );
     assert!(

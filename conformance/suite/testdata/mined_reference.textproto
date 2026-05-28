@@ -2766,4 +2766,45 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "env_import_rejects_bare_type_name"
+    description: "env_config.proto imports abbreviate qualified type names; bare names do not provide a package-qualified import target."
+    expr: "true"
+    env {
+      imports { name: "TestAllTypes" }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.imports:TestAllTypes"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_import_abbreviates_descriptor_message_type"
+    description: "env_config.proto imports should abbreviate message types supplied by message_type_extension descriptors."
+    expr: "Context{score: 9}.score"
+    env {
+      imports { name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context_import.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 9 } }
+    deduced_type { primitive: INT64 }
+  }
 }

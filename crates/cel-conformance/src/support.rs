@@ -63,9 +63,9 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
     SupportRow {
         proto: "cel.expr.conformance.Environment",
         field: "imports",
-        status: SupportStatus::Partial,
-        current_support: "Simple protobuf type-name abbreviations are preserved and installed as type imports; conflicting aliases fail closed.",
-        remaining: "Malformed names fail closed; broader type-provider import behavior waits for descriptor-backed providers.",
+        status: SupportStatus::Supported,
+        current_support: "Qualified protobuf type-name abbreviations are preserved and installed as type imports for built-in and descriptor-backed message types; conflicting aliases and non-qualified bare names fail closed.",
+        remaining: "",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

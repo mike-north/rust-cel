@@ -1494,7 +1494,10 @@ fn add_suite_import_metadata(env: &pb::env_config::Environment, type_env: &mut T
 fn suite_import_alias(type_name: &str) -> Option<(String, String)> {
     let qualified = type_name.trim().trim_start_matches('.').to_owned();
     let alias = qualified.rsplit('.').next()?.to_owned();
-    (!qualified.is_empty() && !alias.is_empty()).then_some((alias, qualified))
+    // env_config.proto defines imports as qualified type names. A bare name
+    // cannot prove which package or descriptor scope should own the alias, so
+    // fail closed instead of treating it as a self-import.
+    (qualified.contains('.') && !alias.is_empty()).then_some((alias, qualified))
 }
 
 fn add_suite_env_unsupported_features(
@@ -5968,6 +5971,39 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "env_import_rejects_bare_type_name"
+    expr: "true"
+    env {
+      imports { name: "TestAllTypes" }
+    }
+    output { result_value { bool_value: true } }
+  }
+  tests {
+    name: "env_import_abbreviates_descriptor_message_type"
+    expr: "Context{score: 9}.score"
+    env {
+      imports { name: "example.Context" }
+      message_type_extension {
+        file {
+          name: "example/context_import.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 9 } }
+    deduced_type { primitive: INT64 }
+  }
 }
 "#,
         )
@@ -5979,7 +6015,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 50);
+        assert_eq!(file.sections[0].tests.len(), 52);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6226,6 +6262,35 @@ sections {
         assert_eq!(
             conflicting_import_alias.type_env.unsupported,
             vec!["env.imports:TestAllTypes".to_owned()]
+        );
+
+        let bare_import = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_import_rejects_bare_type_name")
+            .expect("bare import case");
+        assert_eq!(
+            bare_import.type_env.unsupported,
+            vec!["env.imports:TestAllTypes".to_owned()],
+            "suite env.imports should reject non-qualified bare type names"
+        );
+
+        let descriptor_import = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_import_abbreviates_descriptor_message_type")
+            .expect("descriptor-backed import case");
+        assert_eq!(
+            descriptor_import.type_env.imports.get("Context"),
+            Some(&"example.Context".to_owned()),
+            "suite env.imports should alias descriptor-backed qualified message types"
+        );
+        assert!(
+            descriptor_import
+                .type_env
+                .message_fields
+                .contains_key("example.Context"),
+            "message_type_extension should provide fields for the imported descriptor type"
         );
 
         let default_stdlib = &file.sections[0].tests[20];

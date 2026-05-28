@@ -1,5 +1,5 @@
 feature	pass	xfail	unsupported	total	pass_pct
-protobuf	519	0	0	519	100.0
+protobuf	520	0	0	520	100.0
 comparisons	409	0	0	409	100.0
 dynamic	227	0	0	227	100.0
 parser	219	0	0	219	100.0
@@ -8,8 +8,8 @@ math_ext	200	0	0	200	100.0
 proto2	136	0	0	136	100.0
 conversions	110	0	0	110	100.0
 macros	102	0	0	102	100.0
-suite_format	94	0	0	94	100.0
-checker	88	0	0	88	100.0
+suite_format	96	0	0	96	100.0
+checker	89	0	0	89	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
 optionals	81	0	0	81	100.0

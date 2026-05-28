@@ -2032,7 +2032,11 @@ fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutc
     // so rejected or semantically different suite environments do not silently
     // evaluate under the default service environment.
     match NativeCelExecutor::new().execute(case) {
-        Ok(outcome) if case.type_env.json_field_names => Some(outcome),
+        Ok(outcome)
+            if case.type_env.json_field_names || case_has_untranslatable_import_metadata(case) =>
+        {
+            Some(outcome)
+        }
         Ok(ConformanceOutcome::CheckError(message)) => {
             Some(ConformanceOutcome::CheckError(message))
         }
@@ -2042,6 +2046,7 @@ fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutc
 
 fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
     !case.type_env.unsupported.is_empty()
+        || case_has_untranslatable_import_metadata(case)
         || case.type_env.cross_type_numeric_comparisons_disabled
         || case.type_env.json_field_names
         || case.type_env.no_std_env
@@ -2054,6 +2059,14 @@ fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
                 || !stdlib.include_functions.is_empty()
                 || !stdlib.exclude_functions.is_empty()
         })
+}
+
+fn case_has_untranslatable_import_metadata(case: &SimpleTestCase) -> bool {
+    // CheckRequest can approximate import-only simple-name resolution by using
+    // a package container, but it has no field for descriptor-backed import
+    // metadata. Suite cases that combine imports with message_type_extension
+    // need the native runner preflight until the service has env_config input.
+    !case.type_env.imports.is_empty() && !case.type_env.message_fields.is_empty()
 }
 
 fn issue_messages(issues: &pb::eval::ErrorSet) -> String {
@@ -5437,5 +5450,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2558);
+    assert_eq!(passed, 2560);
 }
