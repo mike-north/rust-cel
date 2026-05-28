@@ -42,8 +42,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
     assert_eq!(progress.completion_slices.supported, 12);
-    assert_eq!(progress.completion_slices.partial, 13);
-    assert_eq!(progress.completion_slices.missing, 7);
+    assert_eq!(progress.completion_slices.partial, 14);
+    assert_eq!(progress.completion_slices.missing, 6);
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t12\t13\t0\t7\t32"),
+        report.contains("completion_slices\t12\t14\t0\t6\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -145,9 +145,9 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     );
     assert!(
         report.contains(
-            "runtime_resource_controls\tpartial\tEvaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations"
+            "runtime_resource_controls\tcost_cancellation_deadline_limits\tpartial\tEvaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths"
         ),
-        "report should show that resource controls have moved from missing to partial while keeping the remaining safety gap visible"
+        "report should show cancellation/deadline runtime controls as a partial completion slice"
     );
 }
 

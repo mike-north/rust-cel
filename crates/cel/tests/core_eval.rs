@@ -1,9 +1,10 @@
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, AttributePattern, Env, ErrorKind, EvalOptions, EvalResult, FunctionDecl,
-    FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst, ProtoEnumSemantics, Type,
-    UnknownSet, Value,
+    Activation, AttributePattern, CancellationToken, Env, ErrorKind, EvalOptions, EvalResult,
+    FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
+    ProtoEnumSemantics, Type, UnknownSet, Value,
 };
+use std::time::{Duration, Instant};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -795,6 +796,63 @@ fn evaluation_step_limit_counts_only_executed_short_circuit_branches() {
     assert!(
         matches!(error, EvalResult::Error(_)),
         "the root logical expression and executed left branch require two steps, got {error:?}"
+    );
+}
+
+#[test]
+fn eval_options_cancel_before_evaluation_runs() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].map(n, n * n)").unwrap();
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let result = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_cancellation_token(token),
+    );
+    let EvalResult::Error(error) = result else {
+        panic!("expected cancellation error, got {result:?}");
+    };
+
+    // CEL embedders need an interrupt hook for untrusted expressions. A
+    // cancelled token must stop evaluation before any expression result is
+    // produced, even when no step or comprehension budget is configured.
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0].message().contains("cancelled"),
+        "unexpected cancellation error: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn eval_options_deadline_bounds_evaluation() {
+    let env = Env::default();
+    let program = env.compile("1 + 2").unwrap();
+
+    let expired = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_deadline(Instant::now() - Duration::from_secs(1)),
+    );
+    let EvalResult::Error(error) = expired else {
+        panic!("expected deadline error, got {expired:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0].message().contains("deadline"),
+        "unexpected deadline error: {:?}",
+        error.errors()[0].message()
+    );
+
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_deadline(Instant::now() + Duration::from_secs(60)),
+            )
+            .unwrap(),
+        Value::Int(3),
+        "future deadlines should not change ordinary evaluation results"
     );
 }
 

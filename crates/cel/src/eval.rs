@@ -11,6 +11,11 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
+use std::sync::{
+    atomic::{AtomicBool, Ordering as AtomicOrdering},
+    Arc,
+};
+use std::time::Instant;
 
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
@@ -41,11 +46,48 @@ const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 /// behavior. This options object is intentionally small today, but it gives the
 /// public API a stable place for cost, cancellation, and tracing controls as
 /// those conformance slices are added.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
 pub struct EvalOptions {
     max_comprehension_iterations: Option<usize>,
     max_evaluation_steps: Option<usize>,
+    cancellation_token: Option<CancellationToken>,
+    deadline: Option<Instant>,
 }
+
+/// Shared cancellation signal for one or more evaluations.
+///
+/// CEL programs are often embedded in request paths where another thread or
+/// scheduler must be able to interrupt evaluation. The token is cloneable so a
+/// caller can keep one handle while passing another through `EvalOptions`.
+#[derive(Debug, Default, Clone)]
+pub struct CancellationToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancellationToken {
+    /// Creates a token in the non-cancelled state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Requests cancellation for evaluations using this token.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, AtomicOrdering::SeqCst);
+    }
+
+    /// Returns true after cancellation has been requested.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(AtomicOrdering::SeqCst)
+    }
+}
+
+impl PartialEq for CancellationToken {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.cancelled, &other.cancelled)
+    }
+}
+
+impl Eq for CancellationToken {}
 
 impl EvalOptions {
     /// Creates default evaluation options with no resource limits.
@@ -83,6 +125,28 @@ impl EvalOptions {
     pub fn max_evaluation_steps(&self) -> Option<usize> {
         self.max_evaluation_steps
     }
+
+    /// Attaches a cancellation token checked during evaluation.
+    pub fn with_cancellation_token(mut self, token: CancellationToken) -> Self {
+        self.cancellation_token = Some(token);
+        self
+    }
+
+    /// Returns the configured cancellation token, if any.
+    pub fn cancellation_token(&self) -> Option<&CancellationToken> {
+        self.cancellation_token.as_ref()
+    }
+
+    /// Stops evaluation once the current time reaches or passes `deadline`.
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// Returns the configured wall-clock deadline.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
 }
 
 struct EvalRuntime {
@@ -101,6 +165,7 @@ impl EvalRuntime {
     }
 
     fn note_evaluation_step(&self) -> Result<()> {
+        self.check_interrupted()?;
         let next = self
             .evaluation_steps
             .get()
@@ -118,6 +183,7 @@ impl EvalRuntime {
     }
 
     fn note_comprehension_iteration(&self) -> Result<()> {
+        self.check_interrupted()?;
         let next = self
             .comprehension_iterations
             .get()
@@ -131,6 +197,25 @@ impl EvalRuntime {
             }
         }
         self.comprehension_iterations.set(next);
+        Ok(())
+    }
+
+    fn check_interrupted(&self) -> Result<()> {
+        if self
+            .options
+            .cancellation_token
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            return Err(ErrorSet::eval("evaluation cancelled"));
+        }
+        if self
+            .options
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(ErrorSet::eval("evaluation deadline exceeded"));
+        }
         Ok(())
     }
 }

@@ -66,7 +66,7 @@ are:
 | Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
 | Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Run Criterion in CI to generate fresh candidate summaries and broaden allocation-sensitive/protobuf-heavy workloads. |
-| Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits. |
+| Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add explicit cost accounting and service-level wiring for runtime limits. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
 ## Incremental Completion Slice Denominator
@@ -79,8 +79,8 @@ well enough to become regression gates.
 | Status | Count |
 |---|---:|
 | `supported` | 12 |
-| `partial` | 13 |
-| `missing` | 7 |
+| `partial` | 14 |
+| `missing` | 6 |
 | Total | 32 |
 
 The highest-leverage missing slices are:
@@ -91,7 +91,6 @@ The highest-leverage missing slices are:
 | Descriptor-backed protobuf provider | `arbitrary_enum_type_value_provider` | Enum type names and numeric/string constants are resolved through the general descriptor provider. |
 | Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
 | Performance regression gate | `criterion_candidate_generation_in_ci` | CI generates fresh Criterion candidate summaries for regression comparison. |
-| Runtime resource controls | `cost_cancellation_deadline_limits` | Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths. |
 | Partial eval, residuals, and tracing | `residual_prune_and_trace_outputs` | Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs. |
 | Partial eval, residuals, and tracing | `function_result_unknowns_and_stable_ids` | Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs. |
 
@@ -140,10 +139,10 @@ The highest-leverage missing slices are:
    change `roadmap_milestones_closed` yet because residual/prune behavior,
    tracing, function-result unknowns, descriptor-backed attribute paths, and
    stable-ID service coverage remain open.
-10. Runtime resource controls now include both a total comprehension-iteration
-   budget and a deterministic expression-step budget. This keeps
-   `runtime_resource_controls` partial because cost accounting,
-   cancellation/deadline hooks, and service-level limit wiring remain open.
+10. Runtime resource controls now include total comprehension-iteration and
+   deterministic expression-step budgets, plus cancellation tokens and
+   wall-clock deadlines. This keeps `runtime_resource_controls` partial because
+   explicit cost accounting and service-level limit wiring remain open.
 
 ## Next Slice Order
 

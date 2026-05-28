@@ -334,9 +334,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
         status: SupportStatus::Partial,
-        current_support: "Program evaluation accepts EvalOptions with deterministic total expression-step and comprehension-iteration limits shared across nested source-level and canonical comprehension loops; default evaluation remains unbounded.",
+        current_support: "Program evaluation accepts EvalOptions with deterministic total expression-step and comprehension-iteration limits shared across nested source-level and canonical comprehension loops, plus cancellation tokens and wall-clock deadlines checked at evaluation-step boundaries; default evaluation remains unbounded.",
         completion_signal: "Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations",
-        next_measurement: "Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits.",
+        next_measurement: "Add cost accounting and service-level wiring for runtime limits.",
     },
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
@@ -567,9 +567,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "runtime_resource_controls",
         slice: "cost_cancellation_deadline_limits",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths.",
-        next_measurement: "Add cost accounting and cancellation/deadline tests before wiring runtime controls.",
+        next_measurement: "Add explicit cost accounting and service-level runtime-limit wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
@@ -895,8 +895,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 12);
-        assert_eq!(partial, 13);
-        assert_eq!(missing, 7);
+        assert_eq!(partial, 14);
+        assert_eq!(missing, 6);
 
         let descriptor_provider = rows
             .iter()
@@ -920,6 +920,18 @@ mod tests {
                 .completion_signal
                 .contains("checker-owned overload registry"),
             "host-function slice should name typed overload dispatch"
+        );
+
+        let runtime_limits = rows
+            .iter()
+            .find(|row| row.slice == "cost_cancellation_deadline_limits")
+            .expect("runtime limits slice");
+        assert_eq!(runtime_limits.status, SupportStatus::Partial);
+        assert!(
+            runtime_limits
+                .next_measurement
+                .contains("cost accounting"),
+            "runtime limits slice should keep cost accounting visible after cancellation/deadline support"
         );
 
         let residuals = rows

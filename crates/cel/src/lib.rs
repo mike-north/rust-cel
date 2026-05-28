@@ -15,7 +15,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
-pub use eval::{Activation, EvalOptions, EvalResult};
+pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult};
 pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.

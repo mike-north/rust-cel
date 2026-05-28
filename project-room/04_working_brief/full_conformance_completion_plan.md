@@ -66,8 +66,8 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 | Slice status | Count |
 |---|---:|
 | Supported | 12 |
-| Partial | 13 |
-| Missing | 7 |
+| Partial | 14 |
+| Missing | 6 |
 | Total | 32 |
 
 ## Milestone Order
@@ -133,10 +133,11 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 
 7. **Runtime Controls**
    - The bounded runtime API now exposes total expression-step and
-     comprehension-iteration limits on `Program` evaluation options.
-   - Completion slice still missing: `cost_cancellation_deadline_limits`.
-   - Next: add cost accounting, cancellation/deadline hooks, and service-level
-     wiring for runtime limits.
+     comprehension-iteration limits, cancellation tokens, and wall-clock
+     deadlines on `Program` evaluation options.
+   - Completion slice now partial: `cost_cancellation_deadline_limits`.
+   - Next: add explicit cost accounting and service-level wiring for runtime
+     limits.
    - Acceptance: runtime API and evaluator behavior expose measurable limits
      for cost, cancellation, and bounded comprehensions.
 
