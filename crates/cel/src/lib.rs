@@ -220,11 +220,122 @@ impl FunctionOverload {
     }
 }
 
+/// Runtime implementation for one host function overload.
+///
+/// The callback receives already evaluated CEL argument values. Receiver-style
+/// functions receive the target value as argument 0, matching checked.proto's
+/// overload parameter convention.
+pub type HostFunction = fn(&[Value]) -> EvalResult;
+
+/// Host function declaration visible to both checker and evaluator.
+#[derive(Debug, Clone)]
+pub struct HostFunctionDecl {
+    overloads: Vec<HostFunctionOverload>,
+}
+
+impl HostFunctionDecl {
+    /// Builds a host declaration from runtime overloads for one CEL function
+    /// name.
+    pub fn new(overloads: Vec<HostFunctionOverload>) -> Self {
+        Self { overloads }
+    }
+
+    /// Returns the runtime overloads in declaration order.
+    pub fn overloads(&self) -> &[HostFunctionOverload] {
+        &self.overloads
+    }
+
+    fn checker_decl(&self) -> FunctionDecl {
+        FunctionDecl::new(
+            self.overloads
+                .iter()
+                .map(|overload| overload.signature.clone())
+                .collect(),
+        )
+    }
+
+    pub(crate) fn matching_overloads_for_values(
+        &self,
+        actual_values: &[Value],
+        receiver: bool,
+    ) -> Vec<&HostFunctionOverload> {
+        let actual_types = actual_values
+            .iter()
+            .map(infer_value_type)
+            .collect::<Vec<_>>();
+        self.overloads
+            .iter()
+            .filter(|overload| overload.signature.is_instance_function() == receiver)
+            .filter(|overload| overload.signature.params().len() == actual_types.len())
+            .filter(|overload| {
+                let mut substitutions = BTreeMap::new();
+                overload
+                    .signature
+                    .params()
+                    .iter()
+                    .zip(&actual_types)
+                    .all(|(expected, actual)| {
+                        match_declared_type(expected, actual, &mut substitutions)
+                    })
+            })
+            .collect()
+    }
+
+    pub(crate) fn has_matching_arity(&self, arity: usize, receiver: bool) -> bool {
+        self.overloads.iter().any(|overload| {
+            overload.signature.is_instance_function() == receiver
+                && overload.signature.params().len() == arity
+        })
+    }
+}
+
+/// One runtime overload for a host function.
+#[derive(Debug, Clone)]
+pub struct HostFunctionOverload {
+    signature: FunctionOverload,
+    implementation: HostFunction,
+}
+
+impl HostFunctionOverload {
+    /// Builds a runtime overload from positional parameter types, result type,
+    /// and implementation callback.
+    pub fn new(params: Vec<Type>, result_type: Type, implementation: HostFunction) -> Self {
+        Self {
+            signature: FunctionOverload::new(params, result_type),
+            implementation,
+        }
+    }
+
+    /// Attaches the canonical CEL overload id used in checked expression
+    /// reference maps.
+    pub fn with_overload_id(mut self, overload_id: impl Into<String>) -> Self {
+        self.signature = self.signature.with_overload_id(overload_id);
+        self
+    }
+
+    /// Marks this overload as receiver-style. Runtime callbacks receive the
+    /// receiver target as parameter 0.
+    pub fn with_instance_function(mut self) -> Self {
+        self.signature = self.signature.with_instance_function();
+        self
+    }
+
+    /// Returns the checker-visible overload signature.
+    pub fn signature(&self) -> &FunctionOverload {
+        &self.signature
+    }
+
+    pub(crate) fn implementation(&self) -> HostFunction {
+        self.implementation
+    }
+}
+
 /// Builder for CEL environments.
 #[derive(Debug, Default, Clone)]
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
@@ -251,7 +362,21 @@ impl EnvBuilder {
 
     /// Adds a function declaration to the environment under construction.
     pub fn with_function(mut self, name: impl Into<String>, decl: FunctionDecl) -> Self {
-        self.functions.insert(name.into(), decl);
+        let name = name.into();
+        self.functions.insert(name.clone(), decl);
+        self.host_functions.remove(&name);
+        self
+    }
+
+    /// Adds a host function declaration with runtime implementations.
+    ///
+    /// Host functions are installed into the checker as ordinary function
+    /// declarations and retained by compiled programs for typed runtime
+    /// overload dispatch.
+    pub fn with_host_function(mut self, name: impl Into<String>, decl: HostFunctionDecl) -> Self {
+        let name = name.into();
+        self.functions.insert(name.clone(), decl.checker_decl());
+        self.host_functions.insert(name, decl);
         self
     }
 
@@ -355,6 +480,7 @@ impl EnvBuilder {
         Env {
             variables: self.variables,
             functions: self.functions,
+            host_functions: self.host_functions,
             message_fields: self.message_fields,
             proto_enum_constants: self.proto_enum_constants,
             type_imports: self.type_imports,
@@ -390,6 +516,7 @@ pub struct ProtoEnumConstant {
 pub struct Env {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
@@ -489,7 +616,10 @@ impl Env {
     /// source parser again.
     pub fn compile_ast(&self, parsed: ParsedAst) -> Result<Program> {
         let checked = self.check(parsed)?;
-        Ok(Program { ast: checked })
+        Ok(Program {
+            ast: checked,
+            host_functions: self.host_functions.clone(),
+        })
     }
 
     /// Returns a copy of this environment that resolves unqualified
@@ -550,7 +680,18 @@ impl Env {
     /// Returns a copy of this environment with one additional function
     /// declaration.
     pub fn with_function(mut self, name: impl Into<String>, decl: FunctionDecl) -> Self {
-        self.functions.insert(name.into(), decl);
+        let name = name.into();
+        self.functions.insert(name.clone(), decl);
+        self.host_functions.remove(&name);
+        self
+    }
+
+    /// Returns a copy of this environment with one additional host function
+    /// declaration and runtime implementation.
+    pub fn with_host_function(mut self, name: impl Into<String>, decl: HostFunctionDecl) -> Self {
+        let name = name.into();
+        self.functions.insert(name.clone(), decl.checker_decl());
+        self.host_functions.insert(name, decl);
         self
     }
 
@@ -2950,6 +3091,7 @@ impl CheckedAst {
 #[derive(Debug, Clone)]
 pub struct Program {
     ast: CheckedAst,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
 }
 
 impl Program {
@@ -2967,6 +3109,7 @@ impl Program {
             self.ast.container(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
+            &self.host_functions,
         )
     }
 
@@ -2987,6 +3130,7 @@ impl Program {
             self.ast.container(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
+            &self.host_functions,
             options,
         )
     }
@@ -3004,6 +3148,7 @@ impl Program {
             self.ast.container(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
+            &self.host_functions,
             options,
         )
     }
@@ -3017,6 +3162,7 @@ impl Program {
             self.ast.container(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
+            &self.host_functions,
         )
     }
 }

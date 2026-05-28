@@ -20,8 +20,8 @@ use regex::Regex;
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
-    AttributePattern, AttributeQualifier, Cidr, ErrorSet, ProtoEnumConstant, ProtoEnumSemantics,
-    Result, UnknownSet, Value,
+    AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
+    ProtoEnumSemantics, Result, UnknownSet, Value,
 };
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
@@ -179,6 +179,7 @@ struct BlockLazyScope {
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
     runtime: Rc<EvalRuntime>,
 }
@@ -199,6 +200,7 @@ impl BlockLazyScope {
             container: context.container.to_owned(),
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
+            host_functions: context.host_functions.clone(),
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
             runtime: Rc::clone(context.runtime),
         });
@@ -252,6 +254,7 @@ impl BlockLazyScope {
                     &self.container,
                     self.proto_enum_semantics,
                     &self.proto_enum_constants,
+                    &self.host_functions,
                     &self.runtime,
                     &locals,
                 ),
@@ -406,6 +409,7 @@ pub(crate) fn eval_expr_with_container(
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<Value> {
     eval_expr_with_options(
         expr,
@@ -413,6 +417,7 @@ pub(crate) fn eval_expr_with_container(
         container,
         proto_enum_semantics,
         proto_enum_constants,
+        host_functions,
         EvalOptions::default(),
     )
 }
@@ -423,6 +428,7 @@ pub(crate) fn eval_expr_with_options(
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
     options: EvalOptions,
 ) -> Result<Value> {
     let runtime = Rc::new(EvalRuntime::new(options));
@@ -433,6 +439,7 @@ pub(crate) fn eval_expr_with_options(
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            host_functions,
             &runtime,
         ),
     )
@@ -445,6 +452,7 @@ pub(crate) fn eval_expr_result_with_container(
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> EvalResult {
     eval_expr_result_with_options(
         expr,
@@ -452,6 +460,7 @@ pub(crate) fn eval_expr_result_with_container(
         container,
         proto_enum_semantics,
         proto_enum_constants,
+        host_functions,
         EvalOptions::default(),
     )
 }
@@ -462,6 +471,7 @@ pub(crate) fn eval_expr_result_with_options(
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
     options: EvalOptions,
 ) -> EvalResult {
     let runtime = Rc::new(EvalRuntime::new(options));
@@ -472,6 +482,7 @@ pub(crate) fn eval_expr_result_with_options(
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            host_functions,
             &runtime,
         ),
     )
@@ -483,6 +494,7 @@ struct EvalContext<'a> {
     container: &'a str,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     runtime: &'a Rc<EvalRuntime>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
     // Attribute unknowns are matched against the whole attribute path before
@@ -497,6 +509,7 @@ impl<'a> EvalContext<'a> {
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
         runtime: &'a Rc<EvalRuntime>,
     ) -> Self {
         Self {
@@ -504,6 +517,7 @@ impl<'a> EvalContext<'a> {
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            host_functions,
             runtime,
             locals: None,
             match_unknown_attributes: true,
@@ -515,6 +529,7 @@ impl<'a> EvalContext<'a> {
         container: &'a str,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
         runtime: &'a Rc<EvalRuntime>,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
@@ -523,6 +538,7 @@ impl<'a> EvalContext<'a> {
             container,
             proto_enum_semantics,
             proto_enum_constants,
+            host_functions,
             runtime,
             locals: Some(locals),
             match_unknown_attributes: true,
@@ -2641,7 +2657,49 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "uint" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_uint_conversion)
         }
+        name if context.host_functions.contains_key(name) => {
+            eval_host_function_call(name, args, context)
+        }
         _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
+    }
+}
+
+fn eval_host_function_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let decl = context
+        .host_functions
+        .get(name)
+        .expect("host function existence checked before dispatch");
+    match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => dispatch_host_function(name, decl, &values, false),
+        Ok(FunctionArgs::Unknown(unknown)) => {
+            if decl.has_matching_arity(args.len(), false) {
+                EvalResult::Unknown(unknown)
+            } else {
+                EvalResult::Error(no_overload(format!(
+                    "{name} has no host overload with {} arguments",
+                    args.len()
+                )))
+            }
+        }
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn dispatch_host_function(
+    name: &str,
+    decl: &HostFunctionDecl,
+    values: &[Value],
+    receiver: bool,
+) -> EvalResult {
+    let matches = decl.matching_overloads_for_values(values, receiver);
+    match matches.as_slice() {
+        [] => EvalResult::Error(no_overload(format!(
+            "{name} has no matching host overload for {values:?}"
+        ))),
+        [overload] => (overload.implementation())(values),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "{name} has ambiguous host overloads for {values:?}"
+        ))),
     }
 }
 
@@ -2820,6 +2878,7 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.host_functions,
             context.runtime,
             &locals,
         ),
@@ -2942,6 +3001,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.host_functions,
             context.runtime,
             &locals,
         ),
@@ -3549,12 +3609,37 @@ fn eval_unknown_receiver_call(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    if let Some(decl) = context.host_functions.get(name) {
+        return eval_unknown_host_receiver_call(target_unknown, name, decl, args, context);
+    }
     if !is_supported_receiver(name) {
         return EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")));
     }
     match eval_receiver_args(args, context) {
         Ok(ReceiverArgs::Values(values)) => validate_receiver_args(name, &values)
             .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(target_unknown)),
+        Ok(ReceiverArgs::Unknown(arg_unknown)) => {
+            EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
+        }
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn eval_unknown_host_receiver_call(
+    target_unknown: UnknownSet,
+    name: &str,
+    decl: &HostFunctionDecl,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let arity = args.len() + 1;
+    if !decl.has_matching_arity(arity, true) {
+        return EvalResult::Error(no_overload(format!(
+            "{name} has no receiver host overload with {arity} arguments"
+        )));
+    }
+    match eval_receiver_args(args, context) {
+        Ok(ReceiverArgs::Values(_)) => EvalResult::Unknown(target_unknown),
         Ok(ReceiverArgs::Unknown(arg_unknown)) => {
             EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
         }
@@ -3663,6 +3748,7 @@ fn eval_optional_map(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.host_functions,
             context.runtime,
             &locals,
         ),
@@ -4423,6 +4509,7 @@ fn eval_bool_with_bindings(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.host_functions,
             context.runtime,
             &locals,
         ),
@@ -4442,6 +4529,7 @@ fn eval_outcome_with_bindings(
             context.container,
             context.proto_enum_semantics,
             context.proto_enum_constants,
+            context.host_functions,
             context.runtime,
             &locals,
         ),
@@ -4717,8 +4805,41 @@ fn eval_receiver_call(
             },
             _ => EvalResult::Error(no_overload("size expects no arguments")),
         }
+    } else if context.host_functions.contains_key(name) {
+        eval_host_receiver_call(target, name, args, context)
     } else {
         EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
+    }
+}
+
+fn eval_host_receiver_call(
+    target: Value,
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let decl = context
+        .host_functions
+        .get(name)
+        .expect("host receiver existence checked before dispatch");
+    match eval_receiver_args(args, context) {
+        Ok(ReceiverArgs::Values(args)) => {
+            let mut values = Vec::with_capacity(args.len() + 1);
+            values.push(target);
+            values.extend(args);
+            dispatch_host_function(name, decl, &values, true)
+        }
+        Ok(ReceiverArgs::Unknown(unknown)) => {
+            if decl.has_matching_arity(args.len() + 1, true) {
+                EvalResult::Unknown(unknown)
+            } else {
+                EvalResult::Error(no_overload(format!(
+                    "{name} has no receiver host overload with {} arguments",
+                    args.len() + 1
+                )))
+            }
+        }
+        Err(error) => EvalResult::Error(error),
     }
 }
 

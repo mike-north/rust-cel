@@ -42,8 +42,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
     assert_eq!(progress.completion_slices.supported, 12);
-    assert_eq!(progress.completion_slices.partial, 12);
-    assert_eq!(progress.completion_slices.missing, 8);
+    assert_eq!(progress.completion_slices.partial, 13);
+    assert_eq!(progress.completion_slices.missing, 7);
 }
 
 #[test]
@@ -104,7 +104,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t12\t12\t0\t8\t32"),
+        report.contains("completion_slices\t12\t13\t0\t7\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -121,9 +121,9 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     );
     assert!(
         report.contains(
-            "typed_overload_dispatch\thost_function_overload_dispatch\tmissing\tHost functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins"
+            "typed_overload_dispatch\thost_function_overload_dispatch\tpartial\tHost functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins"
         ),
-        "report should expose host-function overload dispatch as a missing completion slice"
+        "report should expose host-function overload dispatch as a partial completion slice"
     );
     assert!(
         report.contains(

@@ -66,8 +66,8 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 | Slice status | Count |
 |---|---:|
 | Supported | 12 |
-| Partial | 12 |
-| Missing | 8 |
+| Partial | 13 |
+| Missing | 7 |
 | Total | 32 |
 
 ## Milestone Order
@@ -102,8 +102,10 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
      service; protobuf support notes identify less fixture-scoped behavior.
 
 4. **Typed Overload Dispatch**
-   - Move one function family from hard-coded runtime dispatch into typed
-     checker-owned overload resolution.
+   - Public host functions now dispatch free-function and receiver calls
+     through declared overload signatures.
+   - Next: move one builtin or extension family from hard-coded runtime
+     dispatch into typed checker-owned overload resolution.
    - Completion slices: `standard_builtin_overload_registry`,
      `host_function_overload_dispatch`, and `extension_overload_registry`.
    - Acceptance: overload IDs and runtime dispatch agree for builtin,

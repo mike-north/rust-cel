@@ -79,8 +79,8 @@ well enough to become regression gates.
 | Status | Count |
 |---|---:|
 | `supported` | 12 |
-| `partial` | 12 |
-| `missing` | 8 |
+| `partial` | 13 |
+| `missing` | 7 |
 | Total | 32 |
 
 The highest-leverage missing slices are:
@@ -89,7 +89,6 @@ The highest-leverage missing slices are:
 |---|---|---|
 | Descriptor-backed protobuf provider | `general_runtime_descriptor_provider` | Descriptor-backed activation and value access work for arbitrary protobuf messages. |
 | Descriptor-backed protobuf provider | `arbitrary_enum_type_value_provider` | Enum type names and numeric/string constants are resolved through the general descriptor provider. |
-| Typed overload dispatch | `host_function_overload_dispatch` | Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins. |
 | Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
 | Performance regression gate | `criterion_candidate_generation_in_ci` | CI generates fresh Criterion candidate summaries for regression comparison. |
 | Runtime resource controls | `cost_cancellation_deadline_limits` | Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths. |

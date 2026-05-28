@@ -313,7 +313,7 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "typed_overload_dispatch",
         status: SupportStatus::Partial,
-        current_support: "The checker and service emit many builtin, declared, and extension overload IDs, while runtime dispatch still uses hard-coded call handling.",
+        current_support: "The checker and service emit many builtin, declared, and extension overload IDs; public host functions now dispatch through declared free-function and receiver overload signatures, while builtin and extension runtime dispatch still use hard-coded call handling.",
         completion_signal: "Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch",
         next_measurement: "Replace one hard-coded function family with a typed overload registry slice.",
     },
@@ -518,9 +518,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
         slice: "host_function_overload_dispatch",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins.",
-        next_measurement: "Add service-level declared host-function cases with ambiguity diagnostics and runtime invocation.",
+        next_measurement: "Add service-level declared host-function cases, ambiguity diagnostics, and upstream ConformanceService host-function invocation.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -895,8 +895,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 12);
-        assert_eq!(partial, 12);
-        assert_eq!(missing, 8);
+        assert_eq!(partial, 13);
+        assert_eq!(missing, 7);
 
         let descriptor_provider = rows
             .iter()
@@ -914,7 +914,7 @@ mod tests {
             .iter()
             .find(|row| row.slice == "host_function_overload_dispatch")
             .expect("host function dispatch slice");
-        assert_eq!(overload_dispatch.status, SupportStatus::Missing);
+        assert_eq!(overload_dispatch.status, SupportStatus::Partial);
         assert!(
             overload_dispatch
                 .completion_signal

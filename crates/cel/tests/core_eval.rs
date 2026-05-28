@@ -1,7 +1,8 @@
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
     Activation, AttributePattern, Env, ErrorKind, EvalOptions, EvalResult, FunctionDecl,
-    FunctionOverload, ParsedAst, ProtoEnumSemantics, Type, UnknownSet, Value,
+    FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst, ProtoEnumSemantics, Type,
+    UnknownSet, Value,
 };
 
 #[test]
@@ -2272,6 +2273,149 @@ fn checks_cel_spec_type_deduction_declared_function_result_types() {
     assert_eq!(
         checked_type("tuple(dyn(1), dyn(2u), 3.0) == tuple(1, 2u, 3.0)"),
         Type::Bool
+    );
+}
+
+#[test]
+fn host_function_dispatch_uses_declared_overload_types() {
+    fn label_int(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::Int(value)] => EvalResult::Value(Value::String(format!("int:{value}"))),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "label_int received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    fn label_string(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::String(value)] => EvalResult::Value(Value::String(format!("string:{value}"))),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "label_string received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_host_function(
+            "label",
+            HostFunctionDecl::new(vec![
+                HostFunctionOverload::new(vec![Type::Int], Type::String, label_int)
+                    .with_overload_id("label_int"),
+                HostFunctionOverload::new(vec![Type::String], Type::String, label_string)
+                    .with_overload_id("label_string"),
+            ]),
+        )
+        .build();
+
+    // Host functions use the same declared overload types as checked
+    // type_env functions. That keeps the runtime path aligned with the
+    // checker-owned overload-resolution model used by CEL conformance
+    // services.
+    assert_eq!(
+        env.check(env.parse("label(7)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
+    assert_eq!(
+        env.compile("label(7)")
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::String("int:7".to_owned())
+    );
+    assert_eq!(
+        env.compile("label('x')")
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::String("string:x".to_owned())
+    );
+
+    let no_overload = env
+        .compile("label(true)")
+        .unwrap()
+        .eval_result(&Activation::new());
+    assert!(
+        matches!(no_overload, EvalResult::Error(_)),
+        "bool should not match the int or string host overloads, got {no_overload:?}"
+    );
+
+    let declared_only = env.with_function(
+        "label",
+        FunctionDecl::new(vec![FunctionOverload::new(vec![Type::Bool], Type::Bool)]),
+    );
+    assert_eq!(
+        declared_only
+            .check(declared_only.parse("label(true)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Bool,
+        "redeclaring a function should update checker metadata"
+    );
+    assert!(
+        matches!(
+            declared_only
+                .compile("label(true)")
+                .unwrap()
+                .eval_result(&Activation::new()),
+            EvalResult::Error(_)
+        ),
+        "a declaration without a host callback must not retain the previous runtime implementation"
+    );
+}
+
+#[test]
+fn host_receiver_functions_dispatch_and_preserve_unknowns() {
+    fn suffix(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::String(target), Value::String(suffix)] => {
+                EvalResult::Value(Value::String(format!("{target}{suffix}")))
+            }
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "suffix received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_variable("s", Type::String)
+        .with_host_function(
+            "suffix",
+            HostFunctionDecl::new(vec![HostFunctionOverload::new(
+                vec![Type::String, Type::String],
+                Type::String,
+                suffix,
+            )
+            .with_instance_function()
+            .with_overload_id("string_suffix_string")]),
+        )
+        .build();
+
+    assert_eq!(
+        env.check(env.parse("s.suffix('!')").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
+
+    let mut activation = Activation::new();
+    activation.insert("s", Value::String("go".to_owned()));
+    assert_eq!(
+        env.compile("s.suffix('!')")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::String("go!".to_owned())
+    );
+
+    let mut partial = Activation::new();
+    partial.insert_unknown("s", UnknownSet::new(vec![42]));
+    assert_eq!(
+        env.compile("s.suffix('!')").unwrap().eval_result(&partial),
+        EvalResult::Unknown(UnknownSet::new(vec![42])),
+        "unknown receiver values should propagate through host receiver calls once arity is valid"
     );
 }
 
