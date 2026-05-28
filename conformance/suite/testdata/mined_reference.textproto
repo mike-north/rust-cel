@@ -5089,4 +5089,44 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_stdlib_include_function_rejects_non_function_decl"
+    description: "env_config.proto stdlib.include_functions should fail closed when the function subset contains a non-function declaration."
+    expr: "true"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          ident { type { primitive: INT64 } }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"env.stdlib.include_functions.non_function\"]"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_exclude_function_rejects_non_function_decl"
+    description: "env_config.proto stdlib.exclude_functions should fail closed when the function subset contains a non-function declaration."
+    expr: "true"
+    env {
+      stdlib {
+        exclude_functions {
+          name: "size"
+          ident { type { primitive: INT64 } }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"env.stdlib.exclude_functions.non_function\"]"
+        }
+      }
+    }
+  }
 }

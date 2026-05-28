@@ -1502,10 +1502,11 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
     };
 
     // A suite can spell the default CEL environment as `env { stdlib {} }`.
-    // The native runner can enforce macro disabling, per-name macro subsets,
-    // and whole-function include/exclude lists by validating the parsed tree
-    // before compilation. Overload-specific function subsets still fail closed
-    // because they require overload-ID-aware dispatch filtering.
+    // The native runner enforces supported macro and function subsets by
+    // validating the parsed tree before compilation. Name-only declarations are
+    // accepted for whole functions, function declarations may narrow by
+    // overload ID, and non-function declaration forms fail closed because
+    // LibrarySubset function lists are semantically function-only.
     if metadata.disabled {
         type_env.no_std_env = true;
     }
@@ -1519,6 +1520,15 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
             .push("env.stdlib.include_functions.overloads".to_owned());
     }
     if stdlib
+        .include_functions
+        .iter()
+        .any(stdlib_function_decl_has_non_function_kind)
+    {
+        type_env
+            .unsupported
+            .push("env.stdlib.include_functions.non_function".to_owned());
+    }
+    if stdlib
         .exclude_functions
         .iter()
         .any(stdlib_function_decl_has_unsupported_overloads)
@@ -1526,6 +1536,15 @@ fn add_suite_stdlib_metadata(env: &pb::env_config::Environment, type_env: &mut T
         type_env
             .unsupported
             .push("env.stdlib.exclude_functions.overloads".to_owned());
+    }
+    if stdlib
+        .exclude_functions
+        .iter()
+        .any(stdlib_function_decl_has_non_function_kind)
+    {
+        type_env
+            .unsupported
+            .push("env.stdlib.exclude_functions.non_function".to_owned());
     }
     type_env.stdlib = Some(metadata);
 }
@@ -1565,6 +1584,13 @@ fn stdlib_function_decl_has_unsupported_overloads(decl: &pb::checked::Decl) -> b
                 .overloads
                 .iter()
                 .any(|overload| overload.overload_id.is_empty())
+    )
+}
+
+fn stdlib_function_decl_has_non_function_kind(decl: &pb::checked::Decl) -> bool {
+    matches!(
+        decl.decl_kind.as_ref(),
+        Some(pb::checked::decl::Decl_kind::Ident(_))
     )
 }
 
