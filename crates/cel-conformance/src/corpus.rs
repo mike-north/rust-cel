@@ -4078,6 +4078,11 @@ fn encode_descriptor_backed_single_field(
             Some(())
         }
         field_descriptor_proto::Type::TYPE_MESSAGE => match field_type {
+            Type::Wrapper(inner) => {
+                let payload = encode_descriptor_backed_wrapper_message(inner, message_type, value)?;
+                write_length_delimited_descriptor_field(number, &payload, bytes);
+                Some(())
+            }
             Type::WellKnown(name) => {
                 let payload = encode_descriptor_backed_well_known_message(name, value)?;
                 write_length_delimited_descriptor_field(number, &payload, bytes);
@@ -4097,6 +4102,76 @@ fn encode_descriptor_backed_single_field(
         },
         field_descriptor_proto::Type::TYPE_GROUP => None,
     }
+}
+
+fn encode_descriptor_backed_wrapper_message(
+    inner: &Type,
+    wrapper_type: Option<&str>,
+    value: &Value,
+) -> Option<Vec<u8>> {
+    // Protobuf wrappers are message fields around a single scalar `value`.
+    // The descriptor-backed Any encoder must preserve their canonical wire
+    // shape so byte-sensitive Any payload assertions match binary fixtures.
+    let mut bytes = Vec::new();
+    match (wrapper_type?, inner, value) {
+        ("google.protobuf.BoolValue", Type::Bool, Value::Bool(value)) => {
+            if *value {
+                write_varint(1 << 3, &mut bytes);
+                write_varint(1, &mut bytes);
+            }
+        }
+        ("google.protobuf.BytesValue", Type::Bytes, Value::Bytes(value)) => {
+            if !value.is_empty() {
+                write_length_delimited_descriptor_field(1, value, &mut bytes);
+            }
+        }
+        ("google.protobuf.DoubleValue", Type::Double, Value::Double(value)) => {
+            if *value != 0.0 {
+                write_varint((1 << 3) | 1, &mut bytes);
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        ("google.protobuf.FloatValue", Type::Double, Value::Double(value)) => {
+            let value = *value as f32;
+            if value != 0.0 {
+                write_varint((1 << 3) | 5, &mut bytes);
+                bytes.extend_from_slice(&value.to_le_bytes());
+            }
+        }
+        ("google.protobuf.Int32Value", Type::Int, Value::Int(value)) => {
+            i32::try_from(*value).ok()?;
+            if *value != 0 {
+                write_varint(1 << 3, &mut bytes);
+                write_varint(*value as u64, &mut bytes);
+            }
+        }
+        ("google.protobuf.Int64Value", Type::Int, Value::Int(value)) => {
+            if *value != 0 {
+                write_varint(1 << 3, &mut bytes);
+                write_varint(*value as u64, &mut bytes);
+            }
+        }
+        ("google.protobuf.StringValue", Type::String, Value::String(value)) => {
+            if !value.is_empty() {
+                write_length_delimited_descriptor_field(1, value.as_bytes(), &mut bytes);
+            }
+        }
+        ("google.protobuf.UInt32Value", Type::Uint, Value::Uint(value)) => {
+            u32::try_from(*value).ok()?;
+            if *value != 0 {
+                write_varint(1 << 3, &mut bytes);
+                write_varint(*value, &mut bytes);
+            }
+        }
+        ("google.protobuf.UInt64Value", Type::Uint, Value::Uint(value)) => {
+            if *value != 0 {
+                write_varint(1 << 3, &mut bytes);
+                write_varint(*value, &mut bytes);
+            }
+        }
+        _ => return None,
+    }
+    Some(bytes)
 }
 
 fn encode_descriptor_backed_well_known_message(name: &str, value: &Value) -> Option<Vec<u8>> {
