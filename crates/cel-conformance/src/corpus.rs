@@ -945,8 +945,20 @@ fn descriptor_singular_field_cel_type(
 fn descriptor_well_known_cel_type(type_name: &str) -> Option<Type> {
     // Descriptor-backed suite cases refer to protobuf well-known types by their
     // canonical fully-qualified descriptor name. CEL evaluates these as native
-    // well-known values rather than opaque message objects.
+    // well-known values or wrapper primitives rather than opaque messages.
     match type_name.trim_start_matches('.') {
+        "google.protobuf.BoolValue" => Some(Type::Wrapper(Box::new(Type::Bool))),
+        "google.protobuf.BytesValue" => Some(Type::Wrapper(Box::new(Type::Bytes))),
+        "google.protobuf.DoubleValue" | "google.protobuf.FloatValue" => {
+            Some(Type::Wrapper(Box::new(Type::Double)))
+        }
+        "google.protobuf.Int32Value" | "google.protobuf.Int64Value" => {
+            Some(Type::Wrapper(Box::new(Type::Int)))
+        }
+        "google.protobuf.StringValue" => Some(Type::Wrapper(Box::new(Type::String))),
+        "google.protobuf.UInt32Value" | "google.protobuf.UInt64Value" => {
+            Some(Type::Wrapper(Box::new(Type::Uint)))
+        }
         "google.protobuf.Duration" => Some(Type::WellKnown("duration".to_owned())),
         "google.protobuf.Timestamp" => Some(Type::WellKnown("timestamp".to_owned())),
         "google.protobuf.Struct" => Some(Type::WellKnown("struct".to_owned())),
@@ -2562,6 +2574,12 @@ fn parse_descriptor_backed_wire_field(
             let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
             parse_descriptor_backed_wire_map_entry(entry, key_type, value_type, entry_type, context)
         }
+        Type::Wrapper(inner) => {
+            if wire_type != 2 {
+                return None;
+            }
+            descriptor_wrapper_wire_value(inner, read_length_delimited_field(bytes, index)?)
+        }
         Type::WellKnown(name) => {
             if wire_type != 2 {
                 return None;
@@ -2632,6 +2650,39 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
         "value" => PbJsonValue::parse_from_bytes(bytes)
             .ok()
             .and_then(|value| value_from_well_known_json_value(&value)),
+        _ => None,
+    }
+}
+
+fn descriptor_wrapper_wire_value(inner: &Type, bytes: &[u8]) -> Option<Value> {
+    let mut index = 0usize;
+    let mut value = None;
+
+    while index < bytes.len() {
+        let key = read_varint(bytes, &mut index)?;
+        let field_number = key >> 3;
+        let wire_type = key & 0x07;
+        match field_number {
+            1 => {
+                value = Some(parse_descriptor_backed_wire_scalar(
+                    inner, None, wire_type, bytes, &mut index,
+                )?);
+            }
+            _ => skip_wire_field(bytes, &mut index, wire_type)?,
+        }
+    }
+
+    value.or_else(|| descriptor_wrapper_default(inner))
+}
+
+fn descriptor_wrapper_default(inner: &Type) -> Option<Value> {
+    match inner {
+        Type::Bool => Some(Value::Bool(false)),
+        Type::Bytes => Some(Value::Bytes(Vec::new())),
+        Type::Double => Some(Value::Double(0.0)),
+        Type::Int => Some(Value::Int(0)),
+        Type::String => Some(Value::String(String::new())),
+        Type::Uint => Some(Value::Uint(0)),
         _ => None,
     }
 }
