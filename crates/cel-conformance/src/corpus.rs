@@ -1876,12 +1876,6 @@ fn merge_function_decl(
 ) {
     let mut overloads = Vec::with_capacity(function.overloads.len());
     for (index, overload) in function.overloads.iter().enumerate() {
-        if overload.is_instance_function {
-            type_env
-                .unsupported
-                .push(format!("{name}: overload {index} is an instance function"));
-            continue;
-        }
         let Some(result_type) = overload.result_type.as_ref().and_then(type_from_proto) else {
             type_env.unsupported.push(format!(
                 "{name}: overload {index} has unsupported result type"
@@ -1900,6 +1894,9 @@ fn merge_function_decl(
             continue;
         };
         let mut native_overload = FunctionOverload::new(params, result_type);
+        if overload.is_instance_function {
+            native_overload = native_overload.with_instance_function();
+        }
         if !overload.overload_id.is_empty() {
             native_overload = native_overload.with_overload_id(overload.overload_id.clone());
         }

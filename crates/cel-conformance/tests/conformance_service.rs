@@ -1449,6 +1449,7 @@ fn function_decl(name: &str, decl: &cel::FunctionDecl) -> pb::checked::Decl {
                 .overload_id()
                 .map(str::to_owned)
                 .unwrap_or_else(|| format!("{name}_{index}"));
+            pb_overload.is_instance_function = overload.is_instance_function();
             pb_overload.params = overload.params().iter().map(type_to_check_proto).collect();
             pb_overload.result_type =
                 protobuf::MessageField::some(type_to_check_proto(overload.result_type()));
@@ -1460,6 +1461,27 @@ fn function_decl(name: &str, decl: &cel::FunctionDecl) -> pb::checked::Decl {
     pb_decl.name = name.to_owned();
     pb_decl.set_function(function);
     pb_decl
+}
+
+fn instance_function_decl(
+    name: &str,
+    overload_id: &str,
+    params: Vec<cel::Type>,
+    result_type: cel::Type,
+) -> pb::checked::Decl {
+    let mut overload = pb::checked::decl::function_decl::Overload::new();
+    overload.overload_id = overload_id.to_owned();
+    overload.is_instance_function = true;
+    overload.params = params.iter().map(type_to_check_proto).collect();
+    overload.result_type = protobuf::MessageField::some(type_to_check_proto(&result_type));
+
+    let mut function = pb::checked::decl::FunctionDecl::new();
+    function.overloads = vec![overload];
+
+    let mut decl = pb::checked::Decl::new();
+    decl.name = name.to_owned();
+    decl.set_function(function);
+    decl
 }
 
 fn type_to_check_proto(value: &cel::Type) -> pb::checked::Type {
@@ -5032,6 +5054,33 @@ fn conformance_service_preserves_declared_function_overload_ids() {
 }
 
 #[test]
+fn conformance_service_applies_type_env_instance_function_declarations() {
+    let checked_expr = checked_expr_with_type_env(
+        "s.codepointCount()",
+        vec![
+            ident_decl("s", &cel::Type::String),
+            instance_function_decl(
+                "codepointCount",
+                "string_codepoint_count",
+                vec![cel::Type::String],
+                cel::Type::Int,
+            ),
+        ],
+    );
+
+    assert_eq!(checked_expr_type_key(&checked_expr), "int");
+    let root_id = checked_expr.expr.as_ref().expect("checked root expr").id;
+    assert_eq!(
+        checked_expr
+            .reference_map
+            .get(&root_id)
+            .expect("instance function reference")
+            .overload_id,
+        vec!["string_codepoint_count".to_owned()]
+    );
+}
+
+#[test]
 fn conformance_service_no_std_env_still_checks_literals() {
     let service = NativeConformanceService::new();
 
@@ -5388,5 +5437,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2554);
+    assert_eq!(passed, 2555);
 }

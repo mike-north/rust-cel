@@ -92,7 +92,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "declarations",
         status: SupportStatus::Partial,
-        current_support: "Supported ident and function declarations are installed in the native Env and service requests.",
+        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata.",
         remaining: "Unsupported Decl forms, complete overload resolution, and full checker-owned declaration metadata remain.",
     },
     SupportRow {
@@ -250,7 +250,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_declared_function_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Supported service type_env function declarations preserve supplied overload IDs and synthesize deterministic IDs from request declaration order when no overload ID is provided.",
+        current_support: "Supported service type_env free-function and instance-function declarations preserve supplied overload IDs and synthesize deterministic IDs from request declaration order when no overload ID is provided.",
         remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and complete upstream overload identity coverage remain.",
     },
     CheckedMetadataSupportRow {
@@ -302,6 +302,10 @@ mod tests {
             .find(|row| row.field == "declarations")
             .expect("declarations row");
         assert_eq!(declarations.status, SupportStatus::Partial);
+        assert!(
+            declarations.current_support.contains("instance-function"),
+            "declarations row should describe supported receiver-style function declarations"
+        );
         assert!(
             declarations.remaining.contains("Unsupported Decl forms"),
             "declarations row should expose remaining checker declaration gaps"
@@ -364,6 +368,10 @@ mod tests {
             .find(|row| row.category == "reference_map_declared_function_overload_ids")
             .expect("declared function overload row");
         assert_eq!(overloads.status, SupportStatus::Partial);
+        assert!(
+            overloads.current_support.contains("instance-function"),
+            "declared overload row should describe receiver-style declaration coverage"
+        );
         assert!(
             overloads
                 .remaining

@@ -952,7 +952,7 @@ fn call_reference_overload_ids(
             .collect());
     };
     Ok(decl
-        .matching_overload_ids(&actual_types)
+        .matching_overload_ids_for_call(&actual_types, receiver)
         .into_iter()
         .map(str::to_owned)
         .collect())

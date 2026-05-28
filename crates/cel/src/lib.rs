@@ -132,8 +132,22 @@ impl FunctionDecl {
     /// Returns overload ids whose parameter declarations accept the supplied
     /// argument types under CEL's gradual type and type-parameter rules.
     pub fn matching_overload_ids(&self, actual_types: &[Type]) -> Vec<&str> {
+        self.matching_overload_ids_for_call(actual_types, false)
+    }
+
+    /// Returns overload ids for either a free function call or receiver-style
+    /// instance call whose actual argument types match the declaration.
+    ///
+    /// For instance calls, `actual_types` must include the target receiver type
+    /// as the first parameter, matching checked.proto's overload convention.
+    pub fn matching_overload_ids_for_call(
+        &self,
+        actual_types: &[Type],
+        receiver: bool,
+    ) -> Vec<&str> {
         self.overloads
             .iter()
+            .filter(|overload| overload.is_instance_function() == receiver)
             .filter(|overload| overload.params().len() == actual_types.len())
             .filter(|overload| {
                 let mut substitutions = BTreeMap::new();
@@ -154,6 +168,7 @@ impl FunctionDecl {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionOverload {
     overload_id: Option<String>,
+    is_instance_function: bool,
     params: Vec<Type>,
     result_type: Type,
 }
@@ -163,6 +178,7 @@ impl FunctionOverload {
     pub fn new(params: Vec<Type>, result_type: Type) -> Self {
         Self {
             overload_id: None,
+            is_instance_function: false,
             params,
             result_type,
         }
@@ -175,10 +191,22 @@ impl FunctionOverload {
         self
     }
 
+    /// Marks this overload as an instance-function overload. Instance overloads
+    /// are matched against receiver calls with the target type as parameter 0.
+    pub fn with_instance_function(mut self) -> Self {
+        self.is_instance_function = true;
+        self
+    }
+
     /// Returns this overload's canonical CEL overload id, if one was supplied
     /// by a checker declaration.
     pub fn overload_id(&self) -> Option<&str> {
         self.overload_id.as_deref()
+    }
+
+    /// Returns true when checked.proto declared this overload as receiver-style.
+    pub fn is_instance_function(&self) -> bool {
+        self.is_instance_function
     }
 
     /// Returns this overload's positional parameter types.
@@ -1314,14 +1342,53 @@ fn infer_declared_call_type(
     functions: &BTreeMap<String, FunctionDecl>,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Option<Type> {
+    infer_declared_function_result_type(
+        name,
+        args.iter()
+            .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+            .collect(),
+        functions,
+        false,
+    )
+}
+
+fn infer_declared_receiver_call_type(
+    target: &Expr,
+    name: &str,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<Type> {
+    let mut actual_types = Vec::with_capacity(args.len() + 1);
+    actual_types.push(infer_type(
+        target,
+        container,
+        variables,
+        functions,
+        message_fields,
+    ));
+    actual_types.extend(
+        args.iter()
+            .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
+    );
+    infer_declared_function_result_type(name, actual_types, functions, true)
+}
+
+fn infer_declared_function_result_type(
+    name: &str,
+    actual_types: Vec<Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    receiver: bool,
+) -> Option<Type> {
     let decl = functions.get(name)?;
-    let actual_types = args
-        .iter()
-        .map(|arg| infer_type(arg, container, variables, functions, message_fields))
-        .collect::<Vec<_>>();
     let mut matched_results = Vec::new();
 
     for overload in decl.overloads() {
+        if overload.is_instance_function() != receiver {
+            continue;
+        }
         if overload.params().len() != actual_types.len() {
             continue;
         }
@@ -1348,6 +1415,17 @@ fn infer_receiver_call_type(
     functions: &BTreeMap<String, FunctionDecl>,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
+    if let Some(ty) = infer_declared_receiver_call_type(
+        target,
+        name,
+        args,
+        container,
+        variables,
+        functions,
+        message_fields,
+    ) {
+        return ty;
+    }
     if let Some(qualified_name) = qualified_receiver_call_name(target, name) {
         match qualified_name.as_str() {
             "strings.quote" if args.len() == 1 => {
