@@ -1332,6 +1332,40 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_stdlib_include_overload_size_bytes"
+    description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
+    expr: "size(b'abc')"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          function {
+            overloads { overload_id: "size_bytes" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_receiver_string_size"
+    description: "env_config.proto stdlib.include_functions can distinguish receiver-style string_size from the global size_string overload ID."
+    expr: "'abc'.size()"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          function {
+            overloads { overload_id: "string_size" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "env_stdlib_include_operator_equals"
     description: "env_config.proto stdlib.include_functions can include standard operator declarations such as _==_."
     expr: "'hello' == 'hello'"
@@ -1504,6 +1538,50 @@ sections {
       eval_error {
         errors {
           message: "env.stdlib.exclude_functions rejects standard function \"size\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_size_string"
+    description: "env_config.proto stdlib.include_functions rejects the global string size overload when only the bytes overload ID is allowed."
+    expr: "size('abc')"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          function {
+            overloads { overload_id: "size_bytes" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"size_string\" for function \"size\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_receiver_string_size"
+    description: "env_config.proto stdlib.include_functions rejects the receiver-style string size overload when only the global string overload ID is allowed."
+    expr: "'abc'.size()"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          function {
+            overloads { overload_id: "size_string" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"string_size\" for function \"size\""
         }
       }
     }

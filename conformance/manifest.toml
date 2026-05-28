@@ -17045,6 +17045,20 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard size function."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the bytes overload ID for the standard size function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_receiver_string_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by distinguishing receiver-style string_size from global size_string for the standard size function."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_operator_equals"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
@@ -17134,6 +17148,20 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.exclude_functions rejection semantics for a named standard function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_size_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the global string size overload when only bytes size is allowed."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_receiver_string_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for receiver-style string size when only global string size is allowed."
 
 [[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_add_string"

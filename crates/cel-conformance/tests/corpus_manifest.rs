@@ -279,6 +279,10 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/env_stdlib_exclude_function_string_allows_size",
         "mined_reference/suite_semantics/env_stdlib_include_overload_add_string",
         "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_int_allows_string_add",
+        "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes",
+        "mined_reference/suite_semantics/env_stdlib_include_overload_receiver_string_size",
+        "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_size_string",
+        "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_receiver_string_size",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),
