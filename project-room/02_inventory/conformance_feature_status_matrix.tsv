@@ -1,12 +1,12 @@
 feature	pass	xfail	unsupported	total	pass_pct
 protobuf	554	0	0	554	100.0
-comparisons	409	0	0	409	100.0
-suite_format	269	0	0	269	100.0
+comparisons	413	0	0	413	100.0
+suite_format	273	0	0	273	100.0
 dynamic	241	0	0	241	100.0
 string_ext	230	0	0	230	100.0
 math_ext	220	0	0	220	100.0
 parser	219	0	0	219	100.0
-checker	140	0	0	140	100.0
+checker	144	0	0	144	100.0
 proto2	138	0	0	138	100.0
 conversions	119	0	0	119	100.0
 macros	107	0	0	107	100.0

@@ -658,6 +658,48 @@ impl Env {
         })
     }
 
+    /// Builds a program from an already parsed AST without static validation.
+    ///
+    /// This exists for conformance-driver compatibility with fixtures marked
+    /// `disable_check`: those cases intentionally exercise runtime dispatch
+    /// errors that a checker would otherwise reject first. The method still
+    /// applies environment-controlled AST rewrites such as imports and JSON
+    /// field-name lowering so unchecked evaluation observes the same namespace
+    /// and protobuf-field configuration as checked programs.
+    pub fn compile_unchecked_ast(&self, parsed: ParsedAst) -> Program {
+        let ParsedAst { source, expr } = parsed;
+        let mut expr = resolve_type_imports(expr, &self.type_imports);
+        if self.json_field_names {
+            expr = resolve_json_field_names(
+                expr,
+                &self.container,
+                &self.variables,
+                &self.functions,
+                &self.message_fields,
+            );
+        }
+        let parsed = ParsedAst { source, expr };
+        let output_type = finalize_inferred_type(infer_type(
+            &parsed.expr,
+            &self.container,
+            &self.variables,
+            &self.functions,
+            &self.message_fields,
+        ));
+        Program {
+            ast: CheckedAst {
+                parsed,
+                output_type,
+                container: self.container.clone(),
+                message_fields: self.message_fields.clone(),
+                message_field_defaults: self.message_field_defaults.clone(),
+                proto_enum_semantics: self.proto_enum_semantics,
+                proto_enum_constants: self.proto_enum_constants.clone(),
+            },
+            host_functions: self.host_functions.clone(),
+        }
+    }
+
     /// Returns a copy of this environment that resolves unqualified
     /// identifiers relative to `container`.
     pub fn with_container(mut self, container: impl Into<String>) -> Self {
@@ -2589,7 +2631,13 @@ fn validate_declared_function_calls(
                 functions,
                 message_fields,
             )?;
-            if let Some(function) = arithmetic_operator_function_name(*op) {
+            if let Some(function) = arithmetic_operator_function_name(*op).or_else(|| {
+                // Relation overload metadata already uses CEL checked.proto
+                // function names; validating those operators here keeps the
+                // checker from emitting references for statically impossible
+                // calls.
+                relation_function_name(*op)
+            }) {
                 let actual_types = [
                     infer_type(left, container, variables, functions, message_fields),
                     infer_type(right, container, variables, functions, message_fields),
@@ -2669,25 +2717,64 @@ fn validate_declared_function_calls(
             validate_function_overload(name, &actual_types, functions, true)
         }
         Expr::Comprehension {
+            iter_var,
+            iter_var2,
             iter_range,
+            accu_var,
             accu_init,
             loop_condition,
             loop_step,
             result,
-            ..
-        } => validate_declared_function_exprs(
-            [
-                iter_range.as_ref(),
-                accu_init.as_ref(),
-                loop_condition.as_ref(),
-                loop_step.as_ref(),
-                result.as_ref(),
-            ],
-            container,
-            variables,
-            functions,
-            message_fields,
-        ),
+        } => {
+            validate_declared_function_exprs(
+                [iter_range.as_ref(), accu_init.as_ref()],
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+
+            let range_type =
+                infer_type(iter_range, container, variables, functions, message_fields);
+            let accu_init_type =
+                infer_type(accu_init, container, variables, functions, message_fields);
+            let mut loop_variables = variables.clone();
+            add_comprehension_iteration_types(
+                iter_var,
+                iter_var2.as_deref(),
+                &range_type,
+                &mut loop_variables,
+            );
+            loop_variables.insert(accu_var.to_owned(), accu_init_type.clone());
+
+            validate_declared_function_exprs(
+                [loop_condition.as_ref(), loop_step.as_ref()],
+                container,
+                &loop_variables,
+                functions,
+                message_fields,
+            )?;
+
+            let accu_type = unify_type(
+                accu_init_type,
+                infer_type(
+                    loop_step,
+                    container,
+                    &loop_variables,
+                    functions,
+                    message_fields,
+                ),
+            );
+            let mut result_variables = variables.clone();
+            result_variables.insert(accu_var.to_owned(), accu_type);
+            validate_declared_function_calls(
+                result,
+                container,
+                &result_variables,
+                functions,
+                message_fields,
+            )
+        }
     }
 }
 
@@ -2746,6 +2833,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_relation_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2794,6 +2886,43 @@ fn standard_add_accepts_static_types(left: &Type, right: &Type) -> bool {
 fn standard_subtract_accepts_static_types(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration"))
+        || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_relation_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    let relation_operator = matches!(name, "_<_" | "_<=_" | "_>_" | "_>=_");
+    if !relation_operator {
+        return None;
+    }
+    let [left, right] = actual_types else {
+        return Some(false);
+    };
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+
+    let left = wrapper_inner_type(left).unwrap_or(left);
+    let right = wrapper_inner_type(right).unwrap_or(right);
+    Some(
+        standard_ordered_scalar_types_accept_call(left, right)
+            || standard_ordered_well_known_types_accept_call(left, right)
+            // Heterogeneous numeric relation overloads are accepted in the
+            // default environment. If the feature is disabled,
+            // validate_static_cross_type_numeric_comparisons rejects them
+            // before this standard-overload table runs.
+            || (numeric_domain(left).is_some() && numeric_domain(right).is_some()),
+    )
+}
+
+fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool {
+    matches!(
+        (left, right),
+        (Type::Bool, Type::Bool) | (Type::String, Type::String) | (Type::Bytes, Type::Bytes)
+    )
+}
+
+fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
+    (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
 }
 

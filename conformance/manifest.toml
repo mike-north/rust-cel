@@ -17654,6 +17654,34 @@ features = ["suite_format", "checker", "integer_math"]
 reason = "Exercises checker-owned standard subtraction overload validation by rejecting a static string argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_less_rejects_static_list_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard less-than overload validation by rejecting static list arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_less_equals_rejects_static_mixed_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard less-or-equal overload validation by rejecting static mixed int and string arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_greater_rejects_static_mixed_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard greater-than overload validation by rejecting static mixed bool and int arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_greater_equals_rejects_static_null_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard greater-or-equal overload validation by rejecting static null arguments before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

@@ -269,6 +269,7 @@ impl NativeConformanceService {
         let Some(expr_id) = eval_request_expr_id(&request) else {
             return eval_issue(INVALID_ARGUMENT, "EvalRequest expression is required");
         };
+        let unchecked = request.parsed_expr().expr.as_ref().is_some();
         let container_override = request.container.clone();
         let (program, cached_type_env) = match self.lookup_expression(expr_id) {
             Some(cached) => {
@@ -280,12 +281,29 @@ impl NativeConformanceService {
                 let type_env =
                     type_env_with_runtime_descriptor_metadata(&cached.type_env, &request.bindings);
                 let env = env_from_type_env(&type_env, container, cached.proto_enum_semantics);
-                match env.compile(cached.source.clone()) {
-                    Ok(program) => (program, Some(type_env)),
-                    Err(error) => {
-                        let mut response = pb::conformance_service::EvalResponse::new();
-                        response.issues = MessageField::some(error_set_from_cel_errors(&error));
-                        return response;
+                if unchecked {
+                    let expr = match eval_request_expr(&request)
+                        .ok_or_else(|| "EvalRequest expression is required".to_owned())
+                        .and_then(expr_from_proto)
+                    {
+                        Ok(expr) => expr,
+                        Err(message) => return eval_issue(INVALID_ARGUMENT, message),
+                    };
+                    (
+                        env.compile_unchecked_ast(ParsedAst::from_expr(
+                            cached.source.clone(),
+                            expr,
+                        )),
+                        Some(type_env),
+                    )
+                } else {
+                    match env.compile(cached.source.clone()) {
+                        Ok(program) => (program, Some(type_env)),
+                        Err(error) => {
+                            let mut response = pb::conformance_service::EvalResponse::new();
+                            response.issues = MessageField::some(error_set_from_cel_errors(&error));
+                            return response;
+                        }
                     }
                 }
             }
@@ -3010,6 +3028,7 @@ fn eval_request_source_location(request: &pb::conformance_service::EvalRequest) 
 fn program_from_inbound_eval_request(
     request: &pb::conformance_service::EvalRequest,
 ) -> Result<cel::Program, String> {
+    let unchecked = request.parsed_expr().expr.as_ref().is_some();
     let expr = eval_request_expr(request)
         .ok_or_else(|| "EvalRequest expression is required".to_owned())
         .and_then(expr_from_proto)?;
@@ -3019,8 +3038,13 @@ fn program_from_inbound_eval_request(
             eval_request_source_location(request),
         ))
         .build();
-    env.compile_ast(ParsedAst::from_expr("", expr))
-        .map_err(|error| format_cel_error_set(&error))
+    let parsed = ParsedAst::from_expr("", expr);
+    if unchecked {
+        Ok(env.compile_unchecked_ast(parsed))
+    } else {
+        env.compile_ast(parsed)
+            .map_err(|error| format_cel_error_set(&error))
+    }
 }
 
 fn activation_from_bindings(

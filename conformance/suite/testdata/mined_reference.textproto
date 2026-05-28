@@ -2681,6 +2681,54 @@ sections {
     }
   }
   tests {
+    name: "standard_less_rejects_static_list_arguments"
+    description: "CEL standard relation overloads should reject statically incompatible list arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "[0] < [1]"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_<_' applied to '(list<int>, list<int>)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_less_equals_rejects_static_mixed_string_argument"
+    description: "CEL standard relation overloads should reject statically incompatible mixed int and string arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "1 <= 'x'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_<=_' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_greater_rejects_static_mixed_bool_argument"
+    description: "CEL standard relation overloads should reject statically incompatible mixed bool and int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "true > 1"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_>_' applied to '(bool, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_greater_equals_rejects_static_null_arguments"
+    description: "CEL standard relation overloads should reject static null relation arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "null >= null"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_>=_' applied to '(null_type, null_type)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

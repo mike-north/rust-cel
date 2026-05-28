@@ -1958,6 +1958,22 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "1 - 'x'",
             "found no matching overload for '_-_' applied to '(int, string)'",
         ),
+        (
+            "[0] < [1]",
+            "found no matching overload for '_<_' applied to '(list<int>, list<int>)'",
+        ),
+        (
+            "1 <= 'x'",
+            "found no matching overload for '_<=_' applied to '(int, string)'",
+        ),
+        (
+            "true > 1",
+            "found no matching overload for '_>_' applied to '(bool, int)'",
+        ),
+        (
+            "null >= null",
+            "found no matching overload for '_>=_' applied to '(null_type, null_type)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(
@@ -1966,6 +1982,9 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             error.errors()
         );
     }
+    // Dynamic relation operands preserve gradual typing: the checker records a
+    // bool result and leaves concrete no-overload failures to runtime dispatch.
+    assert_eq!(checked_type(&env, "dyn([0]) < [1]"), Type::Bool);
     for source in [
         "'abc'.matches(1)",
         "'abc'.contains(1)",
@@ -5455,6 +5474,19 @@ fn checks_cross_type_numeric_comparison_feature_flag() {
     assert!(
         error.contains("found no matching overload for '_<_' applied to '(double, int)'"),
         "expected static cross-type check error, got {error:?}"
+    );
+}
+
+#[test]
+fn unchecked_compile_preserves_disable_check_runtime_errors() {
+    let env = Env::default();
+    let parsed = env.parse("[0] < [1]").unwrap();
+    let program = env.compile_unchecked_ast(parsed);
+    let error = program.eval(&Activation::new()).unwrap_err();
+
+    assert!(
+        error.errors()[0].message().contains("no_such_overload"),
+        "unchecked programs should leave disable_check relation failures to runtime, got {error:?}"
     );
 }
 

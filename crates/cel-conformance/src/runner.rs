@@ -143,20 +143,24 @@ impl CaseExecutor for NativeCelExecutor {
                 return Ok(ConformanceOutcome::CheckError(message));
             }
         }
-        let program = match env.compile_ast(parsed) {
-            Ok(program) => program,
-            Err(error)
-                if error
-                    .errors()
-                    .iter()
-                    .any(|error| error.kind() == cel::ErrorKind::Check) =>
-            {
-                return Ok(ConformanceOutcome::CheckError(format_error_set(&error)));
-            }
-            Err(error) => {
-                return Err(ExecutionFailure {
-                    message: format_error_set(&error),
-                });
+        let program = if case.disable_check {
+            env.compile_unchecked_ast(parsed)
+        } else {
+            match env.compile_ast(parsed) {
+                Ok(program) => program,
+                Err(error)
+                    if error
+                        .errors()
+                        .iter()
+                        .any(|error| error.kind() == cel::ErrorKind::Check) =>
+                {
+                    return Ok(ConformanceOutcome::CheckError(format_error_set(&error)));
+                }
+                Err(error) => {
+                    return Err(ExecutionFailure {
+                        message: format_error_set(&error),
+                    });
+                }
             }
         };
         let deduced_type = native_type_key(program.output_type());
