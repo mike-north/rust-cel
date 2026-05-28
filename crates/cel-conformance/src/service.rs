@@ -1217,12 +1217,6 @@ pub(crate) fn builtin_call_overload_id(
         ("_?_:_", [Type::Bool, _, _]) => Some("conditional"),
         ("_==_", [_, _]) => Some("equals"),
         ("_!=_", [_, _]) => Some("not_equals"),
-        ("_+_", [Type::Int, Type::Int]) => Some("add_int64"),
-        ("_+_", [Type::Uint, Type::Uint]) => Some("add_uint64"),
-        ("_+_", [Type::Double, Type::Double]) => Some("add_double"),
-        ("_+_", [Type::String, Type::String]) => Some("add_string"),
-        ("_+_", [Type::Bytes, Type::Bytes]) => Some("add_bytes"),
-        ("_+_", [Type::List(_), Type::List(_)]) => Some("add_list"),
         ("_+_", [left, right])
             if is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration") =>
         {
@@ -1238,9 +1232,6 @@ pub(crate) fn builtin_call_overload_id(
         {
             Some("add_duration_duration")
         }
-        ("_-_", [Type::Int, Type::Int]) => Some("subtract_int64"),
-        ("_-_", [Type::Uint, Type::Uint]) => Some("subtract_uint64"),
-        ("_-_", [Type::Double, Type::Double]) => Some("subtract_double"),
         ("_-_", [left, right])
             if is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp") =>
         {
@@ -1256,16 +1247,6 @@ pub(crate) fn builtin_call_overload_id(
         {
             Some("subtract_duration_duration")
         }
-        ("_*_", [Type::Int, Type::Int]) => Some("multiply_int64"),
-        ("_*_", [Type::Uint, Type::Uint]) => Some("multiply_uint64"),
-        ("_*_", [Type::Double, Type::Double]) => Some("multiply_double"),
-        ("_/_", [Type::Int, Type::Int]) => Some("divide_int64"),
-        ("_/_", [Type::Uint, Type::Uint]) => Some("divide_uint64"),
-        ("_/_", [Type::Double, Type::Double]) => Some("divide_double"),
-        ("_%_", [Type::Int, Type::Int]) => Some("modulo_int64"),
-        ("_%_", [Type::Uint, Type::Uint]) => Some("modulo_uint64"),
-        ("-_", [Type::Int]) => Some("negate_int64"),
-        ("-_", [Type::Double]) => Some("negate_double"),
         ("_<_", [left, right]) => relation_overload_id("less", left, right),
         ("_<=_", [left, right]) => relation_overload_id("less_equals", left, right),
         ("_>_", [left, right]) => relation_overload_id("greater", left, right),

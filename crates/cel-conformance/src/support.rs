@@ -512,8 +512,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "typed_overload_dispatch",
         slice: "standard_builtin_overload_registry",
         status: SupportStatus::Partial,
-        completion_signal: "The logical operator family (_&&_, _||_, !_) resolves through a typed standard_builtin_function_overloads registry shared by runner and service metadata; the remaining builtins still use the ad-hoc overload-id table.",
-        next_measurement: "Move the next builtin family (equality and comparison operators) from the hard-coded overload-id table into the typed registry.",
+        completion_signal: "The logical operator family (_&&_, _||_, !_) and scalar arithmetic family (_+_, _-_, _*_, _/_, _%_, -_) resolve through a typed standard_builtin_function_overloads registry shared by runner and service metadata; timestamp/duration arithmetic and the remaining builtins still use the ad-hoc overload-id table.",
+        next_measurement: "Move the comparison operators (_<_, _<=_, _>_, _>=_) and then timestamp/duration arithmetic from the hard-coded overload-id table into the typed registry.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",

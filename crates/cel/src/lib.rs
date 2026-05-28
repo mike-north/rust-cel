@@ -204,6 +204,84 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
             FunctionOverload::new(vec![Type::Bool], Type::Bool).with_overload_id("logical_not")
         ]),
     );
+
+    // Scalar arithmetic operators. The timestamp/duration overloads of `_+_`
+    // and `_-_` remain in the conformance service's hard-coded table because
+    // they hinge on well-known-type matching that this registry does not model
+    // yet. The list-concatenation overload uses `dyn` element types, which
+    // `match_declared_type` treats as a wildcard that recurses into the list
+    // element, reproducing the prior `[List(_), List(_)]` behavior.
+    let overload = |params: Vec<Type>, result: Type, id: &str| {
+        FunctionOverload::new(params, result).with_overload_id(id)
+    };
+    registry.insert(
+        "_+_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int, Type::Int], Type::Int, "add_int64"),
+            overload(vec![Type::Uint, Type::Uint], Type::Uint, "add_uint64"),
+            overload(vec![Type::Double, Type::Double], Type::Double, "add_double"),
+            overload(vec![Type::String, Type::String], Type::String, "add_string"),
+            overload(vec![Type::Bytes, Type::Bytes], Type::Bytes, "add_bytes"),
+            overload(
+                vec![
+                    Type::List(Box::new(Type::Dyn)),
+                    Type::List(Box::new(Type::Dyn)),
+                ],
+                Type::List(Box::new(Type::Dyn)),
+                "add_list",
+            ),
+        ]),
+    );
+    registry.insert(
+        "_-_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int, Type::Int], Type::Int, "subtract_int64"),
+            overload(vec![Type::Uint, Type::Uint], Type::Uint, "subtract_uint64"),
+            overload(
+                vec![Type::Double, Type::Double],
+                Type::Double,
+                "subtract_double",
+            ),
+        ]),
+    );
+    registry.insert(
+        "_*_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int, Type::Int], Type::Int, "multiply_int64"),
+            overload(vec![Type::Uint, Type::Uint], Type::Uint, "multiply_uint64"),
+            overload(
+                vec![Type::Double, Type::Double],
+                Type::Double,
+                "multiply_double",
+            ),
+        ]),
+    );
+    registry.insert(
+        "_/_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int, Type::Int], Type::Int, "divide_int64"),
+            overload(vec![Type::Uint, Type::Uint], Type::Uint, "divide_uint64"),
+            overload(
+                vec![Type::Double, Type::Double],
+                Type::Double,
+                "divide_double",
+            ),
+        ]),
+    );
+    registry.insert(
+        "_%_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int, Type::Int], Type::Int, "modulo_int64"),
+            overload(vec![Type::Uint, Type::Uint], Type::Uint, "modulo_uint64"),
+        ]),
+    );
+    registry.insert(
+        "-_".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int], Type::Int, "negate_int64"),
+            overload(vec![Type::Double], Type::Double, "negate_double"),
+        ]),
+    );
     registry
 }
 

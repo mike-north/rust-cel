@@ -5902,6 +5902,76 @@ fn standard_builtin_overloads_expose_logical_operator_family() {
     );
 }
 
+#[test]
+fn standard_builtin_overloads_expose_scalar_arithmetic_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    let add = registry.get("_+_").expect("addition is registered");
+    for (left, right, overload_id) in [
+        (Type::Int, Type::Int, "add_int64"),
+        (Type::Uint, Type::Uint, "add_uint64"),
+        (Type::Double, Type::Double, "add_double"),
+        (Type::String, Type::String, "add_string"),
+        (Type::Bytes, Type::Bytes, "add_bytes"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&[left, right], false),
+            vec![overload_id],
+        );
+    }
+    // The list overload uses a `dyn` element type that matches any concrete
+    // list element, reproducing the prior `[List(_), List(_)]` arm.
+    assert_eq!(
+        add.matching_overload_ids_for_call(
+            &[
+                Type::List(Box::new(Type::Int)),
+                Type::List(Box::new(Type::String)),
+            ],
+            false,
+        ),
+        vec!["add_list"],
+    );
+    assert!(
+        add.matching_overload_ids_for_call(&[Type::Int, Type::Double], false)
+            .is_empty(),
+        "addition has no mixed int/double overload",
+    );
+
+    let subtract = registry.get("_-_").expect("subtraction is registered");
+    assert_eq!(
+        subtract.matching_overload_ids_for_call(&[Type::Uint, Type::Uint], false),
+        vec!["subtract_uint64"],
+    );
+
+    let modulo = registry.get("_%_").expect("modulo is registered");
+    assert_eq!(
+        modulo.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["modulo_int64"],
+    );
+    assert!(
+        modulo
+            .matching_overload_ids_for_call(&[Type::Double, Type::Double], false)
+            .is_empty(),
+        "modulo has no double overload",
+    );
+
+    let negate = registry.get("-_").expect("unary negation is registered");
+    assert_eq!(
+        negate.matching_overload_ids_for_call(&[Type::Int], false),
+        vec!["negate_int64"],
+    );
+    assert_eq!(
+        negate.matching_overload_ids_for_call(&[Type::Double], false),
+        vec!["negate_double"],
+    );
+    assert!(
+        negate
+            .matching_overload_ids_for_call(&[Type::Uint], false)
+            .is_empty(),
+        "unary negation has no uint overload",
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()
