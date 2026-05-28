@@ -71,7 +71,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "stdlib",
         status: SupportStatus::Partial,
-        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations and empty overload IDs in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, global/receiver size overload splits, and checker-time static size/string-predicate no-match diagnostics.",
+        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations and empty overload IDs in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, global/receiver size overload splits, and checker-time no-match diagnostics for size, string predicates, and bool conversion.",
         remaining: "Complete checker-owned overload dispatch coverage beyond the covered overload IDs is not complete.",
     },
     SupportRow {
@@ -238,7 +238,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_builtin_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size and string predicate calls now reject static arguments with no matching overload before checked metadata is emitted.",
+        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size, string predicate, and bool conversion calls now reject static arguments with no matching overload before checked metadata is emitted.",
         remaining: "Complete standard overload tables and checker-owned overload resolution remain.",
     },
     CheckedMetadataSupportRow {
@@ -638,7 +638,7 @@ mod tests {
         assert!(
             stdlib
                 .current_support
-                .contains("checker-time static size/string-predicate no-match diagnostics"),
+                .contains("checker-time no-match diagnostics for size, string predicates, and bool conversion"),
             "stdlib row should describe checker-owned standard overload validation slices"
         );
 
@@ -766,7 +766,7 @@ mod tests {
         assert!(
             builtin_overloads
                 .current_support
-                .contains("standard size and string predicate calls now reject static arguments"),
+                .contains("standard size, string predicate, and bool conversion calls now reject static arguments"),
             "builtin overload row should describe static standard no-match validation"
         );
 

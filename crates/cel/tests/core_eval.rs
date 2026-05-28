@@ -1883,6 +1883,15 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
     }
     assert_eq!(checked_type(&env, "['foo'][0]"), Type::String);
     assert_eq!(checked_type(&env, "{'abc': 123}['abc']"), Type::Int);
+    let bool_error = env.check(env.parse("bool(1)").unwrap()).unwrap_err();
+    assert!(
+        bool_error.errors()[0]
+            .message()
+            .contains("found no matching overload for 'bool' applied to '(int)'"),
+        "unexpected check error for bool(1): {:?}",
+        bool_error.errors()
+    );
+    assert_eq!(checked_type(&env, "bool(dyn(1))"), Type::Bool);
     assert_eq!(
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool

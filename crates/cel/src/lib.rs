@@ -2714,6 +2714,9 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if name == "bool" && !standard_bool_conversion_accepts_call(actual_types) {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     Ok(())
 }
 
@@ -2746,6 +2749,13 @@ fn standard_string_predicate_accepts_call(actual_types: &[Type]) -> bool {
 
 fn accepts_static_string_argument(ty: &Type) -> bool {
     matches!(ty, Type::Dyn | Type::TypeParam(_) | Type::String)
+}
+
+fn standard_bool_conversion_accepts_call(actual_types: &[Type]) -> bool {
+    matches!(
+        actual_types,
+        [Type::Dyn | Type::TypeParam(_) | Type::Bool | Type::String]
+    )
 }
 
 fn no_matching_overload_error(name: &str, actual_types: &[Type]) -> ErrorSet {

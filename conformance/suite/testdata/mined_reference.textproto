@@ -2070,6 +2070,18 @@ sections {
     }
   }
   tests {
+    name: "standard_bool_conversion_rejects_static_int_argument"
+    description: "CEL standard bool conversion overloads should reject statically incompatible int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "bool(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'bool' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"
