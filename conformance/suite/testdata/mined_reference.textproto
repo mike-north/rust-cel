@@ -3041,6 +3041,54 @@ sections {
     }
   }
   tests {
+    name: "strings_extension_char_at_rejects_static_string_argument"
+    description: "CEL strings extension charAt requires an int argument; the checker should reject statically incompatible string arguments at check time."
+    expr: "'hello'.charAt('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'charAt' applied to '(string, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_substring_rejects_static_string_argument"
+    description: "CEL strings extension substring requires int arguments; the checker should reject statically incompatible string arguments at check time."
+    expr: "'hello'.substring('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'substring' applied to '(string, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_index_of_rejects_static_int_needle"
+    description: "CEL strings extension indexOf requires a string needle; the checker should reject statically incompatible int needles at check time."
+    expr: "'hello'.indexOf(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'indexOf' applied to '(string, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_last_index_of_rejects_static_string_offset"
+    description: "CEL strings extension lastIndexOf requires an int offset for the two-argument form; the checker should reject statically incompatible string offsets at check time."
+    expr: "'hello'.lastIndexOf('x', 'y')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'lastIndexOf' applied to '(string, string, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

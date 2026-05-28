@@ -2091,6 +2091,22 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "1 ? 'yes' : 'no'",
             "found no matching overload for '_?_:_' applied to '(int, string, string)'",
         ),
+        (
+            "'hello'.charAt('x')",
+            "found no matching overload for 'charAt' applied to '(string, string)'",
+        ),
+        (
+            "'hello'.substring('x')",
+            "found no matching overload for 'substring' applied to '(string, string)'",
+        ),
+        (
+            "'hello'.indexOf(1)",
+            "found no matching overload for 'indexOf' applied to '(string, int)'",
+        ),
+        (
+            "'hello'.lastIndexOf('x', 'y')",
+            "found no matching overload for 'lastIndexOf' applied to '(string, string, string)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(
@@ -4777,10 +4793,32 @@ fn string_extension_type_errors_report_no_such_overload() {
         "'tacocat'.substring(true, 3) == ''",
         "'tacocat'.substring(0, false) == ''",
     ] {
-        let error = eval_error(&env, source);
+        // These cases historically failed at runtime with no_such_overload;
+        // checker-time validation may catch the same incompatibility earlier
+        // with a "no matching overload" diagnostic. Either source of the
+        // error is acceptable for this regression check.
+        let error = match env.compile(source) {
+            Ok(program) => program
+                .eval(&Activation::new())
+                .err()
+                .map(|set| {
+                    set.errors()
+                        .iter()
+                        .map(|error| error.message())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default(),
+            Err(set) => set
+                .errors()
+                .iter()
+                .map(|error| error.message())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
         assert!(
-            error.contains("no_such_overload"),
-            "{source}: expected no_such_overload, got {error}"
+            error.contains("no_such_overload") || error.contains("no matching overload"),
+            "{source}: expected a no-overload diagnostic, got {error}"
         );
     }
 }

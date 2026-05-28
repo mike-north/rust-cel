@@ -2874,6 +2874,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if receiver
+        && is_strings_extension_integer_arg_method(name)
+        && !standard_strings_extension_integer_arg_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3201,6 +3207,44 @@ fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
 
 fn is_standard_string_predicate(name: &str) -> bool {
     matches!(name, "contains" | "endsWith" | "matches" | "startsWith")
+}
+
+fn is_strings_extension_integer_arg_method(name: &str) -> bool {
+    matches!(name, "charAt" | "substring" | "indexOf" | "lastIndexOf")
+}
+
+fn standard_strings_extension_integer_arg_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    // Receiver-style call: types[0] is the receiver, rest are args.
+    let Some(receiver) = actual_types.first() else {
+        return false;
+    };
+    if accepts_gradual_static_type(receiver) {
+        return true;
+    }
+    if !matches!(receiver, Type::String) {
+        return false;
+    }
+    let args = &actual_types[1..];
+    match (name, args) {
+        // charAt(int)
+        ("charAt", [arg]) => accepts_gradual_static_type(arg) || matches!(arg, Type::Int),
+        // substring(int) | substring(int, int)
+        ("substring", [arg]) => accepts_gradual_static_type(arg) || matches!(arg, Type::Int),
+        ("substring", [a, b]) => {
+            (accepts_gradual_static_type(a) || matches!(a, Type::Int))
+                && (accepts_gradual_static_type(b) || matches!(b, Type::Int))
+        }
+        // indexOf(string) | indexOf(string, int)
+        // lastIndexOf(string) | lastIndexOf(string, int)
+        ("indexOf" | "lastIndexOf", [a]) => {
+            accepts_gradual_static_type(a) || matches!(a, Type::String)
+        }
+        ("indexOf" | "lastIndexOf", [a, b]) => {
+            (accepts_gradual_static_type(a) || matches!(a, Type::String))
+                && (accepts_gradual_static_type(b) || matches!(b, Type::Int))
+        }
+        _ => false,
+    }
 }
 
 fn is_standard_time_accessor(name: &str) -> bool {
