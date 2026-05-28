@@ -1143,6 +1143,9 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
             | "optional.unwrap"
             | "ip.isCanonical"
             | "lists.range"
+            | "regex.extract"
+            | "regex.extractAll"
+            | "regex.replace"
             | "sets.contains"
             | "sets.equivalent"
             | "sets.intersects"
@@ -1277,6 +1280,16 @@ pub(crate) fn builtin_call_overload_id(
         ) if receiver => network_receiver_overload_id(function, actual_types),
         ("base64.decode", [Type::String]) => Some("base64_decode_string"),
         ("base64.encode", [Type::Bytes]) => Some("base64_encode_bytes"),
+        ("regex.extract", [Type::String, Type::String]) => Some("regex_extract_string_string"),
+        ("regex.extractAll", [Type::String, Type::String]) => {
+            Some("regex_extractAll_string_string")
+        }
+        ("regex.replace", [Type::String, Type::String, Type::String]) => {
+            Some("regex_replace_string_string_string")
+        }
+        ("regex.replace", [Type::String, Type::String, Type::String, Type::Int]) => {
+            Some("regex_replace_string_string_string_int")
+        }
         ("sets.contains", [Type::List(_), Type::List(_)]) => Some("list_sets_contains_list"),
         ("sets.equivalent", [Type::List(_), Type::List(_)]) => Some("list_sets_equivalent_list"),
         ("sets.intersects", [Type::List(_), Type::List(_)]) => Some("list_sets_intersects_list"),

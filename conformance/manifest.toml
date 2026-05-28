@@ -17164,11 +17164,32 @@ features = ["suite_format", "sets", "type_deduction"]
 reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.sets metadata for sets.intersects behavior."
 
 [[case]]
-id = "mined_reference/optionals/env_extension_regex_alias_rejects"
+id = "mined_reference/optionals/env_extension_regex_extract_value"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
-features = ["suite_format"]
-reason = "Mined from cel-go ExtensionOptionFactory aliases; documents that regex remains outside this port's promoted extension set and must fail closed."
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex alias metadata and regex.extract optional-present behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_regex_extract_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.extract optional-none behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_regex_v0_extract_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension versioning; exercises base regex@0 admission for regex.extractAll behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_regex_replace_count"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.regex metadata for counted regex.replace behavior."
 
 [[case]]
 id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"

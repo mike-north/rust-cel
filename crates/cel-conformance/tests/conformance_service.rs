@@ -5039,6 +5039,36 @@ fn conformance_service_checked_expr_includes_extension_optional_overload_ids() {
 }
 
 #[test]
+fn conformance_service_checked_expr_includes_extension_regex_overload_ids() {
+    let cases = [
+        (
+            "regex.extract('hello world', 'hello (.*)')",
+            "regex_extract_string_string",
+        ),
+        (
+            "regex.extractAll('id:123, id:456', r'id:\\d+')",
+            "regex_extractAll_string_string",
+        ),
+        (
+            "regex.replace('banana', 'a', 'x')",
+            "regex_replace_string_string_string",
+        ),
+        (
+            "regex.replace('banana', 'a', 'x', 2)",
+            "regex_replace_string_string_string_int",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_extension_block_overload_id() {
     assert_eq!(
         checked_root_overload_ids("cel.block([1], cel.index(0))"),
@@ -6116,5 +6146,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2705);
+    assert_eq!(passed, 2708);
 }

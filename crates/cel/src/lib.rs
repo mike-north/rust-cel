@@ -1665,6 +1665,11 @@ fn infer_receiver_call_type(
             "base64.encode" if args.len() == 1 => return Type::String,
             "base64.decode" if args.len() == 1 => return Type::Bytes,
             "lists.range" if args.len() == 1 => return Type::List(Box::new(Type::Int)),
+            "regex.extract" if args.len() == 2 => return optional_type(Type::String),
+            "regex.extractAll" if args.len() == 2 => {
+                return Type::List(Box::new(Type::String));
+            }
+            "regex.replace" if args.len() == 3 || args.len() == 4 => return Type::String,
             "sets.contains" | "sets.equivalent" | "sets.intersects" if args.len() == 2 => {
                 return Type::Bool;
             }

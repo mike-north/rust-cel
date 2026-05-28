@@ -2831,6 +2831,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "regex.extract" | "regex.extractAll" | "regex.replace" => {
+            eval_regex_call(name, args, context)
+        }
         "sets.contains" | "sets.equivalent" | "sets.intersects" => {
             eval_sets_call(name, args, context)
         }
@@ -3058,6 +3061,9 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "optional.ofNonZeroValue"
             | "optional.unwrap"
             | "lists.range"
+            | "regex.extract"
+            | "regex.extractAll"
+            | "regex.replace"
             | "sets.contains"
             | "sets.equivalent"
             | "sets.intersects"
@@ -6122,6 +6128,170 @@ fn sets_intersects(left: &[Value], right: &[Value]) -> bool {
             .iter()
             .any(|candidate| values_equal(candidate, needle))
     })
+}
+
+fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    let result = match (name, values.as_slice()) {
+        ("regex.extract", [Value::String(target), Value::String(pattern)]) => {
+            eval_regex_extract(target, pattern)
+        }
+        ("regex.extractAll", [Value::String(target), Value::String(pattern)]) => {
+            eval_regex_extract_all(target, pattern)
+        }
+        (
+            "regex.replace",
+            [Value::String(target), Value::String(pattern), Value::String(replacement)],
+        ) => eval_regex_replace(target, pattern, replacement, -1),
+        (
+            "regex.replace",
+            [
+                Value::String(target),
+                Value::String(pattern),
+                Value::String(replacement),
+                Value::Int(count),
+            ],
+        ) => eval_regex_replace(target, pattern, replacement, *count),
+        ("regex.extract" | "regex.extractAll", values) => Err(no_overload(format!(
+            "{name} expects string target and pattern arguments, got {values:?}"
+        ))),
+        ("regex.replace", values) => Err(no_overload(format!(
+            "{name} expects string target, pattern, replacement, and optional int count arguments, got {values:?}"
+        ))),
+        _ => Err(ErrorSet::eval(format!("{name} is not a supported regex helper"))),
+    };
+    match result {
+        Ok(value) => EvalResult::Value(value),
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn eval_regex_extract(target: &str, pattern: &str) -> Result<Value> {
+    let regex = compile_regex_extension_pattern("regex.extract", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    if group_count > 1 {
+        return Err(ErrorSet::eval(format!(
+            "regular expression has more than one capturing group: {pattern:?}"
+        )));
+    }
+
+    let Some(captures) = regex.captures(target) else {
+        return Ok(optional_none());
+    };
+    let extracted = if group_count == 1 {
+        captures.get(1).map(|capture| capture.as_str())
+    } else {
+        captures.get(0).map(|capture| capture.as_str())
+    };
+    match extracted {
+        Some(value) if !value.is_empty() => Ok(optional_some(Value::String(value.to_owned()))),
+        _ => Ok(optional_none()),
+    }
+}
+
+fn eval_regex_extract_all(target: &str, pattern: &str) -> Result<Value> {
+    let regex = compile_regex_extension_pattern("regex.extractAll", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    if group_count > 1 {
+        return Err(ErrorSet::eval(format!(
+            "regular expression has more than one capturing group: {pattern:?}"
+        )));
+    }
+
+    let group_index = usize::from(group_count == 1);
+    let values = regex
+        .captures_iter(target)
+        .filter_map(|captures| captures.get(group_index))
+        .filter_map(|capture| {
+            let value = capture.as_str();
+            (!value.is_empty()).then(|| Value::String(value.to_owned()))
+        })
+        .collect();
+    Ok(Value::List(values))
+}
+
+fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64) -> Result<Value> {
+    if count == 0 {
+        return Ok(Value::String(target.to_owned()));
+    }
+    let regex = compile_regex_extension_pattern("regex.replace", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    let limit = usize::try_from(count).ok();
+    let mut replacements = 0usize;
+    let mut last_index = 0usize;
+    let mut output = String::new();
+
+    // CEL-Go uses backslash-number replacement groups for this extension,
+    // unlike Rust's regex replacement syntax. Expand replacements manually so
+    // `\0`, `\1`, and escaped backslashes follow the reference behavior.
+    for captures in regex.captures_iter(target) {
+        if limit.is_some_and(|limit| replacements >= limit) {
+            break;
+        }
+        let Some(full_match) = captures.get(0) else {
+            continue;
+        };
+        output.push_str(&target[last_index..full_match.start()]);
+        output.push_str(&expand_regex_replacement(
+            target,
+            &captures,
+            replacement,
+            group_count,
+        )?);
+        last_index = full_match.end();
+        replacements += 1;
+    }
+
+    output.push_str(&target[last_index..]);
+    Ok(Value::String(output))
+}
+
+fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Regex> {
+    Regex::new(pattern)
+        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))
+}
+
+fn expand_regex_replacement(
+    target: &str,
+    captures: &regex::Captures<'_>,
+    replacement: &str,
+    group_count: usize,
+) -> Result<String> {
+    let mut output = String::new();
+    let mut chars = replacement.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            output.push(ch);
+            continue;
+        }
+        let Some(next) = chars.next() else {
+            return Err(ErrorSet::eval(format!(
+                "invalid replacement string: {replacement:?} \\ not allowed at end"
+            )));
+        };
+        if next == '\\' {
+            output.push('\\');
+            continue;
+        }
+        let Some(group_number) = next.to_digit(10).map(|value| value as usize) else {
+            return Err(ErrorSet::eval(format!(
+                "invalid replacement string: {replacement:?} \\ must be followed by a digit or \\"
+            )));
+        };
+        if group_number > group_count {
+            return Err(ErrorSet::eval(format!(
+                "replacement string references group {group_number} but regex has only {group_count} group(s)"
+            )));
+        }
+        if let Some(capture) = captures.get(group_number) {
+            output.push_str(&target[capture.start()..capture.end()]);
+        }
+    }
+    Ok(output)
 }
 
 fn eval_math_abs(value: Value) -> Result<Value> {

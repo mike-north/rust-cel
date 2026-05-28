@@ -168,7 +168,10 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/optionals/env_extension_sets_contains",
         "mined_reference/optionals/env_extension_sets_v0_equivalent",
         "mined_reference/optionals/env_extension_full_name_sets_intersects",
-        "mined_reference/optionals/env_extension_regex_alias_rejects",
+        "mined_reference/optionals/env_extension_regex_extract_value",
+        "mined_reference/optionals/env_extension_regex_extract_none",
+        "mined_reference/optionals/env_extension_regex_v0_extract_all",
+        "mined_reference/optionals/env_extension_full_name_regex_replace_count",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),

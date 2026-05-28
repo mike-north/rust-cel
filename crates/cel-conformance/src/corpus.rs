@@ -1450,6 +1450,7 @@ fn canonical_suite_extension_name(name: &str) -> Option<&'static str> {
         "network" => "network",
         "optional" => "optional",
         "protos" | "cel.lib.ext.protos" => "protos",
+        "regex" | "cel.lib.ext.regex" => "regex",
         "sets" | "cel.lib.ext.sets" => "sets",
         "strings" | "cel.lib.ext.strings" => "strings",
         _ => return None,
