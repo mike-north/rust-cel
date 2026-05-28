@@ -3385,9 +3385,9 @@ fn presence_for_field(
         Value::Object { type_name, fields } => {
             match conformance_object_field_presence(&type_name, &fields, field) {
                 Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
-                Ok(None) => {
-                    EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
-                }
+                Ok(None) => EvalResult::Value(Value::Bool(
+                    descriptor_backed_object_field_presence(&fields, field),
+                )),
                 Err(error) => EvalResult::Error(error),
             }
         }
@@ -3438,6 +3438,35 @@ fn conformance_object_field_presence(
     // Proto2 optionals, proto3 message fields, wrappers, and oneof fields have
     // explicit presence in the current descriptor-free TestAllTypes model.
     Ok(Some(explicit_value.is_some()))
+}
+
+fn descriptor_backed_object_field_presence(fields: &[(String, Value)], field: &str) -> bool {
+    fields
+        .iter()
+        .find_map(|(name, value)| (name == field).then_some(value))
+        .is_some_and(descriptor_backed_value_has_presence)
+}
+
+fn descriptor_backed_value_has_presence(value: &Value) -> bool {
+    // Descriptor-backed suite messages are currently proto3-shaped. In CEL,
+    // proto3 scalar fields have presence only when their value is non-default,
+    // while repeated and map fields have presence only when non-empty. Message
+    // and WKT-shaped values still have explicit presence even when their
+    // payload is empty, so this deliberately does not reuse `is_zero_value`.
+    match value {
+        Value::Bool(false) => false,
+        Value::Int(0) => false,
+        Value::Uint(0) => false,
+        Value::Double(value) => *value != 0.0,
+        Value::String(value) => !value.is_empty(),
+        Value::Bytes(value) => !value.is_empty(),
+        Value::Enum { value, .. } => *value != 0,
+        Value::List(values) => !values.is_empty(),
+        Value::Map(entries) => !entries.is_empty(),
+        Value::Optional(None) => false,
+        Value::Optional(Some(value)) => descriptor_backed_value_has_presence(value),
+        _ => true,
+    }
 }
 
 fn conformance_repeated_or_map_field(field: &str) -> bool {

@@ -265,16 +265,16 @@ impl NativeConformanceService {
             return eval_issue(INVALID_ARGUMENT, "EvalRequest expression is required");
         };
         let container_override = request.container.clone();
-        let program = match self.lookup_expression(expr_id) {
+        let (program, cached_type_env) = match self.lookup_expression(expr_id) {
             Some(cached) => {
                 let container = if container_override.is_empty() {
                     cached.container.clone()
                 } else {
-                    container_override
+                    container_override.clone()
                 };
                 let env = env_from_cached_expression(&cached, container);
                 match env.compile(cached.source.clone()) {
-                    Ok(program) => program,
+                    Ok(program) => (program, Some(cached.type_env.clone())),
                     Err(error) => {
                         let mut response = pb::conformance_service::EvalResponse::new();
                         response.issues = MessageField::some(error_set_from_cel_errors(&error));
@@ -283,12 +283,13 @@ impl NativeConformanceService {
                 }
             }
             None => match program_from_inbound_eval_request(&request) {
-                Ok(program) => program,
+                Ok(program) => (program, None),
                 Err(message) => return eval_issue(UNIMPLEMENTED, message),
             },
         };
 
-        let activation = match activation_from_bindings(&request.bindings) {
+        let activation = match activation_from_bindings(&request.bindings, cached_type_env.as_ref())
+        {
             Ok(activation) => activation,
             Err(message) => return eval_issue(UNIMPLEMENTED, message),
         };
@@ -2876,15 +2877,117 @@ fn program_from_inbound_eval_request(
 
 fn activation_from_bindings(
     bindings: &HashMap<String, pb::eval::ExprValue>,
+    type_env: Option<&TypeEnv>,
 ) -> Result<Activation, String> {
     let mut activation = Activation::new();
     for (name, value) in bindings {
         match binding_from_expr_value(value)? {
-            Binding::Value(value) => activation.insert(name.clone(), value),
+            Binding::Value(value) => {
+                activation.insert(
+                    name.clone(),
+                    adapt_binding_value_for_declared_type(name, value, type_env)?,
+                );
+            }
             Binding::Unknown(unknown) => activation.insert_unknown(name.clone(), unknown),
         }
     }
     Ok(activation)
+}
+
+fn adapt_binding_value_for_declared_type(
+    name: &str,
+    value: Value,
+    type_env: Option<&TypeEnv>,
+) -> Result<Value, String> {
+    let Some(type_env) = type_env else {
+        return Ok(value);
+    };
+    match type_env.variables.get(name) {
+        Some(Type::Message(type_name))
+            if should_adapt_declared_message_binding(name, type_name, type_env) =>
+        {
+            adapt_value_to_declared_message(value, type_name, type_env)
+        }
+        _ => Ok(value),
+    }
+}
+
+fn should_adapt_declared_message_binding(name: &str, type_name: &str, type_env: &TypeEnv) -> bool {
+    type_env.message_fields.contains_key(type_name)
+        || type_env.variables.keys().any(|decl| {
+            decl.strip_prefix(name)
+                .is_some_and(|rest| rest.starts_with('.'))
+        })
+}
+
+// Suite `message_type_extension` cases arrive at Eval as map-shaped protobuf
+// values because the ConformanceService request has no descriptor payload. When
+// the checked expression cache says a binding is a declared message, rebuild the
+// native object shape so field selection and CEL presence semantics still use
+// descriptor-backed message rules instead of raw map membership.
+fn adapt_value_for_declared_type(
+    value: Value,
+    declared_type: Option<&Type>,
+    type_env: &TypeEnv,
+) -> Result<Value, String> {
+    match declared_type {
+        Some(Type::Message(type_name)) => {
+            adapt_value_to_declared_message(value, type_name, type_env)
+        }
+        Some(Type::List(element_type)) => match value {
+            Value::List(values) => values
+                .into_iter()
+                .map(|value| adapt_value_for_declared_type(value, Some(element_type), type_env))
+                .collect::<Result<Vec<_>, _>>()
+                .map(Value::List),
+            other => Ok(other),
+        },
+        Some(Type::Map(_, value_type)) => match value {
+            Value::Map(entries) => entries
+                .into_iter()
+                .map(|(key, value)| {
+                    Ok((
+                        key,
+                        adapt_value_for_declared_type(value, Some(value_type), type_env)?,
+                    ))
+                })
+                .collect::<Result<Vec<_>, String>>()
+                .map(Value::Map),
+            other => Ok(other),
+        },
+        _ => Ok(value),
+    }
+}
+
+fn adapt_value_to_declared_message(
+    value: Value,
+    type_name: &str,
+    type_env: &TypeEnv,
+) -> Result<Value, String> {
+    let field_types = type_env.message_fields.get(type_name);
+    match value {
+        Value::Map(entries) => {
+            let mut fields = Vec::with_capacity(entries.len());
+            for (key, value) in entries {
+                let Value::String(field_name) = key else {
+                    return Err(format!(
+                        "message binding {type_name} has non-string field key {key:?}"
+                    ));
+                };
+                let value = adapt_value_for_declared_type(
+                    value,
+                    field_types.and_then(|fields| fields.get(&field_name)),
+                    type_env,
+                )?;
+                fields.push((field_name, value));
+            }
+            Ok(Value::Object {
+                type_name: type_name.to_owned(),
+                fields,
+            })
+        }
+        other => Ok(other),
+    }
 }
 
 fn binding_from_expr_value(value: &pb::eval::ExprValue) -> Result<Binding, String> {

@@ -2127,6 +2127,62 @@ fn checks_descriptor_backed_message_field_types() {
 }
 
 #[test]
+fn descriptor_backed_objects_apply_proto3_presence_edges() {
+    let env = Env::builder()
+        .with_variable("holder", Type::Message("example.Presence".to_owned()))
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                ("enabled".to_owned(), Type::Bool),
+                ("name".to_owned(), Type::String),
+                ("values".to_owned(), Type::List(Box::new(Type::Int))),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields("example.Presence.Child", std::collections::BTreeMap::new())
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Presence".to_owned(),
+            fields: vec![
+                ("score".to_owned(), Value::Int(0)),
+                ("enabled".to_owned(), Value::Bool(false)),
+                ("name".to_owned(), Value::String(String::new())),
+                ("values".to_owned(), Value::List(Vec::new())),
+                (
+                    "child".to_owned(),
+                    Value::Object {
+                        type_name: "example.Presence.Child".to_owned(),
+                        fields: Vec::new(),
+                    },
+                ),
+            ],
+        },
+    );
+
+    // Descriptor-backed proto3 scalars at their default value are absent for
+    // CEL presence, and empty repeated fields are absent. Message fields still
+    // have explicit presence even when the decoded message payload is empty.
+    assert_eq!(
+        env.compile(
+            "!has(holder.score) && !has(holder.enabled) && !has(holder.name) && \
+             !has(holder.values) && has(holder.child)"
+        )
+        .unwrap()
+        .eval(&activation)
+        .unwrap(),
+        Value::Bool(true)
+    );
+}
+
+#[test]
 fn evals_descriptor_backed_enum_constants() {
     let env = Env::builder()
         .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)

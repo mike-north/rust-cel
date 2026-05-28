@@ -5634,6 +5634,29 @@ fn conformance_service_returns_parse_issues_without_parsed_expr() {
 }
 
 #[test]
+fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bindings() {
+    let root = workspace_root();
+    let corpus = load_corpus(&root).expect("corpus loads");
+    let service = NativeConformanceService::new();
+
+    for id in [
+        "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
+        "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
+    ] {
+        let case = corpus
+            .test_files
+            .iter()
+            .flat_map(|file| &file.sections)
+            .flat_map(|section| &section.tests)
+            .find(|case| case.id == id)
+            .unwrap_or_else(|| panic!("case {id} exists"));
+        let actual = run_case_through_service(&service, case);
+
+        assert_expected_match(case, &actual).unwrap_or_else(|error| panic!("{id}: {error}"));
+    }
+}
+
+#[test]
 fn conformance_service_rejects_inbound_id_only_parsed_expr() {
     let service = NativeConformanceService::new();
 
@@ -5674,5 +5697,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2607);
+    assert_eq!(passed, 2609);
 }
