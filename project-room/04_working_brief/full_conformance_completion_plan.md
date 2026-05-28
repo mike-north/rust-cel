@@ -93,8 +93,10 @@ closed.
    - `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` now
      compares candidate benchmark summaries against the latest archived TSV
      with a 20% mean-regression policy.
-   - Next: wire the threshold checker into CI and broaden allocation-sensitive
-     and protobuf-heavy workloads.
+   - CI now runs `cargo run -p xtask -- performance-threshold-check` against
+     the accepted archive so the checker and baseline policy stay exercised.
+   - Next: generate candidate benchmark summaries in CI and broaden
+     allocation-sensitive and protobuf-heavy workloads.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**

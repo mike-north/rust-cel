@@ -64,7 +64,7 @@ are:
 | Descriptor-backed protobuf provider | Partial | General descriptor/type provider supports protobuf messages, enums, field presence, wrappers, `Any`, `Struct`/`ListValue`, extensions, and host objects. | Add descriptor-provider cases that do not depend on `TestAllTypes` fixture shortcuts. |
 | Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
 | Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
-| Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Wire `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` into CI and add broader protobuf-heavy/allocation workloads. |
+| Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Generate candidate benchmark summaries in CI and broaden allocation-sensitive/protobuf-heavy workloads. |
 | Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
@@ -78,7 +78,7 @@ are:
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested, and packed/unpacked repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, bound unknowns, attribute-pattern unknowns for root/qualified-root/select/`has()`/constant and dynamic index paths with sibling non-overlap and CEL int/uint qualifier equality, macros, extensions, `transformMapEntry` duplicate-key rejection, fixture-shaped protobuf values, and a public total comprehension-iteration budget pass the loaded corpus and unit tests. Cost accounting, cancellation, residual/prune support, tracing, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases, and `cel-conformance-stdio` now exercises Parse, Check, and Eval across a process boundary with protobuf bytes. No upstream network transport exists yet. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
-| Performance readiness | Benchmark workloads compile, are smoke-tested, have one accepted local Criterion baseline, and can be checked against candidate TSV summaries with a 20% mean-regression policy. | Wire threshold enforcement into CI and add broader protobuf-heavy/allocation workloads before evaluator rewrites. |
+| Performance readiness | Benchmark workloads compile, are smoke-tested, have one accepted local Criterion baseline, can be checked against candidate TSV summaries with a 20% mean-regression policy, and CI now exercises the checker against the archived baseline. | Generate candidate benchmark summaries in CI and add broader protobuf-heavy/allocation workloads before evaluator rewrites. |
 
 ## Near-Term Measurement Targets
 
@@ -94,10 +94,10 @@ are:
    overload-resolution slices.
 5. Add descriptor-backed protobuf provider cases that do not depend on
    conformance-specific `TestAllTypes` shortcuts.
-6. Keep the archived Criterion baseline current, run
-   `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` for
-   benchmark review, and wire it into CI once benchmark summaries are generated
-   in automation.
+6. Keep the archived Criterion baseline current and keep CI running
+   `cargo run -p xtask -- performance-threshold-check` against that archive.
+   Use `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` for
+   benchmark review until CI also generates candidate benchmark summaries.
 7. Treat `roadmap_milestones_closed` as the conservative high-level completion
    signal. It is not a percentage of language semantics; it is a tracked
    denominator for the broad architecture milestones required before this can
@@ -116,6 +116,7 @@ are:
 2. Descriptor-provider slice: keep adding descriptor-backed suite cases that
    exercise real `FileDescriptorSet` shapes rather than descriptor-free
    conformance shortcuts.
-3. Performance-evidence slice: the baseline archive gate is now closed and a
-   threshold checker exists; the next performance slice should wire it into CI
-   and add heavier descriptor/protobuf workloads.
+3. Performance-evidence slice: the baseline archive gate is now closed and CI
+   exercises the threshold checker against the accepted archive; the next
+   performance slice should generate candidate summaries in CI and add heavier
+   descriptor/protobuf workloads.

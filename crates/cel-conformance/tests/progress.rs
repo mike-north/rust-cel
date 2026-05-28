@@ -1,6 +1,17 @@
 use cel_conformance::{conformance_progress, format_conformance_progress, workspace_root};
 
 #[test]
+fn ci_runs_performance_threshold_check() {
+    let workflow = std::fs::read_to_string(workspace_root().join(".github/workflows/ci.yml"))
+        .expect("CI workflow can be read");
+
+    assert!(
+        workflow.contains("cargo run -p xtask -- performance-threshold-check"),
+        "CI should exercise the archived performance threshold policy"
+    );
+}
+
+#[test]
 fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     let progress = conformance_progress(&workspace_root()).expect("progress report builds");
 

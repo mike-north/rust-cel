@@ -327,9 +327,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "performance_regression_gate",
         status: SupportStatus::Partial,
-        current_support: "Criterion workloads compile, a smoke test covers shared workloads, one accepted local baseline is archived, and xtask performance-threshold-check compares candidate TSV summaries against the latest archive with a 20% mean-regression policy.",
+        current_support: "Criterion workloads compile, a smoke test covers shared workloads, one accepted local baseline is archived, xtask performance-threshold-check compares candidate TSV summaries against the latest archive with a 20% mean-regression policy, and CI now exercises the checker against the archived baseline.",
         completion_signal: "Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads",
-        next_measurement: "Wire the threshold check into CI and broaden allocation-sensitive and protobuf-heavy workloads.",
+        next_measurement: "Generate candidate benchmark summaries in CI and broaden allocation-sensitive and protobuf-heavy workloads.",
     },
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
