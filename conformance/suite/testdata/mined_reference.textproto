@@ -2955,6 +2955,63 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_decodes_binary_map_zigzag_input"
+    description: "message_type_extension descriptors should decode zig-zag signed scalar values inside binary Any map entries for declared message variables."
+    expr: "holder.values[-1] == -2 && holder.values[3] == -4"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.ZigZagMap" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/zigzag_map.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "ZigZagMap"
+            nested_type {
+              name: "ValuesEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_SINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_SINT64
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "values"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.ZigZagMap.ValuesEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.ZigZagMap"
+            value: "\012\004\010\001\020\003\012\004\010\006\020\007"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_binary_map_signed_fixed_values"
     description: "message_type_extension descriptors should decode signed fixed-width scalar values inside binary Any map entries for context_message values."
     expr: "values[-5] == -7 && values[8] == 9"

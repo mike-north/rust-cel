@@ -17360,6 +17360,13 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed zig-zag signed scalar decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_zigzag_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed zig-zag signed scalar decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
 id = "mined_reference/suite_semantics/context_message_decodes_binary_map_signed_fixed_values"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
