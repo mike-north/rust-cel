@@ -3377,6 +3377,42 @@ sections {
     }
   }
   tests {
+    name: "strings_quote_rejects_static_int_argument"
+    description: "CEL strings.quote requires a string argument; the checker should reject statically incompatible int arguments at check time."
+    expr: "strings.quote(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'strings.quote' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "lists_range_rejects_static_string_argument"
+    description: "CEL lists.range requires an int argument; the checker should reject statically incompatible string arguments at check time."
+    expr: "lists.range('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'lists.range' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "ip_is_canonical_rejects_static_int_argument"
+    description: "CEL ip.isCanonical requires a string argument; the checker should reject statically incompatible int arguments at check time."
+    expr: "ip.isCanonical(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'ip.isCanonical' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

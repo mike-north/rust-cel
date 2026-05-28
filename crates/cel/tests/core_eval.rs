@@ -2203,6 +2203,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "base64.decode(b'data')",
             "found no matching overload for 'base64.decode' applied to '(bytes)'",
         ),
+        (
+            "strings.quote(1)",
+            "found no matching overload for 'strings.quote' applied to '(int)'",
+        ),
+        (
+            "lists.range('x')",
+            "found no matching overload for 'lists.range' applied to '(string)'",
+        ),
+        (
+            "ip.isCanonical(1)",
+            "found no matching overload for 'ip.isCanonical' applied to '(int)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

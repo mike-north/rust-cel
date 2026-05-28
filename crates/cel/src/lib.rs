@@ -3304,6 +3304,11 @@ fn is_extension_qualified_function(name: &str) -> bool {
             | "sets.intersects"
             | "base64.encode"
             | "base64.decode"
+            | "strings.quote"
+            | "lists.range"
+            | "proto.hasExt"
+            | "proto.getExt"
+            | "ip.isCanonical"
     )
 }
 
@@ -3331,6 +3336,17 @@ fn standard_extension_qualified_accepts_call(name: &str, actual_types: &[Type]) 
         // base64.encode(bytes) -> string ; base64.decode(string) -> bytes
         ("base64.encode", [Type::Bytes]) => true,
         ("base64.decode", [Type::String]) => true,
+        // strings.quote(string) -> string
+        ("strings.quote", [Type::String]) => true,
+        // lists.range(int) -> list<int>
+        ("lists.range", [Type::Int]) => true,
+        // proto.hasExt(message, type<X>) -> bool — second arg must be a type.
+        // proto.getExt has the same shape. We accept any message/abstract
+        // shape on the first arg and require Type::Type or a checker
+        // type value on the second.
+        ("proto.hasExt" | "proto.getExt", [_, Type::Type(_)]) => true,
+        // ip.isCanonical(string) -> bool
+        ("ip.isCanonical", [Type::String]) => true,
         _ => false,
     }
 }
