@@ -2107,6 +2107,22 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "'hello'.lastIndexOf('x', 'y')",
             "found no matching overload for 'lastIndexOf' applied to '(string, string, string)'",
         ),
+        (
+            "'hello'.replace(1, 'x')",
+            "found no matching overload for 'replace' applied to '(string, int, string)'",
+        ),
+        (
+            "'hello'.replace('a', 'b', 'c')",
+            "found no matching overload for 'replace' applied to '(string, string, string, string)'",
+        ),
+        (
+            "'hello'.split(1)",
+            "found no matching overload for 'split' applied to '(string, int)'",
+        ),
+        (
+            "'hello'.split('a', 'b')",
+            "found no matching overload for 'split' applied to '(string, string, string)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

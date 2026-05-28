@@ -2880,6 +2880,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if receiver
+        && is_strings_extension_string_arg_method(name)
+        && !standard_strings_extension_string_arg_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3211,6 +3217,32 @@ fn is_standard_string_predicate(name: &str) -> bool {
 
 fn is_strings_extension_integer_arg_method(name: &str) -> bool {
     matches!(name, "charAt" | "substring" | "indexOf" | "lastIndexOf")
+}
+
+fn is_strings_extension_string_arg_method(name: &str) -> bool {
+    matches!(name, "replace" | "split")
+}
+
+fn standard_strings_extension_string_arg_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    let Some(receiver) = actual_types.first() else {
+        return false;
+    };
+    if accepts_gradual_static_type(receiver) {
+        return true;
+    }
+    if !matches!(receiver, Type::String) {
+        return false;
+    }
+    let args = &actual_types[1..];
+    let is_string_or_dyn = |t: &Type| accepts_gradual_static_type(t) || matches!(t, Type::String);
+    let is_int_or_dyn = |t: &Type| accepts_gradual_static_type(t) || matches!(t, Type::Int);
+    match (name, args) {
+        ("replace", [a, b]) => is_string_or_dyn(a) && is_string_or_dyn(b),
+        ("replace", [a, b, c]) => is_string_or_dyn(a) && is_string_or_dyn(b) && is_int_or_dyn(c),
+        ("split", [a]) => is_string_or_dyn(a),
+        ("split", [a, b]) => is_string_or_dyn(a) && is_int_or_dyn(b),
+        _ => false,
+    }
 }
 
 fn standard_strings_extension_integer_arg_accepts_call(name: &str, actual_types: &[Type]) -> bool {

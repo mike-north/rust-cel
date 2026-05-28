@@ -3089,6 +3089,54 @@ sections {
     }
   }
   tests {
+    name: "strings_extension_replace_rejects_static_int_argument"
+    description: "CEL strings extension replace requires string arguments for the search and replacement values; the checker should reject statically incompatible int arguments at check time."
+    expr: "'hello'.replace(1, 'x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'replace' applied to '(string, int, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_replace_rejects_static_string_count_argument"
+    description: "CEL strings extension replace requires an int count for the four-argument form; the checker should reject statically incompatible string counts at check time."
+    expr: "'hello'.replace('a', 'b', 'c')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'replace' applied to '(string, string, string, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_split_rejects_static_int_separator"
+    description: "CEL strings extension split requires a string separator; the checker should reject statically incompatible int separators at check time."
+    expr: "'hello'.split(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'split' applied to '(string, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_split_rejects_static_string_limit"
+    description: "CEL strings extension split requires an int limit for the two-argument form; the checker should reject statically incompatible string limits at check time."
+    expr: "'hello'.split('a', 'b')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'split' applied to '(string, string, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

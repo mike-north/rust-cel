@@ -17892,6 +17892,34 @@ features = ["suite_format", "checker", "string_ext"]
 reason = "Exercises checker-owned strings extension lastIndexOf overload validation by rejecting a non-int offset before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/strings_extension_replace_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension replace overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_replace_rejects_static_string_count_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension replace overload validation by rejecting a non-int count argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_split_rejects_static_int_separator"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension split overload validation by rejecting a non-string separator before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_split_rejects_static_string_limit"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension split overload validation by rejecting a non-int limit before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
