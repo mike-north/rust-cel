@@ -15,12 +15,12 @@ fn ci_runs_performance_threshold_check() {
 fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     let progress = conformance_progress(&workspace_root()).expect("progress report builds");
 
-    assert_eq!(progress.loaded_manifest.pass, 2614);
-    assert_eq!(progress.loaded_manifest.total, 2614);
+    assert_eq!(progress.loaded_manifest.pass, 2615);
+    assert_eq!(progress.loaded_manifest.total, 2615);
     assert_eq!(progress.loaded_manifest.xfail, 0);
     assert_eq!(progress.loaded_manifest.unsupported, 0);
     assert_eq!(progress.upstream_simple_cases, 2454);
-    assert_eq!(progress.mined_suite_cases, 160);
+    assert_eq!(progress.mined_suite_cases, 161);
     assert_eq!(progress.empty_corpus_files, 1);
     assert_eq!(progress.duplicate_canonical_cases, 0);
 
@@ -46,7 +46,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     let report = format_conformance_progress(&progress);
 
     assert!(
-        report.contains("loaded_manifest_pass\t2614\t2614\t100.0"),
+        report.contains("loaded_manifest_pass\t2615\t2615\t100.0"),
         "report should expose the loaded manifest pass ratio"
     );
     assert!(
@@ -66,7 +66,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should separate full-conformance axes from admitted-case counts"
     );
     assert!(
-        report.contains("loaded_corpus_regression_gate\t2614\t2614\t100.0\tclosed"),
+        report.contains("loaded_corpus_regression_gate\t2615\t2615\t100.0\tclosed"),
         "loaded corpus pass rate should be a regression gate, not the only progress signal"
     );
     assert!(

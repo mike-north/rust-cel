@@ -2664,6 +2664,51 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
     }
 }
 
+fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
+    match name {
+        "field_mask" => descriptor_field_mask_text_value(body),
+        "empty" => descriptor_empty_text_value(body),
+        _ => None,
+    }
+}
+
+fn descriptor_field_mask_text_value(body: &str) -> Option<Value> {
+    // Textproto FieldMask values are represented as repeated `paths` fields;
+    // CEL compares FieldMask values through the same JSON comma-string form
+    // used by the binary descriptor bridge.
+    let mut parser = DescriptorFreeObjectParser::new("", body, EnumValueMode::LegacyInt);
+    let mut paths = Vec::new();
+
+    loop {
+        parser.skip_separators();
+        if parser.is_eof() {
+            return Some(Value::String(paths.join(",")));
+        }
+        let name = parser.parse_field_name()?;
+        if name != "paths" {
+            return None;
+        }
+        parser.skip_separators();
+        parser.consume(':')?;
+        parser.skip_separators();
+        let Value::String(path) = parser.parse_scalar_value()? else {
+            return None;
+        };
+        paths.push(path);
+    }
+}
+
+fn descriptor_empty_text_value(body: &str) -> Option<Value> {
+    // Empty has no declared fields. Accept an empty textproto block and keep an
+    // object value so CEL presence/equality can distinguish it from null.
+    let mut parser = DescriptorFreeObjectParser::new("", body, EnumValueMode::LegacyInt);
+    parser.skip_separators();
+    parser.is_eof().then(|| Value::Object {
+        type_name: "google.protobuf.Empty".to_owned(),
+        fields: Vec::new(),
+    })
+}
+
 fn descriptor_field_mask_wire_value(bytes: &[u8]) -> Option<Value> {
     // CEL exposes FieldMask through its JSON string representation in the
     // existing WKT fixtures, so descriptor-backed fields use the same adapter.
@@ -3133,6 +3178,7 @@ impl DescriptorFreeObjectParser {
                 type_name: type_name.clone(),
                 fields: parse_descriptor_backed_object_fields(type_name, &body, context)?,
             }),
+            Type::WellKnown(name) => descriptor_well_known_text_value(name, &body),
             Type::Map(key_type, value_type) => {
                 let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
                 parse_descriptor_backed_map_entry(&body, key_type, value_type, entry_type, context)

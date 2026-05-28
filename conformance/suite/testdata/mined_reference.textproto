@@ -2481,6 +2481,51 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_field_mask_and_empty_fields"
+    description: "message_type_extension descriptors should decode google.protobuf.FieldMask and Empty fields from textproto Any context_message values."
+    expr: "mask == 'foo,bar' && empty != null"
+    env {
+      context_variable { type_name: "example.WellKnownCarrier" }
+      message_type_extension {
+        file {
+          name: "example/well_known_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "WellKnownCarrier"
+            field {
+              name: "mask"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.FieldMask"
+            }
+            field {
+              name: "empty"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Empty"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.WellKnownCarrier] {
+          mask {
+            paths: "foo"
+            paths: "bar"
+          }
+          empty {}
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_packed_repeated_fields"
     description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any context_message values."
     expr: "values == [1, 2, 3] && size(values) == 3"
