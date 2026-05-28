@@ -586,6 +586,11 @@ impl Env {
                 &self.message_fields,
             )?;
         }
+        // Descriptor-backed message literals should fail during checking when
+        // a constructor names a field that does not exist on the descriptor.
+        // Unknown arbitrary object types remain permissive until the full type
+        // provider can distinguish them from protobuf messages.
+        validate_message_literal_fields(&parsed.expr, &self.container, &self.message_fields)?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
@@ -2358,6 +2363,103 @@ fn infer_binary_type(
                 .unwrap_or_else(|| unify_type(left_type, right_type))
         }
     }
+}
+
+fn validate_message_literal_fields(
+    expr: &Expr,
+    container: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
+        Expr::List(values) => validate_message_literal_exprs(values, container, message_fields),
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => {
+            validate_message_literal_fields(value, container, message_fields)
+        }
+        Expr::Map(entries) => {
+            for (key, value) in entries {
+                validate_message_literal_fields(key, container, message_fields)?;
+                validate_message_literal_fields(value, container, message_fields)?;
+            }
+            Ok(())
+        }
+        Expr::Message { type_name, fields } => {
+            let qualified_type_name = qualify_type_name(type_name, container);
+            for (field, value) in fields {
+                if message_literal_type_has_known_fields(&qualified_type_name, message_fields)
+                    && known_message_field_type(&qualified_type_name, field, message_fields)
+                        .is_none()
+                {
+                    return Err(ErrorSet::check(format!("no_such_field: {field}")));
+                }
+                validate_message_literal_fields(value, container, message_fields)?;
+            }
+            Ok(())
+        }
+        Expr::Unary { expr, .. } => {
+            validate_message_literal_fields(expr, container, message_fields)
+        }
+        Expr::Binary { left, right, .. } => {
+            validate_message_literal_fields(left, container, message_fields)?;
+            validate_message_literal_fields(right, container, message_fields)
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            validate_message_literal_fields(condition, container, message_fields)?;
+            validate_message_literal_fields(then_expr, container, message_fields)?;
+            validate_message_literal_fields(else_expr, container, message_fields)
+        }
+        Expr::Index { target, index } => {
+            validate_message_literal_fields(target, container, message_fields)?;
+            validate_message_literal_fields(index, container, message_fields)
+        }
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            validate_message_literal_fields(target, container, message_fields)
+        }
+        Expr::Call { args, .. } => validate_message_literal_exprs(args, container, message_fields),
+        Expr::ReceiverCall { target, args, .. } => {
+            validate_message_literal_fields(target, container, message_fields)?;
+            validate_message_literal_exprs(args, container, message_fields)
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => {
+            validate_message_literal_fields(iter_range, container, message_fields)?;
+            validate_message_literal_fields(accu_init, container, message_fields)?;
+            validate_message_literal_fields(loop_condition, container, message_fields)?;
+            validate_message_literal_fields(loop_step, container, message_fields)?;
+            validate_message_literal_fields(result, container, message_fields)
+        }
+    }
+}
+
+fn validate_message_literal_exprs(
+    exprs: &[Expr],
+    container: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    for expr in exprs {
+        validate_message_literal_fields(expr, container, message_fields)?;
+    }
+    Ok(())
+}
+
+fn message_literal_type_has_known_fields(
+    type_name: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> bool {
+    message_fields.contains_key(type_name)
 }
 
 fn validate_static_cross_type_numeric_comparisons(

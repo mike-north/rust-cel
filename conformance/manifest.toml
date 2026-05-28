@@ -17556,6 +17556,20 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed field-presence rejection for fields absent from message_type_extension descriptors."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed message literal construction for declared scalar and nested message fields."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed message literal rejection for fields absent from message_type_extension descriptors."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

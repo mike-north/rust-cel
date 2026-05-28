@@ -2299,6 +2299,51 @@ fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
 }
 
 #[test]
+fn descriptor_backed_message_literals_validate_declared_fields() {
+    let env = Env::builder()
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Presence.Child",
+            [("bb".to_owned(), Type::Int)].into(),
+        )
+        .build();
+
+    // env_config.proto message_type_extension supplies descriptor fields for
+    // message constructors as well as field reads. Constructor validation must
+    // accept declared fields, preserve nested message values, and reject fields
+    // absent from the descriptor.
+    assert_eq!(
+        eval(
+            &env,
+            "example.Presence{score: 7, child: example.Presence.Child{bb: 3}}.child.bb"
+        ),
+        Value::Int(3)
+    );
+    let error = env
+        .check(env.parse("example.Presence{missing: 1}").unwrap())
+        .unwrap_err()
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        error.contains("no_such_field: missing"),
+        "descriptor-backed message constructors should reject unknown fields, got {error:?}"
+    );
+}
+
+#[test]
 fn evals_descriptor_backed_enum_constants() {
     let env = Env::builder()
         .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)

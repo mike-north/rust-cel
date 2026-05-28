@@ -153,7 +153,7 @@ impl NativeConformanceService {
         &self,
         request: pb::conformance_service::CheckRequest,
     ) -> pb::conformance_service::CheckResponse {
-        let type_env = type_env_from_proto(&request.type_env);
+        let mut type_env = type_env_from_proto(&request.type_env);
         if !type_env.unsupported.is_empty() {
             return check_issue(
                 UNIMPLEMENTED,
@@ -163,6 +163,7 @@ impl NativeConformanceService {
                 ),
             );
         }
+        populate_message_fields_from_dotted_decls(&mut type_env);
         let Some(root) = request.parsed_expr.expr.as_ref().cloned() else {
             return check_issue(INVALID_ARGUMENT, "CheckRequest parsed_expr is required");
         };
