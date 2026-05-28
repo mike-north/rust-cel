@@ -2891,6 +2891,146 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_selects_unset_proto3_defaults"
+    description: "message_type_extension descriptors should provide proto3 default values when selecting unset scalar, repeated, map, and message fields."
+    expr: "holder.score == 0 && holder.enabled == false && holder.name == '' && holder.values == [] && holder.labels == {} && holder.child.bb == 0"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.Defaults" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/defaults.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Defaults"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+            field {
+              name: "enabled"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_BOOL
+            }
+            field {
+              name: "name"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "values"
+              number: 4
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+            nested_type {
+              name: "LabelsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "labels"
+              number: 5
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".example.Defaults.LabelsEntry"
+            }
+            nested_type {
+              name: "Child"
+              field {
+                name: "bb"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+            }
+            field {
+              name: "child"
+              number: 6
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Defaults.Child"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.Defaults] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_rejects_unknown_field_presence"
+    description: "message_type_extension descriptors should reject has() checks for fields absent from the message descriptor."
+    expr: "has(holder.missing)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.Defaults" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/defaults.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Defaults"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.Defaults] {}
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "no_such_field"
+        }
+      }
+    }
+  }
+  tests {
     name: "message_type_extension_decodes_well_known_time_fields"
     description: "message_type_extension descriptors should decode well-known duration and timestamp fields from binary Any values."
     expr: "holder.delay == duration('2.000000003s') && holder.at == timestamp(1000000000)"

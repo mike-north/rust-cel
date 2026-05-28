@@ -597,6 +597,7 @@ impl Env {
             parsed,
             output_type,
             container: self.container.clone(),
+            message_fields: self.message_fields.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants.clone(),
         })
@@ -3055,6 +3056,7 @@ pub struct CheckedAst {
     parsed: ParsedAst,
     output_type: Type,
     container: String,
+    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
@@ -3073,6 +3075,12 @@ impl CheckedAst {
     /// Returns the CEL namespace container captured during checking.
     pub fn container(&self) -> &str {
         &self.container
+    }
+
+    /// Returns descriptor-derived protobuf message field metadata captured at
+    /// check time.
+    pub fn message_fields(&self) -> &BTreeMap<String, BTreeMap<String, Type>> {
+        &self.message_fields
     }
 
     /// Returns the protobuf enum runtime representation captured at check time.
@@ -3095,6 +3103,16 @@ pub struct Program {
 }
 
 impl Program {
+    fn eval_deps(&self) -> eval::EvalDeps<'_> {
+        eval::EvalDeps::new(
+            self.ast.container(),
+            self.ast.message_fields(),
+            self.ast.proto_enum_semantics(),
+            self.ast.proto_enum_constants(),
+            &self.host_functions,
+        )
+    }
+
     /// Returns the checker-deduced output type captured when the program was
     /// compiled.
     pub fn output_type(&self) -> &Type {
@@ -3103,14 +3121,7 @@ impl Program {
 
     /// Evaluates the program with the supplied activation.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
-        eval::eval_expr_with_container(
-            &self.ast.parsed.expr,
-            activation,
-            self.ast.container(),
-            self.ast.proto_enum_semantics(),
-            self.ast.proto_enum_constants(),
-            &self.host_functions,
-        )
+        eval::eval_expr_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
     }
 
     /// Evaluates the program with explicit runtime options.
@@ -3124,15 +3135,7 @@ impl Program {
         activation: &Activation,
         options: EvalOptions,
     ) -> Result<Value> {
-        eval::eval_expr_with_options(
-            &self.ast.parsed.expr,
-            activation,
-            self.ast.container(),
-            self.ast.proto_enum_semantics(),
-            self.ast.proto_enum_constants(),
-            &self.host_functions,
-            options,
-        )
+        eval::eval_expr_with_options(&self.ast.parsed.expr, activation, self.eval_deps(), options)
     }
 
     /// Evaluates the program with explicit runtime options and preserves CEL
@@ -3145,10 +3148,7 @@ impl Program {
         eval::eval_expr_result_with_options(
             &self.ast.parsed.expr,
             activation,
-            self.ast.container(),
-            self.ast.proto_enum_semantics(),
-            self.ast.proto_enum_constants(),
-            &self.host_functions,
+            self.eval_deps(),
             options,
         )
     }
@@ -3156,14 +3156,7 @@ impl Program {
     /// Evaluates the program and preserves CEL value, error, and unknown
     /// outcomes distinctly.
     pub fn eval_result(&self, activation: &Activation) -> EvalResult {
-        eval::eval_expr_result_with_container(
-            &self.ast.parsed.expr,
-            activation,
-            self.ast.container(),
-            self.ast.proto_enum_semantics(),
-            self.ast.proto_enum_constants(),
-            &self.host_functions,
-        )
+        eval::eval_expr_result_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
     }
 }
 

@@ -277,7 +277,7 @@ impl NativeConformanceService {
                     container_override.clone()
                 };
                 let type_env =
-                    type_env_with_bound_enum_constants(&cached.type_env, &request.bindings);
+                    type_env_with_runtime_descriptor_metadata(&cached.type_env, &request.bindings);
                 let env = env_from_type_env(&type_env, container, cached.proto_enum_semantics);
                 match env.compile(cached.source.clone()) {
                     Ok(program) => (program, Some(type_env)),
@@ -329,11 +329,52 @@ fn env_from_cached_expression(cached: &CachedExpression, container: String) -> E
     env_from_type_env(&cached.type_env, container, cached.proto_enum_semantics)
 }
 
-fn type_env_with_bound_enum_constants(
+fn type_env_with_runtime_descriptor_metadata(
     type_env: &TypeEnv,
     bindings: &HashMap<String, pb::eval::ExprValue>,
 ) -> TypeEnv {
     let mut type_env = type_env.clone();
+    populate_message_fields_from_dotted_decls(&mut type_env);
+    add_bound_enum_constants(&mut type_env, bindings);
+    type_env
+}
+
+fn populate_message_fields_from_dotted_decls(type_env: &mut TypeEnv) {
+    let variables = type_env
+        .variables
+        .iter()
+        .map(|(name, ty)| (name.clone(), ty.clone()))
+        .collect::<Vec<_>>();
+    for (name, ty) in &variables {
+        let Type::Message(type_name) = ty else {
+            continue;
+        };
+        let prefix = format!("{name}.");
+        for (candidate_name, candidate_type) in &variables {
+            let Some(field_name) = candidate_name.strip_prefix(&prefix) else {
+                continue;
+            };
+            if field_name.is_empty() || field_name.contains('.') {
+                continue;
+            }
+            // CheckRequest has no descriptor-set field. The suite service
+            // harness lowers descriptor fields to dotted declarations, so
+            // rebuild enough message metadata for Eval to preserve descriptor
+            // defaults and presence over source-backed cached expressions.
+            type_env
+                .message_fields
+                .entry(type_name.clone())
+                .or_default()
+                .entry(field_name.to_owned())
+                .or_insert_with(|| candidate_type.clone());
+        }
+    }
+}
+
+fn add_bound_enum_constants(
+    type_env: &mut TypeEnv,
+    bindings: &HashMap<String, pb::eval::ExprValue>,
+) {
     for (name, value) in bindings {
         if type_env.enum_constants.contains_key(name) {
             continue;
@@ -361,7 +402,6 @@ fn type_env_with_bound_enum_constants(
             },
         );
     }
-    type_env
 }
 
 fn expr_value_int32(value: &pb::eval::ExprValue) -> Option<i32> {

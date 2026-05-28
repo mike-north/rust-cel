@@ -2242,6 +2242,63 @@ fn descriptor_backed_objects_apply_proto3_presence_edges() {
 }
 
 #[test]
+fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
+    let env = Env::builder()
+        .with_variable("holder", Type::Message("example.Presence".to_owned()))
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                ("enabled".to_owned(), Type::Bool),
+                ("name".to_owned(), Type::String),
+                ("values".to_owned(), Type::List(Box::new(Type::Int))),
+                (
+                    "labels".to_owned(),
+                    Type::Map(Box::new(Type::String), Box::new(Type::String)),
+                ),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Presence.Child",
+            [("bb".to_owned(), Type::Int)].into(),
+        )
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Presence".to_owned(),
+            fields: Vec::new(),
+        },
+    );
+
+    // cel-spec proto3 empty-field cases require unset scalar, repeated, map, and
+    // message fields to read as their descriptor default values. This variant
+    // proves the behavior for arbitrary descriptor-backed messages, not just the
+    // conformance TestAllTypes fixture table.
+    assert_eq!(
+        env.compile(
+            "holder.score == 0 && holder.enabled == false && holder.name == '' && \
+             holder.values == [] && holder.labels == {} && holder.child.bb == 0"
+        )
+        .unwrap()
+        .eval(&activation)
+        .unwrap(),
+        Value::Bool(true)
+    );
+    assert!(
+        eval_error_with_activation(&env, "has(holder.missing)", &activation)
+            .contains("no_such_field"),
+        "descriptor-backed messages should reject fields absent from their descriptor"
+    );
+}
+
+#[test]
 fn evals_descriptor_backed_enum_constants() {
     let env = Env::builder()
         .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)

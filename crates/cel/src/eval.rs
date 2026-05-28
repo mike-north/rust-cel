@@ -26,7 +26,7 @@ use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
     AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
-    ProtoEnumSemantics, Result, UnknownSet, Value,
+    ProtoEnumSemantics, Result, Type, UnknownSet, Value,
 };
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
@@ -273,6 +273,7 @@ struct BlockLazyScope {
     states: RefCell<Vec<BlockSlotState>>,
     activation: Activation,
     container: String,
+    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
@@ -294,6 +295,7 @@ impl BlockLazyScope {
             states: RefCell::new(vec![BlockSlotState::Unevaluated; slot_exprs.len()]),
             activation: context.activation.clone(),
             container: context.container.to_owned(),
+            message_fields: context.message_fields.clone(),
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
             host_functions: context.host_functions.clone(),
@@ -347,10 +349,13 @@ impl BlockLazyScope {
                 &self.slot_exprs[index],
                 EvalContext::with_locals(
                     &self.activation,
-                    &self.container,
-                    self.proto_enum_semantics,
-                    &self.proto_enum_constants,
-                    &self.host_functions,
+                    EvalDeps::new(
+                        &self.container,
+                        &self.message_fields,
+                        self.proto_enum_semantics,
+                        &self.proto_enum_constants,
+                        &self.host_functions,
+                    ),
                     &self.runtime,
                     &locals,
                 ),
@@ -502,92 +507,75 @@ impl EvalResult {
 pub(crate) fn eval_expr_with_container(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
-    host_functions: &BTreeMap<String, HostFunctionDecl>,
+    deps: EvalDeps<'_>,
 ) -> Result<Value> {
-    eval_expr_with_options(
-        expr,
-        activation,
-        container,
-        proto_enum_semantics,
-        proto_enum_constants,
-        host_functions,
-        EvalOptions::default(),
-    )
+    eval_expr_with_options(expr, activation, deps, EvalOptions::default())
 }
 
 pub(crate) fn eval_expr_with_options(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
-    host_functions: &BTreeMap<String, HostFunctionDecl>,
+    deps: EvalDeps<'_>,
     options: EvalOptions,
 ) -> Result<Value> {
     let runtime = Rc::new(EvalRuntime::new(options));
-    eval_outcome(
-        expr,
-        EvalContext::new(
-            activation,
-            container,
-            proto_enum_semantics,
-            proto_enum_constants,
-            host_functions,
-            &runtime,
-        ),
-    )
-    .into_result()
+    eval_outcome(expr, EvalContext::new(activation, deps, &runtime)).into_result()
 }
 
 pub(crate) fn eval_expr_result_with_container(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
-    host_functions: &BTreeMap<String, HostFunctionDecl>,
+    deps: EvalDeps<'_>,
 ) -> EvalResult {
-    eval_expr_result_with_options(
-        expr,
-        activation,
-        container,
-        proto_enum_semantics,
-        proto_enum_constants,
-        host_functions,
-        EvalOptions::default(),
-    )
+    eval_expr_result_with_options(expr, activation, deps, EvalOptions::default())
 }
 
 pub(crate) fn eval_expr_result_with_options(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
-    host_functions: &BTreeMap<String, HostFunctionDecl>,
+    deps: EvalDeps<'_>,
     options: EvalOptions,
 ) -> EvalResult {
     let runtime = Rc::new(EvalRuntime::new(options));
-    eval_outcome(
-        expr,
-        EvalContext::new(
-            activation,
+    eval_outcome(expr, EvalContext::new(activation, deps, &runtime))
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EvalDeps<'a> {
+    container: &'a str,
+    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+}
+
+impl<'a> EvalDeps<'a> {
+    pub(crate) fn new(
+        container: &'a str,
+        message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+        proto_enum_semantics: ProtoEnumSemantics,
+        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+    ) -> Self {
+        // These dependencies are immutable for a compiled Program evaluation,
+        // but they must be threaded through every nested CEL expression so
+        // lazy blocks, comprehensions, and descriptor-backed field selections
+        // observe the same environment metadata.
+        Self {
             container,
+            message_fields,
             proto_enum_semantics,
             proto_enum_constants,
             host_functions,
-            &runtime,
-        ),
-    )
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
+    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -600,20 +588,14 @@ struct EvalContext<'a> {
 }
 
 impl<'a> EvalContext<'a> {
-    fn new(
-        activation: &'a Activation,
-        container: &'a str,
-        proto_enum_semantics: ProtoEnumSemantics,
-        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
-        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
-        runtime: &'a Rc<EvalRuntime>,
-    ) -> Self {
+    fn new(activation: &'a Activation, deps: EvalDeps<'a>, runtime: &'a Rc<EvalRuntime>) -> Self {
         Self {
             activation,
-            container,
-            proto_enum_semantics,
-            proto_enum_constants,
-            host_functions,
+            container: deps.container,
+            message_fields: deps.message_fields,
+            proto_enum_semantics: deps.proto_enum_semantics,
+            proto_enum_constants: deps.proto_enum_constants,
+            host_functions: deps.host_functions,
             runtime,
             locals: None,
             match_unknown_attributes: true,
@@ -622,22 +604,30 @@ impl<'a> EvalContext<'a> {
 
     fn with_locals(
         activation: &'a Activation,
-        container: &'a str,
-        proto_enum_semantics: ProtoEnumSemantics,
-        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
-        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+        deps: EvalDeps<'a>,
         runtime: &'a Rc<EvalRuntime>,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
         Self {
             activation,
-            container,
-            proto_enum_semantics,
-            proto_enum_constants,
-            host_functions,
+            container: deps.container,
+            message_fields: deps.message_fields,
+            proto_enum_semantics: deps.proto_enum_semantics,
+            proto_enum_constants: deps.proto_enum_constants,
+            host_functions: deps.host_functions,
             runtime,
             locals: Some(locals),
             match_unknown_attributes: true,
+        }
+    }
+
+    fn deps(&self) -> EvalDeps<'a> {
+        EvalDeps {
+            container: self.container,
+            message_fields: self.message_fields,
+            proto_enum_semantics: self.proto_enum_semantics,
+            proto_enum_constants: self.proto_enum_constants,
+            host_functions: self.host_functions,
         }
     }
 
@@ -730,6 +720,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     eval_select_outcome(
                         eval_outcome(target, target_context),
                         field,
+                        context.message_fields,
                         context.proto_enum_semantics,
                     )
                 })
@@ -742,6 +733,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             eval_optional_select_outcome(
                 eval_outcome(target, target_context),
                 field,
+                context.message_fields,
                 context.proto_enum_semantics,
             )
         }
@@ -2276,17 +2268,19 @@ fn eval_optional_index_outcome(target: EvalResult, index: EvalResult) -> EvalRes
 fn eval_select(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
-        return eval_optional_select_value(target, field, proto_enum_semantics);
+        return eval_optional_select_value(target, field, message_fields, proto_enum_semantics);
     }
-    eval_strict_select(target, field, proto_enum_semantics)
+    eval_strict_select(target, field, message_fields, proto_enum_semantics)
 }
 
 fn eval_strict_select(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     match target {
@@ -2310,9 +2304,10 @@ fn eval_strict_select(
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
         Value::Object { type_name, fields } => {
-            let value = fields
+            let explicit_value = fields
                 .into_iter()
-                .find_map(|(key, value)| (key == field).then_some(value))
+                .find_map(|(key, value)| (key == field).then_some(value));
+            let value = match explicit_value
                 .or_else(|| unset_wrapper_field_value(&type_name, field))
                 .or_else(|| {
                     proto2_conformance_default_field_value(
@@ -2327,8 +2322,11 @@ fn eval_strict_select(
                         field,
                         proto_enum_semantics,
                     )
-                })
-                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?;
+                }) {
+                Some(value) => value,
+                None => descriptor_backed_default_field_value(&type_name, field, message_fields)?
+                    .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
+            };
             adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
@@ -2348,6 +2346,7 @@ fn eval_strict_select(
 fn eval_optional_select_value(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     // Optional selection powers both `.?field` and optional chaining through
@@ -2355,7 +2354,9 @@ fn eval_optional_select_value(
     // while scalar field access remains an evaluation error.
     match target {
         Value::Optional(target) => match target {
-            Some(target) => eval_optional_select_value(*target, field, proto_enum_semantics),
+            Some(target) => {
+                eval_optional_select_value(*target, field, message_fields, proto_enum_semantics)
+            }
             None => Ok(optional_none()),
         },
         Value::Map(entries) => Ok(entries
@@ -2365,6 +2366,11 @@ fn eval_optional_select_value(
             })
             .unwrap_or_else(optional_none)),
         Value::Object { type_name, fields } => {
+            if descriptor_backed_field_type(&type_name, field, message_fields).is_none()
+                && message_fields.contains_key(&type_name)
+            {
+                return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+            }
             let Some(value) = fields
                 .into_iter()
                 .find_map(|(key, value)| (key == field).then_some(value))
@@ -2562,13 +2568,80 @@ fn proto3_test_all_types_default(
     }
 }
 
+fn descriptor_backed_default_field_value(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<Option<Value>> {
+    let Some(field_type) = descriptor_backed_field_type(type_name, field, message_fields) else {
+        if message_fields.contains_key(type_name) {
+            return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+        }
+        return Ok(None);
+    };
+    Ok(Some(default_value_for_descriptor_type(&field_type)))
+}
+
+fn descriptor_backed_field_type(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<Type> {
+    message_fields
+        .get(type_name)
+        .and_then(|fields| fields.get(field))
+        .cloned()
+}
+
+fn default_value_for_descriptor_type(ty: &Type) -> Value {
+    // CEL field selection over protobuf messages observes descriptor defaults
+    // even when the runtime object does not carry an explicit field entry. This
+    // covers proto3-shaped descriptor-backed suite values while the future
+    // provider can preserve explicit proto2 defaults and presence bits.
+    match ty {
+        Type::Bool => Value::Bool(false),
+        Type::Int => Value::Int(0),
+        Type::Uint => Value::Uint(0),
+        Type::Double => Value::Double(0.0),
+        Type::String => Value::String(String::new()),
+        Type::Bytes => Value::Bytes(Vec::new()),
+        Type::List(_) => Value::List(Vec::new()),
+        Type::Map(_, _) => Value::Map(Vec::new()),
+        Type::Message(type_name) => Value::Object {
+            type_name: type_name.clone(),
+            fields: Vec::new(),
+        },
+        Type::Wrapper(_) => Value::Null,
+        Type::WellKnown(name) if name == "duration" => Value::Duration {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "timestamp" => Value::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "struct" => Value::Map(Vec::new()),
+        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new()),
+        Type::WellKnown(name) if name == "value" => Value::Null,
+        Type::WellKnown(name) if name == "field_mask" => Value::String(String::new()),
+        Type::WellKnown(name) if name == "empty" => Value::Object {
+            type_name: "google.protobuf.Empty".to_owned(),
+            fields: Vec::new(),
+        },
+        _ => Value::Null,
+    }
+}
+
 fn eval_select_outcome(
     target: EvalResult,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
-        EvalResult::Value(target) => eval_select(target, field, proto_enum_semantics).into(),
+        EvalResult::Value(target) => {
+            eval_select(target, field, message_fields, proto_enum_semantics).into()
+        }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -2577,11 +2650,12 @@ fn eval_select_outcome(
 fn eval_optional_select_outcome(
     target: EvalResult,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
         EvalResult::Value(target) => {
-            eval_optional_select_value(target, field, proto_enum_semantics).into()
+            eval_optional_select_value(target, field, message_fields, proto_enum_semantics).into()
         }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -2594,7 +2668,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         if let Some(binding) = context.local_binding(&path[0]) {
             let mut outcome = binding_outcome(binding);
             for field in &path[1..] {
-                outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
+                outcome = eval_select_outcome(
+                    outcome,
+                    field,
+                    context.message_fields,
+                    context.proto_enum_semantics,
+                );
             }
             return Some(outcome);
         }
@@ -2608,7 +2687,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         };
         let mut outcome = binding_outcome(binding);
         for field in &path[prefix_len..] {
-            outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
+            outcome = eval_select_outcome(
+                outcome,
+                field,
+                context.message_fields,
+                context.proto_enum_semantics,
+            );
         }
         return Some(outcome);
     }
@@ -2855,9 +2939,12 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         Err(error) => return EvalResult::Error(error),
     };
     match eval_outcome(target, context) {
-        EvalResult::Value(target) => {
-            presence_for_field(target, &field, context.proto_enum_semantics)
-        }
+        EvalResult::Value(target) => presence_for_field(
+            target,
+            &field,
+            context.message_fields,
+            context.proto_enum_semantics,
+        ),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -2874,6 +2961,7 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     eval_select_outcome(
         eval_outcome(target, context),
         &field,
+        context.message_fields,
         context.proto_enum_semantics,
     )
 }
@@ -3030,15 +3118,7 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let locals = scope.locals.borrow();
     eval_outcome(
         body,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            context.proto_enum_constants,
-            context.host_functions,
-            context.runtime,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -3153,15 +3233,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     locals.insert(name.to_owned(), binding);
     eval_outcome(
         body,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            context.proto_enum_constants,
-            context.host_functions,
-            context.runtime,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -3587,9 +3659,12 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     match expr {
         Expr::Select { target, field } => {
             match eval_outcome(target, attribute_target_context(target, context)) {
-                EvalResult::Value(target) => {
-                    presence_for_field(target, field, context.proto_enum_semantics)
-                }
+                EvalResult::Value(target) => presence_for_field(
+                    target,
+                    field,
+                    context.message_fields,
+                    context.proto_enum_semantics,
+                ),
                 EvalResult::Error(error) => EvalResult::Error(error),
                 EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
             }
@@ -3598,6 +3673,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             match eval_optional_select_outcome(
                 eval_outcome(target, attribute_target_context(target, context)),
                 field,
+                context.message_fields,
                 context.proto_enum_semantics,
             ) {
                 EvalResult::Value(Value::Optional(value)) => {
@@ -3617,6 +3693,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 fn presence_for_field(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -3628,15 +3705,21 @@ fn presence_for_field(
         Value::Object { type_name, fields } => {
             match conformance_object_field_presence(&type_name, &fields, field) {
                 Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
-                Ok(None) => EvalResult::Value(Value::Bool(
-                    descriptor_backed_object_field_presence(&fields, field),
-                )),
+                Ok(None) => match descriptor_backed_object_field_presence(
+                    &type_name,
+                    &fields,
+                    field,
+                    message_fields,
+                ) {
+                    Ok(present) => EvalResult::Value(Value::Bool(present)),
+                    Err(error) => EvalResult::Error(error),
+                },
                 Err(error) => EvalResult::Error(error),
             }
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => {
-            match eval_optional_select_value(*target, field, proto_enum_semantics) {
+            match eval_optional_select_value(*target, field, message_fields, proto_enum_semantics) {
                 Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
                 Ok(value) => EvalResult::Error(no_overload(format!(
                     "optional field selection produced non-optional value {value:?}"
@@ -3683,11 +3766,21 @@ fn conformance_object_field_presence(
     Ok(Some(explicit_value.is_some()))
 }
 
-fn descriptor_backed_object_field_presence(fields: &[(String, Value)], field: &str) -> bool {
-    fields
+fn descriptor_backed_object_field_presence(
+    type_name: &str,
+    fields: &[(String, Value)],
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<bool> {
+    if descriptor_backed_field_type(type_name, field, message_fields).is_none()
+        && message_fields.contains_key(type_name)
+    {
+        return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+    }
+    Ok(fields
         .iter()
         .find_map(|(name, value)| (name == field).then_some(value))
-        .is_some_and(descriptor_backed_value_has_presence)
+        .is_some_and(descriptor_backed_value_has_presence))
 }
 
 fn descriptor_backed_value_has_presence(value: &Value) -> bool {
@@ -3926,15 +4019,7 @@ fn eval_optional_map(
     let locals = merged_locals(context, &[(name.clone(), *value)]);
     match eval_outcome(
         &args[1],
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            context.proto_enum_constants,
-            context.host_functions,
-            context.runtime,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     ) {
         EvalResult::Value(value) => match kind {
             OptionalMapKind::Map => EvalResult::Value(optional_some(value)),
@@ -4687,15 +4772,7 @@ fn eval_bool_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_bool_expr(
         expr,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            context.proto_enum_constants,
-            context.host_functions,
-            context.runtime,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -4707,15 +4784,7 @@ fn eval_outcome_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_outcome(
         expr,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            context.proto_enum_constants,
-            context.host_functions,
-            context.runtime,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 

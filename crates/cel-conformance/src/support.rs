@@ -120,8 +120,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "message_type_extension",
         status: SupportStatus::Partial,
-        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields including bracketed packed scalar, scalar-map, and nested-message-map payloads, google.protobuf.FieldMask fields, google.protobuf.Empty fields, descriptor-backed enum constant resolution, and descriptor-backed enum constructors from int values and string labels.",
-        remaining: "Full runtime descriptor provider, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
+        current_support: "FileDescriptorSet message fields and enum constants are extracted for checker field typing, map-entry fields, nested messages, declared message variables, suite textproto/binary Any value decoding for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested fields, binary packed and unpacked repeated scalar fields, well-known time fields, well-known JSON fields, protobuf wrapper fields, google.protobuf.Any fields including bracketed packed scalar, scalar-map, and nested-message-map payloads, google.protobuf.FieldMask fields, google.protobuf.Empty fields, descriptor-backed enum constant resolution, descriptor-backed enum constructors from int values and string labels, and descriptor-backed runtime default selection for unset proto3 scalar, repeated, map, and message fields.",
+        remaining: "Full runtime descriptor-provider architecture, proto2/default/presence fidelity beyond the covered proto3 subset, arbitrary enum type/value provider semantics, and transport-level provider configuration remain.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
@@ -497,9 +497,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages.",
-        next_measurement: "Introduce a runtime type/value provider instead of conformance-specific object adapters.",
+        next_measurement: "Replace the descriptor-field metadata bridge with a real runtime type/value provider that preserves descriptor-backed presence and defaults across protobuf versions.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -652,7 +652,7 @@ mod tests {
         assert!(
             message_type_extension
                 .remaining
-                .contains("runtime descriptor provider"),
+                .contains("runtime descriptor-provider architecture"),
             "message_type_extension row should expose descriptor-provider gap"
         );
     }
@@ -895,18 +895,18 @@ mod tests {
             .count();
 
         assert_eq!(supported, 13);
-        assert_eq!(partial, 16);
-        assert_eq!(missing, 3);
+        assert_eq!(partial, 17);
+        assert_eq!(missing, 2);
 
         let descriptor_provider = rows
             .iter()
             .find(|row| row.slice == "general_runtime_descriptor_provider")
             .expect("runtime descriptor provider slice");
-        assert_eq!(descriptor_provider.status, SupportStatus::Missing);
+        assert_eq!(descriptor_provider.status, SupportStatus::Partial);
         assert!(
             descriptor_provider
-                .completion_signal
-                .contains("arbitrary protobuf messages"),
+                .next_measurement
+                .contains("real runtime type/value provider"),
             "descriptor-provider slice should describe the runtime provider gap"
         );
 
