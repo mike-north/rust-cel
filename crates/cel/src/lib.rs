@@ -3309,6 +3309,9 @@ fn is_extension_qualified_function(name: &str) -> bool {
             | "proto.hasExt"
             | "proto.getExt"
             | "ip.isCanonical"
+            | "optional.of"
+            | "optional.ofNonZeroValue"
+            | "optional.none"
     )
 }
 
@@ -3347,6 +3350,9 @@ fn standard_extension_qualified_accepts_call(name: &str, actual_types: &[Type]) 
         ("proto.hasExt" | "proto.getExt", [_, Type::Type(_)]) => true,
         // ip.isCanonical(string) -> bool
         ("ip.isCanonical", [Type::String]) => true,
+        // optional.* are polymorphic constructors with fixed arity.
+        ("optional.none", []) => true,
+        ("optional.of" | "optional.ofNonZeroValue", [_]) => true,
         _ => false,
     }
 }

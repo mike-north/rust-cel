@@ -2215,6 +2215,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "ip.isCanonical(1)",
             "found no matching overload for 'ip.isCanonical' applied to '(int)'",
         ),
+        (
+            "optional.of()",
+            "found no matching overload for 'optional.of' applied to '()'",
+        ),
+        (
+            "optional.of(1, 2)",
+            "found no matching overload for 'optional.of' applied to '(int, int)'",
+        ),
+        (
+            "optional.none(1)",
+            "found no matching overload for 'optional.none' applied to '(int)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

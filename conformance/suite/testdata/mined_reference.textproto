@@ -3413,6 +3413,42 @@ sections {
     }
   }
   tests {
+    name: "optional_of_rejects_static_zero_arity"
+    description: "CEL optional.of takes exactly one argument; the checker should reject statically incompatible zero-argument calls at check time."
+    expr: "optional.of()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'optional.of' applied to '()'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "optional_of_rejects_static_two_args"
+    description: "CEL optional.of takes exactly one argument; the checker should reject statically incompatible two-argument calls at check time."
+    expr: "optional.of(1, 2)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'optional.of' applied to '(int, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "optional_none_rejects_static_argument"
+    description: "CEL optional.none takes no arguments; the checker should reject statically incompatible single-argument calls at check time."
+    expr: "optional.none(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'optional.none' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"
