@@ -3,7 +3,8 @@ use std::path::PathBuf;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use cel_conformance::{
-    check_performance_thresholds, format_performance_threshold_report, workspace_root,
+    check_performance_thresholds, criterion_summary_from_directory,
+    format_performance_threshold_report, workspace_root,
 };
 
 #[test]
@@ -40,6 +41,36 @@ fn performance_threshold_check_rejects_workload_mean_regressions_above_policy() 
 
     let formatted = format_performance_threshold_report(&report);
     assert!(formatted.contains("cel_eval\tarithmetic_add_chain"));
+
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn criterion_summary_formats_estimates_as_threshold_tsv() {
+    let root = temp_workspace("criterion-summary");
+    let estimates = root.join("target/criterion/cel_eval/arithmetic/add_chain/new/estimates.json");
+    fs::create_dir_all(estimates.parent().unwrap()).unwrap();
+    fs::write(
+        &estimates,
+        r#"{
+          "mean": {
+            "confidence_interval": {
+              "confidence_level": 0.95,
+              "lower_bound": 90.0,
+              "upper_bound": 110.0
+            },
+            "point_estimate": 100.0,
+            "standard_error": 1.0
+          }
+        }"#,
+    )
+    .unwrap();
+
+    let summary = criterion_summary_from_directory(&root.join("target/criterion"))
+        .expect("criterion estimates should summarize");
+
+    assert!(summary.contains("group\tworkload\tmean_ns\tci95_low_ns\tci95_high_ns"));
+    assert!(summary.contains("cel_eval\tarithmetic_add_chain\t100.000\t90.000\t110.000"));
 
     let _ = fs::remove_dir_all(root);
 }

@@ -25,8 +25,9 @@ pub use corpus::{
 };
 pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
 pub use performance::{
-    check_performance_thresholds, format_performance_threshold_report, PerformanceRegression,
-    PerformanceThresholdError, PerformanceThresholdReport,
+    check_performance_thresholds, criterion_summary_from_directory,
+    format_performance_threshold_report, PerformanceRegression, PerformanceThresholdError,
+    PerformanceThresholdReport,
 };
 pub use progress::{conformance_progress, format_conformance_progress, ConformanceProgress};
 pub use service::NativeConformanceService;

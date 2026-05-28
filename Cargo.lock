@@ -76,6 +76,7 @@ dependencies = [
  "protoc-bin-vendored",
  "regex",
  "serde",
+ "serde_json",
  "thiserror",
  "toml",
  "walkdir",

@@ -90,13 +90,15 @@ closed.
      adapter that can be driven by upstream-style conformance drivers.
 
 6. **Performance Gate**
-   - `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` now
+   - `cargo run -p xtask -- performance-summary [target/criterion]` now turns
+     Criterion `new/estimates.json` files into the candidate TSV schema.
+   - `cargo run -p xtask -- performance-threshold-check [candidate.tsv]`
      compares candidate benchmark summaries against the latest archived TSV
      with a 20% mean-regression policy.
    - CI now runs `cargo run -p xtask -- performance-threshold-check` against
      the accepted archive so the checker and baseline policy stay exercised.
-   - Next: generate candidate benchmark summaries in CI and broaden
-     allocation-sensitive and protobuf-heavy workloads.
+   - Next: run Criterion in CI to generate fresh candidate benchmark summaries
+     and broaden allocation-sensitive and protobuf-heavy workloads.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**

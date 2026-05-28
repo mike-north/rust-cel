@@ -4,8 +4,8 @@ use std::process::ExitCode;
 
 use cel_conformance::{
     audit_workspace, check_performance_thresholds, checked_metadata_support_rows,
-    conformance_progress, env_config_support_rows, format_conformance_progress,
-    format_performance_threshold_report, workspace_root,
+    conformance_progress, criterion_summary_from_directory, env_config_support_rows,
+    format_conformance_progress, format_performance_threshold_report, workspace_root,
 };
 
 fn main() -> ExitCode {
@@ -16,6 +16,7 @@ fn main() -> ExitCode {
         Some("performance-threshold-check") => {
             performance_threshold_check(args.next(), args.next())
         }
+        Some("performance-summary") => performance_summary(args.next(), args.next()),
         Some("env-config-support") => env_config_support(),
         Some("checked-metadata-support") => checked_metadata_support(),
         Some(command) => {
@@ -24,9 +25,31 @@ fn main() -> ExitCode {
         }
         None => {
             eprintln!(
-                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support>"
+                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-summary [target/criterion]|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support>"
             );
             ExitCode::from(2)
+        }
+    }
+}
+
+fn performance_summary(criterion_dir: Option<String>, extra: Option<String>) -> ExitCode {
+    if let Some(extra) = extra {
+        eprintln!("unexpected extra performance-summary argument: {extra}");
+        return ExitCode::from(2);
+    }
+
+    let root = workspace_root();
+    let criterion_dir = criterion_dir
+        .map(PathBuf::from)
+        .unwrap_or_else(|| root.join("target/criterion"));
+    match criterion_summary_from_directory(&criterion_dir) {
+        Ok(summary) => {
+            print!("{summary}");
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::from(1)
         }
     }
 }

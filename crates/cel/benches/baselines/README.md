@@ -21,7 +21,10 @@ Regression policy:
   rather than recursively interpreted.
 - Always keep `cargo bench -p cel --bench conformance_baselines --no-run` in
   the normal verification set so benchmark sources keep compiling.
+- Use `cargo run -p xtask -- performance-summary [target/criterion]` to turn
+  Criterion `new/estimates.json` files into the TSV schema used by the
+  threshold checker.
 - Use `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` to
-  compare a generated candidate summary against the latest archived baseline.
-  With no candidate path, the command compares the latest archive to itself so
-  CI can keep the parser and threshold policy exercised.
+  compare that generated candidate summary against the latest archived
+  baseline. With no candidate path, the command compares the latest archive to
+  itself so CI can keep the parser and threshold policy exercised.

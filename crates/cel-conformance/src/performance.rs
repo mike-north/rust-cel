@@ -4,7 +4,9 @@ use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
+use serde_json::Value as JsonValue;
 use thiserror::Error;
+use walkdir::WalkDir;
 
 const BASELINE_RELATIVE_DIR: &str = "crates/cel/benches/baselines";
 const PERFORMANCE_SUMMARY_HEADER: &str = "group\tworkload\tmean_ns\tci95_low_ns\tci95_high_ns";
@@ -73,6 +75,25 @@ pub enum PerformanceThresholdError {
     /// Baseline and candidate summaries do not describe the same workload set.
     #[error("performance summary workload mismatch: {0}")]
     WorkloadMismatch(String),
+    /// The Criterion output directory does not exist or could not be traversed.
+    #[error("failed to read Criterion output directory {path}: {source}")]
+    ReadCriterionDir {
+        /// Directory that should contain Criterion `estimates.json` files.
+        path: PathBuf,
+        /// Underlying I/O error.
+        source: io::Error,
+    },
+    /// No Criterion estimate files were available for summary generation.
+    #[error("no Criterion estimates.json files found in {0}")]
+    NoCriterionEstimates(PathBuf),
+    /// A Criterion estimate file could not be parsed.
+    #[error("invalid Criterion estimate {path}: {message}")]
+    InvalidCriterionEstimate {
+        /// Estimate file path.
+        path: PathBuf,
+        /// Human-readable validation failure.
+        message: String,
+    },
 }
 
 /// Compares a candidate summary against the latest archived performance baseline.
@@ -137,6 +158,75 @@ pub fn format_performance_threshold_report(report: &PerformanceThresholdReport) 
     }
 
     output
+}
+
+/// Summarizes Criterion `new/estimates.json` files into threshold-check TSV.
+///
+/// The benchmark names in `workloads.rs` intentionally contain categories such
+/// as `arithmetic/add_chain`. Criterion stores those components as path
+/// segments, while the accepted TSV uses stable underscore-delimited workload
+/// keys. This helper is the single translation point between Criterion output
+/// and the threshold checker.
+pub fn criterion_summary_from_directory(
+    criterion_dir: &Path,
+) -> Result<String, PerformanceThresholdError> {
+    if !criterion_dir.is_dir() {
+        return Err(PerformanceThresholdError::ReadCriterionDir {
+            path: criterion_dir.to_path_buf(),
+            source: io::Error::new(io::ErrorKind::NotFound, "directory does not exist"),
+        });
+    }
+
+    let mut rows = BTreeMap::new();
+    for entry in WalkDir::new(criterion_dir) {
+        let entry = entry.map_err(|error| PerformanceThresholdError::ReadCriterionDir {
+            path: criterion_dir.to_path_buf(),
+            source: io::Error::other(error),
+        })?;
+        if !entry.file_type().is_file() || entry.file_name() != "estimates.json" {
+            continue;
+        }
+        if entry
+            .path()
+            .parent()
+            .and_then(Path::file_name)
+            .and_then(|name| name.to_str())
+            != Some("new")
+        {
+            continue;
+        }
+
+        let key = criterion_workload_key(criterion_dir, entry.path())?;
+        let measurement = parse_criterion_estimate(entry.path())?;
+        if rows.insert(key, measurement).is_some() {
+            return Err(PerformanceThresholdError::InvalidCriterionEstimate {
+                path: entry.path().to_path_buf(),
+                message: "duplicate Criterion workload estimate".to_owned(),
+            });
+        }
+    }
+
+    if rows.is_empty() {
+        return Err(PerformanceThresholdError::NoCriterionEstimates(
+            criterion_dir.to_path_buf(),
+        ));
+    }
+
+    let mut output = String::new();
+    writeln!(&mut output, "{PERFORMANCE_SUMMARY_HEADER}").expect("write to string");
+    for (key, measurement) in rows {
+        writeln!(
+            &mut output,
+            "{}\t{}\t{:.3}\t{:.3}\t{:.3}",
+            key.group,
+            key.workload,
+            measurement.mean_ns,
+            measurement.ci95_low_ns,
+            measurement.ci95_high_ns
+        )
+        .expect("write to string");
+    }
+    Ok(output)
 }
 
 fn latest_archived_baseline(root: &Path) -> Result<PathBuf, PerformanceThresholdError> {
@@ -225,6 +315,8 @@ struct PerformanceSummary {
 #[derive(Debug, Clone, PartialEq)]
 struct WorkloadMeasurement {
     mean_ns: f64,
+    ci95_low_ns: f64,
+    ci95_high_ns: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -267,14 +359,21 @@ fn parse_performance_summary(path: &Path) -> Result<PerformanceSummary, Performa
             );
         }
         let mean_ns = parse_positive_f64(path, line_number, "mean_ns", fields[2])?;
-        let _ = parse_positive_f64(path, line_number, "ci95_low_ns", fields[3])?;
-        let _ = parse_positive_f64(path, line_number, "ci95_high_ns", fields[4])?;
+        let ci95_low_ns = parse_positive_f64(path, line_number, "ci95_low_ns", fields[3])?;
+        let ci95_high_ns = parse_positive_f64(path, line_number, "ci95_high_ns", fields[4])?;
         let key = WorkloadKey {
             group: fields[0].to_owned(),
             workload: fields[1].to_owned(),
         };
         if workloads
-            .insert(key, WorkloadMeasurement { mean_ns })
+            .insert(
+                key,
+                WorkloadMeasurement {
+                    mean_ns,
+                    ci95_low_ns,
+                    ci95_high_ns,
+                },
+            )
             .is_some()
         {
             return invalid_summary(path, format!("line {line_number}: duplicate workload row"));
@@ -292,6 +391,105 @@ fn parse_performance_summary(path: &Path) -> Result<PerformanceSummary, Performa
         path: path.to_path_buf(),
         workloads,
     })
+}
+
+fn criterion_workload_key(
+    criterion_dir: &Path,
+    estimate_path: &Path,
+) -> Result<WorkloadKey, PerformanceThresholdError> {
+    let relative = estimate_path.strip_prefix(criterion_dir).map_err(|_| {
+        PerformanceThresholdError::InvalidCriterionEstimate {
+            path: estimate_path.to_path_buf(),
+            message: "estimate is not below Criterion directory".to_owned(),
+        }
+    })?;
+    let components = relative
+        .components()
+        .map(|component| component.as_os_str().to_string_lossy().into_owned())
+        .collect::<Vec<_>>();
+    if components.len() < 4
+        || components[components.len() - 2] != "new"
+        || components[components.len() - 1] != "estimates.json"
+    {
+        return Err(PerformanceThresholdError::InvalidCriterionEstimate {
+            path: estimate_path.to_path_buf(),
+            message: "expected <group>/<workload>/new/estimates.json".to_owned(),
+        });
+    }
+    let group = components[0].clone();
+    let workload = normalize_workload_key(&components[1..components.len() - 2].join("_"));
+    if group.is_empty() || workload.is_empty() {
+        return Err(PerformanceThresholdError::InvalidCriterionEstimate {
+            path: estimate_path.to_path_buf(),
+            message: "empty Criterion group or workload".to_owned(),
+        });
+    }
+    Ok(WorkloadKey { group, workload })
+}
+
+fn normalize_workload_key(raw: &str) -> String {
+    raw.chars()
+        .map(|ch| if ch.is_ascii_alphanumeric() { ch } else { '_' })
+        .collect::<String>()
+        .split('_')
+        .filter(|part| !part.is_empty())
+        .collect::<Vec<_>>()
+        .join("_")
+}
+
+fn parse_criterion_estimate(path: &Path) -> Result<WorkloadMeasurement, PerformanceThresholdError> {
+    let contents =
+        fs::read_to_string(path).map_err(|source| PerformanceThresholdError::ReadSummary {
+            path: path.to_path_buf(),
+            source,
+        })?;
+    let json = serde_json::from_str::<JsonValue>(&contents).map_err(|error| {
+        PerformanceThresholdError::InvalidCriterionEstimate {
+            path: path.to_path_buf(),
+            message: error.to_string(),
+        }
+    })?;
+    let mean = json
+        .get("mean")
+        .ok_or_else(|| invalid_criterion_estimate_error(path, "missing mean estimate"))?;
+    let interval = mean
+        .get("confidence_interval")
+        .ok_or_else(|| invalid_criterion_estimate_error(path, "missing confidence interval"))?;
+    Ok(WorkloadMeasurement {
+        mean_ns: json_positive_f64(path, mean, "point_estimate")?,
+        ci95_low_ns: json_positive_f64(path, interval, "lower_bound")?,
+        ci95_high_ns: json_positive_f64(path, interval, "upper_bound")?,
+    })
+}
+
+fn json_positive_f64(
+    path: &Path,
+    object: &JsonValue,
+    field: &str,
+) -> Result<f64, PerformanceThresholdError> {
+    let value = object
+        .get(field)
+        .and_then(JsonValue::as_f64)
+        .ok_or_else(|| {
+            invalid_criterion_estimate_error(path, format!("missing numeric {field}"))
+        })?;
+    if value <= 0.0 || !value.is_finite() {
+        return Err(invalid_criterion_estimate_error(
+            path,
+            format!("{field} must be finite and positive"),
+        ));
+    }
+    Ok(value)
+}
+
+fn invalid_criterion_estimate_error(
+    path: &Path,
+    message: impl Into<String>,
+) -> PerformanceThresholdError {
+    PerformanceThresholdError::InvalidCriterionEstimate {
+        path: path.to_path_buf(),
+        message: message.into(),
+    }
 }
 
 fn parse_positive_f64(

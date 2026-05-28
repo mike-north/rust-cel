@@ -158,11 +158,12 @@ This is not the final roadmap. It is the room-preparation brief for review.
   protobuf-shaped objects, and eval errors. It has a smoke test, compiles with
   `cargo bench -p cel --bench conformance_baselines --no-run`, and now has one
   accepted local baseline artifact plus a review threshold policy. `cargo run
-  -p xtask -- performance-threshold-check [candidate.tsv]` compares candidate
-  summaries to the latest archived baseline with a 20% mean-regression policy.
-  CI now runs the threshold checker against the accepted archive. Candidate
-  summary generation in CI and broader protobuf/allocation workloads still do
-  not exist.
+  -p xtask -- performance-summary [target/criterion]` converts Criterion
+  estimates into candidate TSV summaries, and `cargo run -p xtask --
+  performance-threshold-check [candidate.tsv]` compares those summaries to the
+  latest archived baseline with a 20% mean-regression policy. CI now runs the
+  threshold checker against the accepted archive. Criterion execution in CI and
+  broader protobuf/allocation workloads still do not exist.
 
 ## Preliminary Roadmap Shape
 
@@ -174,7 +175,7 @@ This is a working outline, not the final deliverable.
 
 2. Establish performance testing early.
    - Keep benchmark workloads compiling before major architecture changes.
-   - Maintain baseline measurements, keep the CI threshold-check smoke gate green, and add generated benchmark candidate summaries before evaluator rewrites.
+   - Maintain baseline measurements, keep the CI threshold-check smoke gate green, and run Criterion in CI to produce benchmark candidate summaries before evaluator rewrites.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Preserve the all-pass conformance baseline while broadening real capability.
