@@ -1887,6 +1887,25 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool
     );
+    for source in [
+        "'abc'.matches(1)",
+        "'abc'.contains(1)",
+        "1.matches('a')",
+        "'abc'.startsWith('a', 'b')",
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0]
+                .message()
+                .contains("found no matching overload"),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    // Dynamic predicate arguments preserve gradual typing: the checker can
+    // still infer the predicate result for a known string receiver, and runtime
+    // overload dispatch remains responsible for the concrete value check.
+    assert_eq!(checked_type(&env, "'abc'.matches(dyn(1))"), Type::Bool);
     assert_eq!(checked_type(&env, "size([1, 2])"), Type::Int);
     assert_eq!(checked_type(&env, "'suite'.size()"), Type::Int);
     for source in ["size(1)", "1.size()"] {

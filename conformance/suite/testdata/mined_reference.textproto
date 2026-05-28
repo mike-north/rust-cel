@@ -2058,6 +2058,18 @@ sections {
     }
   }
   tests {
+    name: "standard_string_predicate_rejects_static_int_argument"
+    description: "CEL standard string predicate overloads should reject statically incompatible arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "'abc'.matches(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'matches' applied to '(string, int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

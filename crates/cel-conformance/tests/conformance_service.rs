@@ -4512,6 +4512,31 @@ fn conformance_service_rejects_static_size_call_without_matching_overload() {
 }
 
 #[test]
+fn conformance_service_rejects_static_string_predicate_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "'abc'.matches(1)".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    let check_response = service.check(check_request);
+
+    assert!(check_response.checked_expr.as_ref().is_none());
+    let issues = check_response.issues.as_ref().expect("check issues");
+    assert_eq!(issues.errors.len(), 1);
+    assert!(
+        issues.errors[0]
+            .message
+            .contains("found no matching overload for 'matches' applied to '(string, int)'"),
+        "unexpected issue message: {}",
+        issues.errors[0].message
+    );
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_builtin_conversion_overload_ids() {
     let timestamp = cel::Type::WellKnown("timestamp".to_owned());
     let duration = cel::Type::WellKnown("duration".to_owned());
@@ -6016,5 +6041,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2688);
+    assert_eq!(passed, 2689);
 }

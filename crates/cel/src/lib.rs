@@ -1314,8 +1314,8 @@ fn infer_type(
         }
         Expr::Call { name, args } if name == "size" && args.len() == 1 => {
             // CEL's standard `size` overloads all return int for strings,
-            // bytes, lists, and maps. Argument validation remains in the
-            // evaluator until the checker has a complete overload registry.
+            // bytes, lists, and maps. Static argument validation lives in the
+            // checker-owned standard overload helper below.
             Type::Int
         }
         Expr::Call { name, args } if name == "cel.@mapInsert" => {
@@ -2694,13 +2694,24 @@ fn validate_function_overload(
         }
         return Err(no_matching_overload_error(name, actual_types));
     }
-    validate_standard_function_overload(name, actual_types)
+    validate_standard_function_overload(name, actual_types, receiver)
 }
 
-fn validate_standard_function_overload(name: &str, actual_types: &[Type]) -> Result<()> {
-    // This is the first checker-owned standard overload family. Keep it small
-    // until the full standard-library overload registry is represented as data.
+fn validate_standard_function_overload(
+    name: &str,
+    actual_types: &[Type],
+    receiver: bool,
+) -> Result<()> {
+    // These are the first checker-owned standard overload families. Keep this
+    // table small until the full standard-library overload registry is
+    // represented as data and shared with checked metadata emission.
     if name == "size" && !standard_size_accepts_call(actual_types) {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
+    if receiver
+        && is_standard_string_predicate(name)
+        && !standard_string_predicate_accepts_call(actual_types)
+    {
         return Err(no_matching_overload_error(name, actual_types));
     }
     Ok(())
@@ -2716,6 +2727,25 @@ fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
             | Type::List(_)
             | Type::Map(_, _)]
     )
+}
+
+fn is_standard_string_predicate(name: &str) -> bool {
+    matches!(name, "contains" | "endsWith" | "matches" | "startsWith")
+}
+
+fn standard_string_predicate_accepts_call(actual_types: &[Type]) -> bool {
+    match actual_types {
+        // Dynamic receivers preserve CEL's gradual-typing behavior. The
+        // evaluator still validates the concrete method and argument shape once
+        // the unknown receiver is resolved or propagated.
+        [Type::Dyn | Type::TypeParam(_), ..] => true,
+        [Type::String, argument] => accepts_static_string_argument(argument),
+        _ => false,
+    }
+}
+
+fn accepts_static_string_argument(ty: &Type) -> bool {
+    matches!(ty, Type::Dyn | Type::TypeParam(_) | Type::String)
 }
 
 fn no_matching_overload_error(name: &str, actual_types: &[Type]) -> ErrorSet {

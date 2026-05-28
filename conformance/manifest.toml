@@ -17339,6 +17339,13 @@ features = ["suite_format", "checker"]
 reason = "Exercises checker-owned standard size overload validation by rejecting a static int argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_string_predicate_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string"]
+reason = "Exercises checker-owned standard string predicate overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
