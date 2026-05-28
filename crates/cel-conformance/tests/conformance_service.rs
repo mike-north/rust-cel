@@ -4268,7 +4268,7 @@ fn conformance_service_checked_expr_types_collection_macro_comprehension_locals(
             vec![("i", "int"), ("v", "int")],
         ),
         (
-            "{'a': 1}.transformMap(k, v, k + k, v + 1)",
+            "{'a': 1}.transformMap(k, v, v > 0, v + 1)",
             "map<string,int>",
             vec![("k", "string"), ("v", "int")],
         ),
@@ -4456,6 +4456,40 @@ fn conformance_service_rejects_static_equality_without_matching_overload() {
         (
             "null == 1",
             "found no matching overload for '_==_' applied to '(null_type, int)'",
+        ),
+    ] {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+        assert!(parse_response.issues.as_ref().is_none(), "{source}");
+
+        let mut check_request = pb::conformance_service::CheckRequest::new();
+        check_request.parsed_expr = parse_response.parsed_expr.clone();
+        let check_response = service.check(check_request);
+
+        assert!(check_response.checked_expr.as_ref().is_none(), "{source}");
+        let issues = check_response.issues.as_ref().expect("check issues");
+        assert_eq!(issues.errors.len(), 1, "{source}");
+        assert!(
+            issues.errors[0].message.contains(expected),
+            "unexpected issue message for {source}: {}",
+            issues.errors[0].message
+        );
+    }
+}
+
+#[test]
+fn conformance_service_rejects_static_ternary_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    for (source, expected) in [
+        (
+            "'x' ? 1 : 2",
+            "found no matching overload for '_?_:_' applied to '(string, int, int)'",
+        ),
+        (
+            "1 ? 'yes' : 'no'",
+            "found no matching overload for '_?_:_' applied to '(int, string, string)'",
         ),
     ] {
         let mut parse_request = pb::conformance_service::ParseRequest::new();
@@ -6482,5 +6516,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2761);
+    assert_eq!(passed, 2763);
 }

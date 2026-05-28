@@ -3017,6 +3017,30 @@ sections {
     }
   }
   tests {
+    name: "standard_ternary_rejects_static_string_condition"
+    description: "CEL ternary conditional requires a bool condition; the checker should reject statically incompatible string conditions at check time."
+    expr: "'x' ? 1 : 2"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_?_:_' applied to '(string, int, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_ternary_rejects_static_int_condition"
+    description: "CEL ternary conditional requires a bool condition; the checker should reject statically incompatible int conditions at check time."
+    expr: "1 ? 'yes' : 'no'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_?_:_' applied to '(int, string, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

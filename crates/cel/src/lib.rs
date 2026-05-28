@@ -2674,13 +2674,27 @@ fn validate_declared_function_calls(
             condition,
             then_expr,
             else_expr,
-        } => validate_declared_function_exprs(
-            [condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
-            container,
-            variables,
-            functions,
-            message_fields,
-        ),
+        } => {
+            validate_declared_function_exprs(
+                [condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            // Ternary condition must be bool (or gradual). Then/else types are
+            // unified by infer_type and are not constrained here.
+            let condition_type =
+                infer_type(condition, container, variables, functions, message_fields);
+            let then_type = infer_type(then_expr, container, variables, functions, message_fields);
+            let else_type = infer_type(else_expr, container, variables, functions, message_fields);
+            validate_function_overload(
+                "_?_:_",
+                &[condition_type, then_type, else_type],
+                functions,
+                false,
+            )
+        }
         Expr::Index { target, index } => {
             validate_declared_function_exprs(
                 [target.as_ref(), index.as_ref()],
@@ -2900,6 +2914,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_ternary_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2993,6 +3012,20 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_ternary_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    if name != "_?_:_" {
+        return None;
+    }
+    let [condition, _then, _else] = actual_types else {
+        return Some(false);
+    };
+    if accepts_gradual_static_type(condition) {
+        return Some(true);
+    }
+    let condition = wrapper_inner_type(condition).unwrap_or(condition);
+    Some(matches!(condition, Type::Bool))
 }
 
 fn standard_index_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
