@@ -4185,8 +4185,27 @@ fn encode_descriptor_backed_well_known_message(name: &str, value: &Value) -> Opt
         ("timestamp", Value::Timestamp { seconds, nanos }) => {
             Some(encode_seconds_nanos_message(*seconds, i64::from(*nanos)))
         }
+        ("field_mask", Value::String(value)) => Some(encode_descriptor_field_mask_message(value)),
+        ("empty", Value::Object { type_name, fields })
+            if type_name == "google.protobuf.Empty" && fields.is_empty() =>
+        {
+            Some(Vec::new())
+        }
         _ => None,
     }
+}
+
+fn encode_descriptor_field_mask_message(value: &str) -> Vec<u8> {
+    // FieldMask exposes a comma-separated JSON string to CEL, but its protobuf
+    // wire form is one `paths` field per path segment.
+    let mut bytes = Vec::new();
+    if value.is_empty() {
+        return bytes;
+    }
+    for path in value.split(',') {
+        write_length_delimited_descriptor_field(1, path.as_bytes(), &mut bytes);
+    }
+    bytes
 }
 
 fn write_length_delimited_descriptor_field(number: u64, value: &[u8], bytes: &mut Vec<u8>) {

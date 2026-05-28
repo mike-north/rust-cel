@@ -2873,6 +2873,62 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_any_extension_field_mask_empty_fields"
+    description: "message_type_extension descriptors should pack FieldMask and Empty fields inside bracketed google.protobuf.Any payloads from textproto Any context_message values."
+    expr: "payload.type_url == 'type.googleapis.com/example.ControlInner' && payload.value == b'\012\012\012\003foo\012\003bar\022\000'"
+    env {
+      context_variable { type_name: "example.AnyCarrier" }
+      message_type_extension {
+        file {
+          name: "example/any_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "AnyCarrier"
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Any"
+            }
+          }
+          message_type {
+            name: "ControlInner"
+            field {
+              name: "mask"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.FieldMask"
+            }
+            field {
+              name: "empty"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Empty"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.AnyCarrier] {
+          payload {
+            [type.googleapis.com/example.ControlInner] {
+              mask { paths: "foo" paths: "bar" }
+              empty {}
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_field_mask_and_empty_fields"
     description: "message_type_extension descriptors should decode google.protobuf.FieldMask and Empty fields from binary Any values."
     expr: "holder.mask == 'foo,bar' && has(holder.empty)"
