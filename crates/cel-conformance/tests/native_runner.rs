@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2700
+        2703
     );
 
     for case_id in [
@@ -120,6 +120,9 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/optionals/env_extension_math_v1_rejects_sqrt",
         "mined_reference/optionals/env_extension_network_ip_family",
         "mined_reference/optionals/env_extension_bindings_bind_add",
+        "mined_reference/optionals/env_extension_bindings_v0_bind_add",
+        "mined_reference/optionals/env_extension_bindings_v1_block_index",
+        "mined_reference/optionals/env_extension_bindings_v0_rejects_block",
         "mined_reference/optionals/env_extension_block_index",
         "mined_reference/optionals/env_extension_comprehensions_transform_list",
         "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_list",

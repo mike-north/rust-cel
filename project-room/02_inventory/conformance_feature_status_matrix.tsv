@@ -6,7 +6,7 @@ parser	219	0	0	219	100.0
 string_ext	230	0	0	230	100.0
 math_ext	220	0	0	220	100.0
 proto2	138	0	0	138	100.0
-suite_format	236	0	0	236	100.0
+suite_format	239	0	0	239	100.0
 conversions	119	0	0	119	100.0
 macros	107	0	0	107	100.0
 checker	138	0	0	138	100.0
@@ -27,7 +27,7 @@ fp_math	30	0	0	30	100.0
 logic	30	0	0	30	100.0
 proto2_ext	21	0	0	21	100.0
 namespace	14	0	0	14	100.0
-bindings_ext	10	0	0	10	100.0
+bindings_ext	12	0	0	12	100.0
 feature_flags	7	0	0	7	100.0
 validators	6	0	0	6	100.0
 encoders_ext	6	0	0	6	100.0

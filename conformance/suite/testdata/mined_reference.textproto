@@ -1311,6 +1311,48 @@ sections {
     output { result_value { int64_value: 5 } }
   }
   tests {
+    name: "env_extension_bindings_v0_bind_add"
+    description: "cel-go keeps cel.bind in the base bindings extension version, so env_config.proto bindings@0 should admit the helper."
+    expr: "cel.bind(x, 2, x + 3)"
+    env {
+      extensions {
+        name: "bindings"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 5 } }
+  }
+  tests {
+    name: "env_extension_bindings_v1_block_index"
+    description: "cel-go introduces cel.@block in bindings version 1; suite env.extensions should admit the block helper under bindings@1."
+    expr: "cel.block([1, cel.index(0) + 1], cel.index(1))"
+    env {
+      extensions {
+        name: "bindings"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+  }
+  tests {
+    name: "env_extension_bindings_v0_rejects_block"
+    description: "cel-go introduces cel.@block in bindings version 1; suite env.extensions should fail closed when cel.block is requested under bindings@0."
+    expr: "cel.block([1, cel.index(0) + 1], cel.index(1))"
+    env {
+      extensions {
+        name: "bindings"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:bindings@0 does not include \"cel.block\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_block_index"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the block extension entry should be recognized for supported cel.block cases."
     expr: "cel.block([1, cel.index(0) + 1], cel.index(1))"

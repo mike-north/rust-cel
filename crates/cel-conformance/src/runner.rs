@@ -528,6 +528,8 @@ fn validate_suite_validators(expr: &Expr, validators: &[SuiteValidator]) -> Resu
 pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool {
     minimum_numeric_suite_extension_version(&case.type_env.extensions, "optional")
         .is_some_and(|version| version < 2)
+        || minimum_numeric_suite_extension_version(&case.type_env.extensions, "bindings")
+            .is_some_and(|version| version < 1)
         || minimum_numeric_suite_extension_version(&case.type_env.extensions, "math")
             .is_some_and(|version| version < 2)
         || minimum_numeric_suite_extension_version(&case.type_env.extensions, "strings")
@@ -539,10 +541,12 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
 // Reference optional-library versions are cumulative. The promoted native
 // environment exposes the latest optional helper set, so versioned suite cases
 // need a preflight to keep older extension requests from silently admitting
-// later helper functions. Apply the same rule to the promoted math subset,
-// which cel-go documents as base extrema helpers, v1 scalar/bit helpers, and
-// v2 sqrt, to strings where v1 adds quote/format and v3 adds reverse, and to
-// lists where v1 adds flatten and v2 adds range/reverse/distinct/sort/sortBy.
+// later helper functions. Apply the same rule to bindings, where cel-go keeps
+// `cel.bind` at v0 and introduces the internal `cel.@block` helper at v1, to
+// the promoted math subset, which cel-go documents as base extrema helpers, v1
+// scalar/bit helpers, and v2 sqrt, to strings where v1 adds quote/format and
+// v3 adds reverse, and to lists where v1 adds flatten and v2 adds
+// range/reverse/distinct/sort/sortBy.
 fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
     if let Some(optional_version) =
         minimum_numeric_suite_extension_version(&type_env.extensions, "optional")
@@ -553,6 +557,19 @@ fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<
                 "optional",
                 optional_version,
                 optional_helper_introduced_version,
+            )?;
+        }
+    }
+
+    if let Some(bindings_version) =
+        minimum_numeric_suite_extension_version(&type_env.extensions, "bindings")
+    {
+        if bindings_version < 1 {
+            validate_suite_extension_function_version(
+                expr,
+                "bindings",
+                bindings_version,
+                bindings_helper_introduced_version,
             )?;
         }
     }
@@ -645,6 +662,21 @@ fn optional_v2_helper_static_name(name: &str) -> &'static str {
         "last" => "last",
         "unwrapOpt" => "unwrapOpt",
         _ => unreachable!("optional v2 helper name is matched before conversion"),
+    }
+}
+
+fn bindings_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
+    match expr {
+        Expr::Call { name, .. } if matches!(name.as_str(), "cel.block" | "cel.@block") => {
+            Some(("cel.block", 1))
+        }
+        Expr::ReceiverCall { target, name, .. }
+            if matches!(target.as_ref(), Expr::Ident(namespace) if namespace == "cel")
+                && matches!(name.as_str(), "block" | "@block") =>
+        {
+            Some(("cel.block", 1))
+        }
+        _ => None,
     }
 }
 
@@ -2242,6 +2274,49 @@ mod tests {
                 "{expr}"
             );
         }
+    }
+
+    #[test]
+    fn native_runner_applies_bindings_extension_versions() {
+        for (extension, expr, expected) in [
+            (
+                "bindings@0",
+                "cel.bind(x, 2, x + 3)",
+                ExpectedResult::Value(ConformanceValue::Int(5)),
+            ),
+            (
+                "bindings@1",
+                "cel.block([1, cel.index(0) + 1], cel.index(1))",
+                ExpectedResult::Value(ConformanceValue::Int(2)),
+            ),
+        ] {
+            let mut case = single_case(Some(expected));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_bindings_v1_helpers_under_bindings_v0_extension() {
+        let mut case = single_case(Some(ExpectedResult::EvalError(vec![
+            "env.extensions:bindings@0 does not include \"cel.block\"".to_owned(),
+        ])));
+        case.expr = Some("cel.block([1, cel.index(0) + 1], cel.index(1))".to_owned());
+        case.has_type_env = true;
+        case.type_env.extensions = vec!["bindings@0".to_owned()];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
     }
 
     #[test]

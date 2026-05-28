@@ -17045,6 +17045,27 @@ features = ["suite_format", "bindings_ext"]
 reason = "Exercises env_config.proto extension metadata for a supported bindings-library suite case."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_bindings_v0_bind_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Mined from cel-go bindings extension versioning; exercises base bindings@0 admission for cel.bind."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_v1_block_index"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Mined from cel-go bindings extension versioning; exercises bindings@1 admission for cel.block behavior introduced by the internal cel.@block helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_v0_rejects_block"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-go bindings extension versioning; exercises fail-closed suite env.extensions metadata when cel.block is requested under bindings@0."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_block_index"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
