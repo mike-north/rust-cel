@@ -105,9 +105,9 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
     SupportRow {
         proto: "cel.expr.conformance.Environment",
         field: "features",
-        status: SupportStatus::Partial,
-        current_support: "Enabled and disabled macro-call-tracking feature metadata is accepted; enabled cross-type numeric comparison metadata is accepted, disabled cross-type metadata preserves dynamic numeric comparison behavior while rejecting static heterogeneous numeric relations, and unknown feature flags fail closed.",
-        remaining: "Future feature semantics remain unsupported until modeled explicitly.",
+        status: SupportStatus::Supported,
+        current_support: "Macro-call-tracking, cross-type numeric comparisons, backtick escape syntax, and JSON field-name feature metadata are recognized; disabled known feature metadata preserves the default native behavior, disabled cross-type metadata rejects static heterogeneous numeric relations while preserving dynamic numeric comparison behavior, and unknown feature flags fail closed.",
+        remaining: "",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

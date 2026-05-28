@@ -17120,3 +17120,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "validators"]
 reason = "Exercises env_config.proto validator fail-closed behavior for unsupported validator names."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_json_field_names"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "checker", "protobuf"]
+reason = "Exercises env_config.proto feature metadata for protobuf JSON-name field lookup over declared messages and message literals."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_backtick_escape_syntax"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises env_config.proto feature metadata for escaped field identifiers."

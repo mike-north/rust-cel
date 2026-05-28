@@ -4405,6 +4405,66 @@ fn checks_cross_type_numeric_comparison_feature_flag() {
     );
 }
 
+#[test]
+fn json_field_names_feature_selects_protobuf_json_names() {
+    let env = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .with_variable(
+            "msg",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .with_json_field_names(true)
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: vec![
+                ("single_int32".to_owned(), Value::Int(42)),
+                (
+                    "map_string_string".to_owned(),
+                    Value::Map(vec![(
+                        Value::String("key".to_owned()),
+                        Value::String("value".to_owned()),
+                    )]),
+                ),
+            ],
+        },
+    );
+
+    // CEL-Go's JSONFieldNames feature lets protobuf fields be addressed by
+    // their JSON lower-camel names while preserving normal proto field names.
+    let program = env.compile("msg.singleInt32").unwrap();
+    assert_eq!(program.output_type(), &Type::Int);
+    assert_eq!(program.eval(&activation).unwrap(), Value::Int(42));
+    assert_eq!(
+        env.compile("msg.mapStringString['key']")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::String("value".to_owned())
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "TestAllTypes{singleInt32: 7}.singleInt32 == 7 && TestAllTypes{singleInt32: 7}.single_int32 == 7"
+        ),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "TestAllTypes{mapStringString: {'key': 'value'}}.mapStringString['key']"
+        ),
+        Value::String("value".to_owned())
+    );
+    assert_eq!(
+        eval(&env, "has(TestAllTypes{singleInt32: 0}.singleInt32)"),
+        Value::Bool(false)
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

@@ -329,7 +329,8 @@ fn env_from_type_env(
 ) -> Env {
     let mut builder = Env::builder()
         .with_container(container)
-        .with_proto_enum_semantics(proto_enum_semantics);
+        .with_proto_enum_semantics(proto_enum_semantics)
+        .with_json_field_names(type_env.json_field_names);
     for (name, ty) in &type_env.variables {
         builder = builder.with_variable(name.clone(), ty.clone());
     }

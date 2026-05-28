@@ -203,6 +203,7 @@ pub struct EnvBuilder {
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
     cross_type_numeric_comparisons: bool,
+    json_field_names: bool,
 }
 
 impl EnvBuilder {
@@ -310,6 +311,17 @@ impl EnvBuilder {
         self
     }
 
+    /// Enables or disables protobuf JSON-name field lookup.
+    ///
+    /// When enabled, protobuf message fields can be selected or initialized by
+    /// their JSON lower-camel names, for example `singleInt32`, while the
+    /// checked program still stores the canonical proto field name
+    /// `single_int32`.
+    pub fn with_json_field_names(mut self, enabled: bool) -> Self {
+        self.json_field_names = enabled;
+        self
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         Env {
@@ -321,6 +333,7 @@ impl EnvBuilder {
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
             cross_type_numeric_comparisons: self.cross_type_numeric_comparisons,
+            json_field_names: self.json_field_names,
         }
     }
 }
@@ -355,6 +368,7 @@ pub struct Env {
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
     cross_type_numeric_comparisons: bool,
+    json_field_names: bool,
 }
 
 impl Env {
@@ -397,10 +411,17 @@ impl Env {
         // variable declarations, simple function declarations, and expression
         // local inference; later slices can replace it with full inference.
         let ParsedAst { source, expr } = ast;
-        let parsed = ParsedAst {
-            source,
-            expr: resolve_type_imports(expr, &self.type_imports),
-        };
+        let mut expr = resolve_type_imports(expr, &self.type_imports);
+        if self.json_field_names {
+            expr = resolve_json_field_names(
+                expr,
+                &self.container,
+                &self.variables,
+                &self.functions,
+                &self.message_fields,
+            );
+        }
+        let parsed = ParsedAst { source, expr };
         if !self.cross_type_numeric_comparisons {
             validate_static_cross_type_numeric_comparisons(
                 &parsed.expr,
@@ -461,6 +482,13 @@ impl Env {
     /// numeric comparisons enabled or disabled.
     pub fn with_cross_type_numeric_comparisons(mut self, enabled: bool) -> Self {
         self.cross_type_numeric_comparisons = enabled;
+        self
+    }
+
+    /// Returns a copy of this environment with protobuf JSON-name field lookup
+    /// enabled or disabled.
+    pub fn with_json_field_names(mut self, enabled: bool) -> Self {
+        self.json_field_names = enabled;
         self
     }
 
@@ -637,6 +665,255 @@ fn resolve_type_imports(expr: Expr, type_imports: &BTreeMap<String, String>) -> 
             loop_condition: Box::new(resolve_type_imports(*loop_condition, type_imports)),
             loop_step: Box::new(resolve_type_imports(*loop_step, type_imports)),
             result: Box::new(resolve_type_imports(*result, type_imports)),
+        },
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
+    }
+}
+
+fn resolve_json_field_names(
+    expr: Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Expr {
+    // JSON-name lookup is a checker option, not a parser grammar feature. Walk
+    // the checked tree after imports are resolved and lower only protobuf
+    // message fields whose target type can be identified by the current
+    // descriptor-free or descriptor-derived field tables.
+    match expr {
+        Expr::Message { type_name, fields } => {
+            let qualified_type_name = qualify_type_name(&type_name, container);
+            Expr::Message {
+                type_name,
+                fields: fields
+                    .into_iter()
+                    .map(|(field, value)| {
+                        let field =
+                            canonical_json_field_name(&qualified_type_name, &field, message_fields)
+                                .unwrap_or(field);
+                        (
+                            field,
+                            resolve_json_field_names(
+                                value,
+                                container,
+                                variables,
+                                functions,
+                                message_fields,
+                            ),
+                        )
+                    })
+                    .collect(),
+            }
+        }
+        Expr::Select { target, field } => {
+            let target =
+                resolve_json_field_names(*target, container, variables, functions, message_fields);
+            let target_type = infer_type(&target, container, variables, functions, message_fields);
+            let field = canonical_json_select_field_name(&target_type, &field, message_fields)
+                .unwrap_or(field);
+            Expr::Select {
+                target: Box::new(target),
+                field,
+            }
+        }
+        Expr::OptionalSelect { target, field } => {
+            let target =
+                resolve_json_field_names(*target, container, variables, functions, message_fields);
+            let target_type = infer_type(&target, container, variables, functions, message_fields);
+            let field = canonical_json_select_field_name(&target_type, &field, message_fields)
+                .unwrap_or(field);
+            Expr::OptionalSelect {
+                target: Box::new(target),
+                field,
+            }
+        }
+        Expr::List(values) => Expr::List(
+            values
+                .into_iter()
+                .map(|value| {
+                    resolve_json_field_names(value, container, variables, functions, message_fields)
+                })
+                .collect(),
+        ),
+        Expr::OptionalListElement(value) => Expr::OptionalListElement(Box::new(
+            resolve_json_field_names(*value, container, variables, functions, message_fields),
+        )),
+        Expr::Map(entries) => Expr::Map(
+            entries
+                .into_iter()
+                .map(|(key, value)| {
+                    (
+                        resolve_json_field_names(
+                            key,
+                            container,
+                            variables,
+                            functions,
+                            message_fields,
+                        ),
+                        resolve_json_field_names(
+                            value,
+                            container,
+                            variables,
+                            functions,
+                            message_fields,
+                        ),
+                    )
+                })
+                .collect(),
+        ),
+        Expr::OptionalMapEntryKey(key) => Expr::OptionalMapEntryKey(Box::new(
+            resolve_json_field_names(*key, container, variables, functions, message_fields),
+        )),
+        Expr::OptionalMessageField(value) => Expr::OptionalMessageField(Box::new(
+            resolve_json_field_names(*value, container, variables, functions, message_fields),
+        )),
+        Expr::Unary { op, expr } => Expr::Unary {
+            op,
+            expr: Box::new(resolve_json_field_names(
+                *expr,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+        },
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op,
+            left: Box::new(resolve_json_field_names(
+                *left,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            right: Box::new(resolve_json_field_names(
+                *right,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+        },
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => Expr::Conditional {
+            condition: Box::new(resolve_json_field_names(
+                *condition,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            then_expr: Box::new(resolve_json_field_names(
+                *then_expr,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            else_expr: Box::new(resolve_json_field_names(
+                *else_expr,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+        },
+        Expr::Index { target, index } => Expr::Index {
+            target: Box::new(resolve_json_field_names(
+                *target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            index: Box::new(resolve_json_field_names(
+                *index,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+        },
+        Expr::OptionalIndexSelector(index) => Expr::OptionalIndexSelector(Box::new(
+            resolve_json_field_names(*index, container, variables, functions, message_fields),
+        )),
+        Expr::Call { name, args } => Expr::Call {
+            name,
+            args: args
+                .into_iter()
+                .map(|arg| {
+                    resolve_json_field_names(arg, container, variables, functions, message_fields)
+                })
+                .collect(),
+        },
+        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
+            target: Box::new(resolve_json_field_names(
+                *target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            name,
+            args: args
+                .into_iter()
+                .map(|arg| {
+                    resolve_json_field_names(arg, container, variables, functions, message_fields)
+                })
+                .collect(),
+        },
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range: Box::new(resolve_json_field_names(
+                *iter_range,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            accu_var,
+            accu_init: Box::new(resolve_json_field_names(
+                *accu_init,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            loop_condition: Box::new(resolve_json_field_names(
+                *loop_condition,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            loop_step: Box::new(resolve_json_field_names(
+                *loop_step,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
+            result: Box::new(resolve_json_field_names(
+                *result,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )),
         },
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
     }
@@ -1887,26 +2164,80 @@ fn infer_select_type(
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
     match target_type {
-        Type::Message(type_name) if message_fields.contains_key(type_name) => message_fields
-            .get(type_name)
-            .and_then(|fields| fields.get(field))
-            .cloned()
-            .unwrap_or(Type::Dyn),
-        Type::Message(type_name) if type_name == CONFORMANCE_PROTO2_TEST_ALL_TYPES => {
-            conformance_proto2_extension_field_type(field)
-                .unwrap_or_else(|| conformance_test_all_types_field_type(type_name, field))
-        }
-        Type::Message(type_name) if is_conformance_test_all_types(type_name) => {
-            conformance_test_all_types_field_type(type_name, field)
-        }
-        Type::Message(type_name) if is_conformance_test_all_types_nested_message(type_name) => {
-            conformance_test_all_types_nested_message_field_type(field)
-        }
-        Type::Message(type_name) if is_conformance_nested_test_all_types(type_name) => {
-            conformance_nested_test_all_types_field_type(type_name, field)
+        Type::Message(type_name) => {
+            known_message_field_type(type_name, field, message_fields).unwrap_or(Type::Dyn)
         }
         _ => Type::Dyn,
     }
+}
+
+fn canonical_json_select_field_name(
+    target_type: &Type,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<String> {
+    let Type::Message(type_name) = target_type else {
+        return None;
+    };
+    canonical_json_field_name(type_name, field, message_fields)
+}
+
+fn canonical_json_field_name(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<String> {
+    if known_message_field_type(type_name, field, message_fields).is_some() {
+        return Some(field.to_owned());
+    }
+    let proto_name = proto_json_name_to_field_name(field);
+    (proto_name != field
+        && known_message_field_type(type_name, &proto_name, message_fields).is_some())
+    .then_some(proto_name)
+}
+
+fn known_message_field_type(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<Type> {
+    if let Some(fields) = message_fields.get(type_name) {
+        return fields.get(field).cloned();
+    }
+    if type_name == CONFORMANCE_PROTO2_TEST_ALL_TYPES {
+        if let Some(ty) = conformance_proto2_extension_field_type(field) {
+            return Some(ty);
+        }
+    }
+    if is_conformance_test_all_types(type_name) {
+        return conformance_test_all_types_known_field_type(type_name, field);
+    }
+    if is_conformance_test_all_types_nested_message(type_name) {
+        return conformance_test_all_types_nested_message_known_field_type(field);
+    }
+    if is_conformance_nested_test_all_types(type_name) {
+        return conformance_nested_test_all_types_known_field_type(type_name, field);
+    }
+    None
+}
+
+fn proto_json_name_to_field_name(name: &str) -> String {
+    // Protobuf's default JSON name is lowerCamelCase derived from the proto
+    // field name. The current descriptor bridge does not carry explicit
+    // json_name overrides yet, so this inverse covers the conformance fields
+    // and descriptor-derived fields that use default JSON names.
+    let mut field = String::with_capacity(name.len());
+    for ch in name.chars() {
+        if ch.is_ascii_uppercase() {
+            if !field.is_empty() {
+                field.push('_');
+            }
+            field.push(ch.to_ascii_lowercase());
+        } else {
+            field.push(ch);
+        }
+    }
+    field
 }
 
 fn conformance_proto2_extension_type(expr: &Expr, container: &str) -> Option<Type> {
@@ -2020,6 +2351,30 @@ fn conformance_test_all_types_field_type(type_name: &str, field: &str) -> Type {
     }
 }
 
+fn conformance_test_all_types_known_field_type(type_name: &str, field: &str) -> Option<Type> {
+    match field {
+        "in"
+        | "optional_bool"
+        | "optional_string"
+        | "standalone_enum"
+        | "standalone_message"
+        | "oneof_type"
+        | "optional_null_value" => Some(conformance_test_all_types_field_type(type_name, field)),
+        _ => {
+            if let Some(value_kind) = field.strip_prefix("single_") {
+                conformance_test_all_types_known_value_type(type_name, value_kind)
+            } else if let Some(value_kind) = field.strip_prefix("repeated_") {
+                conformance_test_all_types_known_value_type(type_name, value_kind)
+                    .map(|value_type| Type::List(Box::new(value_type)))
+            } else if let Some(map_kind) = field.strip_prefix("map_") {
+                conformance_test_all_types_known_map_field_type(type_name, map_kind)
+            } else {
+                None
+            }
+        }
+    }
+}
+
 fn conformance_test_all_types_value_type(type_name: &str, value_kind: &str) -> Type {
     match value_kind {
         "any" => Type::WellKnown("any".to_owned()),
@@ -2050,6 +2405,19 @@ fn conformance_test_all_types_value_type(type_name: &str, value_kind: &str) -> T
     }
 }
 
+fn conformance_test_all_types_known_value_type(type_name: &str, value_kind: &str) -> Option<Type> {
+    match value_kind {
+        "any" | "duration" | "timestamp" | "struct" | "value" | "list_value" | "null_value"
+        | "field_mask" | "empty" | "nested_message" | "nested_enum" | "enum" | "nested_type"
+        | "message" => Some(conformance_test_all_types_value_type(type_name, value_kind)),
+        _ => value_kind
+            .strip_suffix("_wrapper")
+            .and_then(conformance_test_all_types_scalar_type)
+            .map(|wrapped| Type::Wrapper(Box::new(wrapped)))
+            .or_else(|| conformance_test_all_types_scalar_type(value_kind)),
+    }
+}
+
 fn conformance_test_all_types_map_field_type(type_name: &str, map_kind: &str) -> Type {
     for (key_kind, key_type) in [
         ("bool", Type::Bool),
@@ -2074,6 +2442,31 @@ fn conformance_test_all_types_map_field_type(type_name: &str, map_kind: &str) ->
     Type::Dyn
 }
 
+fn conformance_test_all_types_known_map_field_type(
+    type_name: &str,
+    map_kind: &str,
+) -> Option<Type> {
+    for (key_kind, key_type) in [
+        ("bool", Type::Bool),
+        ("int32", Type::Int),
+        ("int64", Type::Int),
+        ("uint32", Type::Uint),
+        ("uint64", Type::Uint),
+        ("string", Type::String),
+    ] {
+        let Some(value_kind) = map_kind.strip_prefix(key_kind) else {
+            continue;
+        };
+        let Some(value_kind) = value_kind.strip_prefix('_') else {
+            continue;
+        };
+        return conformance_test_all_types_known_value_type(type_name, value_kind)
+            .map(|value_type| Type::Map(Box::new(key_type), Box::new(value_type)));
+    }
+
+    None
+}
+
 fn conformance_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
     match value_kind {
         "int32" | "int64" | "sint32" | "sint64" | "sfixed32" | "sfixed64" => Some(Type::Int),
@@ -2093,6 +2486,10 @@ fn conformance_test_all_types_nested_message_field_type(field: &str) -> Type {
     }
 }
 
+fn conformance_test_all_types_nested_message_known_field_type(field: &str) -> Option<Type> {
+    (field == "bb").then(|| conformance_test_all_types_nested_message_field_type(field))
+}
+
 fn conformance_nested_test_all_types_field_type(type_name: &str, field: &str) -> Type {
     match field {
         "child" => Type::Message(type_name.to_owned()),
@@ -2101,6 +2498,14 @@ fn conformance_nested_test_all_types_field_type(type_name: &str, field: &str) ->
         }
         _ => Type::Dyn,
     }
+}
+
+fn conformance_nested_test_all_types_known_field_type(
+    type_name: &str,
+    field: &str,
+) -> Option<Type> {
+    matches!(field, "child" | "payload")
+        .then(|| conformance_nested_test_all_types_field_type(type_name, field))
 }
 
 fn qualify_type_name(type_name: &str, container: &str) -> String {

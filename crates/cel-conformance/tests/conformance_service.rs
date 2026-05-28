@@ -2006,10 +2006,11 @@ fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutc
     }
 
     // CheckRequest has no env_config field for suite-only controls such as
-    // stdlib subsets or feature toggles. Run the same native static preflight
-    // first so rejected suite environments surface as CheckError outcomes
-    // instead of silently evaluating under the default service environment.
+    // stdlib subsets or feature toggles. Run the same native preflight first
+    // so rejected or semantically different suite environments do not silently
+    // evaluate under the default service environment.
     match NativeCelExecutor::new().execute(case) {
+        Ok(outcome) if case.type_env.json_field_names => Some(outcome),
         Ok(ConformanceOutcome::CheckError(message)) => {
             Some(ConformanceOutcome::CheckError(message))
         }
@@ -2020,6 +2021,7 @@ fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutc
 fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
     !case.type_env.unsupported.is_empty()
         || case.type_env.cross_type_numeric_comparisons_disabled
+        || case.type_env.json_field_names
         || case.type_env.no_std_env
         || !case.type_env.validators.is_empty()
         || case.type_env.stdlib.as_ref().is_some_and(|stdlib| {
@@ -5276,5 +5278,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2552);
+    assert_eq!(passed, 2554);
 }

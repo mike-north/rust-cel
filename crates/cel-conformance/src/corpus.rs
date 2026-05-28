@@ -197,6 +197,13 @@ pub struct TypeEnv {
     /// Suite feature flags that the native runner can safely preserve as
     /// metadata without changing the executable environment.
     pub features: Vec<String>,
+    /// True when suite metadata enables protobuf JSON-name field lookup.
+    ///
+    /// `env_config.proto` carries this as `cel.feature.json_field_names`.
+    /// The native Env lowers JSON lower-camel names to canonical proto field
+    /// names during checking so declared message variables and message
+    /// literals agree at runtime.
+    pub json_field_names: bool,
     /// True when suite metadata explicitly disables static cross-domain
     /// numeric comparison overloads.
     ///
@@ -611,6 +618,7 @@ fn suite_env_metadata(
         || !type_env.imports.is_empty()
         || !type_env.extensions.is_empty()
         || !type_env.features.is_empty()
+        || type_env.json_field_names
         || !type_env.validators.is_empty()
         || type_env.macro_call_tracking
         || type_env.stdlib.is_some()
@@ -1224,6 +1232,8 @@ fn is_supported_suite_extension(name: &str) -> bool {
 
 const MACRO_CALL_TRACKING_FEATURE: &str = "cel.feature.macro_call_tracking";
 const CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE: &str = "cel.feature.cross_type_numeric_comparisons";
+const BACKTICK_ESCAPE_SYNTAX_FEATURE: &str = "cel.feature.backtick_escape_syntax";
+const JSON_FIELD_NAMES_FEATURE: &str = "cel.feature.json_field_names";
 
 const DURATION_VALIDATOR: &str = "cel.validator.duration";
 const REGEX_VALIDATOR: &str = "cel.validator.matches";
@@ -1244,6 +1254,13 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
             (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, true) => type_env
                 .features
                 .push(CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE.to_owned()),
+            (BACKTICK_ESCAPE_SYNTAX_FEATURE, true) => type_env
+                .features
+                .push(BACKTICK_ESCAPE_SYNTAX_FEATURE.to_owned()),
+            (JSON_FIELD_NAMES_FEATURE, true) => {
+                type_env.json_field_names = true;
+                type_env.features.push(JSON_FIELD_NAMES_FEATURE.to_owned());
+            }
             (CROSS_TYPE_NUMERIC_COMPARISONS_FEATURE, false) => {
                 // CEL-Go documents that disabled cross-type numeric
                 // comparisons still allow dynamic operands to use the runtime
@@ -1256,6 +1273,11 @@ fn add_suite_feature_metadata(env: &pb::env_config::Environment, type_env: &mut 
                 // Disabled macro-call tracking explicitly preserves the
                 // default no-tracking behavior; it should not make the suite
                 // case unsupported.
+            }
+            (BACKTICK_ESCAPE_SYNTAX_FEATURE | JSON_FIELD_NAMES_FEATURE, false) => {
+                // Disabled known feature flags preserve the default native
+                // environment for this slice. Unknown disabled flags still
+                // fail closed below because their semantic impact is unknown.
             }
             ("", _) => type_env
                 .unsupported

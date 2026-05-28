@@ -153,6 +153,15 @@ fn suite_format_cases_are_manifest_audited() {
         "mined suite-format cases should include disabled cross-type numeric comparison feature metadata for static checker errors"
     );
     for case_id in [
+        "mined_reference/suite_semantics/env_feature_json_field_names",
+        "mined_reference/suite_semantics/env_feature_backtick_escape_syntax",
+    ] {
+        assert!(
+            case_ids.iter().any(|id| id == case_id),
+            "mined suite-format cases should include known feature metadata case {case_id}"
+        );
+    }
+    for case_id in [
         "mined_reference/suite_semantics/env_validator_timestamp_literal",
         "mined_reference/suite_semantics/env_validator_duration_literal",
         "mined_reference/suite_semantics/env_validator_matches_literal",

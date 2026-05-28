@@ -2601,4 +2601,55 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_feature_json_field_names"
+    description: "env_config.proto declares cel.feature.json_field_names for protobuf JSON-name field lookup over declared messages and message literals."
+    expr: "msg.singleInt32 == 7 && msg.mapStringString['key'] == 'value' && TestAllTypes{singleInt32: 7}.singleInt32 == 7 && TestAllTypes{singleInt32: 7}.single_int32 == 7"
+    env {
+      container: "cel.expr.conformance.proto3"
+      features {
+        name: "cel.feature.json_field_names"
+        enabled: true
+      }
+      declarations {
+        name: "msg"
+        ident {
+          type {
+            message_type: "cel.expr.conformance.proto3.TestAllTypes"
+          }
+        }
+      }
+    }
+    input {
+      key: "msg"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/cel.expr.conformance.proto3.TestAllTypes] {
+              single_int32: 7
+              map_string_string {
+                key: "key"
+                value: "value"
+              }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_feature_backtick_escape_syntax"
+    description: "env_config.proto declares cel.feature.backtick_escape_syntax for escaped field identifiers."
+    expr: "{'key-name': 'value'}.`key-name` == 'value'"
+    env {
+      features {
+        name: "cel.feature.backtick_escape_syntax"
+        enabled: true
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

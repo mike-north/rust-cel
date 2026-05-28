@@ -65,6 +65,9 @@ impl CaseExecutor for NativeCelExecutor {
         if case.type_env.cross_type_numeric_comparisons_disabled {
             env = env.with_cross_type_numeric_comparisons(false);
         }
+        if case.type_env.json_field_names {
+            env = env.with_json_field_names(true);
+        }
         if !case.type_env.unsupported.is_empty() {
             // Suite environment metadata is part of static configuration, so
             // fail-closed unsupported entries are reported as check errors when
