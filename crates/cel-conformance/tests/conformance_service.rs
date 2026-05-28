@@ -4479,6 +4479,44 @@ fn conformance_service_rejects_static_equality_without_matching_overload() {
 }
 
 #[test]
+fn conformance_service_rejects_static_math_extension_bit_operation_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    for (source, expected) in [
+        (
+            "math.bitAnd('a', 1)",
+            "found no matching overload for 'math.bitAnd' applied to '(string, int)'",
+        ),
+        (
+            "math.bitOr(1, 2.0)",
+            "found no matching overload for 'math.bitOr' applied to '(int, double)'",
+        ),
+        (
+            "math.bitNot(1.0)",
+            "found no matching overload for 'math.bitNot' applied to '(double)'",
+        ),
+    ] {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+        assert!(parse_response.issues.as_ref().is_none(), "{source}");
+
+        let mut check_request = pb::conformance_service::CheckRequest::new();
+        check_request.parsed_expr = parse_response.parsed_expr.clone();
+        let check_response = service.check(check_request);
+
+        assert!(check_response.checked_expr.as_ref().is_none(), "{source}");
+        let issues = check_response.issues.as_ref().expect("check issues");
+        assert_eq!(issues.errors.len(), 1, "{source}");
+        assert!(
+            issues.errors[0].message.contains(expected),
+            "unexpected issue message for {source}: {}",
+            issues.errors[0].message
+        );
+    }
+}
+
+#[test]
 fn conformance_service_rejects_static_lists_extension_receiver_method_without_matching_overload() {
     let service = NativeConformanceService::new();
 
@@ -6685,5 +6723,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2779);
+    assert_eq!(passed, 2782);
 }

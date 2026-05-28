@@ -2759,6 +2759,15 @@ fn validate_declared_function_calls(
                 args.iter()
                     .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
             );
+            // Qualified calls like `math.bitAnd(x, y)` are syntactically
+            // receiver calls but semantically global calls under a dotted
+            // name. Validate them against the global-overload tables using
+            // the joined name and the argument list without the synthetic
+            // module receiver.
+            if let Some(qualified) = qualified_receiver_call_name(target, name) {
+                let arg_types: Vec<Type> = actual_types[1..].to_vec();
+                validate_function_overload(&qualified, &arg_types, functions, false)?;
+            }
             validate_function_overload(name, &actual_types, functions, true)
         }
         Expr::Comprehension {
@@ -2901,6 +2910,12 @@ fn validate_standard_function_overload(
     if receiver
         && is_lists_extension_receiver_method(name)
         && !standard_lists_extension_receiver_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
+    if !receiver
+        && is_math_extension_bit_operation(name)
+        && !standard_math_extension_bit_operation_accepts_call(name, actual_types)
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
@@ -3264,6 +3279,40 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+fn is_math_extension_bit_operation(name: &str) -> bool {
+    matches!(
+        name,
+        "math.bitAnd"
+            | "math.bitOr"
+            | "math.bitXor"
+            | "math.bitNot"
+            | "math.bitShiftLeft"
+            | "math.bitShiftRight"
+    )
+}
+
+fn standard_math_extension_bit_operation_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return true;
+    }
+    let unwrapped: Vec<&Type> = actual_types
+        .iter()
+        .map(|ty| wrapper_inner_type(ty).unwrap_or(ty))
+        .collect();
+    match (name, unwrapped.as_slice()) {
+        ("math.bitNot", [a]) => matches!(a, Type::Int | Type::Uint),
+        (
+            "math.bitAnd" | "math.bitOr" | "math.bitXor",
+            [Type::Int, Type::Int] | [Type::Uint, Type::Uint],
+        ) => true,
+        (
+            "math.bitShiftLeft" | "math.bitShiftRight",
+            [Type::Int, Type::Int] | [Type::Uint, Type::Int],
+        ) => true,
+        _ => false,
+    }
 }
 
 fn is_lists_extension_receiver_method(name: &str) -> bool {

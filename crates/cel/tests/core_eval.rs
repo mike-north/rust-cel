@@ -2155,6 +2155,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "[1, 2, 3].flatten('depth')",
             "found no matching overload for 'flatten' applied to '(list<int>, string)'",
         ),
+        (
+            "math.bitAnd('a', 1)",
+            "found no matching overload for 'math.bitAnd' applied to '(string, int)'",
+        ),
+        (
+            "math.bitOr(1, 2.0)",
+            "found no matching overload for 'math.bitOr' applied to '(int, double)'",
+        ),
+        (
+            "math.bitNot(1.0)",
+            "found no matching overload for 'math.bitNot' applied to '(double)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

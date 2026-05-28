@@ -17976,6 +17976,27 @@ features = ["suite_format", "checker", "lists"]
 reason = "Exercises checker-owned lists extension flatten overload validation by rejecting a non-int depth argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_and_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitAnd overload validation by rejecting a non-integer argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_or_rejects_static_mixed_numeric_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitOr overload validation by rejecting mixed numeric domains before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_not_rejects_static_double_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitNot overload validation by rejecting a non-integer argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
