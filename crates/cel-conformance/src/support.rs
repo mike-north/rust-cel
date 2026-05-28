@@ -341,9 +341,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
         status: SupportStatus::Partial,
-        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers, and Activation now supports attribute-pattern unknown matching for root identifiers, qualified dotted roots, selects, has() presence paths, constant index qualifiers, wildcard qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local shadowing.",
+        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers, and Activation now supports attribute-pattern unknown matching for root identifiers, qualified dotted roots, selects, has() presence paths, constant and dynamic index qualifiers with CEL int/uint equality, wildcard qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local shadowing.",
         completion_signal: "Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs",
-        next_measurement: "Add residual/prune behavior, evaluation tracing, function-result unknowns, dynamic index qualifiers, and descriptor-backed attribute paths after canonical IDs stabilize.",
+        next_measurement: "Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage.",
     },
 ];
 

@@ -3091,8 +3091,9 @@ impl UnknownSet {
 /// CEL reference implementations let embedders say that an attribute such as
 /// `request.auth.claims.email` is unknown even when other request fields are
 /// present. Patterns overlap an evaluated attribute when they have the same
-/// root and every shared qualifier matches; wildcard qualifiers match any
-/// single select or index qualifier.
+/// root and every shared qualifier matches. Wildcard qualifiers match any
+/// single select or index qualifier, and integer/unsigned integer qualifier
+/// comparisons use CEL numeric equality.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AttributePattern {
     root: String,
@@ -3157,9 +3158,20 @@ impl AttributePattern {
         self.qualifiers
             .iter()
             .zip(qualifiers)
-            .all(|(pattern, qualifier)| {
-                matches!(pattern, AttributeQualifier::Wildcard) || pattern == qualifier
-            })
+            .all(attribute_qualifier_matches)
+    }
+}
+
+fn attribute_qualifier_matches(pattern: (&AttributeQualifier, &AttributeQualifier)) -> bool {
+    match pattern {
+        (AttributeQualifier::Wildcard, _) => true,
+        (AttributeQualifier::Int(left), AttributeQualifier::Uint(right)) => {
+            *left >= 0 && *left as u64 == *right
+        }
+        (AttributeQualifier::Uint(left), AttributeQualifier::Int(right)) => {
+            *right >= 0 && *left == *right as u64
+        }
+        (left, right) => left == right,
     }
 }
 

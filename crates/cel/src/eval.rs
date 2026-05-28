@@ -2042,17 +2042,52 @@ fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
 }
 
 fn eval_index_expr(target: &Expr, index: &Expr, context: EvalContext<'_>) -> EvalResult {
+    let target_attribute = attribute_for_expr(target, context);
     let target_context = attribute_target_context(target, context);
     if let Expr::OptionalIndexSelector(index) = index {
-        return eval_optional_index_outcome(
-            eval_outcome(target, target_context),
-            eval_outcome(index, context),
-        );
+        let target = eval_outcome(target, target_context);
+        let index = eval_outcome(index, context);
+        if let Some(unknown) = unknown_for_dynamic_index(target_attribute.as_ref(), &index, context)
+        {
+            return EvalResult::Unknown(unknown);
+        }
+        return eval_optional_index_outcome(target, index);
     }
-    eval_index_outcome(
-        eval_outcome(target, target_context),
-        eval_outcome(index, context),
-    )
+    let target = eval_outcome(target, target_context);
+    let index = eval_outcome(index, context);
+    if let Some(unknown) = unknown_for_dynamic_index(target_attribute.as_ref(), &index, context) {
+        return EvalResult::Unknown(unknown);
+    }
+    eval_index_outcome(target, index)
+}
+
+fn unknown_for_dynamic_index(
+    target_attribute: Option<&Attribute>,
+    index: &EvalResult,
+    context: EvalContext<'_>,
+) -> Option<UnknownSet> {
+    if !context.match_unknown_attributes {
+        return None;
+    }
+    let EvalResult::Value(index) = index else {
+        return None;
+    };
+    let qualifier = attribute_qualifier_from_value(index)?;
+    let mut attribute = target_attribute.cloned()?;
+    attribute.qualifiers.push(qualifier);
+    context
+        .activation
+        .unknown_for_attribute(&attribute.root, &attribute.qualifiers)
+}
+
+fn attribute_qualifier_from_value(value: &Value) -> Option<AttributeQualifier> {
+    match value {
+        Value::String(value) => Some(AttributeQualifier::String(value.clone())),
+        Value::Int(value) => Some(AttributeQualifier::Int(*value)),
+        Value::Uint(value) => Some(AttributeQualifier::Uint(*value)),
+        Value::Bool(value) => Some(AttributeQualifier::Bool(*value)),
+        _ => None,
+    }
 }
 
 fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {

@@ -108,11 +108,12 @@ closed.
 8. **Partial Evaluation, Residuals, And Tracing**
    - The first attribute-pattern unknown slice now covers root identifiers,
      qualified dotted roots, select and `has()` presence paths, constant index
-     qualifiers, wildcard qualifiers, merged unknown IDs, sibling non-overlap,
-     and comprehension-local shadowing through the public `Activation` API.
+     qualifiers, dynamic index qualifiers with CEL int/uint equality, wildcard
+     qualifiers, merged unknown IDs, sibling non-overlap, and
+     comprehension-local shadowing through the public `Activation` API.
    - Next: add residual/prune behavior, evaluation tracing, function-result
-     unknowns, dynamic index qualifiers, descriptor-backed attribute paths, and
-     service-level stable-ID coverage.
+     unknowns, descriptor-backed attribute paths, and service-level stable-ID
+     coverage.
    - Acceptance: unknown/residual/tracing fixtures prove behavior through
      stable IDs.
 

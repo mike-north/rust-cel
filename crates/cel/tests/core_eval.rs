@@ -476,6 +476,49 @@ fn attribute_pattern_unknowns_support_qualified_variable_roots() {
 }
 
 #[test]
+fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "a",
+        Value::Map(vec![
+            (Value::Int(0), Value::Bool(false)),
+            (Value::Int(1), Value::Bool(true)),
+        ]),
+    );
+    activation.insert("idx", Value::Int(0));
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![21]),
+    );
+
+    // CEL reference implementations resolve dynamic attribute qualifiers
+    // before matching unknown patterns, so a[idx] overlaps a[0] when idx is 0.
+    assert_eq!(
+        env.compile("a[idx]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![21]))
+    );
+
+    let mut activation = activation.clone();
+    activation.insert("idx", Value::Int(1));
+    assert_eq!(
+        env.compile("a[idx]").unwrap().eval(&activation),
+        Ok(Value::Bool(true))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert("a", Value::Map(vec![(Value::Int(0), Value::Bool(false))]));
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![22]),
+    );
+    assert_eq!(
+        env.compile("a[dyn(0u)]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![22]))
+    );
+}
+
+#[test]
 fn logical_operators_follow_cel_unknown_precedence_rules() {
     let env = Env::default();
     let mut activation = Activation::new();

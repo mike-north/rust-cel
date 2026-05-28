@@ -53,8 +53,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   comprehension-iteration runtime limit. The partial-eval milestone has also
   narrowed with public `Activation` attribute-pattern unknown support for root
   identifiers, qualified dotted roots, select and `has()` presence paths,
-  constant index qualifiers, wildcard qualifiers, merged unknown IDs, sibling
-  non-overlap, and comprehension-local shadowing. The open milestone rows cover
+  constant and dynamic index qualifiers with CEL int/uint equality, wildcard
+  qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local
+  shadowing. The open milestone rows cover
   suite environment schema, checked AST metadata, descriptor-backed protobuf
   provider work, typed overload dispatch, upstream-driver service compatibility,
   performance threshold enforcement, runtime resource controls, and
