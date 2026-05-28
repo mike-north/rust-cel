@@ -726,6 +726,130 @@ sections {
     }
   }
   tests {
+    name: "env_extension_math_v1_ceil"
+    description: "cel-spec covers math.ceil and cel-go introduced scalar math helpers in math-library v1, so env_config.proto math@1 should admit ceil."
+    expr: "math.ceil(1.2)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output { result_value { double_value: 2.0 } }
+    deduced_type { primitive: DOUBLE }
+  }
+  tests {
+    name: "env_extension_math_v0_rejects_ceil"
+    description: "cel-go introduced math.ceil in math-library v1, so env_config.proto math@0 must reject the helper instead of running the latest math subset."
+    expr: "math.ceil(1.2)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.ceil\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_math_v1_abs"
+    description: "cel-spec covers math.abs and cel-go introduced scalar math helpers in math-library v1, so env_config.proto math@1 should admit abs."
+    expr: "math.abs(-11)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 11 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_math_v0_rejects_abs"
+    description: "cel-go introduced math.abs in math-library v1, so env_config.proto math@0 must reject the helper instead of running the latest math subset."
+    expr: "math.abs(-11)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.abs\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_math_v1_is_finite"
+    description: "cel-spec covers math.isFinite and cel-go introduced floating-point classification helpers in math-library v1, so env_config.proto math@1 should admit isFinite."
+    expr: "math.isFinite(1.0 / 1.5)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_extension_math_v0_rejects_is_finite"
+    description: "cel-go introduced math.isFinite in math-library v1, so env_config.proto math@0 must reject the helper instead of running the latest math subset."
+    expr: "math.isFinite(1.0 / 1.5)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.isFinite\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_math_v1_bit_or"
+    description: "cel-spec covers math.bitOr and cel-go introduced bitwise helpers in math-library v1, so env_config.proto math@1 should admit bitOr."
+    expr: "math.bitOr(1, 2)"
+    env {
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_math_v0_rejects_bit_or"
+    description: "cel-go introduced math.bitOr in math-library v1, so env_config.proto math@0 must reject the helper instead of running the latest math subset."
+    expr: "math.bitOr(1, 2)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@0 does not include \"math.bitOr\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_math_v2_sqrt"
     description: "cel-go introduced math.sqrt in math-library v2, so env_config.proto math@2 should admit that helper."
     expr: "math.sqrt(25)"
