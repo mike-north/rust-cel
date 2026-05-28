@@ -3269,6 +3269,54 @@ sections {
     }
   }
   tests {
+    name: "math_extension_abs_rejects_static_string_argument"
+    description: "CEL math extension abs accepts only numeric scalars; the checker should reject statically incompatible string arguments at check time."
+    expr: "math.abs('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'math.abs' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "math_extension_ceil_rejects_static_int_argument"
+    description: "CEL math extension ceil accepts only double; the checker should reject statically incompatible int arguments at check time."
+    expr: "math.ceil(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'math.ceil' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "math_extension_is_finite_rejects_static_string_argument"
+    description: "CEL math extension isFinite accepts only double; the checker should reject statically incompatible string arguments at check time."
+    expr: "math.isFinite('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'math.isFinite' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "math_extension_sqrt_rejects_static_bool_argument"
+    description: "CEL math extension sqrt accepts only numeric scalars; the checker should reject statically incompatible bool arguments at check time."
+    expr: "math.sqrt(true)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'math.sqrt' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

@@ -2167,6 +2167,22 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "math.bitNot(1.0)",
             "found no matching overload for 'math.bitNot' applied to '(double)'",
         ),
+        (
+            "math.abs('x')",
+            "found no matching overload for 'math.abs' applied to '(string)'",
+        ),
+        (
+            "math.ceil(1)",
+            "found no matching overload for 'math.ceil' applied to '(int)'",
+        ),
+        (
+            "math.isFinite('x')",
+            "found no matching overload for 'math.isFinite' applied to '(string)'",
+        ),
+        (
+            "math.sqrt(true)",
+            "found no matching overload for 'math.sqrt' applied to '(bool)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

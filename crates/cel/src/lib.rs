@@ -2919,6 +2919,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if !receiver
+        && is_math_extension_scalar_function(name)
+        && !standard_math_extension_scalar_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3279,6 +3285,42 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+fn is_math_extension_scalar_function(name: &str) -> bool {
+    matches!(
+        name,
+        "math.abs"
+            | "math.sign"
+            | "math.ceil"
+            | "math.floor"
+            | "math.round"
+            | "math.trunc"
+            | "math.sqrt"
+            | "math.isInf"
+            | "math.isNaN"
+            | "math.isFinite"
+    )
+}
+
+fn standard_math_extension_scalar_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return true;
+    }
+    let unwrapped: Vec<&Type> = actual_types
+        .iter()
+        .map(|ty| wrapper_inner_type(ty).unwrap_or(ty))
+        .collect();
+    let is_numeric = |ty: &Type| matches!(*ty, Type::Int | Type::Uint | Type::Double);
+    match (name, unwrapped.as_slice()) {
+        // math.abs / math.sign / math.sqrt accept any numeric scalar.
+        ("math.abs" | "math.sign" | "math.sqrt", [a]) => is_numeric(a),
+        // math.ceil / floor / round / trunc require double.
+        ("math.ceil" | "math.floor" | "math.round" | "math.trunc", [Type::Double]) => true,
+        // math.isInf / isNaN / isFinite require double.
+        ("math.isInf" | "math.isNaN" | "math.isFinite", [Type::Double]) => true,
+        _ => false,
+    }
 }
 
 fn is_math_extension_bit_operation(name: &str) -> bool {
