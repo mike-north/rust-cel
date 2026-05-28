@@ -5437,6 +5437,49 @@ fn conformance_service_preserves_declared_function_overload_ids() {
 }
 
 #[test]
+fn conformance_service_rejects_duplicate_declared_function_overload_ids() {
+    let service = NativeConformanceService::new();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "identity(1)".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut first_overload = pb::checked::decl::function_decl::Overload::new();
+    first_overload.overload_id = "identity_duplicate".to_owned();
+    first_overload.params = vec![type_to_check_proto(&cel::Type::Int)];
+    first_overload.result_type = protobuf::MessageField::some(type_to_check_proto(&cel::Type::Int));
+
+    let mut second_overload = pb::checked::decl::function_decl::Overload::new();
+    second_overload.overload_id = "identity_duplicate".to_owned();
+    second_overload.params = vec![type_to_check_proto(&cel::Type::String)];
+    second_overload.result_type =
+        protobuf::MessageField::some(type_to_check_proto(&cel::Type::String));
+
+    let mut function = pb::checked::decl::FunctionDecl::new();
+    function.overloads = vec![first_overload, second_overload];
+    let mut decl = pb::checked::Decl::new();
+    decl.name = "identity".to_owned();
+    decl.set_function(function);
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    check_request.type_env = vec![decl];
+    let check_response = service.check(check_request);
+
+    assert!(check_response.checked_expr.as_ref().is_none());
+    let issues = check_response.issues.as_ref().expect("check issues");
+    assert_eq!(issues.errors.len(), 1);
+    assert!(
+        issues.errors[0]
+            .message
+            .contains("identity: duplicate overload_id identity_duplicate"),
+        "unexpected issue message: {}",
+        issues.errors[0].message
+    );
+}
+
+#[test]
 fn conformance_service_applies_type_env_instance_function_declarations() {
     let checked_expr = checked_expr_with_type_env(
         "s.codepointCount()",
@@ -5872,5 +5915,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2684);
+    assert_eq!(passed, 2685);
 }

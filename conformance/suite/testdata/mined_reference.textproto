@@ -1709,6 +1709,35 @@ sections {
     }
   }
   tests {
+    name: "env_declaration_function_rejects_duplicate_overload_id"
+    description: "env_config.proto function declarations should fail closed when checked.proto overload IDs are not unique."
+    expr: "true"
+    env {
+      declarations {
+        name: "identity"
+        function {
+          overloads {
+            overload_id: "identity_duplicate"
+            params { primitive: INT64 }
+            result_type { primitive: INT64 }
+          }
+          overloads {
+            overload_id: "identity_duplicate"
+            params { primitive: STRING }
+            result_type { primitive: STRING }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"identity: duplicate overload_id identity_duplicate\"]"
+        }
+      }
+    }
+  }
+  tests {
     name: "expression_input_dependency_chain"
     description: "suite.proto expression-valued inputs are evaluated in the same test environment, so dependency chains must resolve deterministically independent of map ordering."
     expr: "a"

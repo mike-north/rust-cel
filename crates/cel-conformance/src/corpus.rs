@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 
@@ -2075,8 +2075,9 @@ fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'stat
 
 pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
     let mut type_env = TypeEnv::default();
+    let mut overload_ids = BTreeSet::new();
     for decl in decls {
-        merge_type_env_decl(&mut type_env, decl);
+        merge_type_env_decl(&mut type_env, decl, &mut overload_ids);
     }
     type_env.unsupported.sort();
     type_env
@@ -2084,10 +2085,11 @@ pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
 
 fn type_env_from_fallback_blocks(blocks: Vec<String>) -> TypeEnv {
     let mut type_env = TypeEnv::default();
+    let mut overload_ids = BTreeSet::new();
     for body in blocks {
         let normalized = normalize_textproto_for_rust_protobuf(&body);
         match protobuf::text_format::parse_from_str::<pb::checked::Decl>(&normalized) {
-            Ok(decl) => merge_type_env_decl(&mut type_env, &decl),
+            Ok(decl) => merge_type_env_decl(&mut type_env, &decl, &mut overload_ids),
             Err(error) => type_env
                 .unsupported
                 .push(format!("unparsed type_env declaration: {error}")),
@@ -2097,7 +2099,11 @@ fn type_env_from_fallback_blocks(blocks: Vec<String>) -> TypeEnv {
     type_env
 }
 
-fn merge_type_env_decl(type_env: &mut TypeEnv, decl: &pb::checked::Decl) {
+fn merge_type_env_decl(
+    type_env: &mut TypeEnv,
+    decl: &pb::checked::Decl,
+    overload_ids: &mut BTreeSet<String>,
+) {
     match decl.decl_kind.as_ref() {
         Some(pb::checked::decl::Decl_kind::Ident(ident)) => {
             if let Some(ty) = ident.type_.as_ref().and_then(type_from_proto) {
@@ -2109,7 +2115,7 @@ fn merge_type_env_decl(type_env: &mut TypeEnv, decl: &pb::checked::Decl) {
             }
         }
         Some(pb::checked::decl::Decl_kind::Function(function)) => {
-            merge_function_decl(type_env, &decl.name, function);
+            merge_function_decl(type_env, &decl.name, function, overload_ids);
         }
         None => type_env
             .unsupported
@@ -2121,9 +2127,29 @@ fn merge_function_decl(
     type_env: &mut TypeEnv,
     name: &str,
     function: &pb::checked::decl::FunctionDecl,
+    overload_ids: &mut BTreeSet<String>,
 ) {
     let mut overloads = Vec::with_capacity(function.overloads.len());
     for (index, overload) in function.overloads.iter().enumerate() {
+        if overload.overload_id.is_empty() {
+            // checked.proto requires overload IDs because CheckedExpr references
+            // report resolved function overloads by ID. Suite declarations that
+            // omit them are ambiguous metadata, so reject them rather than
+            // inventing conformance-only identities.
+            type_env
+                .unsupported
+                .push(format!("{name}: overload {index} missing overload_id"));
+            continue;
+        }
+        if !overload_ids.insert(overload.overload_id.clone()) {
+            // checked.proto requires overload IDs to be globally unique because
+            // Reference.overload_id points back to a single declared overload.
+            type_env.unsupported.push(format!(
+                "{name}: duplicate overload_id {}",
+                overload.overload_id
+            ));
+            continue;
+        }
         let Some(result_type) = overload.result_type.as_ref().and_then(type_from_proto) else {
             type_env.unsupported.push(format!(
                 "{name}: overload {index} has unsupported result type"
@@ -2141,16 +2167,6 @@ fn merge_function_decl(
             ));
             continue;
         };
-        if overload.overload_id.is_empty() {
-            // checked.proto requires overload IDs because CheckedExpr references
-            // report resolved function overloads by ID. Suite declarations that
-            // omit them are ambiguous metadata, so reject them rather than
-            // inventing conformance-only identities.
-            type_env
-                .unsupported
-                .push(format!("{name}: overload {index} missing overload_id"));
-            continue;
-        }
         let mut native_overload = FunctionOverload::new(params, result_type);
         if overload.is_instance_function {
             native_overload = native_overload.with_instance_function();

@@ -92,7 +92,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "declarations",
         status: SupportStatus::Partial,
-        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; suite function declarations that omit checked.proto overload IDs fail closed.",
+        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; suite and service function declarations that omit or duplicate checked.proto overload IDs fail closed.",
         remaining: "Unsupported Decl forms, complete overload resolution, and full checker-owned declaration metadata remain.",
     },
     SupportRow {
@@ -250,7 +250,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_declared_function_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Supported service type_env free-function and instance-function declarations preserve supplied overload IDs and synthesize deterministic IDs from request declaration order when no overload ID is provided.",
+        current_support: "Supported service type_env free-function and instance-function declarations preserve supplied overload IDs; suite and service type_env imports reject missing or duplicate checked.proto overload IDs before producing checked references.",
         remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and complete upstream overload identity coverage remain.",
     },
     CheckedMetadataSupportRow {
@@ -642,8 +642,8 @@ mod tests {
         assert!(
             declarations
                 .current_support
-                .contains("overload IDs fail closed"),
-            "declarations row should describe fail-closed missing overload ID validation"
+                .contains("duplicate checked.proto overload IDs fail closed"),
+            "declarations row should describe fail-closed missing and duplicate overload ID validation"
         );
         assert!(
             declarations.remaining.contains("Unsupported Decl forms"),
@@ -720,8 +720,10 @@ mod tests {
             .expect("declared function overload row");
         assert_eq!(overloads.status, SupportStatus::Partial);
         assert!(
-            overloads.current_support.contains("instance-function"),
-            "declared overload row should describe receiver-style declaration coverage"
+            overloads
+                .current_support
+                .contains("reject missing or duplicate checked.proto overload IDs"),
+            "declared overload row should describe overload identity validation coverage"
         );
         assert!(
             overloads
