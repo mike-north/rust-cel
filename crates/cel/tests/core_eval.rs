@@ -2183,6 +2183,26 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "math.sqrt(true)",
             "found no matching overload for 'math.sqrt' applied to '(bool)'",
         ),
+        (
+            "regex.extract(1, 'p')",
+            "found no matching overload for 'regex.extract' applied to '(int, string)'",
+        ),
+        (
+            "regex.replace('s', 'p', 1)",
+            "found no matching overload for 'regex.replace' applied to '(string, string, int)'",
+        ),
+        (
+            "sets.contains([1], 'x')",
+            "found no matching overload for 'sets.contains' applied to '(list<int>, string)'",
+        ),
+        (
+            "base64.encode('s')",
+            "found no matching overload for 'base64.encode' applied to '(string)'",
+        ),
+        (
+            "base64.decode(b'data')",
+            "found no matching overload for 'base64.decode' applied to '(bytes)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

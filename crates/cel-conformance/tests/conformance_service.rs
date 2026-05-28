@@ -4479,6 +4479,52 @@ fn conformance_service_rejects_static_equality_without_matching_overload() {
 }
 
 #[test]
+fn conformance_service_rejects_static_qualified_extension_function_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    for (source, expected) in [
+        (
+            "regex.extract(1, 'p')",
+            "found no matching overload for 'regex.extract' applied to '(int, string)'",
+        ),
+        (
+            "regex.replace('s', 'p', 1)",
+            "found no matching overload for 'regex.replace' applied to '(string, string, int)'",
+        ),
+        (
+            "sets.contains([1], 'x')",
+            "found no matching overload for 'sets.contains' applied to '(list<int>, string)'",
+        ),
+        (
+            "base64.encode('s')",
+            "found no matching overload for 'base64.encode' applied to '(string)'",
+        ),
+        (
+            "base64.decode(b'data')",
+            "found no matching overload for 'base64.decode' applied to '(bytes)'",
+        ),
+    ] {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+        assert!(parse_response.issues.as_ref().is_none(), "{source}");
+
+        let mut check_request = pb::conformance_service::CheckRequest::new();
+        check_request.parsed_expr = parse_response.parsed_expr.clone();
+        let check_response = service.check(check_request);
+
+        assert!(check_response.checked_expr.as_ref().is_none(), "{source}");
+        let issues = check_response.issues.as_ref().expect("check issues");
+        assert_eq!(issues.errors.len(), 1, "{source}");
+        assert!(
+            issues.errors[0].message.contains(expected),
+            "unexpected issue message for {source}: {}",
+            issues.errors[0].message
+        );
+    }
+}
+
+#[test]
 fn conformance_service_rejects_static_math_extension_scalar_function_without_matching_overload() {
     let service = NativeConformanceService::new();
 
@@ -6765,5 +6811,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2786);
+    assert_eq!(passed, 2791);
 }

@@ -3317,6 +3317,66 @@ sections {
     }
   }
   tests {
+    name: "regex_extension_extract_rejects_static_int_target"
+    description: "CEL regex extension extract requires string arguments; the checker should reject statically incompatible int targets at check time."
+    expr: "regex.extract(1, 'p')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'regex.extract' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "regex_extension_replace_rejects_static_int_replacement"
+    description: "CEL regex extension replace requires string arguments for the three-argument form; the checker should reject statically incompatible int replacements at check time."
+    expr: "regex.replace('s', 'p', 1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'regex.replace' applied to '(string, string, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "sets_extension_contains_rejects_static_non_list_argument"
+    description: "CEL sets extension contains requires two list arguments; the checker should reject statically incompatible scalar arguments at check time."
+    expr: "sets.contains([1], 'x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'sets.contains' applied to '(list<int>, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "base64_extension_encode_rejects_static_string_argument"
+    description: "CEL base64 extension encode requires a bytes argument; the checker should reject statically incompatible string arguments at check time."
+    expr: "base64.encode('s')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'base64.encode' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "base64_extension_decode_rejects_static_bytes_argument"
+    description: "CEL base64 extension decode requires a string argument; the checker should reject statically incompatible bytes arguments at check time."
+    expr: "base64.decode(b'data')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'base64.decode' applied to '(bytes)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

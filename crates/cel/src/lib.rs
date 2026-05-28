@@ -2925,6 +2925,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if !receiver
+        && is_extension_qualified_function(name)
+        && !standard_extension_qualified_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3285,6 +3291,48 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+fn is_extension_qualified_function(name: &str) -> bool {
+    matches!(
+        name,
+        "regex.extract"
+            | "regex.extractAll"
+            | "regex.replace"
+            | "sets.contains"
+            | "sets.equivalent"
+            | "sets.intersects"
+            | "base64.encode"
+            | "base64.decode"
+    )
+}
+
+fn standard_extension_qualified_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return true;
+    }
+    let unwrapped: Vec<&Type> = actual_types
+        .iter()
+        .map(|ty| wrapper_inner_type(ty).unwrap_or(ty))
+        .collect();
+    let is_string = |ty: &Type| matches!(*ty, Type::String);
+    let is_list = |ty: &Type| matches!(*ty, Type::List(_));
+    match (name, unwrapped.as_slice()) {
+        // regex.extract(string, string) -> optional<string>
+        // regex.extractAll(string, string) -> list<string>
+        ("regex.extract" | "regex.extractAll", [a, b]) => is_string(a) && is_string(b),
+        // regex.replace(string, string, string [, int])
+        ("regex.replace", [a, b, c]) => is_string(a) && is_string(b) && is_string(c),
+        ("regex.replace", [a, b, c, Type::Int]) => is_string(a) && is_string(b) && is_string(c),
+        // sets.* take (list, list)
+        ("sets.contains" | "sets.equivalent" | "sets.intersects", [a, b]) => {
+            is_list(a) && is_list(b)
+        }
+        // base64.encode(bytes) -> string ; base64.decode(string) -> bytes
+        ("base64.encode", [Type::Bytes]) => true,
+        ("base64.decode", [Type::String]) => true,
+        _ => false,
+    }
 }
 
 fn is_math_extension_scalar_function(name: &str) -> bool {

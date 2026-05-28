@@ -18025,6 +18025,41 @@ features = ["suite_format", "checker", "math_ext"]
 reason = "Exercises checker-owned math extension sqrt overload validation by rejecting a non-numeric argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/regex_extension_extract_rejects_static_int_target"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "regex_ext"]
+reason = "Exercises checker-owned regex extension extract overload validation by rejecting a non-string target before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/regex_extension_replace_rejects_static_int_replacement"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "regex_ext"]
+reason = "Exercises checker-owned regex extension replace overload validation by rejecting a non-string replacement before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/sets_extension_contains_rejects_static_non_list_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "sets_ext"]
+reason = "Exercises checker-owned sets extension contains overload validation by rejecting a non-list argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/base64_extension_encode_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "encoders_ext"]
+reason = "Exercises checker-owned base64 extension encode overload validation by rejecting a non-bytes argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/base64_extension_decode_rejects_static_bytes_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "encoders_ext"]
+reason = "Exercises checker-owned base64 extension decode overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
