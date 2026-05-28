@@ -528,11 +528,22 @@ fn populate_expr_metadata(
             }
         }
         Expr_kind::SelectExpr(select) => {
-            if let Some((absolute, path)) = proto_select_path(expr) {
+            let operand = required_expr(&select.operand, "select operand")?;
+            if is_descriptor_backed_field_select(select, env, type_env)? {
+                populate_expr_metadata(
+                    checked_expr,
+                    operand,
+                    env,
+                    type_env,
+                    container,
+                    locals,
+                    None,
+                )?;
+            } else if let Some((absolute, path)) = proto_select_path(expr) {
                 if path_starts_with_local(&path, absolute, locals) {
                     populate_expr_metadata(
                         checked_expr,
-                        required_expr(&select.operand, "select operand")?,
+                        operand,
                         env,
                         type_env,
                         container,
@@ -556,7 +567,7 @@ fn populate_expr_metadata(
                 } else {
                     populate_expr_metadata(
                         checked_expr,
-                        required_expr(&select.operand, "select operand")?,
+                        operand,
                         env,
                         type_env,
                         container,
@@ -619,6 +630,21 @@ fn populate_expr_metadata(
         }
     }
     Ok(())
+}
+
+fn is_descriptor_backed_field_select(
+    select: &pb::syntax::expr::Select,
+    env: &Env,
+    type_env: &TypeEnv,
+) -> Result<bool, String> {
+    let operand = required_expr(&select.operand, "select operand")?;
+    let Ok(Type::Message(type_name)) = checked_type_for_proto_expr(env, operand) else {
+        return Ok(false);
+    };
+    Ok(type_env
+        .message_fields
+        .get(&type_name)
+        .is_some_and(|fields| fields.contains_key(&select.field)))
 }
 
 fn populate_comprehension_metadata(

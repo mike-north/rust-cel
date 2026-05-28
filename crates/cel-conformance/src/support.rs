@@ -190,7 +190,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "type_map_selects",
         status: SupportStatus::Partial,
-        current_support: "Select type_map entries cover declared variables, descriptor-free TestAllTypes fields, descriptor-derived suite message fields, and has() test-only selects.",
+        current_support: "Select type_map entries cover declared variables, descriptor-free TestAllTypes fields, descriptor-derived suite message fields including nested dotted ConformanceService descriptor-field declarations, and has() test-only selects.",
         remaining: "General descriptor-backed field selects and checker-owned presence/nullability semantics remain.",
     },
     CheckedMetadataSupportRow {
@@ -256,7 +256,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_descriptor_field_selects",
         status: SupportStatus::Supported,
-        current_support: "Descriptor-derived field selections follow checked.proto reference placement: reference_map entries attach to the declared message base or qualified declaration prefix, while field selects are represented by type_map entries.",
+        current_support: "Descriptor-derived field selections follow checked.proto reference placement: reference_map entries attach to the declared message base or qualified declaration prefix, including nested dotted ConformanceService descriptor-field declarations, while field selects are represented by type_map entries.",
         remaining: "No remaining reference-map placement gap for this subset.",
     },
 ];

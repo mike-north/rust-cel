@@ -5175,6 +5175,53 @@ fn conformance_service_references_declared_message_base_for_field_selects() {
 }
 
 #[test]
+fn conformance_service_references_descriptor_backed_base_for_dotted_field_decls() {
+    let checked_expr = checked_expr_with_type_env(
+        "ctx.child.score",
+        vec![
+            ident_decl("ctx", &cel::Type::Message("example.Context".to_owned())),
+            ident_decl(
+                "ctx.child",
+                &cel::Type::Message("example.Context.Child".to_owned()),
+            ),
+            ident_decl("ctx.child.score", &cel::Type::Int),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    let ctx_id = ident_expr_id_by_name(root, "ctx").expect("ctx ident id");
+    assert_eq!(
+        checked_expr
+            .reference_map
+            .get(&ctx_id)
+            .expect("message base reference")
+            .name,
+        "ctx"
+    );
+
+    // CheckRequest has no descriptor-set field, so the service corpus adapter
+    // lowers descriptor fields into dotted declarations. CheckedExpr metadata
+    // must still treat those dotted entries as descriptor-backed field selects:
+    // the base object receives the reference, and the selects receive types.
+    let child_id = select_expr_id_by_path(root, "ctx.child").expect("ctx.child select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, child_id),
+        "message<example.Context.Child>"
+    );
+    assert!(
+        !checked_expr.reference_map.contains_key(&child_id),
+        "descriptor-backed child select should not have a reference-map entry"
+    );
+
+    let score_id = select_expr_id_by_path(root, "ctx.child.score").expect("ctx.child.score id");
+    assert_eq!(checked_expr_type_key_for_id(&checked_expr, score_id), "int");
+    assert!(
+        !checked_expr.reference_map.contains_key(&score_id),
+        "descriptor-backed leaf select should not have a reference-map entry"
+    );
+}
+
+#[test]
 fn conformance_service_qualifies_message_creation_references() {
     let service = NativeConformanceService::new();
 
@@ -5655,6 +5702,7 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
         "mined_reference/suite_semantics/message_type_extension_resolves_enum_constant_input",
         "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_int",
         "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_label",
+        "mined_reference/suite_semantics/message_type_extension_declares_nested_message_field_types",
         "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults",
@@ -5734,5 +5782,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2680);
+    assert_eq!(passed, 2681);
 }

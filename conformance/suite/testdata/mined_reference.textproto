@@ -2480,6 +2480,44 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "message_type_extension_declares_nested_message_field_types"
+    description: "message_type_extension descriptors should type nested field selections on declared message variables."
+    expr: "ctx.child.score"
+    env {
+      declarations {
+        name: "ctx"
+        ident { type { message_type: "example.Context" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/context.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "Context"
+            nested_type {
+              name: "Child"
+              field {
+                name: "score"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+            }
+            field {
+              name: "child"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".example.Context.Child"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
     name: "context_message_uses_message_type_extension_values"
     description: "message_type_extension descriptors should decode context_message values with scalar, map, and nested message fields before exposing them as top-level variables."
     expr: "score + count == 12 && labels['tier'] == 'gold' && nested.enabled"
