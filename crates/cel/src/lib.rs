@@ -2613,8 +2613,25 @@ fn validate_declared_function_calls(
             }
             Ok(())
         }
-        Expr::Unary { expr, .. } => {
-            validate_declared_function_calls(expr, container, variables, functions, message_fields)
+        Expr::Unary { op, expr } => {
+            validate_declared_function_calls(
+                expr,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            if let Some(function) = logical_unary_operator_function_name(*op) {
+                let actual_types = [infer_type(
+                    expr,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )];
+                validate_function_overload(function, &actual_types, functions, false)?;
+            }
+            Ok(())
         }
         Expr::Binary { op, left, right } => {
             validate_declared_function_calls(
@@ -2631,13 +2648,16 @@ fn validate_declared_function_calls(
                 functions,
                 message_fields,
             )?;
-            if let Some(function) = arithmetic_operator_function_name(*op).or_else(|| {
-                // Relation overload metadata already uses CEL checked.proto
-                // function names; validating those operators here keeps the
-                // checker from emitting references for statically impossible
-                // calls.
-                relation_function_name(*op)
-            }) {
+            if let Some(function) = arithmetic_operator_function_name(*op)
+                .or_else(|| {
+                    // Relation overload metadata already uses CEL checked.proto
+                    // function names; validating those operators here keeps the
+                    // checker from emitting references for statically impossible
+                    // calls.
+                    relation_function_name(*op)
+                })
+                .or_else(|| logical_binary_operator_function_name(*op))
+            {
                 let actual_types = [
                     infer_type(left, container, variables, functions, message_fields),
                     infer_type(right, container, variables, functions, message_fields),
@@ -2838,6 +2858,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_logical_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2924,6 +2949,21 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_logical_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    let logical_operator = matches!(name, "_&&_" | "_||_" | "!_");
+    if !logical_operator {
+        return None;
+    }
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+    let accepts = matches!(
+        (name, actual_types),
+        ("_&&_" | "_||_", [Type::Bool, Type::Bool]) | ("!_", [Type::Bool])
+    );
+    Some(accepts)
 }
 
 fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
@@ -3259,6 +3299,23 @@ fn relation_function_name(op: BinaryOp) -> Option<&'static str> {
         BinaryOp::Gt => Some("_>_"),
         BinaryOp::Ge => Some("_>=_"),
         _ => None,
+    }
+}
+
+fn logical_binary_operator_function_name(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::And => Some("_&&_"),
+        BinaryOp::Or => Some("_||_"),
+        _ => None,
+    }
+}
+
+fn logical_unary_operator_function_name(op: ast::UnaryOp) -> Option<&'static str> {
+    match op {
+        ast::UnaryOp::Not => Some("!_"),
+        // Unary minus has upstream disable_check cases that intentionally
+        // exercise eval-time no-overload behavior for unsupported domains.
+        ast::UnaryOp::Neg => None,
     }
 }
 

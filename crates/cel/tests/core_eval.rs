@@ -1974,6 +1974,26 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "null >= null",
             "found no matching overload for '_>=_' applied to '(null_type, null_type)'",
         ),
+        (
+            "1 && true",
+            "found no matching overload for '_&&_' applied to '(int, bool)'",
+        ),
+        (
+            "'x' || false",
+            "found no matching overload for '_||_' applied to '(string, bool)'",
+        ),
+        (
+            "1.0 && 2.0",
+            "found no matching overload for '_&&_' applied to '(double, double)'",
+        ),
+        (
+            "null || true",
+            "found no matching overload for '_||_' applied to '(null_type, bool)'",
+        ),
+        (
+            "!1",
+            "found no matching overload for '!_' applied to '(int)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(
@@ -1985,6 +2005,12 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
     // Dynamic relation operands preserve gradual typing: the checker records a
     // bool result and leaves concrete no-overload failures to runtime dispatch.
     assert_eq!(checked_type(&env, "dyn([0]) < [1]"), Type::Bool);
+    // Dynamic logical operands also preserve gradual typing: the checker can
+    // still infer the bool result, and runtime dispatch handles the concrete
+    // short-circuit semantics.
+    assert_eq!(checked_type(&env, "dyn(1) && true"), Type::Bool);
+    assert_eq!(checked_type(&env, "false || dyn('x')"), Type::Bool);
+    assert_eq!(checked_type(&env, "!dyn(1)"), Type::Bool);
     for source in [
         "'abc'.matches(1)",
         "'abc'.contains(1)",

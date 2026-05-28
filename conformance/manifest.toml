@@ -17682,6 +17682,41 @@ features = ["suite_format", "checker", "comparisons"]
 reason = "Exercises checker-owned standard greater-or-equal overload validation by rejecting static null arguments before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_and_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical AND overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_or_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical OR overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_and_rejects_static_double_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical AND overload validation by rejecting static double arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_or_rejects_static_null_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical OR overload validation by rejecting a static null argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_not_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical NOT overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

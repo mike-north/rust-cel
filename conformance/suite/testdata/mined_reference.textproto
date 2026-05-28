@@ -2729,6 +2729,66 @@ sections {
     }
   }
   tests {
+    name: "standard_and_rejects_static_int_argument"
+    description: "CEL standard logical AND overloads should reject statically incompatible int arguments at check time while preserving dynamic runtime no-overload short-circuit behavior."
+    expr: "1 && true"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_&&_' applied to '(int, bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_or_rejects_static_string_argument"
+    description: "CEL standard logical OR overloads should reject statically incompatible string arguments at check time while preserving dynamic runtime no-overload short-circuit behavior."
+    expr: "'x' || false"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_||_' applied to '(string, bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_and_rejects_static_double_arguments"
+    description: "CEL standard logical AND overloads should reject statically incompatible double arguments at check time while preserving dynamic runtime no-overload short-circuit behavior."
+    expr: "1.0 && 2.0"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_&&_' applied to '(double, double)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_or_rejects_static_null_argument"
+    description: "CEL standard logical OR overloads should reject statically incompatible null arguments at check time while preserving dynamic runtime no-overload short-circuit behavior."
+    expr: "null || true"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_||_' applied to '(null_type, bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_not_rejects_static_int_argument"
+    description: "CEL standard logical NOT overload should reject statically incompatible int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "!1"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '!_' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"
