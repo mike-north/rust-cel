@@ -327,9 +327,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "performance_regression_gate",
         status: SupportStatus::Partial,
-        current_support: "Criterion workloads compile, a smoke test covers shared workloads, one accepted local baseline is archived, xtask performance-summary converts Criterion estimates into candidate TSVs, xtask performance-threshold-check compares summaries against the latest archive with a 20% mean-regression policy, and CI now exercises the checker against the archived baseline.",
+        current_support: "Criterion workloads compile, a smoke test covers shared workloads, two accepted local baselines are archived, xtask performance-summary converts Criterion estimates into candidate TSVs, xtask performance-threshold-check compares summaries against the latest archive with a 20% mean-regression policy, and CI now runs Criterion and validates that a fresh candidate TSV is generated.",
         completion_signal: "Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads",
-        next_measurement: "Run Criterion in CI to generate fresh candidate summaries and broaden allocation-sensitive and protobuf-heavy workloads.",
+        next_measurement: "Add host-matched CI threshold enforcement and broaden the benchmark workload set with allocation-sensitive and protobuf-heavy cases.",
     },
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
@@ -553,9 +553,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "performance_regression_gate",
         slice: "criterion_candidate_generation_in_ci",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Supported,
         completion_signal: "CI generates fresh Criterion candidate summaries for regression comparison.",
-        next_measurement: "Run Criterion in CI and feed generated summaries to performance-threshold-check.",
+        next_measurement: "Keep CI candidate generation stable while adding host-matched threshold enforcement and allocation-sensitive/protobuf-heavy workloads.",
     },
     FullConformanceSliceRow {
         axis: "runtime_resource_controls",
@@ -894,9 +894,9 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 12);
+        assert_eq!(supported, 13);
         assert_eq!(partial, 14);
-        assert_eq!(missing, 6);
+        assert_eq!(missing, 5);
 
         let descriptor_provider = rows
             .iter()
@@ -920,6 +920,18 @@ mod tests {
                 .completion_signal
                 .contains("checker-owned overload registry"),
             "host-function slice should name typed overload dispatch"
+        );
+
+        let criterion_ci = rows
+            .iter()
+            .find(|row| row.slice == "criterion_candidate_generation_in_ci")
+            .expect("criterion CI slice");
+        assert_eq!(criterion_ci.status, SupportStatus::Supported);
+        assert!(
+            criterion_ci
+                .next_measurement
+                .contains("host-matched threshold"),
+            "criterion CI slice should keep benchmark breadth work visible after candidate generation closes"
         );
 
         let runtime_limits = rows

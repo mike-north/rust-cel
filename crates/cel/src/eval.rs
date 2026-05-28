@@ -151,21 +151,30 @@ impl EvalOptions {
 
 struct EvalRuntime {
     options: EvalOptions,
+    // Default evaluation is the hot path; cache whether cancellation/deadline
+    // checks are needed so unbounded evaluations keep the preexisting budget
+    // counter cost without extra option probes on every expression step.
+    interruption_checks_enabled: bool,
     comprehension_iterations: Cell<usize>,
     evaluation_steps: Cell<usize>,
 }
 
 impl EvalRuntime {
     fn new(options: EvalOptions) -> Self {
+        let interruption_checks_enabled =
+            options.cancellation_token.is_some() || options.deadline.is_some();
         Self {
             options,
+            interruption_checks_enabled,
             comprehension_iterations: Cell::new(0),
             evaluation_steps: Cell::new(0),
         }
     }
 
     fn note_evaluation_step(&self) -> Result<()> {
-        self.check_interrupted()?;
+        if self.interruption_checks_enabled {
+            self.check_interrupted()?;
+        }
         let next = self
             .evaluation_steps
             .get()
@@ -183,7 +192,9 @@ impl EvalRuntime {
     }
 
     fn note_comprehension_iteration(&self) -> Result<()> {
-        self.check_interrupted()?;
+        if self.interruption_checks_enabled {
+            self.check_interrupted()?;
+        }
         let next = self
             .comprehension_iterations
             .get()

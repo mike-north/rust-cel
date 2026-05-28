@@ -11,6 +11,18 @@ fn ci_runs_performance_threshold_check() {
         workflow.contains("cargo run -p xtask -- performance-threshold-check"),
         "CI should exercise the archived performance threshold policy"
     );
+    assert!(
+        workflow.contains("cargo bench -p cel --bench conformance_baselines"),
+        "CI should generate fresh Criterion estimates for the conformance baseline workload"
+    );
+    assert!(
+        workflow.contains("cargo run -p xtask -- performance-summary crates/cel/target/criterion"),
+        "CI should convert fresh Criterion estimates into a candidate threshold summary"
+    );
+    assert!(
+        workflow.contains("test -s target/performance-candidate.tsv"),
+        "CI should fail if Criterion does not produce a candidate summary"
+    );
 }
 
 #[test]
@@ -35,15 +47,15 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.checked_metadata.supported, 12);
     assert_eq!(progress.checked_metadata.partial, 6);
     assert_eq!(progress.checked_metadata.missing, 0);
-    assert_eq!(progress.performance_baselines_archived, 1);
+    assert_eq!(progress.performance_baselines_archived, 2);
     assert_eq!(progress.roadmap_milestones.total, 9);
     assert_eq!(progress.roadmap_milestones.supported, 1);
     assert_eq!(progress.roadmap_milestones.partial, 8);
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
-    assert_eq!(progress.completion_slices.supported, 12);
+    assert_eq!(progress.completion_slices.supported, 13);
     assert_eq!(progress.completion_slices.partial, 14);
-    assert_eq!(progress.completion_slices.missing, 6);
+    assert_eq!(progress.completion_slices.missing, 5);
 }
 
 #[test]
@@ -64,7 +76,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should quantify checked metadata categories that are fully supported"
     );
     assert!(
-        report.contains("performance_baselines_archived\t1"),
+        report.contains("performance_baselines_archived\t2"),
         "report should keep performance baseline readiness visible"
     );
     assert!(
@@ -92,7 +104,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should quantify the high-level completion milestone denominator"
     );
     assert!(
-        report.contains("completion_slices_closed\t12\t32\t37.5"),
+        report.contains("completion_slices_closed\t13\t32\t40.6"),
         "report should expose a finer-grained completion-slice denominator"
     );
     assert!(
@@ -104,7 +116,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t12\t14\t0\t6\t32"),
+        report.contains("completion_slices\t13\t14\t0\t5\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -148,6 +160,12 @@ fn progress_report_format_is_stable_for_project_room_updates() {
             "runtime_resource_controls\tcost_cancellation_deadline_limits\tpartial\tEvaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths"
         ),
         "report should show cancellation/deadline runtime controls as a partial completion slice"
+    );
+    assert!(
+        report.contains(
+            "performance_regression_gate\tpartial\tAutomated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads\tAdd host-matched CI threshold enforcement and broaden the benchmark workload set with allocation-sensitive and protobuf-heavy cases"
+        ),
+        "report should keep the remaining performance workload-breadth gap visible after CI candidate generation closes"
     );
 }
 

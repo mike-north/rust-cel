@@ -21,9 +21,9 @@ green while the implementation still has major architecture gaps.
 | Env config closed fields | 8 / 13 (61.5%) | `cargo run -p xtask -- conformance-progress` |
 | Checked metadata coverage matrix | 18 categories tracked: 12 supported, 6 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
 | Checked metadata supported categories | 12 / 18 (66.7%) | `cargo run -p xtask -- conformance-progress` |
-| Measured performance baselines | 1 archived baseline run | Accepted local Criterion baseline and review threshold policy are archived in `crates/cel/benches/baselines/` |
+| Measured performance baselines | 2 archived baseline runs | Accepted local Criterion baselines and review threshold policy are archived in `crates/cel/benches/baselines/` |
 | Broad full-conformance roadmap milestones closed | 1 / 9 (11.1%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
-| Incremental completion slices closed | 12 / 32 (37.5%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
+| Incremental completion slices closed | 13 / 32 (40.6%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -65,22 +65,22 @@ are:
 | Descriptor-backed protobuf provider | Partial | General descriptor/type provider supports protobuf messages, enums, field presence, wrappers, `Any`, `Struct`/`ListValue`, extensions, and host objects. | Add descriptor-provider cases that do not depend on `TestAllTypes` fixture shortcuts. |
 | Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
 | Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
-| Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Run Criterion in CI to generate fresh candidate summaries and broaden allocation-sensitive/protobuf-heavy workloads. |
+| Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Broaden allocation-sensitive and protobuf-heavy benchmark workloads. |
 | Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add explicit cost accounting and service-level wiring for runtime limits. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
 ## Incremental Completion Slice Denominator
 
 `completion_slices_closed` is the finer-grained progress denominator for plan
-mode. It is intentionally not a claim that the project is 37.5% semantically
-conformant; it says that 12 of the 32 tracked implementation slices are closed
+mode. It is intentionally not a claim that the project is 40.6% semantically
+conformant; it says that 13 of the 32 tracked implementation slices are closed
 well enough to become regression gates.
 
 | Status | Count |
 |---|---:|
-| `supported` | 12 |
+| `supported` | 13 |
 | `partial` | 14 |
-| `missing` | 6 |
+| `missing` | 5 |
 | Total | 32 |
 
 The highest-leverage missing slices are:
@@ -90,7 +90,6 @@ The highest-leverage missing slices are:
 | Descriptor-backed protobuf provider | `general_runtime_descriptor_provider` | Descriptor-backed activation and value access work for arbitrary protobuf messages. |
 | Descriptor-backed protobuf provider | `arbitrary_enum_type_value_provider` | Enum type names and numeric/string constants are resolved through the general descriptor provider. |
 | Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
-| Performance regression gate | `criterion_candidate_generation_in_ci` | CI generates fresh Criterion candidate summaries for regression comparison. |
 | Partial eval, residuals, and tracing | `residual_prune_and_trace_outputs` | Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs. |
 | Partial eval, residuals, and tracing | `function_result_unknowns_and_stable_ids` | Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs. |
 
@@ -104,7 +103,7 @@ The highest-leverage missing slices are:
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested messages, packed/unpacked repeated scalar fields, well-known time fields, well-known JSON `Struct`/`ListValue`/`Value` fields, and protobuf wrapper fields and google.protobuf.Any fields including bracketed payloads with embedded duration/timestamp, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, google.protobuf.FieldMask and Empty fields, and textproto Duration/Timestamp, Struct/ListValue/Value, wrapper, Any including bracketed payloads with embedded time, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, and FieldMask/Empty context-message values. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, bound unknowns, attribute-pattern unknowns for root/qualified-root/select/`has()`/constant and dynamic index paths with sibling non-overlap and CEL int/uint qualifier equality, macros, extensions, `transformMapEntry` duplicate-key rejection, fixture-shaped protobuf values, and public total expression-step and comprehension-iteration budgets pass the loaded corpus and unit tests. Cost accounting, cancellation, residual/prune support, tracing, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases, and `cel-conformance-stdio` now exercises Parse, Check, and Eval across a process boundary with protobuf bytes. No upstream network transport exists yet. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
-| Performance readiness | Benchmark workloads compile, are smoke-tested, have one accepted local Criterion baseline, `xtask performance-summary` can convert Criterion estimates into candidate TSV summaries, threshold checks enforce a 20% mean-regression policy, and CI now exercises the checker against the archived baseline. | Run Criterion in CI to generate fresh candidate summaries and add broader protobuf-heavy/allocation workloads before evaluator rewrites. |
+| Performance readiness | Benchmark workloads compile, are smoke-tested, have two accepted local Criterion baselines, `xtask performance-summary` can convert Criterion estimates into candidate TSV summaries, threshold checks enforce a 20% mean-regression policy, and CI now runs Criterion and validates that `target/performance-candidate.tsv` is generated. | Add host-matched CI threshold enforcement plus broader protobuf-heavy/allocation workloads before evaluator rewrites. |
 
 ## Near-Term Measurement Targets
 
@@ -120,12 +119,11 @@ The highest-leverage missing slices are:
    overload-resolution slices.
 5. Add descriptor-backed protobuf provider cases that do not depend on
    conformance-specific `TestAllTypes` shortcuts.
-6. Keep the archived Criterion baseline current and keep CI running
-   `cargo run -p xtask -- performance-threshold-check` against that archive.
-   Use `cargo run -p xtask -- performance-summary [target/criterion]` followed
-   by `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` for
-   benchmark review until CI also runs Criterion and generates candidate
-   summaries automatically.
+6. Keep the archived Criterion baseline current and keep CI running Criterion,
+   `cargo run -p xtask -- performance-summary crates/cel/target/criterion`,
+   and `test -s target/performance-candidate.tsv` so fresh benchmark
+   candidates are produced in CI without comparing Linux CI timings against the
+   current macOS/aarch64 accepted archive.
 7. Treat `roadmap_milestones_closed` as the conservative high-level completion
    signal. It is not a percentage of language semantics; it is a tracked
    denominator for the broad architecture milestones required before this can
@@ -152,8 +150,7 @@ The highest-leverage missing slices are:
 2. Descriptor-provider slice: keep adding descriptor-backed suite cases that
    exercise real `FileDescriptorSet` shapes rather than descriptor-free
    conformance shortcuts.
-3. Performance-evidence slice: the baseline archive gate is now closed, CI
-   exercises the threshold checker against the accepted archive, and Criterion
-   estimates can be converted into candidate TSV summaries; the next
-   performance slice should run Criterion in CI and add heavier
-   descriptor/protobuf workloads.
+3. Performance-evidence slice: the baseline archive gate and CI candidate
+   generation slice are now closed; the next performance slice should add
+   host-matched CI threshold enforcement plus heavier descriptor/protobuf and
+   allocation-sensitive workloads.

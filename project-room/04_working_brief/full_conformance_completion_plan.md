@@ -49,9 +49,9 @@ snapshot. The current state is:
 | In-process service corpus gate | 2674 / 2674 |
 | Env config closed fields | 8 / 13 |
 | Checked metadata supported categories | 12 / 18 |
-| Performance baselines archived | 1 |
+| Performance baselines archived | 2 |
 | Broad roadmap milestones closed | 1 / 9 |
-| Completion slices closed | 12 / 32 |
+| Completion slices closed | 13 / 32 |
 
 The loaded corpus is a regression gate. The `1 / 9` roadmap milestone count is
 the conservative high-level signal for how much broad architecture work is
@@ -65,9 +65,9 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 
 | Slice status | Count |
 |---|---:|
-| Supported | 12 |
+| Supported | 13 |
 | Partial | 14 |
-| Missing | 6 |
+| Missing | 5 |
 | Total | 32 |
 
 ## Milestone Order
@@ -124,11 +124,12 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
    - `cargo run -p xtask -- performance-threshold-check [candidate.tsv]`
      compares candidate benchmark summaries against the latest archived TSV
      with a 20% mean-regression policy.
-   - CI now runs `cargo run -p xtask -- performance-threshold-check` against
-     the accepted archive so the checker and baseline policy stay exercised.
-   - Completion slice still missing: `criterion_candidate_generation_in_ci`.
-   - Next: run Criterion in CI to generate fresh candidate benchmark summaries
-     and broaden allocation-sensitive and protobuf-heavy workloads.
+   - CI now runs Criterion for the conformance baseline bench, converts
+     `crates/cel/target/criterion` into `target/performance-candidate.tsv`,
+     and verifies that the fresh candidate exists.
+   - Completion slice now supported: `criterion_candidate_generation_in_ci`.
+   - Next: add host-matched CI threshold enforcement and broaden
+     allocation-sensitive/protobuf-heavy workloads.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**

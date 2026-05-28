@@ -162,9 +162,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   -p xtask -- performance-summary [target/criterion]` converts Criterion
   estimates into candidate TSV summaries, and `cargo run -p xtask --
   performance-threshold-check [candidate.tsv]` compares those summaries to the
-  latest archived baseline with a 20% mean-regression policy. CI now runs the
-  threshold checker against the accepted archive. Criterion execution in CI and
-  broader protobuf/allocation workloads still do not exist.
+  latest archived baseline with a 20% mean-regression policy. CI now runs
+  Criterion and validates that `target/performance-candidate.tsv` is generated.
+  Host-matched CI threshold enforcement and broader protobuf/allocation
+  workloads still do not exist.
 
 ## Preliminary Roadmap Shape
 
@@ -176,7 +177,7 @@ This is a working outline, not the final deliverable.
 
 2. Establish performance testing early.
    - Keep benchmark workloads compiling before major architecture changes.
-   - Maintain baseline measurements, keep the CI threshold-check smoke gate green, and run Criterion in CI to produce benchmark candidate summaries before evaluator rewrites.
+   - Maintain baseline measurements, keep the CI Criterion candidate-generation gate green, and broaden benchmark coverage before evaluator rewrites.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Preserve the all-pass conformance baseline while broadening real capability.
