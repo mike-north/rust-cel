@@ -573,6 +573,19 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "env_validator_unknown_rejects"
+    description: "env_config.proto validators must fail closed when a validator name is not supported by the native runner."
+    expr: "true"
+    env { validators { name: "cel.validator.example_unknown" } }
+    output {
+      eval_error {
+        errors {
+          message: "env.validators:cel.validator.example_unknown"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_disable_macros_keeps_operators"
     description: "env_config.proto stdlib.disable_macros disables macro expansion without disabling standard operators."
     expr: "1 + 2"

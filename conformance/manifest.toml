@@ -17113,3 +17113,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "protobuf"]
 reason = "Exercises CEL aggregate literal rejection for duplicate message field names."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_unknown_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "validators"]
+reason = "Exercises env_config.proto validator fail-closed behavior for unsupported validator names."

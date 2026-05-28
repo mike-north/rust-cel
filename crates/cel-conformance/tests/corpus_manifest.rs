@@ -158,6 +158,7 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/env_validator_matches_literal",
         "mined_reference/suite_semantics/env_validator_homogeneous_literals",
         "mined_reference/suite_semantics/env_validator_comprehension_nesting_limit",
+        "mined_reference/suite_semantics/env_validator_unknown_rejects",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),

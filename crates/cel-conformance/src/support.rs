@@ -98,9 +98,9 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
     SupportRow {
         proto: "cel.expr.conformance.Environment",
         field: "validators",
-        status: SupportStatus::Partial,
-        current_support: "Timestamp, duration, matches, homogeneous-literal, and comprehension-nesting validators are enforced as AST preflight checks.",
-        remaining: "Validator-specific typed analysis beyond the current static literal and macro-depth checks remains.",
+        status: SupportStatus::Supported,
+        current_support: "Timestamp, duration, matches, homogeneous-literal, and comprehension-nesting validators are enforced as AST preflight checks; unsupported validator names and malformed configs fail closed.",
+        remaining: "",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
