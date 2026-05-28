@@ -59,7 +59,9 @@ The project room is ready for human review under the
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
   and now runs all 2602 loaded corpus cases through
-  service-shaped requests, including supported service `type_env` declarations with explicit declared function and instance-function overload IDs,
+  service-shaped requests. The `cel-conformance-stdio` harness also runs a
+  Parse/Check/Eval smoke flow across a process boundary with protobuf
+  request/response bytes. Current service coverage includes supported service `type_env` declarations with explicit declared function and instance-function overload IDs,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
   mined suite-format optional-extension including optional-library v1/v2, math-library v0/v1/v2, strings-library v0/v1/v2/v3 helper gating for the promoted v0 string helpers plus later quote/format/join/reverse helpers, and lists-library v0/v1/v2 helper gating including `distinct`, `sort`, and `sortBy`, supported `env.imports`/`env.extensions` for promoted optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries, fail-closed import/extension-version/unknown feature metadata, macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset rejection/name-level and overload-specific function subset rejection/standard validator/no-stdlib metadata,

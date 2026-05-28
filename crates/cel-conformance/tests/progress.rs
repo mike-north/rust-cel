@@ -25,8 +25,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.performance_baselines_archived, 1);
     assert_eq!(progress.roadmap_milestones.total, 9);
     assert_eq!(progress.roadmap_milestones.supported, 1);
-    assert_eq!(progress.roadmap_milestones.partial, 6);
-    assert_eq!(progress.roadmap_milestones.missing, 2);
+    assert_eq!(progress.roadmap_milestones.partial, 7);
+    assert_eq!(progress.roadmap_milestones.missing, 1);
 }
 
 #[test]
@@ -79,7 +79,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should keep broad full-conformance work visible as an open axis"
     );
     assert!(
-        report.contains("roadmap_milestones\t1\t6\t0\t2\t9"),
+        report.contains("roadmap_milestones\t1\t7\t0\t1\t9"),
         "report should summarize broad milestone support levels"
     );
     assert!(
@@ -90,7 +90,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     );
     assert!(
         report.contains(
-            "upstream_driver_conformance_service\tmissing\tA cross-process ConformanceService target can be exercised by upstream-style drivers"
+            "upstream_driver_conformance_service\tpartial\tA cross-process ConformanceService target can be exercised by upstream-style drivers"
         ),
         "report should list upstream-driver compatibility as an open gap"
     );

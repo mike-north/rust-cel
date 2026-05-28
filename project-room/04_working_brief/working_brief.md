@@ -26,7 +26,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 ## Key Facts
 
-- The room indexed 3214 tracked source paths and intentionally copied no source trees.
+- The room indexed 3216 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
 - Current `rust-cel` audit is clean: 2602 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus 148 mined suite-format cases covering optional-library behavior, deterministic expression inputs including dependency chains, supported `env.imports` for built-in and descriptor-backed qualified type names plus conflicting-import and bare-name rejection, supported `env.extensions` for optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries including `hasExt` and typed `getExt` extension accessors plus latest/numeric extension-version metadata, optional-library v1/v2 helper gating, math-library v0/v1/v2 helper gating, strings-library v0/v1/v2/v3 helper gating for `charAt`, `indexOf`, `lastIndexOf`, `lowerAscii`, `replace`, `split`, `substring`, `trim`, `upperAscii`, `strings.quote`, `format`, list `join`, and `reverse`, lists-library v0/v1/v2 helper gating for `slice`, `flatten`, list `reverse`, `lists.range`, `distinct`, `sort`, and `sortBy`, unknown-extension rejection, and invalid-version rejection, macro-call-tracking, cross-type numeric comparison, backtick escape syntax, and JSON field-name feature metadata, unknown enabled/disabled feature rejection, standard validator metadata plus unsupported-validator fail-closed coverage, default `env.stdlib`, `stdlib.disable_macros`, per-name macro subsets including `exists` and `all` with rejected unlisted/excluded macro coverage, name-level and overload-specific stdlib function subsets including string conversion and string/int addition overload splits with rejected unlisted/excluded function and overload coverage, no-stdlib declaration metadata, explicit declared-function and instance-function overload IDs, result-expression fixture semantics, context-expression and context-message input contexts, context variables, descriptor-backed `message_type_extension` scalar, enum-label, textproto repeated-scalar, map-entry enum-label/varint/fixed-width/zig-zag/signed-fixed/bytes/floating-point scalar, nested-field, packed/unpacked repeated scalar, enum constant, and declared-message field metadata, descriptor-backed suite textproto/binary value decoding for context messages and declared message inputs, and CEL aggregate literal rejection for duplicate message field names.
 - The `env_config_support_matrix.tsv` denominator now tracks all 13 generated
@@ -47,7 +47,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   suite environment schema and checked AST metadata remain open.
 - The generated progress report also tracks nine broad full-conformance
   milestones. Only the loaded-corpus regression milestone is closed today:
-  `roadmap_milestones_closed` is 1/9, or 11.1%. The open milestone rows cover
+  `roadmap_milestones_closed` is 1/9, or 11.1%. The support split is now 1
+  supported, 7 partial, and 1 missing after adding the cross-process stdio
+  harness for Parse/Check/Eval protobuf requests. The open milestone rows cover
   suite environment schema, checked AST metadata, descriptor-backed protobuf
   provider work, typed overload dispatch, upstream-driver service compatibility,
   performance threshold enforcement, runtime resource controls, and

@@ -49,9 +49,9 @@ cases pass. The current support split is:
 | Status | Count |
 |---|---:|
 | `supported` | 1 |
-| `partial` | 6 |
+| `partial` | 7 |
 | `metadata_only` | 0 |
-| `missing` | 2 |
+| `missing` | 1 |
 | Total | 9 |
 
 The open milestone rows emitted by `cargo run -p xtask -- conformance-progress`
@@ -63,7 +63,7 @@ are:
 | Checked AST metadata | Partial | `CheckedExpr` type maps, reference maps, overload IDs, macro metadata, and source info match CEL proto expectations for the supported language surface. | Promote one partial checked-metadata row at a time with service-level assertions. |
 | Descriptor-backed protobuf provider | Partial | General descriptor/type provider supports protobuf messages, enums, field presence, wrappers, `Any`, `Struct`/`ListValue`, extensions, and host objects. | Add descriptor-provider cases that do not depend on `TestAllTypes` fixture shortcuts. |
 | Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
-| Upstream-driver ConformanceService | Missing | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Add a service binary or transport harness and run a small upstream-driver smoke suite. |
+| Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Add a threshold-check command over archived Criterion summaries. |
 | Runtime resource controls | Missing | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add a spec-derived cost or comprehension-limit test before runtime API design. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add the first attribute-pattern unknown or trace-state fixture after canonical IDs stabilize. |
@@ -77,7 +77,7 @@ are:
 | Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata including protos extension macro expansion with replacement expression IDs, and many overload IDs. The matrix currently tracks 18 categories: 12 supported, 6 partial, and 0 missing. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus remaining partial categories: descriptor-provider-backed field types and full overload resolution. |
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, and floating-point values, nested, and packed/unpacked repeated scalar fields. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
 | Runtime semantics | Core values, errors, unknowns, macros, extensions, `transformMapEntry` duplicate-key rejection, and fixture-shaped protobuf values pass the loaded corpus. Cost limits, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
-| ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases. No upstream-driver-compatible process/service target exists yet. | Add a cross-process ConformanceService binary and run upstream-style drivers against it. |
+| ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases, and `cel-conformance-stdio` now exercises Parse, Check, and Eval across a process boundary with protobuf bytes. No upstream network transport exists yet. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance readiness | Benchmark workloads compile, are smoke-tested, and have one accepted local Criterion baseline. | Add automated threshold enforcement and broader protobuf-heavy/allocation workloads before evaluator rewrites. |
 
 ## Near-Term Measurement Targets

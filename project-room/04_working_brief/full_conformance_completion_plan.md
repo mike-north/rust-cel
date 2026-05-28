@@ -84,9 +84,10 @@ closed.
      extension, and declared-function tests.
 
 5. **Upstream Driver Service**
-   - Add a binary or transport harness for `ConformanceService`.
-   - Acceptance: a small upstream-style parse/check/eval driver can execute
-     against the Rust service process.
+   - The `cel-conformance-stdio` harness now proves Parse, Check, and Eval can
+     cross a process boundary with protobuf request/response bytes.
+   - Acceptance: replace or augment the stdio harness with a transport or
+     adapter that can be driven by upstream-style conformance drivers.
 
 6. **Performance Gate**
    - Add threshold enforcement over archived Criterion summaries before major

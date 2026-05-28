@@ -299,7 +299,7 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "checked_ast_metadata",
         status: SupportStatus::Partial,
-        current_support: "The checked metadata matrix tracks 18 categories; 11 are supported and 7 remain partial.",
+        current_support: "The checked metadata matrix tracks 18 categories; 12 are supported and 6 remain partial.",
         completion_signal: "CheckedExpr type_map, reference_map, overload IDs, macro metadata, and source info match CEL proto expectations for the supported language surface",
         next_measurement: "Promote one partial checked_metadata row at a time with service-level assertions.",
     },
@@ -319,10 +319,10 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     },
     FullConformanceMilestoneRow {
         axis: "upstream_driver_conformance_service",
-        status: SupportStatus::Missing,
-        current_support: "The in-process NativeConformanceService covers every loaded corpus case through upstream-shaped protobuf request and response messages.",
+        status: SupportStatus::Partial,
+        current_support: "The in-process NativeConformanceService covers every loaded corpus case through upstream-shaped protobuf request and response messages, and the cel-conformance-stdio binary exercises Parse, Check, and Eval across a process boundary with protobuf request/response bytes.",
         completion_signal: "A cross-process ConformanceService target can be exercised by upstream-style drivers",
-        next_measurement: "Add a service binary or transport harness and run a small upstream-driver smoke suite.",
+        next_measurement: "Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter.",
     },
     FullConformanceMilestoneRow {
         axis: "performance_regression_gate",
@@ -539,8 +539,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 1);
-        assert_eq!(partial, 6);
-        assert_eq!(missing, 2);
+        assert_eq!(partial, 7);
+        assert_eq!(missing, 1);
 
         let protobuf = rows
             .iter()
@@ -558,7 +558,7 @@ mod tests {
             .iter()
             .find(|row| row.axis == "upstream_driver_conformance_service")
             .expect("service milestone");
-        assert_eq!(service.status, SupportStatus::Missing);
+        assert_eq!(service.status, SupportStatus::Partial);
         assert!(
             service
                 .completion_signal
