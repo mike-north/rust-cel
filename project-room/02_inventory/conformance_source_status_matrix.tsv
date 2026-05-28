@@ -5,8 +5,8 @@ third_party/cel-spec/tests/simple/testdata/parse.textproto	219	0	0	219	100.0
 third_party/cel-spec/tests/simple/testdata/string_ext.textproto	216	0	0	216	100.0
 third_party/cel-spec/tests/simple/testdata/math_ext.textproto	199	0	0	199	100.0
 third_party/cel-spec/tests/simple/testdata/proto2.textproto	118	0	0	118	100.0
+conformance/suite/testdata/mined_reference.textproto	110	0	0	110	100.0
 third_party/cel-spec/tests/simple/testdata/conversions.textproto	109	0	0	109	100.0
-conformance/suite/testdata/mined_reference.textproto	108	0	0	108	100.0
 third_party/cel-spec/tests/simple/testdata/enums.textproto	85	0	0	85	100.0
 third_party/cel-spec/tests/simple/testdata/proto3.textproto	85	0	0	85	100.0
 third_party/cel-spec/tests/simple/testdata/timestamps.textproto	76	0	0	76	100.0
@@ -29,4 +29,3 @@ third_party/cel-spec/tests/simple/testdata/namespace.textproto	14	0	0	14	100.0
 third_party/cel-spec/tests/simple/testdata/bindings_ext.textproto	8	0	0	8	100.0
 third_party/cel-spec/tests/simple/testdata/plumbing.textproto	5	0	0	5	100.0
 third_party/cel-spec/tests/simple/testdata/encoders_ext.textproto	4	0	0	4	100.0
-third_party/cel-spec/tests/simple/testdata/unknowns.textproto	0	0	0	0	n/a

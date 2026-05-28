@@ -6034,6 +6034,35 @@ sections {
     }
     output { result_value { bool_value: true } }
   }
+  tests {
+    name: "env_extension_optional_v1_opt_flat_map"
+    expr: "optional.of(1).optFlatMap(x, optional.of(x + 1)).value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_optional_v1_rejects_first"
+    expr: "[1].first().value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:optional@1 does not include \"first\""
+        }
+      }
+    }
+  }
 }
 "#,
         )
@@ -6045,7 +6074,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 54);
+        assert_eq!(file.sections[0].tests.len(), 56);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6345,6 +6374,34 @@ sections {
         assert_eq!(
             invalid_extension.type_env.unsupported,
             vec!["env.extensions:optional@v1".to_owned()]
+        );
+
+        let optional_v1_allowed = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_optional_v1_opt_flat_map")
+            .expect("optional v1 allowlisted helper case");
+        assert_eq!(
+            optional_v1_allowed.type_env.extensions,
+            vec!["optional@1".to_owned()]
+        );
+        assert!(
+            optional_v1_allowed.type_env.unsupported.is_empty(),
+            "optional@1 should be a supported extension version for v1 helper cases"
+        );
+
+        let optional_v1_rejected = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_optional_v1_rejects_first")
+            .expect("optional v1 reject helper case");
+        assert_eq!(
+            optional_v1_rejected.type_env.extensions,
+            vec!["optional@1".to_owned()]
+        );
+        assert!(
+            optional_v1_rejected.type_env.unsupported.is_empty(),
+            "version-specific helper checks happen in the runner after parsing the expression"
         );
 
         let default_stdlib = &file.sections[0].tests[20];

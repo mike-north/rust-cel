@@ -68,6 +68,18 @@ fn suite_format_cases_are_manifest_audited() {
     assert!(
         case_ids
             .iter()
+            .any(|id| id == "mined_reference/optionals/env_extension_optional_v1_opt_flat_map"),
+        "mined suite-format cases should include versioned optional extension environment metadata"
+    );
+    assert!(
+        case_ids
+            .iter()
+            .any(|id| id == "mined_reference/optionals/env_extension_optional_v1_rejects_first"),
+        "mined suite-format cases should reject optional helpers outside the requested extension version"
+    );
+    assert!(
+        case_ids
+            .iter()
             .any(|id| id == "mined_reference/optionals/env_extension_strings_quote"),
         "mined suite-format cases should include supported strings extension environment metadata"
     );

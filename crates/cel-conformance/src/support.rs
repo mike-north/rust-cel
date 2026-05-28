@@ -78,8 +78,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "extensions",
         status: SupportStatus::Partial,
-        current_support: "Promoted native extension libraries are accepted as metadata for empty, latest, or numeric versions: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries and invalid version strings fail closed.",
-        remaining: "Version-specific extension availability for individual promoted-library functions remains incomplete.",
+        current_support: "Promoted native extension libraries are accepted as metadata for empty, latest, or numeric versions: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries and invalid version strings fail closed; optional-library v1 metadata admits optFlatMap while rejecting covered v2 helpers first, last, unwrapOpt, and optional.unwrap.",
+        remaining: "Version-specific extension availability for non-optional promoted-library functions remains incomplete.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

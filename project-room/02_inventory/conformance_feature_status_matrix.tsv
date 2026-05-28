@@ -8,11 +8,11 @@ math_ext	201	0	0	201	100.0
 proto2	136	0	0	136	100.0
 conversions	110	0	0	110	100.0
 macros	102	0	0	102	100.0
-suite_format	98	0	0	98	100.0
+suite_format	100	0	0	100	100.0
 checker	89	0	0	89	100.0
 enums	85	0	0	85	100.0
 proto3	85	0	0	85	100.0
-optionals	81	0	0	81	100.0
+optionals	82	0	0	82	100.0
 timestamps	78	0	0	78	100.0
 network_ext	70	0	0	70	100.0
 integer_math	64	0	0	64	100.0

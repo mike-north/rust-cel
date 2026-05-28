@@ -106,6 +106,9 @@ impl CaseExecutor for NativeCelExecutor {
             .map_err(|error| ExecutionFailure {
                 message: format_error_set(&error),
             })?;
+        if let Err(message) = validate_suite_extension_versions(parsed.expr(), &case.type_env) {
+            return Ok(ConformanceOutcome::CheckError(message));
+        }
         if let Some(stdlib) = stdlib_restrictions {
             if let Err(message) = validate_stdlib_subset_expr(parsed.expr(), stdlib, &env) {
                 return Ok(ConformanceOutcome::CheckError(message));
@@ -487,6 +490,67 @@ fn validate_suite_validators(expr: &Expr, validators: &[SuiteValidator]) -> Resu
         }
     }
     Ok(())
+}
+
+/// Returns whether a suite case has extension-version metadata that the
+/// conformance service cannot express through its current request shape.
+///
+/// This keeps service-level corpus tests honest: suite `env.extensions`
+/// requests are static environment configuration, not ordinary declarations.
+pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool {
+    minimum_numeric_suite_extension_version(&case.type_env.extensions, "optional")
+        .is_some_and(|version| version < 2)
+}
+
+// Reference optional-library versions are cumulative. The promoted native
+// environment exposes the latest optional helper set, so versioned suite cases
+// need a preflight to keep older extension requests from silently admitting
+// later helper functions.
+fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
+    let Some(optional_version) =
+        minimum_numeric_suite_extension_version(&type_env.extensions, "optional")
+    else {
+        return Ok(());
+    };
+    if optional_version >= 2 {
+        return Ok(());
+    }
+
+    visit_expr(expr, &mut |expr| {
+        let Some(function) = optional_v2_helper_name(expr) else {
+            return Ok(());
+        };
+        Err(format!(
+            "env.extensions:optional@{optional_version} does not include {function:?}"
+        ))
+    })
+}
+
+fn minimum_numeric_suite_extension_version(extensions: &[String], name: &str) -> Option<u32> {
+    let prefix = format!("{name}@");
+    extensions
+        .iter()
+        .filter_map(|extension| extension.strip_prefix(&prefix))
+        .filter_map(|version| version.parse::<u32>().ok())
+        .min()
+}
+
+fn optional_v2_helper_name(expr: &Expr) -> Option<&str> {
+    match expr {
+        Expr::Call { name, .. } if name == "optional.unwrap" => Some(name),
+        Expr::ReceiverCall { target, name, .. }
+            if matches!(target.as_ref(), Expr::Ident(namespace) if namespace == "optional")
+                && name == "unwrap" =>
+        {
+            Some("optional.unwrap")
+        }
+        Expr::ReceiverCall { name, .. }
+            if matches!(name.as_str(), "first" | "last" | "unwrapOpt") =>
+        {
+            Some(name)
+        }
+        _ => None,
+    }
 }
 
 fn validate_timestamp_literals(expr: &Expr) -> Result<(), String> {
@@ -1901,6 +1965,46 @@ mod tests {
         let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
 
         assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_allows_optional_v1_helpers_under_optional_v1_extension() {
+        let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::Int(2),
+            deduced_type: "int".to_owned(),
+        })));
+        case.expr = Some("optional.of(1).optFlatMap(x, optional.of(x + 1)).value()".to_owned());
+        case.has_type_env = true;
+        case.type_env.extensions = vec!["optional@1".to_owned()];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_optional_v2_helpers_under_optional_v1_extension() {
+        for (expr, helper) in [
+            ("[1].first().value()", "first"),
+            ("[1].last().value()", "last"),
+            ("[optional.of(1)].unwrapOpt()[0]", "unwrapOpt"),
+            ("optional.unwrap([optional.of(1)])[0]", "optional.unwrap"),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
+                "env.extensions:optional@1 does not include {helper:?}"
+            )])));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec!["optional@1".to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{expr}"
+            );
+        }
     }
 
     #[test]

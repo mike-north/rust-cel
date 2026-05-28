@@ -106,6 +106,37 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_extension_optional_v1_opt_flat_map"
+    description: "cel-go introduced optFlatMap in optional-library v1, so env_config.proto optional@1 should admit that helper."
+    expr: "optional.of(1).optFlatMap(x, optional.of(x + 1)).value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "1"
+      }
+    }
+    output { result_value { int64_value: 2 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_optional_v1_rejects_first"
+    description: "cel-go introduced list first() in optional-library v2, so env_config.proto optional@1 must reject the helper instead of running the latest optional subset."
+    expr: "[1].first().value()"
+    env {
+      extensions {
+        name: "optional"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:optional@1 does not include \"first\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_strings_quote"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the strings extension entry should be recognized for supported strings-library cases."
     expr: "strings.quote('suite')"

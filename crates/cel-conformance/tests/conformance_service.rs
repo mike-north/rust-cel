@@ -4,7 +4,10 @@ use cel_conformance::matcher::{
     assert_match, ConformanceOutcome, ConformanceValue, ExpectedResult,
 };
 use cel_conformance::pb;
-use cel_conformance::runner::{assert_expected_match, CaseExecutor, NativeCelExecutor};
+use cel_conformance::runner::{
+    assert_expected_match, case_has_suite_extension_version_preflight, CaseExecutor,
+    NativeCelExecutor,
+};
 use cel_conformance::NativeConformanceService;
 use cel_conformance::{load_corpus, workspace_root, SimpleTestCase};
 use protobuf::well_known_types::any::Any;
@@ -2050,6 +2053,7 @@ fn case_needs_service_suite_metadata_preflight(case: &SimpleTestCase) -> bool {
         || case.type_env.cross_type_numeric_comparisons_disabled
         || case.type_env.json_field_names
         || case.type_env.no_std_env
+        || case_has_suite_extension_version_preflight(case)
         || !case.type_env.validators.is_empty()
         || case.type_env.stdlib.as_ref().is_some_and(|stdlib| {
             stdlib.disabled
@@ -5450,5 +5454,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2562);
+    assert_eq!(passed, 2564);
 }
