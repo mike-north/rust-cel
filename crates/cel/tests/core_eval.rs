@@ -2478,6 +2478,57 @@ fn host_receiver_functions_dispatch_and_preserve_unknowns() {
 }
 
 #[test]
+fn host_function_unknown_results_propagate_with_stable_ids() {
+    fn redact(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::Int(_)] => EvalResult::Unknown(UnknownSet::new(vec![99, 77, 99])),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "redact received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_variable("x", Type::Int)
+        .with_host_function(
+            "redact",
+            HostFunctionDecl::new(vec![HostFunctionOverload::new(
+                vec![Type::Int],
+                Type::Int,
+                redact,
+            )
+            .with_overload_id("redact_int")]),
+        )
+        .build();
+
+    // CEL partial evaluation lets host functions defer work by returning an
+    // unknown result. The expression ids supplied by the host must remain
+    // stable and merge with other unknown contributors as evaluation proceeds.
+    assert_eq!(
+        env.compile("redact(1)")
+            .unwrap()
+            .eval_result(&Activation::new()),
+        EvalResult::Unknown(UnknownSet::new(vec![77, 99]))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![5]));
+    assert_eq!(
+        env.compile("redact(1) + x")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5, 77, 99]))
+    );
+    assert_eq!(
+        env.compile("redact(1) == 0 || true")
+            .unwrap()
+            .eval_result(&Activation::new()),
+        EvalResult::Value(Value::Bool(true)),
+        "ordinary CEL logical short-circuiting may suppress a function-result unknown"
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_legacy_nullable_message_and_time_types() {
     let env = Env::builder()
         .with_variable(

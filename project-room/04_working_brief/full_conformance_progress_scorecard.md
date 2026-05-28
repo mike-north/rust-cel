@@ -67,7 +67,7 @@ are:
 | Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Broaden allocation-sensitive and protobuf-heavy benchmark workloads. |
 | Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add explicit cost accounting and service-level wiring for runtime limits. |
-| Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage. |
+| Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
 ## Incremental Completion Slice Denominator
 
@@ -79,8 +79,8 @@ well enough to become regression gates.
 | Status | Count |
 |---|---:|
 | `supported` | 13 |
-| `partial` | 14 |
-| `missing` | 5 |
+| `partial` | 15 |
+| `missing` | 4 |
 | Total | 32 |
 
 The highest-leverage missing slices are:
@@ -91,7 +91,6 @@ The highest-leverage missing slices are:
 | Descriptor-backed protobuf provider | `arbitrary_enum_type_value_provider` | Enum type names and numeric/string constants are resolved through the general descriptor provider. |
 | Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
 | Partial eval, residuals, and tracing | `residual_prune_and_trace_outputs` | Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs. |
-| Partial eval, residuals, and tracing | `function_result_unknowns_and_stable_ids` | Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs. |
 
 ## Progress Axes Toward Full CEL
 
@@ -101,7 +100,7 @@ The highest-leverage missing slices are:
 | Suite-format environment support | Supports declarations, container, imports, recognized extension metadata including CEL-Go canonical names and aliases for promoted libraries, fail-closed unsupported CEL-Go `sets` and `regex` aliases, protos helper calls and optional-library v1/v2, math-library v0/v1/v2 including covered v1 scalar rounding, absolute/sign, floating-point classification, and bitwise helper families, strings-library v0/v1/v2/v3 helper gating for charAt, indexOf, lastIndexOf, lowerAscii, replace, split, substring, trim, upperAscii, strings.quote, format, join, and reverse, and lists-library v0/v1/v2 helper gating for slice, flatten, reverse, lists.range, distinct, sort, and sortBy, default/no-stdlib metadata, stdlib macro disabling, per-name macro subsets with both allowed and rejected macro coverage, name-level and overload-specific stdlib function subsets with both allowed and rejected function/overload coverage plus non-function declaration fail-closed validation, macro-call-tracking, cross-type numeric comparison, backtick escape syntax, and JSON field-name feature metadata, validator metadata with unsupported validator fail-closed coverage, context variables, descriptor-backed message field and enum constant metadata, and descriptor-guided suite textproto/binary value decoding including enum labels, repeated scalar fields in textproto and packed/unpacked binary forms, signed/unsigned varint map-entry values, fixed-width map-entry values, signed zig-zag/fixed map-entry values, and floating-point map-entry values. Unknown feature flags and advanced environment options still fail closed. | Track supported `env_config.proto` fields and subfields, with explicit unsupported reasons for each remaining field. |
 | Checked AST fidelity | Service emits native-subset type maps, references, macro-call parse metadata including protos extension macro expansion with replacement expression IDs, and many overload IDs. The matrix currently tracks 18 categories: 12 supported, 6 partial, and 0 missing. Full checker-owned metadata is not complete. | Track `CheckedExpr` reference-map/type-map categories covered by service tests versus remaining partial categories: descriptor-provider-backed field types and full overload resolution. |
 | Protobuf provider | Protobuf-tagged corpus cases pass through descriptor-free and fixture-scoped bridges, plus a small descriptor-guided suite textproto/binary value decoding path for scalar, enum-label, repeated scalar, map including enum-label, signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point values, nested messages, packed/unpacked repeated scalar fields, well-known time fields, well-known JSON `Struct`/`ListValue`/`Value` fields, and protobuf wrapper fields and google.protobuf.Any fields including bracketed payloads with embedded duration/timestamp, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, google.protobuf.FieldMask and Empty fields, and textproto Duration/Timestamp, Struct/ListValue/Value, wrapper, Any including bracketed payloads with embedded time, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, and FieldMask/Empty context-message values. | Count descriptor-backed provider cases that use real FileDescriptorSet/type-provider data instead of conformance-specific object adapters. |
-| Runtime semantics | Core values, errors, bound unknowns, attribute-pattern unknowns for root/qualified-root/select/`has()`/constant and dynamic index paths with sibling non-overlap and CEL int/uint qualifier equality, macros, extensions, `transformMapEntry` duplicate-key rejection, fixture-shaped protobuf values, and public total expression-step and comprehension-iteration budgets pass the loaded corpus and unit tests. Cost accounting, cancellation, residual/prune support, tracing, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
+| Runtime semantics | Core values, errors, bound unknowns, attribute-pattern unknowns for root/qualified-root/select/`has()`/constant and dynamic index paths with sibling non-overlap and CEL int/uint qualifier equality, public host function unknown results over stable IDs, macros, extensions, `transformMapEntry` duplicate-key rejection, fixture-shaped protobuf values, and public total expression-step and comprehension-iteration budgets pass the loaded corpus and unit tests. Cost accounting, residual/prune support, tracing, descriptor-backed function-result/attribute paths, reusable evaluation state, and complete host-function dispatch are missing. | Track runtime capability tests for unknown/partial activation, cost limits, function registry dispatch, and planned evaluator behavior. |
 | ConformanceService compatibility | In-process service-shaped parse/check/eval covers all loaded cases, and `cel-conformance-stdio` now exercises Parse, Check, and Eval across a process boundary with protobuf bytes. No upstream network transport exists yet. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance readiness | Benchmark workloads compile, are smoke-tested, have two accepted local Criterion baselines, `xtask performance-summary` can convert Criterion estimates into candidate TSV summaries, threshold checks enforce a 20% mean-regression policy, and CI now runs Criterion and validates that `target/performance-candidate.tsv` is generated. | Add host-matched CI threshold enforcement plus broader protobuf-heavy/allocation workloads before evaluator rewrites. |
 
@@ -135,8 +134,8 @@ The highest-leverage missing slices are:
 9. Attribute-pattern unknown support is now a qualitative narrowing of the
    partial-eval milestone, backed by six public API unit tests. It does not
    change `roadmap_milestones_closed` yet because residual/prune behavior,
-   tracing, function-result unknowns, descriptor-backed attribute paths, and
-   stable-ID service coverage remain open.
+   tracing, descriptor-backed attribute paths, and stable-ID service coverage
+   remain open.
 10. Runtime resource controls now include total comprehension-iteration and
    deterministic expression-step budgets, plus cancellation tokens and
    wall-clock deadlines. This keeps `runtime_resource_controls` partial because

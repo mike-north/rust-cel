@@ -341,9 +341,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
         status: SupportStatus::Partial,
-        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers, and Activation now supports attribute-pattern unknown matching for root identifiers, qualified dotted roots, selects, has() presence paths, constant and dynamic index qualifiers with CEL int/uint equality, wildcard qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local shadowing.",
+        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers and public host function results, and Activation now supports attribute-pattern unknown matching for root identifiers, qualified dotted roots, selects, has() presence paths, constant and dynamic index qualifiers with CEL int/uint equality, wildcard qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local shadowing.",
         completion_signal: "Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs",
-        next_measurement: "Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage.",
+        next_measurement: "Add residual/prune behavior, evaluation tracing, descriptor-backed attribute paths, and service-level stable-ID coverage.",
     },
 ];
 
@@ -588,9 +588,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "function_result_unknowns_and_stable_ids",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs.",
-        next_measurement: "Add function-result unknown tests and stable-ID service assertions.",
+        next_measurement: "Add descriptor-backed attribute paths and service-level stable-ID assertions.",
     },
 ];
 
@@ -895,8 +895,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 13);
-        assert_eq!(partial, 14);
-        assert_eq!(missing, 5);
+        assert_eq!(partial, 15);
+        assert_eq!(missing, 4);
 
         let descriptor_provider = rows
             .iter()
@@ -956,6 +956,18 @@ mod tests {
                 .completion_signal
                 .contains("stable expression IDs"),
             "residual slice should keep stable expression IDs visible"
+        );
+
+        let function_unknowns = rows
+            .iter()
+            .find(|row| row.slice == "function_result_unknowns_and_stable_ids")
+            .expect("function-result unknowns slice");
+        assert_eq!(function_unknowns.status, SupportStatus::Partial);
+        assert!(
+            function_unknowns
+                .next_measurement
+                .contains("service-level stable-ID"),
+            "function-result unknowns slice should keep service stable-ID coverage visible"
         );
     }
 }

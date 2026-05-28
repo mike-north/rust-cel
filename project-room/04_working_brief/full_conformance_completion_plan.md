@@ -66,8 +66,8 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
 | Slice status | Count |
 |---|---:|
 | Supported | 13 |
-| Partial | 14 |
-| Missing | 5 |
+| Partial | 15 |
+| Missing | 4 |
 | Total | 32 |
 
 ## Milestone Order
@@ -148,11 +148,11 @@ Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
      qualifiers, dynamic index qualifiers with CEL int/uint equality, wildcard
      qualifiers, merged unknown IDs, sibling non-overlap, and
      comprehension-local shadowing through the public `Activation` API.
-   - Completion slices still missing: `residual_prune_and_trace_outputs` and
+   - Completion slice still missing: `residual_prune_and_trace_outputs`.
+   - Completion slice now partial:
      `function_result_unknowns_and_stable_ids`.
-   - Next: add residual/prune behavior, evaluation tracing, function-result
-     unknowns, descriptor-backed attribute paths, and service-level stable-ID
-     coverage.
+   - Next: add residual/prune behavior, evaluation tracing, descriptor-backed
+     attribute paths, and service-level stable-ID coverage.
    - Acceptance: unknown/residual/tracing fixtures prove behavior through
      stable IDs.
 
