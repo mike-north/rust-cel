@@ -2849,6 +2849,54 @@ sections {
     }
   }
   tests {
+    name: "standard_time_accessor_rejects_static_int_receiver"
+    description: "CEL standard timestamp accessors require a timestamp or duration receiver and should reject statically incompatible int receivers at check time."
+    expr: "1.getDate()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'getDate' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_time_accessor_rejects_static_string_receiver"
+    description: "CEL standard timestamp accessors require a timestamp receiver and should reject statically incompatible string receivers at check time."
+    expr: "'2024-01-01'.getFullYear()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'getFullYear' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_time_accessor_rejects_timezone_arg_on_duration_receiver"
+    description: "CEL standard duration time accessors (getHours/getMinutes/getSeconds/getMilliseconds) do not accept a timezone argument and should reject calls that supply one at check time."
+    expr: "duration('1s').getHours('America/Los_Angeles')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'getHours' applied to '(duration, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_time_accessor_rejects_int_timezone_argument"
+    description: "CEL standard timestamp accessors expect a string timezone argument and should reject statically incompatible int arguments at check time."
+    expr: "timestamp('2024-01-01T00:00:00Z').getHours(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'getHours' applied to '(timestamp, int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

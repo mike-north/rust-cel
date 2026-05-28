@@ -2845,6 +2845,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if receiver
+        && is_standard_time_accessor(name)
+        && !standard_time_accessor_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3011,6 +3017,69 @@ fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
 
 fn is_standard_string_predicate(name: &str) -> bool {
     matches!(name, "contains" | "endsWith" | "matches" | "startsWith")
+}
+
+fn is_standard_time_accessor(name: &str) -> bool {
+    matches!(
+        name,
+        "getDate"
+            | "getDayOfMonth"
+            | "getDayOfWeek"
+            | "getDayOfYear"
+            | "getFullYear"
+            | "getMonth"
+            | "getHours"
+            | "getMinutes"
+            | "getSeconds"
+            | "getMilliseconds"
+    )
+}
+
+fn standard_time_accessor_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    // Receiver-style time accessors take an optional timezone string. If the
+    // receiver is gradual (dyn or a type parameter) the checker defers to
+    // runtime dispatch.
+    let receiver_dyn = actual_types
+        .first()
+        .is_some_and(accepts_gradual_static_type);
+    if receiver_dyn {
+        return true;
+    }
+    let timestamp_receiver = actual_types.first().is_some_and(is_timestamp_like_type);
+    let duration_receiver = actual_types.first().is_some_and(is_duration_like_type);
+    let duration_capable = matches!(
+        name,
+        "getHours" | "getMinutes" | "getSeconds" | "getMilliseconds"
+    );
+
+    if !(timestamp_receiver || (duration_capable && duration_receiver)) {
+        return false;
+    }
+
+    match actual_types.len() {
+        // No argument: receiver only.
+        1 => true,
+        // One argument: timezone string. Duration-only accessors do not accept
+        // a timezone argument.
+        2 => {
+            if !timestamp_receiver {
+                return false;
+            }
+            let tz = &actual_types[1];
+            accepts_gradual_static_type(tz) || matches!(tz, Type::String)
+        }
+        _ => false,
+    }
+}
+
+fn is_timestamp_like_type(value: &Type) -> bool {
+    is_well_known_type(value, "timestamp")
+        || matches!(value, Type::Message(name) if name == "google.protobuf.Timestamp")
+}
+
+fn is_duration_like_type(value: &Type) -> bool {
+    is_well_known_type(value, "duration")
+        || matches!(value, Type::Message(name) if name == "google.protobuf.Duration")
 }
 
 fn standard_string_predicate_accepts_call(actual_types: &[Type]) -> bool {

@@ -2023,6 +2023,26 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "-'x'",
             "found no matching overload for '-_' applied to '(string)'",
         ),
+        (
+            "1.getDate()",
+            "found no matching overload for 'getDate' applied to '(int)'",
+        ),
+        (
+            "'abc'.getFullYear()",
+            "found no matching overload for 'getFullYear' applied to '(string)'",
+        ),
+        (
+            "duration('1s').getDate()",
+            "found no matching overload for 'getDate' applied to '(duration)'",
+        ),
+        (
+            "timestamp('2024-01-01T00:00:00Z').getHours(1)",
+            "found no matching overload for 'getHours' applied to '(timestamp, int)'",
+        ),
+        (
+            "duration('1s').getHours('America/Los_Angeles')",
+            "found no matching overload for 'getHours' applied to '(duration, string)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

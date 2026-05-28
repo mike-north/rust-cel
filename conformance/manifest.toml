@@ -17752,6 +17752,34 @@ features = ["suite_format", "checker", "string"]
 reason = "Exercises checker-owned standard unary negation overload validation by rejecting a static string argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_static_int_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a static int receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_static_string_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a static string receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_timezone_arg_on_duration_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a timezone argument when called on a duration receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_int_timezone_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a non-string timezone argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
