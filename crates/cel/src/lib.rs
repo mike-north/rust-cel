@@ -282,6 +282,44 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
             overload(vec![Type::Double], Type::Double, "negate_double"),
         ]),
     );
+
+    // Comparison operators. Each operator shares the same concrete numeric,
+    // boolean, string, and bytes type-pair overloads, whose ids are uniformly
+    // `{prefix}_{suffix}`. The timestamp/duration pairs stay in the service
+    // table pending well-known-type modeling, so they are intentionally absent
+    // here and resolved by the table fallback.
+    let relation_pairs: [(Type, Type, &str); 12] = [
+        (Type::Bool, Type::Bool, "bool"),
+        (Type::Int, Type::Int, "int64"),
+        (Type::Int, Type::Uint, "int64_uint64"),
+        (Type::Int, Type::Double, "int64_double"),
+        (Type::Uint, Type::Uint, "uint64"),
+        (Type::Uint, Type::Int, "uint64_int64"),
+        (Type::Uint, Type::Double, "uint64_double"),
+        (Type::Double, Type::Double, "double"),
+        (Type::Double, Type::Int, "double_int64"),
+        (Type::Double, Type::Uint, "double_uint64"),
+        (Type::String, Type::String, "string"),
+        (Type::Bytes, Type::Bytes, "bytes"),
+    ];
+    for (function, prefix) in [
+        ("_<_", "less"),
+        ("_<=_", "less_equals"),
+        ("_>_", "greater"),
+        ("_>=_", "greater_equals"),
+    ] {
+        let overloads = relation_pairs
+            .iter()
+            .map(|(left, right, suffix)| {
+                overload(
+                    vec![left.clone(), right.clone()],
+                    Type::Bool,
+                    &format!("{prefix}_{suffix}"),
+                )
+            })
+            .collect();
+        registry.insert(function.to_owned(), FunctionDecl::new(overloads));
+    }
     registry
 }
 

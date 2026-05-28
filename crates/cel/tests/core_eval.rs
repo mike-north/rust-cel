@@ -5972,6 +5972,56 @@ fn standard_builtin_overloads_expose_scalar_arithmetic_family() {
     );
 }
 
+#[test]
+fn standard_builtin_overloads_expose_comparison_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // Each operator carries the same concrete type-pair matrix; ids are
+    // uniformly `{prefix}_{suffix}`. Timestamp/duration pairs are intentionally
+    // absent (resolved by the conformance service table fallback).
+    for (function, prefix) in [
+        ("_<_", "less"),
+        ("_<=_", "less_equals"),
+        ("_>_", "greater"),
+        ("_>=_", "greater_equals"),
+    ] {
+        let decl = registry
+            .get(function)
+            .unwrap_or_else(|| panic!("{function} is registered"));
+        for (left, right, suffix) in [
+            (Type::Bool, Type::Bool, "bool"),
+            (Type::Int, Type::Int, "int64"),
+            (Type::Int, Type::Uint, "int64_uint64"),
+            (Type::Int, Type::Double, "int64_double"),
+            (Type::Uint, Type::Uint, "uint64"),
+            (Type::Uint, Type::Int, "uint64_int64"),
+            (Type::Uint, Type::Double, "uint64_double"),
+            (Type::Double, Type::Double, "double"),
+            (Type::Double, Type::Int, "double_int64"),
+            (Type::Double, Type::Uint, "double_uint64"),
+            (Type::String, Type::String, "string"),
+            (Type::Bytes, Type::Bytes, "bytes"),
+        ] {
+            assert_eq!(
+                decl.matching_overload_ids_for_call(&[left, right], false),
+                vec![format!("{prefix}_{suffix}")],
+                "{function}",
+            );
+        }
+        assert!(
+            decl.matching_overload_ids_for_call(
+                &[
+                    Type::WellKnown("timestamp".to_owned()),
+                    Type::WellKnown("timestamp".to_owned()),
+                ],
+                false,
+            )
+            .is_empty(),
+            "{function} timestamp pairs stay in the table fallback",
+        );
+    }
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()
