@@ -2284,41 +2284,71 @@ fn select_expr_id_by_path(expr: &pb::syntax::Expr, path: &str) -> Option<i64> {
 }
 
 fn ident_expr_id_by_name(expr: &pb::syntax::Expr, name: &str) -> Option<i64> {
+    ident_expr_ids_by_name(expr, name).into_iter().next()
+}
+
+fn ident_expr_ids_by_name(expr: &pb::syntax::Expr, name: &str) -> Vec<i64> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
     use pb::syntax::expr::Expr_kind;
 
-    match expr.expr_kind.as_ref()? {
-        Expr_kind::IdentExpr(ident) => (ident.name == name).then_some(expr.id),
+    let Some(kind) = expr.expr_kind.as_ref() else {
+        return Vec::new();
+    };
+    match kind {
+        Expr_kind::IdentExpr(ident) => {
+            if ident.name == name {
+                vec![expr.id]
+            } else {
+                Vec::new()
+            }
+        }
         Expr_kind::SelectExpr(select) => select
             .operand
             .as_ref()
-            .and_then(|operand| ident_expr_id_by_name(operand, name)),
-        Expr_kind::CallExpr(call) => call
-            .target
-            .as_ref()
-            .and_then(|target| ident_expr_id_by_name(target, name))
-            .or_else(|| {
+            .map_or_else(Vec::new, |operand| ident_expr_ids_by_name(operand, name)),
+        Expr_kind::CallExpr(call) => {
+            let mut ids = call
+                .target
+                .as_ref()
+                .map_or_else(Vec::new, |target| ident_expr_ids_by_name(target, name));
+            ids.extend(
                 call.args
                     .iter()
-                    .find_map(|arg| ident_expr_id_by_name(arg, name))
-            }),
+                    .flat_map(|arg| ident_expr_ids_by_name(arg, name)),
+            );
+            ids
+        }
         Expr_kind::ListExpr(list) => list
             .elements
             .iter()
-            .find_map(|element| ident_expr_id_by_name(element, name)),
-        Expr_kind::StructExpr(value) => value.entries.iter().find_map(|entry| {
-            let key_match = match entry.key_kind.as_ref() {
-                Some(Key_kind::MapKey(key)) => ident_expr_id_by_name(key, name),
-                Some(Key_kind::FieldKey(_)) | None | Some(_) => None,
-            };
-            key_match.or_else(|| {
-                entry
-                    .value
-                    .as_ref()
-                    .and_then(|value| ident_expr_id_by_name(value, name))
+            .flat_map(|element| ident_expr_ids_by_name(element, name))
+            .collect(),
+        Expr_kind::StructExpr(value) => value
+            .entries
+            .iter()
+            .flat_map(|entry| {
+                let mut ids = match entry.key_kind.as_ref() {
+                    Some(Key_kind::MapKey(key)) => ident_expr_ids_by_name(key, name),
+                    Some(Key_kind::FieldKey(_)) | None | Some(_) => Vec::new(),
+                };
+                if let Some(value) = entry.value.as_ref() {
+                    ids.extend(ident_expr_ids_by_name(value, name));
+                }
+                ids
             })
-        }),
-        Expr_kind::ConstExpr(_) | Expr_kind::ComprehensionExpr(_) | _ => None,
+            .collect(),
+        Expr_kind::ComprehensionExpr(comprehension) => [
+            comprehension.iter_range.as_ref(),
+            comprehension.accu_init.as_ref(),
+            comprehension.loop_condition.as_ref(),
+            comprehension.loop_step.as_ref(),
+            comprehension.result.as_ref(),
+        ]
+        .into_iter()
+        .flatten()
+        .flat_map(|expr| ident_expr_ids_by_name(expr, name))
+        .collect(),
+        Expr_kind::ConstExpr(_) | _ => Vec::new(),
     }
 }
 
@@ -3900,6 +3930,68 @@ fn conformance_service_checked_expr_types_comprehension_locals() {
 }
 
 #[test]
+fn conformance_service_checked_expr_types_collection_macro_comprehension_locals() {
+    use pb::syntax::expr::Expr_kind;
+
+    for (source, root_type, expected_locals) in [
+        ("[1, 2].filter(x, x > 1)", "list<int>", vec![("x", "int")]),
+        (
+            "[1, 2].map(x, string(x))",
+            "list<string>",
+            vec![("x", "int")],
+        ),
+        (
+            "[1, 2].map(x, x > 0, string(x))",
+            "list<string>",
+            vec![("x", "int")],
+        ),
+        (
+            "[10, 20].transformList(i, v, i + v)",
+            "list<int>",
+            vec![("i", "int"), ("v", "int")],
+        ),
+        (
+            "{'a': 1}.transformMap(k, v, k + k, v + 1)",
+            "map<string,int>",
+            vec![("k", "string"), ("v", "int")],
+        ),
+    ] {
+        let checked_expr = checked_expr_with_type_env(source, Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked root expr");
+        assert_eq!(
+            checked_expr_type_key_for_id(&checked_expr, root.id),
+            root_type,
+            "{source}"
+        );
+        let Expr_kind::ComprehensionExpr(_) = root.expr_kind.as_ref().expect("root kind") else {
+            panic!(
+                "expected parser-expanded comprehension for {source}, got {:?}",
+                root.expr_kind
+            );
+        };
+
+        for (name, expected_type) in expected_locals {
+            let ids = ident_expr_ids_by_name(root, name);
+            assert!(
+                !ids.is_empty(),
+                "{source} should contain local identifier {name}"
+            );
+            for id in ids {
+                assert_eq!(
+                    checked_expr_type_key_for_id(&checked_expr, id),
+                    expected_type,
+                    "{source} local {name} at expr {id}"
+                );
+                assert!(
+                    !checked_expr.reference_map.contains_key(&id),
+                    "{source} local {name} should not resolve as a global reference"
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_builtin_add_overload_ids() {
     let cases = [
         ("1u + 2u", "add_uint64"),
@@ -4157,6 +4249,24 @@ fn conformance_service_checked_expr_includes_builtin_conversion_overload_ids() {
             vec![ident_decl("int", &cel::Type::String)]
         )),
         "string"
+    );
+
+    let declared_string = cel::FunctionDecl::new(vec![cel::FunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::Int,
+    )
+    .with_overload_id("declared_string_to_int")]);
+    let checked_expr =
+        checked_expr_with_type_env("string(1)", vec![function_decl("string", &declared_string)]);
+    assert_eq!(checked_expr_type_key(&checked_expr), "int");
+    let root_id = checked_expr.expr.as_ref().expect("checked root expr").id;
+    assert_eq!(
+        checked_expr
+            .reference_map
+            .get(&root_id)
+            .expect("declared function reference")
+            .overload_id,
+        vec!["declared_string_to_int".to_owned()]
     );
 }
 

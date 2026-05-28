@@ -1072,6 +1072,14 @@ fn infer_type(
                 message_fields,
             )))
         }
+        Expr::Call { name, args }
+            if args.len() == 1 && standard_conversion_result_type(name).is_some() =>
+        {
+            infer_declared_call_type(name, args, container, variables, functions, message_fields)
+                .unwrap_or_else(|| {
+                    standard_conversion_result_type(name).expect("guard checked conversion name")
+                })
+        }
         Expr::Call { name, args } if name == "has" && args.len() == 1 => {
             // CEL lowers `has(select)` to a presence test in canonical ASTs.
             // Its result type is bool regardless of the selected field type.
@@ -1198,6 +1206,25 @@ fn type_denotation_target(name: &str) -> Option<Type> {
         _ => return None,
     };
     Some(target)
+}
+
+fn standard_conversion_result_type(name: &str) -> Option<Type> {
+    // Standard conversion functions have monomorphic result types even though
+    // their accepted argument overloads differ by input type. Recording those
+    // results keeps checked type maps precise inside macro-generated
+    // comprehensions before the full overload checker is available.
+    let ty = match name {
+        "bool" => Type::Bool,
+        "bytes" => Type::Bytes,
+        "double" => Type::Double,
+        "duration" => Type::WellKnown("duration".to_owned()),
+        "int" => Type::Int,
+        "string" => Type::String,
+        "timestamp" => Type::WellKnown("timestamp".to_owned()),
+        "uint" => Type::Uint,
+        _ => return None,
+    };
+    Some(ty)
 }
 
 fn infer_conformance_enum_constant_type(expr: &Expr, container: &str) -> Option<Type> {

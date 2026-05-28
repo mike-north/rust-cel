@@ -201,9 +201,9 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     },
     CheckedMetadataSupportRow {
         category: "type_map_comprehension_locals",
-        status: SupportStatus::Partial,
-        current_support: "Comprehension iteration and accumulator local types are inferred for parser-expanded receiver macros and inbound canonical comprehension loops.",
-        remaining: "Full macro/checker integration for all comprehension-producing libraries remains.",
+        status: SupportStatus::Supported,
+        current_support: "Comprehension iteration and accumulator local types are inferred for parser-expanded exists, all, existsOne, filter, map, transformList, transformMap, and inbound canonical comprehension loops; comprehension locals do not receive global reference_map entries.",
+        remaining: "No remaining gap for this category.",
     },
     CheckedMetadataSupportRow {
         category: "reference_map_declared_identifiers",
@@ -369,6 +369,18 @@ mod tests {
                 .remaining
                 .contains("checker-owned overload resolution"),
             "declared overload row should keep checker-owned overload gap visible"
+        );
+
+        let comprehension_locals = rows
+            .iter()
+            .find(|row| row.category == "type_map_comprehension_locals")
+            .expect("comprehension locals row");
+        assert_eq!(comprehension_locals.status, SupportStatus::Supported);
+        assert!(
+            comprehension_locals
+                .current_support
+                .contains("transformMap"),
+            "comprehension locals row should include collection macro coverage"
         );
 
         let extension_overloads = rows
