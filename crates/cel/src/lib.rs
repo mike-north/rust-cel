@@ -2615,7 +2615,7 @@ fn validate_declared_function_calls(
                 .iter()
                 .map(|arg| infer_type(arg, container, variables, functions, message_fields))
                 .collect::<Vec<_>>();
-            validate_declared_function_overload(name, &actual_types, functions, false)
+            validate_function_overload(name, &actual_types, functions, false)
         }
         Expr::ReceiverCall { target, name, args } => {
             validate_declared_function_calls(
@@ -2644,7 +2644,7 @@ fn validate_declared_function_calls(
                 args.iter()
                     .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
             );
-            validate_declared_function_overload(name, &actual_types, functions, true)
+            validate_function_overload(name, &actual_types, functions, true)
         }
         Expr::Comprehension {
             iter_range,
@@ -2682,22 +2682,47 @@ fn validate_declared_function_exprs<'a>(
     Ok(())
 }
 
-fn validate_declared_function_overload(
+fn validate_function_overload(
     name: &str,
     actual_types: &[Type],
     functions: &BTreeMap<String, FunctionDecl>,
     receiver: bool,
 ) -> Result<()> {
-    let Some(decl) = functions.get(name) else {
-        return Ok(());
-    };
-    if declared_function_has_matching_overload(decl, actual_types, receiver) {
-        return Ok(());
+    if let Some(decl) = functions.get(name) {
+        if declared_function_has_matching_overload(decl, actual_types, receiver) {
+            return Ok(());
+        }
+        return Err(no_matching_overload_error(name, actual_types));
     }
-    Err(ErrorSet::check(format!(
+    validate_standard_function_overload(name, actual_types)
+}
+
+fn validate_standard_function_overload(name: &str, actual_types: &[Type]) -> Result<()> {
+    // This is the first checker-owned standard overload family. Keep it small
+    // until the full standard-library overload registry is represented as data.
+    if name == "size" && !standard_size_accepts_call(actual_types) {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
+    Ok(())
+}
+
+fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
+    matches!(
+        actual_types,
+        [Type::Dyn
+            | Type::TypeParam(_)
+            | Type::String
+            | Type::Bytes
+            | Type::List(_)
+            | Type::Map(_, _)]
+    )
+}
+
+fn no_matching_overload_error(name: &str, actual_types: &[Type]) -> ErrorSet {
+    ErrorSet::check(format!(
         "found no matching overload for '{name}' applied to '({})'",
         format_declared_call_arg_types(actual_types)
-    )))
+    ))
 }
 
 fn declared_function_has_matching_overload(

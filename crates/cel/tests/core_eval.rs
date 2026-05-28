@@ -1889,6 +1889,20 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
     );
     assert_eq!(checked_type(&env, "size([1, 2])"), Type::Int);
     assert_eq!(checked_type(&env, "'suite'.size()"), Type::Int);
+    for source in ["size(1)", "1.size()"] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0]
+                .message()
+                .contains("found no matching overload for 'size' applied to '(int)'"),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    // Dynamic arguments keep CEL's gradual-typing behavior: the checker cannot
+    // pick a static size overload, so evaluation remains responsible for the
+    // final no-overload diagnostic.
+    assert_eq!(checked_type(&env, "size(dyn(1))"), Type::Int);
     assert_eq!(checked_type(&env, "strings.quote('suite')"), Type::String);
     assert_eq!(checked_type(&env, "'%s'.format(['suite'])"), Type::String);
 }

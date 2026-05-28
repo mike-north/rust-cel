@@ -2046,6 +2046,18 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "standard_size_rejects_static_int"
+    description: "CEL standard size overloads should reject static int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "size(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'size' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

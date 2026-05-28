@@ -17332,6 +17332,13 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard size function."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_size_rejects_static_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises checker-owned standard size overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
