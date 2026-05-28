@@ -2933,6 +2933,54 @@ sections {
     }
   }
   tests {
+    name: "standard_membership_rejects_static_needle_list_element_mismatch"
+    description: "CEL standard membership operator should reject statically incompatible needle/list-element type pairs at check time while preserving dynamic runtime behavior for dyn operands."
+    expr: "'x' in [1, 2, 3]"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '@in' applied to '(string, list<int>)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_membership_rejects_static_needle_map_key_mismatch"
+    description: "CEL standard membership operator on maps requires the needle to match the map key type; the checker should reject statically incompatible needles at check time."
+    expr: "1 in {'a': 1}"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '@in' applied to '(int, map<string,int>)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_membership_rejects_static_int_in_string_haystack"
+    description: "The Rust-CEL substring shortcut accepts string-in-string membership only; the checker should reject statically incompatible non-string needles against string haystacks."
+    expr: "1 in 'abc'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '@in' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_membership_rejects_static_non_collection_haystack"
+    description: "CEL standard membership operator requires a list, map, or string haystack; the checker should reject statically incompatible scalar haystacks at check time."
+    expr: "true in true"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '@in' applied to '(bool, bool)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

@@ -2660,6 +2660,7 @@ fn validate_declared_function_calls(
                 })
                 .or_else(|| logical_binary_operator_function_name(*op))
                 .or_else(|| equality_function_name(*op))
+                .or_else(|| membership_function_name(*op))
             {
                 let actual_types = [
                     infer_type(left, container, variables, functions, message_fields),
@@ -2882,6 +2883,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_membership_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2975,6 +2981,41 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_membership_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    if name != "@in" {
+        return None;
+    }
+    let [needle, haystack] = actual_types else {
+        return Some(false);
+    };
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+    let needle = wrapper_inner_type(needle).unwrap_or(needle);
+    let accepts = match haystack {
+        Type::List(element) => {
+            let element = wrapper_inner_type(element).unwrap_or(element);
+            // Element-level equality follows the same default policy as the
+            // standalone equality operator, so cross-numeric needles are
+            // still admitted in the default environment.
+            needle == element
+                || matches!(element, Type::Dyn | Type::TypeParam(_))
+                || (numeric_domain(needle).is_some() && numeric_domain(element).is_some())
+        }
+        Type::Map(key, _) => {
+            let key = wrapper_inner_type(key).unwrap_or(key);
+            needle == key
+                || matches!(key, Type::Dyn | Type::TypeParam(_))
+                || (numeric_domain(needle).is_some() && numeric_domain(key).is_some())
+        }
+        // `'sub' in 'haystack'` is a Rust-CEL substring shortcut preserved by
+        // the runtime; defer to evaluation when both sides are strings.
+        Type::String => matches!(needle, Type::String),
+        _ => false,
+    };
+    Some(accepts)
 }
 
 fn standard_equality_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
@@ -3471,6 +3512,13 @@ fn equality_function_name(op: BinaryOp) -> Option<&'static str> {
     match op {
         BinaryOp::Eq => Some("_==_"),
         BinaryOp::Ne => Some("_!=_"),
+        _ => None,
+    }
+}
+
+fn membership_function_name(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::In => Some("@in"),
         _ => None,
     }
 }
