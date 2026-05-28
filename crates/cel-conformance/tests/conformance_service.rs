@@ -4441,6 +4441,44 @@ fn conformance_service_rejects_static_relation_operator_without_matching_overloa
 }
 
 #[test]
+fn conformance_service_rejects_static_unary_negation_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    for (source, expected) in [
+        (
+            "-(42u)",
+            "found no matching overload for '-_' applied to '(uint)'",
+        ),
+        (
+            "-false",
+            "found no matching overload for '-_' applied to '(bool)'",
+        ),
+        (
+            "-'x'",
+            "found no matching overload for '-_' applied to '(string)'",
+        ),
+    ] {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+        assert!(parse_response.issues.as_ref().is_none(), "{source}");
+
+        let mut check_request = pb::conformance_service::CheckRequest::new();
+        check_request.parsed_expr = parse_response.parsed_expr.clone();
+        let check_response = service.check(check_request);
+
+        assert!(check_response.checked_expr.as_ref().is_none(), "{source}");
+        let issues = check_response.issues.as_ref().expect("check issues");
+        assert_eq!(issues.errors.len(), 1, "{source}");
+        assert!(
+            issues.errors[0].message.contains(expected),
+            "unexpected issue message for {source}: {}",
+            issues.errors[0].message
+        );
+    }
+}
+
+#[test]
 fn conformance_service_rejects_static_modulo_operator_without_matching_overload() {
     let service = NativeConformanceService::new();
 
@@ -6284,5 +6322,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2744);
+    assert_eq!(passed, 2747);
 }

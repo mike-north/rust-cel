@@ -2621,7 +2621,9 @@ fn validate_declared_function_calls(
                 functions,
                 message_fields,
             )?;
-            if let Some(function) = logical_unary_operator_function_name(*op) {
+            if let Some(function) = logical_unary_operator_function_name(*op)
+                .or_else(|| arithmetic_unary_operator_function_name(*op))
+            {
                 let actual_types = [infer_type(
                     expr,
                     container,
@@ -2863,6 +2865,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_unary_negation_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2956,6 +2963,23 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_unary_negation_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    if name != "-_" {
+        return None;
+    }
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+    let accepts = match actual_types {
+        [value] => {
+            let value = wrapper_inner_type(value).unwrap_or(value);
+            matches!(value, Type::Int | Type::Double)
+        }
+        _ => false,
+    };
+    Some(accepts)
 }
 
 fn standard_logical_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
@@ -3320,9 +3344,14 @@ fn logical_binary_operator_function_name(op: BinaryOp) -> Option<&'static str> {
 fn logical_unary_operator_function_name(op: ast::UnaryOp) -> Option<&'static str> {
     match op {
         ast::UnaryOp::Not => Some("!_"),
-        // Unary minus has upstream disable_check cases that intentionally
-        // exercise eval-time no-overload behavior for unsupported domains.
         ast::UnaryOp::Neg => None,
+    }
+}
+
+fn arithmetic_unary_operator_function_name(op: ast::UnaryOp) -> Option<&'static str> {
+    match op {
+        ast::UnaryOp::Neg => Some("-_"),
+        ast::UnaryOp::Not => None,
     }
 }
 

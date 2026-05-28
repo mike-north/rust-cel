@@ -2011,6 +2011,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "1 % 'x'",
             "found no matching overload for '_%_' applied to '(int, string)'",
         ),
+        (
+            "-(42u)",
+            "found no matching overload for '-_' applied to '(uint)'",
+        ),
+        (
+            "-false",
+            "found no matching overload for '-_' applied to '(bool)'",
+        ),
+        (
+            "-'x'",
+            "found no matching overload for '-_' applied to '(string)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

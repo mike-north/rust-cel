@@ -2813,6 +2813,42 @@ sections {
     }
   }
   tests {
+    name: "standard_negation_rejects_static_uint_argument"
+    description: "CEL standard unary negation is defined only for int and double and should reject statically incompatible uint arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "-(42u)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '-_' applied to '(uint)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_negation_rejects_static_bool_argument"
+    description: "CEL standard unary negation should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "-false"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '-_' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_negation_rejects_static_string_argument"
+    description: "CEL standard unary negation should reject statically incompatible string arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "-'x'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '-_' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"
