@@ -17339,6 +17339,13 @@ features = ["suite_format", "checker", "protobuf", "dynamic"]
 reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded FieldMask and Empty fields in suite textproto Any context_message values."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_json_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded Struct, ListValue, and Value fields in suite textproto Any context_message values."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_decodes_field_mask_and_empty_fields"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

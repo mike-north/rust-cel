@@ -12,7 +12,8 @@ use protobuf::descriptor::{
 };
 use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
-    value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
+    value as pb_struct_value, ListValue as PbListValue, NullValue, Struct as PbStruct,
+    Value as PbJsonValue,
 };
 use protobuf::Message;
 use thiserror::Error;
@@ -4191,6 +4192,13 @@ fn encode_descriptor_backed_well_known_message(name: &str, value: &Value) -> Opt
         {
             Some(Vec::new())
         }
+        ("struct", Value::Map(entries)) => encode_descriptor_json_struct(entries)?
+            .write_to_bytes()
+            .ok(),
+        ("list_value", Value::List(values)) => {
+            encode_descriptor_json_list(values)?.write_to_bytes().ok()
+        }
+        ("value", value) => encode_descriptor_json_value(value)?.write_to_bytes().ok(),
         _ => None,
     }
 }
@@ -4206,6 +4214,49 @@ fn encode_descriptor_field_mask_message(value: &str) -> Vec<u8> {
         write_length_delimited_descriptor_field(1, path.as_bytes(), &mut bytes);
     }
     bytes
+}
+
+fn encode_descriptor_json_value(value: &Value) -> Option<PbJsonValue> {
+    let mut json = PbJsonValue::new();
+    match value {
+        Value::Null => json.set_null_value(NullValue::NULL_VALUE),
+        Value::Bool(value) => json.set_bool_value(*value),
+        Value::Int(value) => json.set_number_value(*value as f64),
+        Value::Uint(value) => json.set_number_value(*value as f64),
+        Value::Double(value) => json.set_number_value(*value),
+        Value::String(value) => json.set_string_value(value.clone()),
+        Value::List(values) => json.set_list_value(encode_descriptor_json_list(values)?),
+        Value::Map(entries) => json.set_struct_value(encode_descriptor_json_struct(entries)?),
+        _ => return None,
+    }
+    Some(json)
+}
+
+fn encode_descriptor_json_struct(entries: &[(Value, Value)]) -> Option<PbStruct> {
+    // Struct map ordering is not semantically significant, but the resulting
+    // protobuf bytes must be deterministic for Any payload byte assertions.
+    let mut json = PbStruct::new();
+    let mut fields = Vec::new();
+    for (key, value) in entries {
+        let Value::String(key) = key else {
+            return None;
+        };
+        fields.push((key, encode_descriptor_json_value(value)?));
+    }
+    fields.sort_by_key(|(key, _)| *key);
+    for (key, value) in fields {
+        json.fields.insert(key.clone(), value);
+    }
+    Some(json)
+}
+
+fn encode_descriptor_json_list(values: &[Value]) -> Option<PbListValue> {
+    let mut json = PbListValue::new();
+    json.values = values
+        .iter()
+        .map(encode_descriptor_json_value)
+        .collect::<Option<Vec<_>>>()?;
+    Some(json)
 }
 
 fn write_length_delimited_descriptor_field(number: u64, value: &[u8], bytes: &mut Vec<u8>) {
