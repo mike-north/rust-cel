@@ -2141,21 +2141,34 @@ fn merge_function_decl(
             ));
             continue;
         };
+        if overload.overload_id.is_empty() {
+            // checked.proto requires overload IDs because CheckedExpr references
+            // report resolved function overloads by ID. Suite declarations that
+            // omit them are ambiguous metadata, so reject them rather than
+            // inventing conformance-only identities.
+            type_env
+                .unsupported
+                .push(format!("{name}: overload {index} missing overload_id"));
+            continue;
+        }
         let mut native_overload = FunctionOverload::new(params, result_type);
         if overload.is_instance_function {
             native_overload = native_overload.with_instance_function();
         }
-        if !overload.overload_id.is_empty() {
-            native_overload = native_overload.with_overload_id(overload.overload_id.clone());
-        }
-        overloads.push(native_overload);
+        overloads.push(native_overload.with_overload_id(overload.overload_id.clone()));
     }
 
     let unsupported_prefix = format!("{name}:");
     if overloads.is_empty() {
-        type_env.unsupported.push(format!(
-            "{name}: function declaration has no supported overloads"
-        ));
+        if !type_env
+            .unsupported
+            .iter()
+            .any(|reason| reason.starts_with(&unsupported_prefix))
+        {
+            type_env.unsupported.push(format!(
+                "{name}: function declaration has no supported overloads"
+            ));
+        }
     } else if !type_env
         .unsupported
         .iter()

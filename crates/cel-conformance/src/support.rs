@@ -92,7 +92,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "declarations",
         status: SupportStatus::Partial,
-        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata.",
+        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; suite function declarations that omit checked.proto overload IDs fail closed.",
         remaining: "Unsupported Decl forms, complete overload resolution, and full checker-owned declaration metadata remain.",
     },
     SupportRow {
@@ -638,6 +638,12 @@ mod tests {
         assert!(
             declarations.current_support.contains("instance-function"),
             "declarations row should describe supported receiver-style function declarations"
+        );
+        assert!(
+            declarations
+                .current_support
+                .contains("overload IDs fail closed"),
+            "declarations row should describe fail-closed missing overload ID validation"
         );
         assert!(
             declarations.remaining.contains("Unsupported Decl forms"),
