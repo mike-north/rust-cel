@@ -4309,6 +4309,22 @@ fn conformance_service_checked_expr_types_collection_macro_comprehension_locals(
 }
 
 #[test]
+fn conformance_service_checked_expr_types_dyn_producing_call_nodes() {
+    let checked_expr = checked_expr_with_type_env("type(dyn(1))", Vec::new());
+    let root = checked_expr.expr.as_ref().expect("checked root expr");
+    let dyn_call_id = call_expr_id_by_function(root, "dyn").expect("dyn call id");
+
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, root.id),
+        "type<dyn>"
+    );
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, dyn_call_id),
+        "dyn"
+    );
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_builtin_add_overload_ids() {
     let cases = [
         ("1u + 2u", "add_uint64"),

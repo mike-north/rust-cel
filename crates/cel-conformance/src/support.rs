@@ -196,7 +196,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "type_map_calls",
         status: SupportStatus::Partial,
-        current_support: "Call type_map entries cover native builtin calls, supported declared functions, and promoted extension subsets.",
+        current_support: "Call type_map entries cover native builtin calls, dyn-producing call nodes, supported declared functions, and promoted extension subsets.",
         remaining: "Complete standard-library and extension overload resolution remains checker-owned future work.",
     },
     CheckedMetadataSupportRow {

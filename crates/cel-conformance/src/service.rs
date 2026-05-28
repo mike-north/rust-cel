@@ -494,9 +494,10 @@ fn populate_expr_metadata(
         Some(root_type) => root_type.clone(),
         None => checked_type_for_proto_expr(env, expr)?,
     };
-    if root_type.is_some() || ty != Type::Dyn {
-        checked_expr.type_map.insert(expr.id, type_to_proto(&ty));
-    }
+    // checked.proto models `dyn` as an ordinary inferred type. Preserve it for
+    // non-root calls as well as the root so downstream service clients can rely
+    // on stable type_map entries for every supported expression node.
+    checked_expr.type_map.insert(expr.id, type_to_proto(&ty));
 
     match expr
         .expr_kind
