@@ -26,6 +26,6 @@ pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
 pub use progress::{conformance_progress, format_conformance_progress, ConformanceProgress};
 pub use service::NativeConformanceService;
 pub use support::{
-    checked_metadata_support_rows, env_config_support_rows, CheckedMetadataSupportRow, SupportRow,
-    SupportStatus,
+    checked_metadata_support_rows, env_config_support_rows, full_conformance_milestone_rows,
+    CheckedMetadataSupportRow, FullConformanceMilestoneRow, SupportRow, SupportStatus,
 };

@@ -45,6 +45,13 @@ This is not the final roadmap. It is the room-preparation brief for review.
   full-conformance axes: the loaded-corpus regression gate is closed at
   2594/2594 and the performance-baseline archive gate is closed at 1/1, while
   suite environment schema and checked AST metadata remain open.
+- The generated progress report also tracks nine broad full-conformance
+  milestones. Only the loaded-corpus regression milestone is closed today:
+  `roadmap_milestones_closed` is 1/9, or 11.1%. The open milestone rows cover
+  suite environment schema, checked AST metadata, descriptor-backed protobuf
+  provider work, typed overload dispatch, upstream-driver service compatibility,
+  performance threshold enforcement, runtime resource controls, and
+  partial-eval/residual/tracing support.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
   complete vendored simple corpus is visible even when a file has no manifest

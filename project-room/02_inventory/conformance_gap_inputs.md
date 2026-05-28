@@ -15,6 +15,7 @@ final gap analysis.
 | `conformance_source_status_matrix.tsv` | One row per upstream source file | Source-file-level pass/xfail/unsupported counts, counted once per case. |
 | `env_config_support_matrix.tsv` | One row per `env_config.proto` Environment field | Suite-format environment support denominator, with supported, partial, and metadata-only status. |
 | `checked_metadata_support_matrix.tsv` | One row per checked metadata category | `CheckedExpr` type-map, reference-map, source-info, and overload metadata denominator. |
+| `full_conformance_progress_scorecard.md` and `full_conformance_completion_plan.md` | Full-conformance milestone plan | Separates admitted-case health from the broad architecture milestones required before claiming full CEL conformance. |
 | `unsupported_probe_summary.md` | Probe summary | Evidence about unsupported cases that already match current native executor behavior. |
 | `unsupported_probe.tsv` | One row per unsupported case | Raw probe result for each unsupported manifest case. |
 | `unsupported_probe_would_pass.tsv` | One row per unsupported case that matched expected behavior | Candidate promotion backlog input, subject to tests and review. |
@@ -47,6 +48,8 @@ also belong to `dynamic`, `proto2`, `wrappers`, or `type_deduction`.
   support beyond loaded case counts.
 - Use `checked_metadata_support_matrix.tsv` when measuring checked-AST fidelity
   beyond service corpus pass/fail status.
+- Use `full_conformance_completion_plan.md` and the `roadmap_milestones_closed`
+  metric when reporting broad progress toward full native conformance.
 - Use `unsupported_cases.tsv` when selecting concrete promotion slices.
 - Use `unsupported_probe_would_pass.tsv` to find unsupported cases that may be
   promotable without new evaluator behavior, but do not promote any case without

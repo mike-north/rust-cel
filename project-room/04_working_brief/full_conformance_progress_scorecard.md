@@ -22,6 +22,7 @@ green while the implementation still has major architecture gaps.
 | Checked metadata coverage matrix | 18 categories tracked: 11 supported, 7 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
 | Checked metadata supported categories | 11 / 18 (61.1%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 1 archived baseline run | Accepted local Criterion baseline and review threshold policy are archived in `crates/cel/benches/baselines/` |
+| Broad full-conformance roadmap milestones closed | 1 / 9 (11.1%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -36,6 +37,36 @@ into one percentage because the denominators measure different kinds of work.
 | Suite environment schema | 8 / 13 (61.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
 | Checked AST metadata | 11 / 18 (61.1%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
 | Performance baseline archive gate | 1 / 1 (100.0%) | Closed | Keep an accepted Criterion baseline result set and review threshold policy available for regression comparisons. |
+| Tracked roadmap milestones | 1 / 9 (11.1%) | Open | Close high-level implementation milestones for environment schema, checked metadata, descriptor-backed protobuf, overload dispatch, upstream service compatibility, performance gates, resource controls, and partial-eval/tracing support. |
+
+## Full-Conformance Milestone Denominator
+
+`roadmap_milestones_closed` is intentionally conservative. It counts only
+high-level milestones whose current status is `supported` or
+`metadata_only`; partial milestones remain open even when many fixture-scoped
+cases pass. The current support split is:
+
+| Status | Count |
+|---|---:|
+| `supported` | 1 |
+| `partial` | 6 |
+| `metadata_only` | 0 |
+| `missing` | 2 |
+| Total | 9 |
+
+The open milestone rows emitted by `cargo run -p xtask -- conformance-progress`
+are:
+
+| Milestone | Status | Completion signal | Next measurement |
+|---|---|---|---|
+| Suite environment schema | Partial | Every `Environment` field is supported, fail-closed with complete validation, or documented as non-semantic metadata. | Move partial `env_config` rows to supported or metadata-only through suite-format tests. |
+| Checked AST metadata | Partial | `CheckedExpr` type maps, reference maps, overload IDs, macro metadata, and source info match CEL proto expectations for the supported language surface. | Promote one partial checked-metadata row at a time with service-level assertions. |
+| Descriptor-backed protobuf provider | Partial | General descriptor/type provider supports protobuf messages, enums, field presence, wrappers, `Any`, `Struct`/`ListValue`, extensions, and host objects. | Add descriptor-provider cases that do not depend on `TestAllTypes` fixture shortcuts. |
+| Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
+| Upstream-driver ConformanceService | Missing | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Add a service binary or transport harness and run a small upstream-driver smoke suite. |
+| Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Add a threshold-check command over archived Criterion summaries. |
+| Runtime resource controls | Missing | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add a spec-derived cost or comprehension-limit test before runtime API design. |
+| Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add the first attribute-pattern unknown or trace-state fixture after canonical IDs stabilize. |
 
 ## Progress Axes Toward Full CEL
 
@@ -53,7 +84,8 @@ into one percentage because the denominators measure different kinds of work.
 
 1. Use `cargo run -p xtask -- conformance-progress` as the generated status
    snapshot before and after each slice. Report both the raw case counts and
-   the `full_conformance_axis` section.
+   the `full_conformance_axis`, `support_matrix`, and `full_conformance_gap`
+   sections.
 2. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
    new suite-format and mined-reference cases.
 3. Maintain the `env_config` support matrix so every `Environment` field has a
@@ -64,6 +96,10 @@ into one percentage because the denominators measure different kinds of work.
    conformance-specific `TestAllTypes` shortcuts.
 6. Keep the archived Criterion baseline current, then add automated
    performance regression threshold enforcement.
+7. Treat `roadmap_milestones_closed` as the conservative high-level completion
+   signal. It is not a percentage of language semantics; it is a tracked
+   denominator for the broad architecture milestones required before this can
+   honestly be called fully conformant.
 
 ## Next Slice Order
 

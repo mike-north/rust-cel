@@ -23,6 +23,10 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.checked_metadata.partial, 7);
     assert_eq!(progress.checked_metadata.missing, 0);
     assert_eq!(progress.performance_baselines_archived, 1);
+    assert_eq!(progress.roadmap_milestones.total, 9);
+    assert_eq!(progress.roadmap_milestones.supported, 1);
+    assert_eq!(progress.roadmap_milestones.partial, 6);
+    assert_eq!(progress.roadmap_milestones.missing, 2);
 }
 
 #[test]
@@ -65,5 +69,29 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     assert!(
         report.contains("performance_baseline_archive_gate\t1\t1\t100.0\tclosed"),
         "report should expose that performance evidence has an archived baseline"
+    );
+    assert!(
+        report.contains("roadmap_milestones_closed\t1\t9\t11.1"),
+        "report should quantify the high-level completion milestone denominator"
+    );
+    assert!(
+        report.contains("tracked_roadmap_milestones\t1\t9\t11.1\topen"),
+        "report should keep broad full-conformance work visible as an open axis"
+    );
+    assert!(
+        report.contains("roadmap_milestones\t1\t6\t0\t2\t9"),
+        "report should summarize broad milestone support levels"
+    );
+    assert!(
+        report.contains(
+            "descriptor_backed_protobuf_provider\tpartial\tGeneral descriptor/type provider supports protobuf messages, enums, field presence, wrappers, Any, Struct/ListValue, extensions, and host objects"
+        ),
+        "report should list descriptor-provider completion criteria as an open gap"
+    );
+    assert!(
+        report.contains(
+            "upstream_driver_conformance_service\tmissing\tA cross-process ConformanceService target can be exercised by upstream-style drivers"
+        ),
+        "report should list upstream-driver compatibility as an open gap"
     );
 }

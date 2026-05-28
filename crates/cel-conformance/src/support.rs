@@ -266,6 +266,92 @@ pub fn checked_metadata_support_rows() -> &'static [CheckedMetadataSupportRow] {
     CHECKED_METADATA_SUPPORT_ROWS
 }
 
+/// One high-level milestone toward native full CEL conformance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FullConformanceMilestoneRow {
+    /// Stable axis identifier emitted by `xtask conformance-progress`.
+    pub axis: &'static str,
+    /// Current implementation status for the milestone.
+    pub status: SupportStatus,
+    /// Current behavior that is already covered by tests, audits, or docs.
+    pub current_support: &'static str,
+    /// Evidence that would let this milestone be called complete.
+    pub completion_signal: &'static str,
+    /// Next measurable movement for this milestone.
+    pub next_measurement: &'static str,
+}
+
+const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
+    FullConformanceMilestoneRow {
+        axis: "loaded_corpus_regression",
+        status: SupportStatus::Supported,
+        current_support: "All loaded manifest cases pass, with zero xfail, unsupported, stale, unreasoned, or duplicate canonical cases.",
+        completion_signal: "Every admitted conformance case passes with a clean manifest and duplicate-canonical audit",
+        next_measurement: "Keep the gate closed while importing broader cel-spec and mined reference cases.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "suite_environment_schema",
+        status: SupportStatus::Partial,
+        current_support: "All Environment fields are tracked; 8 of 13 are closed as supported or non-semantic metadata.",
+        completion_signal: "Every Environment field is supported, fail-closed with complete validation, or documented as non-semantic metadata",
+        next_measurement: "Move partial env_config rows to supported or metadata_only through suite-format tests.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "checked_ast_metadata",
+        status: SupportStatus::Partial,
+        current_support: "The checked metadata matrix tracks 18 categories; 11 are supported and 7 remain partial.",
+        completion_signal: "CheckedExpr type_map, reference_map, overload IDs, macro metadata, and source info match CEL proto expectations for the supported language surface",
+        next_measurement: "Promote one partial checked_metadata row at a time with service-level assertions.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "descriptor_backed_protobuf_provider",
+        status: SupportStatus::Partial,
+        current_support: "Descriptor-free conformance objects and suite FileDescriptorSet decoding cover selected message, enum, map, repeated, Any, and field metadata cases.",
+        completion_signal: "General descriptor/type provider supports protobuf messages, enums, field presence, wrappers, Any, Struct/ListValue, extensions, and host objects",
+        next_measurement: "Add descriptor-provider cases that do not depend on TestAllTypes fixture shortcuts.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "typed_overload_dispatch",
+        status: SupportStatus::Partial,
+        current_support: "The checker and service emit many builtin, declared, and extension overload IDs, while runtime dispatch still uses hard-coded call handling.",
+        completion_signal: "Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch",
+        next_measurement: "Replace one hard-coded function family with a typed overload registry slice.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "upstream_driver_conformance_service",
+        status: SupportStatus::Missing,
+        current_support: "The in-process NativeConformanceService covers every loaded corpus case through upstream-shaped protobuf request and response messages.",
+        completion_signal: "A cross-process ConformanceService target can be exercised by upstream-style drivers",
+        next_measurement: "Add a service binary or transport harness and run a small upstream-driver smoke suite.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "performance_regression_gate",
+        status: SupportStatus::Partial,
+        current_support: "Criterion workloads compile, a smoke test covers shared workloads, and one accepted local baseline is archived.",
+        completion_signal: "Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads",
+        next_measurement: "Add a threshold-check command over archived Criterion summaries.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "runtime_resource_controls",
+        status: SupportStatus::Missing,
+        current_support: "No cost tracker, cancellation hook, or comprehension iteration guard is available in the public runtime.",
+        completion_signal: "Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations",
+        next_measurement: "Add a spec-derived cost or comprehension-limit test before runtime API design.",
+    },
+    FullConformanceMilestoneRow {
+        axis: "partial_eval_residual_tracing",
+        status: SupportStatus::Partial,
+        current_support: "UnknownSet propagation and logical unknown/error precedence are covered for bound unknown identifiers.",
+        completion_signal: "Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs",
+        next_measurement: "Add the first attribute-pattern unknown or trace-state fixture after canonical IDs stabilize.",
+    },
+];
+
+/// Returns the tracked roadmap milestones that define broad full-conformance work.
+pub fn full_conformance_milestone_rows() -> &'static [FullConformanceMilestoneRow] {
+    FULL_CONFORMANCE_MILESTONE_ROWS
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -401,6 +487,71 @@ mod tests {
                 .current_support
                 .contains("map-entry insertion"),
             "extension overload row should include the promoted transformMapEntry lowering"
+        );
+    }
+
+    #[test]
+    fn full_conformance_milestone_matrix_tracks_broad_remaining_work() {
+        let rows = full_conformance_milestone_rows();
+        let axes = rows
+            .iter()
+            .map(|row| row.axis.to_owned())
+            .collect::<BTreeSet<_>>();
+
+        assert_eq!(rows.len(), 9, "roadmap milestone denominator changed");
+        for axis in [
+            "loaded_corpus_regression",
+            "suite_environment_schema",
+            "checked_ast_metadata",
+            "descriptor_backed_protobuf_provider",
+            "typed_overload_dispatch",
+            "upstream_driver_conformance_service",
+            "performance_regression_gate",
+            "runtime_resource_controls",
+            "partial_eval_residual_tracing",
+        ] {
+            assert!(axes.contains(axis), "roadmap matrix missing axis {axis}");
+        }
+
+        let supported = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Supported)
+            .count();
+        let partial = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Partial)
+            .count();
+        let missing = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Missing)
+            .count();
+
+        assert_eq!(supported, 1);
+        assert_eq!(partial, 6);
+        assert_eq!(missing, 2);
+
+        let protobuf = rows
+            .iter()
+            .find(|row| row.axis == "descriptor_backed_protobuf_provider")
+            .expect("protobuf provider milestone");
+        assert_eq!(protobuf.status, SupportStatus::Partial);
+        assert!(
+            protobuf
+                .completion_signal
+                .contains("General descriptor/type provider"),
+            "protobuf milestone should name the descriptor-provider completion signal"
+        );
+
+        let service = rows
+            .iter()
+            .find(|row| row.axis == "upstream_driver_conformance_service")
+            .expect("service milestone");
+        assert_eq!(service.status, SupportStatus::Missing);
+        assert!(
+            service
+                .completion_signal
+                .contains("cross-process ConformanceService"),
+            "service milestone should expose upstream-driver compatibility"
         );
     }
 }

@@ -5,7 +5,10 @@ use std::path::Path;
 use crate::audit::{audit_workspace, AuditError};
 use crate::corpus::{load_corpus, SimpleTestFile};
 use crate::manifest::CaseStatus;
-use crate::support::{checked_metadata_support_rows, env_config_support_rows, SupportStatus};
+use crate::support::{
+    checked_metadata_support_rows, env_config_support_rows, full_conformance_milestone_rows,
+    SupportStatus,
+};
 
 /// Manifest status counts used as the loaded-corpus progress denominator.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,6 +66,8 @@ pub struct ConformanceProgress {
     pub service_loaded_corpus_cases: usize,
     /// Archived Criterion baseline result sets accepted as performance evidence.
     pub performance_baselines_archived: usize,
+    /// Broad milestones that define remaining work toward native full conformance.
+    pub roadmap_milestones: SupportProgress,
 }
 
 /// Builds the current progress snapshot from the same audited inputs used by CI.
@@ -94,6 +99,11 @@ pub fn conformance_progress(root: &Path) -> Result<ConformanceProgress, AuditErr
             checked_metadata_support_rows().iter().map(|row| row.status),
         ),
         performance_baselines_archived: count_archived_performance_baselines(root),
+        roadmap_milestones: support_progress(
+            full_conformance_milestone_rows()
+                .iter()
+                .map(|row| row.status),
+        ),
     })
 }
 
@@ -144,6 +154,12 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         progress.performance_baselines_archived
     )
     .expect("write to string");
+    write_metric(
+        &mut output,
+        "roadmap_milestones_closed",
+        progress.roadmap_milestones.closed(),
+        progress.roadmap_milestones.total,
+    );
 
     writeln!(
         &mut output,
@@ -177,6 +193,15 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         usize::from(progress.performance_baselines_archived > 0),
         1,
     );
+    // These milestones make the broad architecture backlog visible without
+    // pretending that unrelated denominators can be averaged into one true
+    // "percent conformant" score.
+    write_axis(
+        &mut output,
+        "tracked_roadmap_milestones",
+        progress.roadmap_milestones.closed(),
+        progress.roadmap_milestones.total,
+    );
 
     writeln!(&mut output, "\nmanifest_status\tcount").expect("write to string");
     writeln!(&mut output, "pass\t{}", progress.loaded_manifest.pass).expect("write to string");
@@ -195,6 +220,11 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
     .expect("write to string");
     write_support_counts(&mut output, "env_config", progress.env_config);
     write_support_counts(&mut output, "checked_metadata", progress.checked_metadata);
+    write_support_counts(
+        &mut output,
+        "roadmap_milestones",
+        progress.roadmap_milestones,
+    );
 
     writeln!(&mut output, "\naudit_signal\tcount").expect("write to string");
     writeln!(
@@ -209,6 +239,25 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         progress.duplicate_canonical_cases
     )
     .expect("write to string");
+
+    writeln!(
+        &mut output,
+        "\nfull_conformance_gap\taxis\tstatus\tcompletion_signal\tnext_measurement"
+    )
+    .expect("write to string");
+    for row in full_conformance_milestone_rows() {
+        if matches!(row.status, SupportStatus::Partial | SupportStatus::Missing) {
+            writeln!(
+                &mut output,
+                "{}\t{}\t{}\t{}",
+                row.axis,
+                row.status.as_str(),
+                row.completion_signal,
+                row.next_measurement
+            )
+            .expect("write to string");
+        }
+    }
 
     output
 }
