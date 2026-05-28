@@ -2198,6 +2198,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
                 .expect("enum type checked before constructor dispatch")
         }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
+        "lists.range" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_lists_range)
+        }
         "base64.decode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_decode)
         }
@@ -2376,6 +2379,7 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "optional.of"
             | "optional.ofNonZeroValue"
             | "optional.unwrap"
+            | "lists.range"
             | "strings.quote"
     ) || is_supported_math_function(name)
 }
@@ -3948,7 +3952,8 @@ fn is_supported_receiver(name: &str) -> bool {
         || is_supported_timestamp_receiver(name)
         || is_supported_duration_receiver(name)
         || is_supported_network_receiver(name)
-        || matches!(name, "first" | "last" | "join" | "size" | "unwrapOpt")
+        || is_supported_list_receiver(name)
+        || name == "size"
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -4012,12 +4017,43 @@ fn is_supported_network_receiver(name: &str) -> bool {
     )
 }
 
+fn is_supported_list_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "first" | "last" | "join" | "unwrapOpt" | "slice" | "flatten" | "reverse"
+    )
+}
+
 fn eval_receiver_call(
     target: Value,
     name: &str,
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    let target = if is_supported_list_receiver(name) {
+        match target {
+            Value::List(target) => {
+                let args = match eval_receiver_args(args, context) {
+                    Ok(ReceiverArgs::Values(args)) => args,
+                    Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+                    Err(error) => return EvalResult::Error(error),
+                };
+                return match eval_list_receiver_method(target, name, &args) {
+                    Ok(value) => EvalResult::Value(value),
+                    Err(error) => EvalResult::Error(error),
+                };
+            }
+            other if !is_supported_string_receiver(name) => {
+                return EvalResult::Error(no_overload(format!(
+                    "{name} receiver must be a list, got {other:?}"
+                )));
+            }
+            other => other,
+        }
+    } else {
+        target
+    };
+
     if is_supported_string_receiver(name) {
         let Value::String(target) = target else {
             return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
@@ -4076,39 +4112,6 @@ fn eval_receiver_call(
             },
             _ => EvalResult::Error(no_overload("size expects no arguments")),
         }
-    } else if matches!(name, "first" | "last") {
-        let Value::List(target) = target else {
-            return EvalResult::Error(no_overload(format!("{name} receiver must be a list")));
-        };
-        match args {
-            [] if name == "first" => EvalResult::Value(eval_list_first(target)),
-            [] => EvalResult::Value(eval_list_last(target)),
-            _ => EvalResult::Error(no_overload(format!("{name} expects no arguments"))),
-        }
-    } else if name == "join" {
-        let Value::List(target) = target else {
-            return EvalResult::Error(no_overload("join receiver must be a list"));
-        };
-        let args = match eval_receiver_args(args, context) {
-            Ok(ReceiverArgs::Values(args)) => args,
-            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
-            Err(error) => return EvalResult::Error(error),
-        };
-        match eval_list_join(target, &args) {
-            Ok(value) => EvalResult::Value(value),
-            Err(error) => EvalResult::Error(error),
-        }
-    } else if name == "unwrapOpt" {
-        let Value::List(target) = target else {
-            return EvalResult::Error(no_overload("unwrapOpt receiver must be a list"));
-        };
-        match args {
-            [] => match unwrap_optional_list(target) {
-                Ok(value) => EvalResult::Value(value),
-                Err(error) => EvalResult::Error(error),
-            },
-            _ => EvalResult::Error(no_overload("unwrapOpt expects no arguments")),
-        }
     } else {
         EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
     }
@@ -4150,19 +4153,8 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         }
     } else if is_supported_network_receiver(name) {
         validate_network_receiver_args(name, args)
-    } else if matches!(name, "first" | "last" | "unwrapOpt") {
-        match args {
-            [] => Ok(()),
-            _ => Err(no_overload(format!("{name} expects no arguments"))),
-        }
-    } else if name == "join" {
-        match args {
-            [] | [Value::String(_)] => Ok(()),
-            [other] => Err(no_overload(format!(
-                "join separator must be a string, got {other:?}"
-            ))),
-            _ => Err(no_overload("join expects zero or one argument")),
-        }
+    } else if is_supported_list_receiver(name) {
+        validate_list_receiver_args(name, args)
     } else if name == "size" {
         match args {
             [] => Ok(()),
@@ -4170,6 +4162,40 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         }
     } else {
         unreachable!("receiver method is known before validation")
+    }
+}
+
+fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    match name {
+        "first" | "last" | "reverse" | "unwrapOpt" => match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        },
+        "join" => match args {
+            [] | [Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "join separator must be a string, got {other:?}"
+            ))),
+            _ => Err(no_overload("join expects zero or one argument")),
+        },
+        "slice" => match args {
+            [Value::Int(_), Value::Int(_)] => Ok(()),
+            [first, _] if !matches!(first, Value::Int(_)) => Err(no_overload(format!(
+                "slice start argument must be an int, got {first:?}"
+            ))),
+            [_, second] => Err(no_overload(format!(
+                "slice end argument must be an int, got {second:?}"
+            ))),
+            _ => Err(no_overload("slice expects exactly two arguments")),
+        },
+        "flatten" => match args {
+            [] | [Value::Int(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "flatten depth argument must be an int, got {other:?}"
+            ))),
+            _ => Err(no_overload("flatten expects zero or one argument")),
+        },
+        _ => unreachable!("list receiver method is known before validation"),
     }
 }
 
@@ -4459,6 +4485,89 @@ fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {
         return Err(ErrorSet::eval(format!("index out of range: {index}")));
     }
     Ok(index as usize)
+}
+
+fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> Result<Value> {
+    validate_list_receiver_args(name, args)?;
+    match name {
+        "first" => Ok(eval_list_first(target)),
+        "last" => Ok(eval_list_last(target)),
+        "join" => eval_list_join(target, args),
+        "unwrapOpt" => unwrap_optional_list(target),
+        "slice" => eval_list_slice(target, expect_int_arg(&args[0]), expect_int_arg(&args[1])),
+        "flatten" => {
+            let depth = args.first().map(expect_int_arg).unwrap_or(1);
+            eval_list_flatten(target, depth)
+        }
+        "reverse" => Ok(Value::List(target.into_iter().rev().collect())),
+        _ => unreachable!("list receiver method is known before evaluation"),
+    }
+}
+
+fn eval_lists_range(value: Value) -> Result<Value> {
+    let Value::Int(end) = value else {
+        return Err(no_overload(format!(
+            "lists.range argument must be an int, got {value:?}"
+        )));
+    };
+    if end <= 0 {
+        return Ok(Value::List(Vec::new()));
+    }
+    let len = usize::try_from(end)
+        .map_err(|_| ErrorSet::eval("range error: lists.range argument is too large"))?;
+    let mut values = Vec::new();
+    values
+        .try_reserve(len)
+        .map_err(|_| ErrorSet::eval("range error: lists.range result is too large"))?;
+    for index in 0..end {
+        values.push(Value::Int(index));
+    }
+    Ok(Value::List(values))
+}
+
+fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Result<Value> {
+    if start < 0 || end < 0 {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), negative indexes not supported"
+        )));
+    }
+    if start > end {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), start index must be less than or equal to end index"
+        )));
+    }
+    let list_len = i64::try_from(target.len())
+        .map_err(|_| ErrorSet::eval("range error: list length does not fit int"))?;
+    if end > list_len {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), list is length {list_len}"
+        )));
+    }
+    let start = usize::try_from(start)
+        .map_err(|_| ErrorSet::eval("range error: slice start does not fit usize"))?;
+    let end = usize::try_from(end)
+        .map_err(|_| ErrorSet::eval("range error: slice end does not fit usize"))?;
+    Ok(Value::List(target[start..end].to_vec()))
+}
+
+fn eval_list_flatten(target: Vec<Value>, depth: i64) -> Result<Value> {
+    if depth < 0 {
+        return Err(ErrorSet::eval("level must be non-negative"));
+    }
+    Ok(Value::List(flatten_list_values(target, depth)?))
+}
+
+fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
+    let mut flattened = Vec::new();
+    for value in target {
+        match value {
+            Value::List(values) if depth > 0 => {
+                flattened.extend(flatten_list_values(values, depth - 1)?);
+            }
+            other => flattened.push(other),
+        }
+    }
+    Ok(flattened)
 }
 
 fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {

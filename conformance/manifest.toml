@@ -16583,6 +16583,55 @@ features = ["suite_format"]
 reason = "Exercises fail-closed env_config.proto strings-library version metadata when reverse is requested under strings@1."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_lists_v0_slice"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v0 metadata for the slice receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_flatten"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v1 metadata for the flatten receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v0_rejects_flatten"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when flatten is requested under lists@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the reverse receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when reverse is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_range"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the namespaced lists.range helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_range"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when lists.range is requested under lists@1."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_encoders_base64_round_trip"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

@@ -1013,6 +1013,7 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
             | "optional.ofNonZeroValue"
             | "optional.unwrap"
             | "ip.isCanonical"
+            | "lists.range"
             | "strings.quote"
     ) || name.starts_with("math.")
 }
@@ -1124,7 +1125,7 @@ pub(crate) fn builtin_call_overload_id(
         }
         (
             "charAt" | "indexOf" | "lastIndexOf" | "lowerAscii" | "upperAscii" | "replace"
-            | "split" | "substring" | "trim" | "reverse" | "format" | "join",
+            | "split" | "substring" | "trim" | "reverse" | "format" | "join" | "slice" | "flatten",
             _,
         ) if receiver => extension_receiver_overload_id(function, actual_types),
         (
@@ -1148,6 +1149,7 @@ pub(crate) fn builtin_call_overload_id(
         // CEL C++'s @mapInsert_map_key_value overload declaration.
         ("cel.@mapInsert", [Type::Map(_, _), _, _]) => Some("@mapInsert_map_key_value"),
         ("cel.block", [Type::List(_), _]) => Some("cel_block_list"),
+        ("lists.range", [Type::Int]) => Some("lists_range"),
         ("strings.quote", [Type::String]) => Some("strings_quote"),
         ("optional.none", []) => Some("optional_none"),
         ("optional.of", [_]) => Some("optional_of"),
@@ -1192,9 +1194,13 @@ fn extension_receiver_overload_id(function: &str, actual_types: &[Type]) -> Opti
         ("substring", [Type::String, Type::Int, Type::Int]) => Some("string_substring_int_int"),
         ("trim", [Type::String]) => Some("string_trim"),
         ("reverse", [Type::String]) => Some("string_reverse"),
+        ("reverse", [Type::List(_)]) => Some("list_reverse"),
         ("format", [Type::String, Type::List(_)]) => Some("string_format"),
         ("join", [Type::List(_)]) => Some("list_join"),
         ("join", [Type::List(_), Type::String]) => Some("list_join_string"),
+        ("slice", [Type::List(_), Type::Int, Type::Int]) => Some("list_slice"),
+        ("flatten", [Type::List(_)]) => Some("list_flatten"),
+        ("flatten", [Type::List(_), Type::Int]) => Some("list_flatten_int"),
         _ => None,
     }
 }

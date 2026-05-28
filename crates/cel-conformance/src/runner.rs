@@ -504,6 +504,8 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
             .is_some_and(|version| version < 2)
         || minimum_numeric_suite_extension_version(&case.type_env.extensions, "strings")
             .is_some_and(|version| version < 3)
+        || minimum_numeric_suite_extension_version(&case.type_env.extensions, "lists")
+            .is_some_and(|version| version < 2)
 }
 
 // Reference optional-library versions are cumulative. The promoted native
@@ -511,7 +513,8 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
 // need a preflight to keep older extension requests from silently admitting
 // later helper functions. Apply the same rule to the promoted math subset,
 // which cel-go documents as base extrema helpers, v1 scalar/bit helpers, and
-// v2 sqrt, and to strings where v1 adds quote/format and v3 adds reverse.
+// v2 sqrt, to strings where v1 adds quote/format and v3 adds reverse, and to
+// lists where v1 adds flatten and v2 adds range/reverse.
 fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
     if let Some(optional_version) =
         minimum_numeric_suite_extension_version(&type_env.extensions, "optional")
@@ -543,12 +546,19 @@ fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<
         minimum_numeric_suite_extension_version(&type_env.extensions, "strings")
     {
         if strings_version < 3 {
-            validate_suite_extension_function_version(
-                expr,
-                "strings",
-                strings_version,
-                strings_helper_introduced_version,
-            )?;
+            validate_suite_extension_function_version(expr, "strings", strings_version, |expr| {
+                strings_helper_introduced_version(expr, type_env)
+            })?;
+        }
+    }
+
+    if let Some(lists_version) =
+        minimum_numeric_suite_extension_version(&type_env.extensions, "lists")
+    {
+        if lists_version < 2 {
+            validate_suite_extension_function_version(expr, "lists", lists_version, |expr| {
+                lists_helper_introduced_version(expr, type_env)
+            })?;
         }
     }
 
@@ -559,7 +569,7 @@ fn validate_suite_extension_function_version(
     expr: &Expr,
     extension: &str,
     requested_version: u32,
-    introduced_version: fn(&Expr) -> Option<(&'static str, u32)>,
+    introduced_version: impl Fn(&Expr) -> Option<(&'static str, u32)>,
 ) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
         let Some((function, function_version)) = introduced_version(expr) else {
@@ -645,7 +655,10 @@ fn math_v1_helper_static_name(name: &str) -> &'static str {
     }
 }
 
-fn strings_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
+fn strings_helper_introduced_version(
+    expr: &Expr,
+    type_env: &TypeEnv,
+) -> Option<(&'static str, u32)> {
     if let Some(function) = qualified_extension_call_name(expr, "strings") {
         if function == "strings.quote" {
             return Some(("strings.quote", 1));
@@ -653,7 +666,40 @@ fn strings_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)>
     }
     match expr {
         Expr::ReceiverCall { name, .. } if name == "format" => Some(("format", 1)),
-        Expr::ReceiverCall { name, .. } if name == "reverse" => Some(("reverse", 3)),
+        Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
+            match static_expr_type(target, type_env) {
+                Some(Type::List(_)) => None,
+                _ => Some(("reverse", 3)),
+            }
+        }
+        _ => None,
+    }
+}
+
+fn lists_helper_introduced_version(expr: &Expr, type_env: &TypeEnv) -> Option<(&'static str, u32)> {
+    if let Some(function) = qualified_extension_call_name(expr, "lists") {
+        if function == "lists.range" {
+            return Some(("lists.range", 2));
+        }
+    }
+    match expr {
+        Expr::ReceiverCall { name, .. } if name == "flatten" => Some(("flatten", 1)),
+        Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
+            match static_expr_type(target, type_env) {
+                Some(Type::String) => None,
+                Some(Type::List(_)) | None => Some(("reverse", 2)),
+                Some(_) => None,
+            }
+        }
+        _ => None,
+    }
+}
+
+fn static_expr_type(expr: &Expr, type_env: &TypeEnv) -> Option<Type> {
+    match expr {
+        Expr::Literal(Value::String(_)) => Some(Type::String),
+        Expr::List(_) => Some(Type::List(Box::new(Type::Dyn))),
+        Expr::Ident(name) => type_env.variables.get(name).cloned(),
         _ => None,
     }
 }
@@ -1365,7 +1411,7 @@ mod tests {
     use crate::matcher::{
         ConformanceOutcome, ConformanceValue, ExpectedResult, TypedExpectedResult,
     };
-    use cel::{FunctionDecl, FunctionOverload, UnknownSet};
+    use cel::{FunctionDecl, FunctionOverload, Type, UnknownSet, Value};
 
     #[test]
     fn xfail_wrong_output_is_expected_failure_not_unexpected_pass() {
@@ -2242,6 +2288,103 @@ mod tests {
                 "{extension} {expr}"
             );
         }
+    }
+
+    #[test]
+    fn native_runner_applies_lists_extension_versions() {
+        for (extension, expr, expected) in [
+            (
+                "lists@0",
+                "[1, 2, 3, 4, 5].slice(2, 4)",
+                vec![ConformanceValue::Int(3), ConformanceValue::Int(4)],
+            ),
+            (
+                "lists@1",
+                "[[1, 2], [3, 4]].flatten()",
+                vec![
+                    ConformanceValue::Int(1),
+                    ConformanceValue::Int(2),
+                    ConformanceValue::Int(3),
+                    ConformanceValue::Int(4),
+                ],
+            ),
+            (
+                "lists@2",
+                "[1, 2, 3].reverse()",
+                vec![
+                    ConformanceValue::Int(3),
+                    ConformanceValue::Int(2),
+                    ConformanceValue::Int(1),
+                ],
+            ),
+            (
+                "lists@2",
+                "lists.range(4)",
+                vec![
+                    ConformanceValue::Int(0),
+                    ConformanceValue::Int(1),
+                    ConformanceValue::Int(2),
+                    ConformanceValue::Int(3),
+                ],
+            ),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::List(
+                expected,
+            ))));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_rejects_lists_helpers_above_requested_extension_version() {
+        for (extension, expr, helper) in [
+            ("lists@0", "[[1]].flatten()", "flatten"),
+            ("lists@1", "[1, 2, 3].reverse()", "reverse"),
+            ("lists@1", "lists.range(4)", "lists.range"),
+        ] {
+            let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
+                "env.extensions:{extension} does not include {helper:?}"
+            )])));
+            case.expr = Some(expr.to_owned());
+            case.has_type_env = true;
+            case.type_env.extensions = vec![extension.to_owned()];
+
+            let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+            assert_eq!(
+                report.cases["suite/section/case"],
+                CaseRunStatus::Passed,
+                "{extension} {expr}"
+            );
+        }
+    }
+
+    #[test]
+    fn native_runner_does_not_apply_lists_version_gate_to_string_reverse() {
+        let mut case = single_case(Some(ExpectedResult::Typed(TypedExpectedResult {
+            value: ConformanceValue::String("cba".to_owned()),
+            deduced_type: "string".to_owned(),
+        })));
+        case.expr = Some("s.reverse()".to_owned());
+        case.bindings
+            .insert("s".to_owned(), Value::String("abc".to_owned()));
+        case.has_type_env = true;
+        case.type_env.variables.insert("s".to_owned(), Type::String);
+        case.type_env.extensions = vec!["lists@1".to_owned()];
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
     }
 
     #[test]

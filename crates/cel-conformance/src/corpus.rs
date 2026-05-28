@@ -1222,6 +1222,7 @@ fn is_supported_suite_extension(name: &str, version: &str) -> bool {
             | "block"
             | "comprehensions"
             | "encoders"
+            | "lists"
             | "math"
             | "network"
             | "optional"

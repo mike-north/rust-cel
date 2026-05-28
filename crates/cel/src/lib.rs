@@ -1436,6 +1436,7 @@ fn infer_receiver_call_type(
             }
             "base64.encode" if args.len() == 1 => return Type::String,
             "base64.decode" if args.len() == 1 => return Type::Bytes,
+            "lists.range" if args.len() == 1 => return Type::List(Box::new(Type::Int)),
             "proto.hasExt" if args.len() == 2 => {
                 // The protos extension presence helper is a predicate over a
                 // message and extension field reference. Exact extension
@@ -1492,6 +1493,11 @@ fn infer_receiver_call_type(
         (Type::String, "indexOf" | "lastIndexOf") => Type::Int,
         (Type::String, "split") => Type::List(Box::new(Type::String)),
         (Type::String, "format") if args.len() == 1 => Type::String,
+        (Type::List(_), "slice") if args.len() == 2 => target_type.clone(),
+        (Type::List(_), "reverse") if args.is_empty() => target_type.clone(),
+        (Type::List(element), "flatten") if args.len() <= 1 => {
+            infer_flattened_list_type(element.as_ref(), args)
+        }
         (target, "family") if is_network_ip_type(target) => Type::Int,
         (
             target,
@@ -1561,6 +1567,37 @@ fn infer_receiver_call_type(
             message_fields,
         ),
         _ => Type::Dyn,
+    }
+}
+
+fn infer_flattened_list_type(element: &Type, args: &[Expr]) -> Type {
+    let depth = match args {
+        [] => Some(1),
+        [Expr::Literal(Value::Int(depth))] if *depth >= 0 => Some(*depth),
+        [_] => None,
+        _ => return Type::Dyn,
+    };
+    let Some(depth) = depth else {
+        return Type::List(Box::new(Type::Dyn));
+    };
+    if depth == 0 {
+        return Type::List(Box::new(element.clone()));
+    }
+    match element {
+        Type::List(nested) => infer_flattened_list_element_type(nested.as_ref(), depth - 1),
+        Type::Dyn => Type::List(Box::new(Type::Dyn)),
+        other => Type::List(Box::new(other.clone())),
+    }
+}
+
+fn infer_flattened_list_element_type(element: &Type, depth: i64) -> Type {
+    if depth == 0 {
+        return Type::List(Box::new(element.clone()));
+    }
+    match element {
+        Type::List(nested) => infer_flattened_list_element_type(nested.as_ref(), depth - 1),
+        Type::Dyn => Type::List(Box::new(Type::Dyn)),
+        other => Type::List(Box::new(other.clone())),
     }
 }
 

@@ -4514,6 +4514,25 @@ fn conformance_service_checked_expr_includes_extension_string_overload_ids() {
 }
 
 #[test]
+fn conformance_service_checked_expr_includes_extension_lists_overload_ids() {
+    let cases = [
+        ("[1, 2, 3, 4].slice(1, 3)", "list_slice"),
+        ("[[1], [2]].flatten()", "list_flatten"),
+        ("[[1], [2]].flatten(1)", "list_flatten_int"),
+        ("[1, 2].reverse()", "list_reverse"),
+        ("lists.range(2)", "lists_range"),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_extension_math_overload_ids() {
     let cases = [
         ("math.ceil(1.2)", "math_ceil_double"),
@@ -5457,5 +5476,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2576);
+    assert_eq!(passed, 2583);
 }

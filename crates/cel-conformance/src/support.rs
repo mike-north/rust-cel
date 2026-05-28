@@ -78,8 +78,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "extensions",
         status: SupportStatus::Partial,
-        current_support: "Promoted native extension libraries are accepted as metadata for empty, latest, or numeric versions: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries and invalid version strings fail closed; optional-library v1 metadata admits optFlatMap while rejecting covered v2 helpers first, last, unwrapOpt, and optional.unwrap; math-library v0/v1/v2 metadata admits greatest, bit helpers, and sqrt at their reference-introduced versions; strings-library v0/v1/v3 metadata admits charAt, strings.quote, format, and reverse at their reference-introduced versions.",
-        remaining: "Version-specific extension availability for other promoted-library functions remains incomplete.",
+        current_support: "Promoted native extension libraries are accepted as metadata for empty, latest, or numeric versions: bindings, block, comprehensions, encoders, lists, math, network, optional, protos, and strings; unknown extension libraries and invalid version strings fail closed; optional-library v1 metadata admits optFlatMap while rejecting covered v2 helpers first, last, unwrapOpt, and optional.unwrap; math-library v0/v1/v2 metadata admits greatest, bit helpers, and sqrt at their reference-introduced versions; strings-library v0/v1/v3 metadata admits charAt, strings.quote, format, and reverse at their reference-introduced versions; lists-library v0/v1/v2 metadata admits slice, flatten, reverse, and lists.range at their reference-introduced versions.",
+        remaining: "Version-specific extension availability for unimplemented promoted-library helpers such as lists.sort, lists.sortBy, lists.distinct, and other promoted-library functions remains incomplete.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

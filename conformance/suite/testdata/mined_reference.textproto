@@ -256,6 +256,144 @@ sections {
     }
   }
   tests {
+    name: "env_extension_lists_v0_slice"
+    description: "cel-go introduced slice in lists-library v0, so env_config.proto lists@0 should admit the receiver helper."
+    expr: "[1, 2, 3, 4, 5].slice(2, 4)"
+    env {
+      extensions {
+        name: "lists"
+        version: "0"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 3 }
+          values { int64_value: 4 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_flatten"
+    description: "cel-go introduced flatten in lists-library v1, so env_config.proto lists@1 should admit the receiver helper."
+    expr: "[[1, 2], [3, 4]].flatten()"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 1 }
+          values { int64_value: 2 }
+          values { int64_value: 3 }
+          values { int64_value: 4 }
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_lists_v0_rejects_flatten"
+    description: "cel-go introduced flatten in lists-library v1, so env_config.proto lists@0 must reject the helper instead of running the latest lists subset."
+    expr: "[[1]].flatten()"
+    env {
+      extensions {
+        name: "lists"
+        version: "0"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@0 does not include \"flatten\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_lists_v2_reverse"
+    description: "cel-go introduced list reverse in lists-library v2, so env_config.proto lists@2 should admit the receiver helper."
+    expr: "[1, 2, 3].reverse()"
+    env {
+      extensions {
+        name: "lists"
+        version: "2"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 3 }
+          values { int64_value: 2 }
+          values { int64_value: 1 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_rejects_reverse"
+    description: "cel-go introduced list reverse in lists-library v2, so env_config.proto lists@1 must reject the helper instead of running the latest lists subset."
+    expr: "[1, 2, 3].reverse()"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@1 does not include \"reverse\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_lists_v2_range"
+    description: "cel-go introduced lists.range in lists-library v2, so env_config.proto lists@2 should admit the namespaced helper."
+    expr: "lists.range(4)"
+    env {
+      extensions {
+        name: "lists"
+        version: "2"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 0 }
+          values { int64_value: 1 }
+          values { int64_value: 2 }
+          values { int64_value: 3 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_rejects_range"
+    description: "cel-go introduced lists.range in lists-library v2, so env_config.proto lists@1 must reject the helper instead of running the latest lists subset."
+    expr: "lists.range(4)"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@1 does not include \"lists.range\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_encoders_base64_round_trip"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the encoders extension entry should be recognized for supported base64 cases."
     expr: "base64.decode(base64.encode(b'suite'))"
