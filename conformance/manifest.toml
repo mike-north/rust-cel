@@ -17353,6 +17353,13 @@ features = ["suite_format", "checker", "protobuf", "dynamic"]
 reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload encoding for proto3 packed repeated scalar fields in suite textproto Any context_message values."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_map_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload encoding for map fields in suite textproto Any context_message values."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_decodes_field_mask_and_empty_fields"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

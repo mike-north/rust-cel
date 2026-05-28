@@ -3996,6 +3996,17 @@ fn encode_descriptor_backed_field_value(
     bytes: &mut Vec<u8>,
 ) -> Option<()> {
     match (&field.ty, value) {
+        (Type::Map(key_type, value_type), Value::Map(entries)) => {
+            let entry_type = field.message_type.as_deref()?;
+            let number = u64::try_from(field.number).ok()?;
+            for (key, value) in entries {
+                let entry = encode_descriptor_backed_map_entry(
+                    key_type, value_type, entry_type, key, value, context,
+                )?;
+                write_length_delimited_descriptor_field(number, &entry, bytes);
+            }
+            Some(())
+        }
         (Type::List(element_type), Value::List(values)) => {
             if field.packed {
                 let mut packed = Vec::new();
@@ -4178,6 +4189,30 @@ fn encode_descriptor_backed_single_field(
         },
         field_descriptor_proto::Type::TYPE_GROUP => None,
     }
+}
+
+fn encode_descriptor_backed_map_entry(
+    key_type: &Type,
+    value_type: &Type,
+    entry_type: &str,
+    key: &Value,
+    value: &Value,
+    context: &DescriptorTextContext<'_>,
+) -> Option<Vec<u8>> {
+    // Protobuf map fields are repeated entry messages. Reuse descriptor field
+    // metadata for the entry's key/value fields so enum, wrapper, and nested
+    // message values keep the same encoding rules as ordinary fields.
+    let mut bytes = Vec::new();
+    let key_descriptor =
+        descriptor_field_by_name(context.message_fields_by_number, entry_type, "key")?;
+    let value_descriptor =
+        descriptor_field_by_name(context.message_fields_by_number, entry_type, "value")?;
+    if &key_descriptor.ty != key_type || &value_descriptor.ty != value_type {
+        return None;
+    }
+    encode_descriptor_backed_field_value(key_descriptor, key, context, &mut bytes)?;
+    encode_descriptor_backed_field_value(value_descriptor, value, context, &mut bytes)?;
+    Some(bytes)
 }
 
 fn encode_descriptor_backed_packed_scalar(
