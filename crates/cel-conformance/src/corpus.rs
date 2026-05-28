@@ -961,6 +961,7 @@ fn descriptor_well_known_cel_type(type_name: &str) -> Option<Type> {
         }
         "google.protobuf.Duration" => Some(Type::WellKnown("duration".to_owned())),
         "google.protobuf.Timestamp" => Some(Type::WellKnown("timestamp".to_owned())),
+        "google.protobuf.Any" => Some(Type::WellKnown("any".to_owned())),
         "google.protobuf.Struct" => Some(Type::WellKnown("struct".to_owned())),
         "google.protobuf.ListValue" => Some(Type::WellKnown("list_value".to_owned())),
         "google.protobuf.Value" => Some(Type::WellKnown("value".to_owned())),
@@ -2638,6 +2639,11 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
                 .ok()
                 .map(|nanos| Value::Timestamp { seconds, nanos })
         }
+        // Descriptor-backed Any fields decode the nested well-known message
+        // into the same CEL object shape used by top-level Any fixtures.
+        "any" => PbAny::parse_from_bytes(bytes)
+            .ok()
+            .and_then(|value| value_from_google_protobuf_any(&value)),
         // Descriptor-backed JSON well-known fields carry nested protobuf
         // messages on the wire, but CEL exposes them as native dyn/map/list
         // values just like top-level Any-packed JSON well-known messages.

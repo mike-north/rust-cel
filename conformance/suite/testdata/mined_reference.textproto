@@ -2383,6 +2383,56 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_decodes_any_fields"
+    description: "message_type_extension descriptors should decode google.protobuf.Any fields from binary Any values."
+    expr: "holder.payload.type_url == 'type.googleapis.com/example.Inner' && size(holder.payload.value) == 4"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.AnyCarrier" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/any_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "AnyCarrier"
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Any"
+            }
+          }
+          message_type {
+            name: "Inner"
+            field {
+              name: "name"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.AnyCarrier"
+            value: "\012\051\012\041\164\171\160\145\056\147\157\157\147\154\145\141\160\151\163\056\143\157\155\057\145\170\141\155\160\154\145\056\111\156\156\145\162\022\004\012\002\157\153"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_packed_repeated_fields"
     description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any context_message values."
     expr: "values == [1, 2, 3] && size(values) == 3"
