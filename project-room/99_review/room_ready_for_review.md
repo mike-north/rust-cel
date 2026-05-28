@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2645` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2665` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Progress axes: loaded-corpus regression and performance-baseline archive
   gates are closed; suite environment schema and checked AST metadata remain
@@ -58,13 +58,13 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2645 loaded corpus cases through
+  and now runs all 2665 loaded corpus cases through
   service-shaped requests. The `cel-conformance-stdio` harness also runs a
   Parse/Check/Eval smoke flow across a process boundary with protobuf
   request/response bytes. Current service coverage includes supported service `type_env` declarations with explicit declared function and instance-function overload IDs,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
-  mined suite-format optional-extension including optional-library v1/v2, math-library v0/v1/v2 including representative v1 scalar rounding, absolute-value, floating-point classification, and bitwise helpers, strings-library v0/v1/v2/v3 helper gating for the promoted v0 string helpers plus later quote/format/join/reverse helpers, and lists-library v0/v1/v2 helper gating including `distinct`, `sort`, and `sortBy`, supported `env.imports`/`env.extensions` for promoted optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries, fail-closed import/extension-version/unknown feature metadata, macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset rejection/name-level and overload-specific function subset rejection/standard validator/no-stdlib metadata,
+  mined suite-format optional-extension including optional-library v1/v2, math-library v0/v1/v2 including covered v1 scalar rounding, absolute/sign, floating-point classification, and bitwise helper families, strings-library v0/v1/v2/v3 helper gating for the promoted v0 string helpers plus later quote/format/join/reverse helpers, and lists-library v0/v1/v2 helper gating including `distinct`, `sort`, and `sortBy`, supported `env.imports`/`env.extensions` for promoted optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries, fail-closed import/extension-version/unknown feature metadata, macro-call-tracking and cross-type numeric comparison feature/default `env.stdlib`/`stdlib.disable_macros`/per-name stdlib macro-subset rejection/name-level and overload-specific function subset rejection/standard validator/no-stdlib metadata,
   result-expression, context-expression, context-message, and context-variable
   cases, including descriptor-backed
   suite `message_type_extension` scalar, enum-label, repeated textproto scalar, map-entry enum-label, binary map signed/unsigned varint, fixed-width, zig-zag signed, signed fixed-width, bytes, floating-point, and packed/unpacked repeated scalar values, proto3 default-scalar and empty-repeated presence edges, well-known duration/timestamp descriptor fields, well-known JSON `Struct`/`ListValue`/`Value` descriptor fields, protobuf wrapper descriptor fields, and google.protobuf.Any descriptor fields including bracketed payloads with embedded duration/timestamp, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, google.protobuf.FieldMask and Empty descriptor fields, and textproto Duration/Timestamp, Struct/ListValue/Value, wrapper, Any including bracketed payloads with embedded time, JSON WKT, packed scalar, scalar-map, nested-message-map, wrapper, FieldMask, and Empty fields, and FieldMask/Empty context-message values, enum constant, map-entry, nested-field,

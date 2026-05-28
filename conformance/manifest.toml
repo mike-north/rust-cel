@@ -16835,6 +16835,146 @@ features = ["suite_format"]
 reason = "Exercises fail-closed env_config.proto math-library version metadata when bitOr is requested under math@0."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_math_v1_floor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_floor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when floor is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_round"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_round"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when round is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_trunc"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_trunc"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when trunc is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_is_inf"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for floating-point classification helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_is_inf"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when isInf is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_is_nan"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for floating-point classification helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_is_nan"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when isNaN is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_sign"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar sign helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_sign"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when sign is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_xor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for additional bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_xor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitXor is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_not"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for additional bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_not"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitNot is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_shift_left"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for bit-shift helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_shift_left"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitShiftLeft is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_shift_right"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for bit-shift helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_shift_right"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitShiftRight is requested under math@0."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_math_v2_sqrt"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
