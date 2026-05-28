@@ -2043,6 +2043,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "duration('1s').getHours('America/Los_Angeles')",
             "found no matching overload for 'getHours' applied to '(duration, string)'",
         ),
+        (
+            "1 == 'x'",
+            "found no matching overload for '_==_' applied to '(int, string)'",
+        ),
+        (
+            "true != b'b'",
+            "found no matching overload for '_!=_' applied to '(bool, bytes)'",
+        ),
+        (
+            "null == 1",
+            "found no matching overload for '_==_' applied to '(null_type, int)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

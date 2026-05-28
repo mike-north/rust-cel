@@ -2659,6 +2659,7 @@ fn validate_declared_function_calls(
                     relation_function_name(*op)
                 })
                 .or_else(|| logical_binary_operator_function_name(*op))
+                .or_else(|| equality_function_name(*op))
             {
                 let actual_types = [
                     infer_type(left, container, variables, functions, message_fields),
@@ -2876,6 +2877,11 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_equality_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
 }
 
@@ -2969,6 +2975,65 @@ fn standard_ordered_scalar_types_accept_call(left: &Type, right: &Type) -> bool 
 fn standard_ordered_well_known_types_accept_call(left: &Type, right: &Type) -> bool {
     (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
         || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_equality_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    let equality_operator = matches!(name, "_==_" | "_!=_");
+    if !equality_operator {
+        return None;
+    }
+    let [left, right] = actual_types else {
+        return Some(false);
+    };
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+
+    // Null compares against any nullable type (wrappers, messages, well-known,
+    // abstract types). Evaluate this BEFORE wrapper unwrapping so wrapper<X>
+    // is still seen as nullable.
+    if matches!(left, Type::Null) && is_nullable_type(right) {
+        return Some(true);
+    }
+    if matches!(right, Type::Null) && is_nullable_type(left) {
+        return Some(true);
+    }
+
+    // Aggregate, type-value, and well-known equality is left to runtime
+    // dispatch — element/field types may broaden via dyn at runtime and
+    // type values compare across distinct underlying type parameters.
+    if matches!(
+        left,
+        Type::List(_)
+            | Type::Map(_, _)
+            | Type::Message(_)
+            | Type::Abstract { .. }
+            | Type::Type(_)
+            | Type::WellKnown(_)
+    ) || matches!(
+        right,
+        Type::List(_)
+            | Type::Map(_, _)
+            | Type::Message(_)
+            | Type::Abstract { .. }
+            | Type::Type(_)
+            | Type::WellKnown(_)
+    ) {
+        return Some(true);
+    }
+
+    let left = wrapper_inner_type(left).unwrap_or(left);
+    let right = wrapper_inner_type(right).unwrap_or(right);
+
+    // Matching primitive types are always equality-comparable.
+    if left == right {
+        return Some(true);
+    }
+    // Cross-numeric equality follows the same default-on policy as relations.
+    if numeric_domain(left).is_some() && numeric_domain(right).is_some() {
+        return Some(true);
+    }
+    Some(false)
 }
 
 fn standard_unary_negation_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
@@ -3398,6 +3463,14 @@ fn relation_function_name(op: BinaryOp) -> Option<&'static str> {
         BinaryOp::Le => Some("_<=_"),
         BinaryOp::Gt => Some("_>_"),
         BinaryOp::Ge => Some("_>=_"),
+        _ => None,
+    }
+}
+
+fn equality_function_name(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::Eq => Some("_==_"),
+        BinaryOp::Ne => Some("_!=_"),
         _ => None,
     }
 }

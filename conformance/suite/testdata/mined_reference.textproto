@@ -2897,6 +2897,42 @@ sections {
     }
   }
   tests {
+    name: "standard_equals_rejects_static_mixed_int_string_arguments"
+    description: "CEL standard equality overload should reject statically incompatible primitive arguments (int and string) at check time while preserving dynamic runtime cross-type behavior for dyn operands."
+    expr: "1 == 'x'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_==_' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_not_equals_rejects_static_mixed_bool_bytes_arguments"
+    description: "CEL standard inequality overload should reject statically incompatible primitive arguments (bool and bytes) at check time while preserving dynamic runtime cross-type behavior for dyn operands."
+    expr: "true != b'b'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_!=_' applied to '(bool, bytes)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_equals_rejects_static_null_against_non_nullable_primitive"
+    description: "CEL null compares only against nullable types (wrapper, message, well-known, abstract); the checker should reject equality against non-nullable primitives."
+    expr: "null == 1"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_==_' applied to '(null_type, int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

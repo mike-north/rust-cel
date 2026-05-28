@@ -1,6 +1,6 @@
 source	pass	xfail	unsupported	total	pass_pct
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
-conformance/suite/testdata/mined_reference.textproto	297	0	0	297	100.0
+conformance/suite/testdata/mined_reference.textproto	300	0	0	300	100.0
 third_party/cel-spec/tests/simple/testdata/dynamic.textproto	226	0	0	226	100.0
 third_party/cel-spec/tests/simple/testdata/parse.textproto	219	0	0	219	100.0
 third_party/cel-spec/tests/simple/testdata/string_ext.textproto	216	0	0	216	100.0
