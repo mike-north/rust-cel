@@ -17353,6 +17353,48 @@ features = ["suite_format", "checker", "conversions"]
 reason = "Exercises checker-owned standard bool conversion overload validation by rejecting a static int argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_bytes_conversion_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard bytes conversion overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_double_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard double conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_duration_conversion_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard duration conversion overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_int_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard int conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_timestamp_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard timestamp conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_uint_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard uint conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

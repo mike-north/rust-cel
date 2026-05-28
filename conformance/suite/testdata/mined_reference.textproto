@@ -2082,6 +2082,78 @@ sections {
     }
   }
   tests {
+    name: "standard_bytes_conversion_rejects_static_int_argument"
+    description: "CEL standard bytes conversion overloads should reject statically incompatible int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "bytes(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'bytes' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_double_conversion_rejects_static_bool_argument"
+    description: "CEL standard double conversion overloads should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "double(true)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'double' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_duration_conversion_rejects_static_int_argument"
+    description: "CEL standard duration conversion overloads should reject statically incompatible int arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "duration(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'duration' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_int_conversion_rejects_static_bool_argument"
+    description: "CEL standard int conversion overloads should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "int(true)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'int' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_timestamp_conversion_rejects_static_bool_argument"
+    description: "CEL standard timestamp conversion overloads should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "timestamp(true)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'timestamp' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_uint_conversion_rejects_static_bool_argument"
+    description: "CEL standard uint conversion overloads should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "uint(true)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'uint' applied to '(bool)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

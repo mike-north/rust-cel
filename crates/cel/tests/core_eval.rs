@@ -1892,6 +1892,52 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         bool_error.errors()
     );
     assert_eq!(checked_type(&env, "bool(dyn(1))"), Type::Bool);
+    for (source, expected) in [
+        (
+            "bytes(1)",
+            "found no matching overload for 'bytes' applied to '(int)'",
+        ),
+        (
+            "double(true)",
+            "found no matching overload for 'double' applied to '(bool)'",
+        ),
+        (
+            "duration(1)",
+            "found no matching overload for 'duration' applied to '(int)'",
+        ),
+        (
+            "int(true)",
+            "found no matching overload for 'int' applied to '(bool)'",
+        ),
+        (
+            "timestamp(true)",
+            "found no matching overload for 'timestamp' applied to '(bool)'",
+        ),
+        (
+            "uint(true)",
+            "found no matching overload for 'uint' applied to '(bool)'",
+        ),
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0].message().contains(expected),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    for (source, expected) in [
+        ("bytes(dyn(1))", Type::Bytes),
+        ("double(dyn(true))", Type::Double),
+        ("duration(dyn(1))", Type::WellKnown("duration".to_owned())),
+        ("int(dyn(true))", Type::Int),
+        (
+            "timestamp(dyn(true))",
+            Type::WellKnown("timestamp".to_owned()),
+        ),
+        ("uint(dyn(true))", Type::Uint),
+    ] {
+        assert_eq!(checked_type(&env, source), expected, "{source}");
+    }
     assert_eq!(
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool

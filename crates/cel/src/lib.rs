@@ -2714,8 +2714,10 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
-    if name == "bool" && !standard_bool_conversion_accepts_call(actual_types) {
-        return Err(no_matching_overload_error(name, actual_types));
+    if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
     }
     Ok(())
 }
@@ -2751,11 +2753,42 @@ fn accepts_static_string_argument(ty: &Type) -> bool {
     matches!(ty, Type::Dyn | Type::TypeParam(_) | Type::String)
 }
 
-fn standard_bool_conversion_accepts_call(actual_types: &[Type]) -> bool {
-    matches!(
-        actual_types,
-        [Type::Dyn | Type::TypeParam(_) | Type::Bool | Type::String]
-    )
+fn standard_conversion_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    let [actual] = actual_types else {
+        return standard_conversion_result_type(name).map(|_| false);
+    };
+    if accepts_gradual_static_type(actual) {
+        return standard_conversion_result_type(name).map(|_| true);
+    }
+    let accepts = match name {
+        "bool" => matches!(actual, Type::Bool | Type::String),
+        "bytes" => matches!(actual, Type::Bytes | Type::String),
+        "double" => matches!(actual, Type::Double | Type::Int | Type::Uint | Type::String),
+        "duration" => is_well_known_type(actual, "duration") || matches!(actual, Type::String),
+        "int" => {
+            matches!(actual, Type::Int | Type::Uint | Type::Double | Type::String)
+                || is_well_known_type(actual, "timestamp")
+                || is_well_known_type(actual, "duration")
+        }
+        "timestamp" => {
+            is_well_known_type(actual, "timestamp") || matches!(actual, Type::Int | Type::String)
+        }
+        "uint" => matches!(actual, Type::Uint | Type::Int | Type::Double | Type::String),
+        // String conversion has extension-owned overloads for IP and CIDR in
+        // the current evaluator, so keep it out of this small standard table
+        // until conversion overloads are represented as data.
+        "string" => true,
+        _ => return None,
+    };
+    Some(accepts)
+}
+
+fn accepts_gradual_static_type(ty: &Type) -> bool {
+    matches!(ty, Type::Dyn | Type::TypeParam(_))
+}
+
+fn is_well_known_type(value: &Type, name: &str) -> bool {
+    matches!(value, Type::WellKnown(actual) if actual == name)
 }
 
 fn no_matching_overload_error(name: &str, actual_types: &[Type]) -> ErrorSet {

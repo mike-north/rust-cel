@@ -6,10 +6,10 @@ parser	219	0	0	219	100.0
 string_ext	230	0	0	230	100.0
 math_ext	219	0	0	219	100.0
 proto2	138	0	0	138	100.0
-suite_format	226	0	0	226	100.0
-conversions	111	0	0	111	100.0
+suite_format	232	0	0	232	100.0
+conversions	117	0	0	117	100.0
 macros	107	0	0	107	100.0
-checker	130	0	0	130	100.0
+checker	136	0	0	136	100.0
 enums	86	0	0	86	100.0
 proto3	85	0	0	85	100.0
 optionals	82	0	0	82	100.0
