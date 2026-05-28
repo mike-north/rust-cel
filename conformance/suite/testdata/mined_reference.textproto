@@ -3079,6 +3079,58 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_selects_unset_proto2_enum_default"
+    description: "message_type_extension descriptors should resolve explicit proto2 enum defaults by label while preserving absence for has()."
+    expr: "holder.status == example.DefaultStatus.RUNNING && !has(holder.status)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.LegacyEnumDefault" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/legacy_enum_default.proto"
+          package: "example"
+          syntax: "proto2"
+          enum_type {
+            name: "DefaultStatus"
+            value {
+              name: "UNKNOWN"
+              number: 0
+            }
+            value {
+              name: "RUNNING"
+              number: 2
+            }
+          }
+          message_type {
+            name: "LegacyEnumDefault"
+            field {
+              name: "status"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".example.DefaultStatus"
+              default_value: "RUNNING"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.LegacyEnumDefault] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_rejects_unknown_field_presence"
     description: "message_type_extension descriptors should reject has() checks for fields absent from the message descriptor."
     expr: "has(holder.missing)"

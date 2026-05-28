@@ -2055,7 +2055,7 @@ fn insert_descriptor_default_bindings(
             continue;
         };
         for field in fields.values() {
-            let Some(value) = descriptor_default_value(field) else {
+            let Some(value) = descriptor_default_value(field, case) else {
                 continue;
             };
             bindings
@@ -2067,6 +2067,7 @@ fn insert_descriptor_default_bindings(
 
 fn descriptor_default_value(
     field: &cel_conformance::corpus::DescriptorField,
+    case: &SimpleTestCase,
 ) -> Option<cel::Value> {
     let raw = field.default_value.as_deref()?;
     match field.proto_type {
@@ -2093,9 +2094,19 @@ fn descriptor_default_value(
         field_descriptor_proto::Type::TYPE_BYTES => {
             Some(cel::Value::Bytes(raw.as_bytes().to_vec()))
         }
-        field_descriptor_proto::Type::TYPE_ENUM
-        | field_descriptor_proto::Type::TYPE_MESSAGE
-        | field_descriptor_proto::Type::TYPE_GROUP => None,
+        field_descriptor_proto::Type::TYPE_ENUM => {
+            let enum_type = field.enum_type.as_deref()?;
+            // Proto2 enum defaults are stored by label in descriptors; the
+            // suite importer has already registered labels under their fully
+            // qualified enum type names, matching CEL's numeric enum value.
+            case.type_env
+                .enum_constants
+                .get(&format!("{enum_type}.{raw}"))
+                .map(|constant| cel::Value::Int(i64::from(constant.value)))
+        }
+        field_descriptor_proto::Type::TYPE_MESSAGE | field_descriptor_proto::Type::TYPE_GROUP => {
+            None
+        }
     }
 }
 
@@ -5784,6 +5795,7 @@ fn conformance_service_preserves_descriptor_backed_presence_and_defaults_for_sui
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults",
+        "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence",
         "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field",
@@ -5860,5 +5872,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2682);
+    assert_eq!(passed, 2683);
 }

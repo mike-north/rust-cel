@@ -17563,6 +17563,13 @@ features = ["suite_format", "checker", "protobuf", "proto2"]
 reason = "Exercises descriptor-backed explicit proto2 scalar default selection while preserving absent-field has() semantics for suite message_type_extension inputs."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2", "enums"]
+reason = "Exercises descriptor-backed explicit proto2 enum default selection by label while preserving absent-field has() semantics for suite message_type_extension inputs."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
