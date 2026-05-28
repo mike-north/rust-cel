@@ -333,10 +333,10 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     },
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
-        status: SupportStatus::Partial,
-        current_support: "Program evaluation accepts EvalOptions with deterministic total expression-step and comprehension-iteration limits shared across nested source-level and canonical comprehension loops, plus cancellation tokens and wall-clock deadlines checked at evaluation-step boundaries; default evaluation remains unbounded.",
+        status: SupportStatus::Supported,
+        current_support: "Program evaluation accepts EvalOptions with deterministic total expression-step and comprehension-iteration limits shared across nested source-level and canonical comprehension loops, an accumulated evaluation-cost budget with overflow-safe charge logic, plus cancellation tokens and wall-clock deadlines checked at evaluation-step boundaries; NativeConformanceService now accepts an EvalOptions builder so every Eval request can apply the same controls without changing the EvalRequest protobuf surface; default evaluation remains unbounded.",
         completion_signal: "Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations",
-        next_measurement: "Add cost accounting and service-level wiring for runtime limits.",
+        next_measurement: "Keep cost/cancellation/deadline coverage stable as evaluator weights and overload metadata evolve.",
     },
     FullConformanceMilestoneRow {
         axis: "partial_eval_residual_tracing",
@@ -567,9 +567,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "runtime_resource_controls",
         slice: "cost_cancellation_deadline_limits",
-        status: SupportStatus::Partial,
+        status: SupportStatus::Supported,
         completion_signal: "Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths.",
-        next_measurement: "Calibrate per-operation cost weights from a typed overload registry and broaden corpus-side cost coverage beyond the initial uniform weighting.",
+        next_measurement: "Keep cost, cancellation, and deadline coverage stable as evaluator weights and overload metadata evolve.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
@@ -831,8 +831,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 1);
-        assert_eq!(partial, 8);
+        assert_eq!(supported, 2);
+        assert_eq!(partial, 7);
         assert_eq!(missing, 0);
 
         let protobuf = rows
@@ -875,7 +875,7 @@ mod tests {
             .iter()
             .find(|row| row.axis == "runtime_resource_controls")
             .expect("runtime resource controls milestone");
-        assert_eq!(resource_controls.status, SupportStatus::Partial);
+        assert_eq!(resource_controls.status, SupportStatus::Supported);
         assert!(
             resource_controls
                 .current_support
@@ -887,6 +887,18 @@ mod tests {
                 .current_support
                 .contains("expression-step"),
             "resource-control milestone should describe the implemented evaluation step budget"
+        );
+        assert!(
+            resource_controls
+                .current_support
+                .contains("evaluation-cost budget"),
+            "resource-control milestone should describe the implemented cost-accounting slice"
+        );
+        assert!(
+            resource_controls
+                .current_support
+                .contains("NativeConformanceService"),
+            "resource-control milestone should describe service-level wiring"
         );
 
         let partial_eval = rows
@@ -940,8 +952,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 13);
-        assert_eq!(partial, 17);
+        assert_eq!(supported, 14);
+        assert_eq!(partial, 16);
         assert_eq!(missing, 2);
 
         let descriptor_provider = rows
@@ -996,12 +1008,12 @@ mod tests {
             .iter()
             .find(|row| row.slice == "cost_cancellation_deadline_limits")
             .expect("runtime limits slice");
-        assert_eq!(runtime_limits.status, SupportStatus::Partial);
+        assert_eq!(runtime_limits.status, SupportStatus::Supported);
         assert!(
             runtime_limits
-                .next_measurement
-                .contains("per-operation cost weights"),
-            "runtime limits slice should reflect remaining weighted cost-calibration work"
+                .completion_signal
+                .contains("cost accounting, cancellation, and deadline"),
+            "runtime limits slice should still name the cost/cancellation/deadline completion signal"
         );
 
         let residuals = rows

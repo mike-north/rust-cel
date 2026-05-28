@@ -49,12 +49,12 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.checked_metadata.missing, 0);
     assert_eq!(progress.performance_baselines_archived, 2);
     assert_eq!(progress.roadmap_milestones.total, 9);
-    assert_eq!(progress.roadmap_milestones.supported, 1);
-    assert_eq!(progress.roadmap_milestones.partial, 8);
+    assert_eq!(progress.roadmap_milestones.supported, 2);
+    assert_eq!(progress.roadmap_milestones.partial, 7);
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
-    assert_eq!(progress.completion_slices.supported, 13);
-    assert_eq!(progress.completion_slices.partial, 17);
+    assert_eq!(progress.completion_slices.supported, 14);
+    assert_eq!(progress.completion_slices.partial, 16);
     assert_eq!(progress.completion_slices.missing, 2);
 }
 
@@ -100,23 +100,23 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should expose that performance evidence has an archived baseline"
     );
     assert!(
-        report.contains("roadmap_milestones_closed\t1\t9\t11.1"),
+        report.contains("roadmap_milestones_closed\t2\t9\t22.2"),
         "report should quantify the high-level completion milestone denominator"
     );
     assert!(
-        report.contains("completion_slices_closed\t13\t32\t40.6"),
+        report.contains("completion_slices_closed\t14\t32\t43.8"),
         "report should expose a finer-grained completion-slice denominator"
     );
     assert!(
-        report.contains("tracked_roadmap_milestones\t1\t9\t11.1\topen"),
+        report.contains("tracked_roadmap_milestones\t2\t9\t22.2\topen"),
         "report should keep broad full-conformance work visible as an open axis"
     );
     assert!(
-        report.contains("roadmap_milestones\t1\t8\t0\t0\t9"),
+        report.contains("roadmap_milestones\t2\t7\t0\t0\t9"),
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t13\t17\t0\t2\t32"),
+        report.contains("completion_slices\t14\t16\t0\t2\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -169,9 +169,9 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     );
     assert!(
         report.contains(
-            "runtime_resource_controls\tcost_cancellation_deadline_limits\tpartial\tEvaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths"
+            "runtime_resource_controls\tcost_cancellation_deadline_limits\tsupported\tEvaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths"
         ),
-        "report should show cancellation/deadline runtime controls as a partial completion slice"
+        "report should now show cancellation/deadline runtime controls as a supported completion slice"
     );
     assert!(
         report.contains(

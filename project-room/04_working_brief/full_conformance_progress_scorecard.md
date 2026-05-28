@@ -22,8 +22,8 @@ green while the implementation still has major architecture gaps.
 | Checked metadata coverage matrix | 18 categories tracked: 12 supported, 6 partial, 0 missing | `cargo run -p xtask -- checked-metadata-support` and `checked_metadata_support_matrix.tsv` |
 | Checked metadata supported categories | 12 / 18 (66.7%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 2 archived baseline runs | Accepted local Criterion baselines and review threshold policy are archived in `crates/cel/benches/baselines/` |
-| Broad full-conformance roadmap milestones closed | 1 / 9 (11.1%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
-| Incremental completion slices closed | 13 / 32 (40.6%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
+| Broad full-conformance roadmap milestones closed | 2 / 9 (22.2%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
+| Incremental completion slices closed | 14 / 32 (43.8%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -38,7 +38,7 @@ into one percentage because the denominators measure different kinds of work.
 | Suite environment schema | 8 / 13 (61.5%) | Open | Convert partial `Environment` fields to supported or metadata-only with tests and gap notes. |
 | Checked AST metadata | 12 / 18 (66.7%) | Open | Move checked metadata categories from partial to supported through service tests and checker implementation. |
 | Performance baseline archive gate | 1 / 1 (100.0%) | Closed | Keep an accepted Criterion baseline result set and review threshold policy available for regression comparisons. |
-| Tracked roadmap milestones | 1 / 9 (11.1%) | Open | Close high-level implementation milestones for environment schema, checked metadata, descriptor-backed protobuf, overload dispatch, upstream service compatibility, performance gates, resource controls, and partial-eval/tracing support. |
+| Tracked roadmap milestones | 2 / 9 (22.2%) | Open | Close high-level implementation milestones for environment schema, checked metadata, descriptor-backed protobuf, overload dispatch, upstream service compatibility, performance gates, resource controls, and partial-eval/tracing support. |
 
 ## Full-Conformance Milestone Denominator
 
@@ -49,8 +49,8 @@ cases pass. The current support split is:
 
 | Status | Count |
 |---|---:|
-| `supported` | 1 |
-| `partial` | 8 |
+| `supported` | 2 |
+| `partial` | 7 |
 | `metadata_only` | 0 |
 | `missing` | 0 |
 | Total | 9 |
@@ -66,21 +66,20 @@ are:
 | Typed overload dispatch | Partial | Checker-owned overload resolution feeds deterministic typed builtin, extension, and host-function dispatch. | Replace one hard-coded function family with a typed overload registry slice. |
 | Upstream-driver ConformanceService | Partial | A cross-process `ConformanceService` target can be exercised by upstream-style drivers. | Replace the stdio smoke harness with an upstream-driver-compatible network transport or driver adapter. |
 | Performance regression gate | Partial | Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads. | Broaden allocation-sensitive and protobuf-heavy benchmark workloads. |
-| Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add explicit cost accounting and service-level wiring for runtime limits. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
 ## Incremental Completion Slice Denominator
 
 `completion_slices_closed` is the finer-grained progress denominator for plan
 mode. It is intentionally not a claim that the project is 40.6% semantically
-conformant; it says that 13 of the 32 tracked implementation slices are closed
-well enough to become regression gates, with 17 more slices now partially
+conformant; it says that 14 of the 32 tracked implementation slices are closed
+well enough to become regression gates, with 16 more slices now partially
 implemented and 2 still missing.
 
 | Status | Count |
 |---|---:|
-| `supported` | 13 |
-| `partial` | 17 |
+| `supported` | 14 |
+| `partial` | 16 |
 | `missing` | 2 |
 | Total | 32 |
 

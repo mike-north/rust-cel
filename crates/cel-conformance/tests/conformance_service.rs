@@ -6821,6 +6821,55 @@ fn conformance_service_applies_configured_eval_options_max_cost() {
 }
 
 #[test]
+fn conformance_service_applies_configured_eval_options_cancellation() {
+    let token = cel::CancellationToken::new();
+    let service = NativeConformanceService::new()
+        .with_eval_options(cel::EvalOptions::new().with_cancellation_token(token.clone()));
+    token.cancel();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "1 + 2".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+    let eval_response = service.eval(eval_request);
+
+    let result = eval_response.result.as_ref().expect("eval result");
+    let error = result.error().errors.first().expect("eval cancel error");
+    assert!(
+        error.message.contains("evaluation cancelled"),
+        "expected cancellation diagnostic, got {}",
+        error.message
+    );
+}
+
+#[test]
+fn conformance_service_applies_configured_eval_options_deadline() {
+    let deadline = std::time::Instant::now() - std::time::Duration::from_secs(1);
+    let service = NativeConformanceService::new()
+        .with_eval_options(cel::EvalOptions::new().with_deadline(deadline));
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "1 + 2".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+    let eval_response = service.eval(eval_request);
+
+    let result = eval_response.result.as_ref().expect("eval result");
+    let error = result.error().errors.first().expect("eval deadline error");
+    assert!(
+        error.message.contains("evaluation deadline"),
+        "expected deadline diagnostic, got {}",
+        error.message
+    );
+}
+
+#[test]
 fn conformance_service_runs_full_loaded_corpus() {
     let root = workspace_root();
     let corpus = load_corpus(&root).expect("corpus loads");
