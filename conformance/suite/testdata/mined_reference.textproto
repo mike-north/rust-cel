@@ -394,6 +394,125 @@ sections {
     }
   }
   tests {
+    name: "env_extension_lists_v2_distinct"
+    description: "cel-go, cel-java, and cel-cpp agree that distinct is lists-library v2 behavior and preserves first-seen elements under CEL equality."
+    expr: "[1, 2, 2, 1].distinct()"
+    env {
+      extensions {
+        name: "lists"
+        version: "2"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 1 }
+          values { int64_value: 2 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_rejects_distinct"
+    description: "cel-go introduced distinct in lists-library v2, so env_config.proto lists@1 must reject the helper instead of running the latest lists subset."
+    expr: "[1, 2, 2, 1].distinct()"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@1 does not include \"distinct\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_lists_v2_sort"
+    description: "cel-go, cel-java, and cel-cpp agree that sort is lists-library v2 behavior for homogeneous comparable list elements."
+    expr: "[4, 3, 2, 1].sort()"
+    env {
+      extensions {
+        name: "lists"
+        version: "2"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: 1 }
+          values { int64_value: 2 }
+          values { int64_value: 3 }
+          values { int64_value: 4 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_rejects_sort"
+    description: "cel-go introduced sort in lists-library v2, so env_config.proto lists@1 must reject the helper instead of running the latest lists subset."
+    expr: "[4, 3, 2, 1].sort()"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@1 does not include \"sort\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_lists_v2_sort_by"
+    description: "cel-go, cel-java, and cel-cpp agree that sortBy is lists-library v2 behavior and evaluates the key expression for each list element."
+    expr: "[-3, 1, -5, -2, 4].sortBy(e, -(e * e))"
+    env {
+      extensions {
+        name: "lists"
+        version: "2"
+      }
+    }
+    output {
+      result_value {
+        list_value {
+          values { int64_value: -5 }
+          values { int64_value: 4 }
+          values { int64_value: -3 }
+          values { int64_value: -2 }
+          values { int64_value: 1 }
+        }
+      }
+    }
+    deduced_type { list_type { elem_type { primitive: INT64 } } }
+  }
+  tests {
+    name: "env_extension_lists_v1_rejects_sort_by"
+    description: "cel-go introduced sortBy in lists-library v2, so env_config.proto lists@1 must reject the helper instead of running the latest lists subset."
+    expr: "[1, 2, 3].sortBy(e, -e)"
+    env {
+      extensions {
+        name: "lists"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:lists@1 does not include \"sortBy\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_encoders_base64_round_trip"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the encoders extension entry should be recognized for supported base64 cases."
     expr: "base64.decode(base64.encode(b'suite'))"

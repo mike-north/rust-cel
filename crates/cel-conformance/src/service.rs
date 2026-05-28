@@ -1125,7 +1125,8 @@ pub(crate) fn builtin_call_overload_id(
         }
         (
             "charAt" | "indexOf" | "lastIndexOf" | "lowerAscii" | "upperAscii" | "replace"
-            | "split" | "substring" | "trim" | "reverse" | "format" | "join" | "slice" | "flatten",
+            | "split" | "substring" | "trim" | "reverse" | "format" | "join" | "slice" | "flatten"
+            | "distinct" | "sort" | "sortBy",
             _,
         ) if receiver => extension_receiver_overload_id(function, actual_types),
         (
@@ -1201,6 +1202,51 @@ fn extension_receiver_overload_id(function: &str, actual_types: &[Type]) -> Opti
         ("slice", [Type::List(_), Type::Int, Type::Int]) => Some("list_slice"),
         ("flatten", [Type::List(_)]) => Some("list_flatten"),
         ("flatten", [Type::List(_), Type::Int]) => Some("list_flatten_int"),
+        ("distinct", [Type::List(_)]) => Some("list_distinct"),
+        ("sort", [Type::List(element)]) => list_sort_overload_id(element),
+        ("sortBy", [Type::List(element), _, _]) => list_sort_by_overload_id(element),
+        _ => None,
+    }
+}
+
+fn list_sort_overload_id(element: &Type) -> Option<&'static str> {
+    match list_sort_type_suffix(element)? {
+        "int" => Some("list_int_sort"),
+        "uint" => Some("list_uint_sort"),
+        "double" => Some("list_double_sort"),
+        "bool" => Some("list_bool_sort"),
+        "duration" => Some("list_duration_sort"),
+        "timestamp" => Some("list_timestamp_sort"),
+        "string" => Some("list_string_sort"),
+        "bytes" => Some("list_bytes_sort"),
+        _ => None,
+    }
+}
+
+fn list_sort_by_overload_id(element: &Type) -> Option<&'static str> {
+    match list_sort_type_suffix(element)? {
+        "int" => Some("list_int_sortByAssociatedKeys"),
+        "uint" => Some("list_uint_sortByAssociatedKeys"),
+        "double" => Some("list_double_sortByAssociatedKeys"),
+        "bool" => Some("list_bool_sortByAssociatedKeys"),
+        "duration" => Some("list_duration_sortByAssociatedKeys"),
+        "timestamp" => Some("list_timestamp_sortByAssociatedKeys"),
+        "string" => Some("list_string_sortByAssociatedKeys"),
+        "bytes" => Some("list_bytes_sortByAssociatedKeys"),
+        _ => None,
+    }
+}
+
+fn list_sort_type_suffix(element: &Type) -> Option<&'static str> {
+    match element {
+        Type::Int => Some("int"),
+        Type::Uint => Some("uint"),
+        Type::Double => Some("double"),
+        Type::Bool => Some("bool"),
+        Type::String => Some("string"),
+        Type::Bytes => Some("bytes"),
+        value if is_well_known_type(value, "timestamp") => Some("timestamp"),
+        value if is_well_known_type(value, "duration") => Some("duration"),
         _ => None,
     }
 }

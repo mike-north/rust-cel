@@ -16632,6 +16632,48 @@ features = ["suite_format"]
 reason = "Exercises fail-closed env_config.proto lists-library version metadata when lists.range is requested under lists@1."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_distinct"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the distinct receiver helper, with CEL equality preserving first-seen elements."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_distinct"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when distinct is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_sort"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for homogeneous comparable sort."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_sort"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when sort is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_sort_by"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for macro-style sortBy key evaluation."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_sort_by"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when sortBy is requested under lists@1."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_encoders_base64_round_trip"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

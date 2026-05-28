@@ -684,6 +684,9 @@ fn lists_helper_introduced_version(expr: &Expr, type_env: &TypeEnv) -> Option<(&
     }
     match expr {
         Expr::ReceiverCall { name, .. } if name == "flatten" => Some(("flatten", 1)),
+        Expr::ReceiverCall { name, .. } if name == "distinct" => Some(("distinct", 2)),
+        Expr::ReceiverCall { name, .. } if name == "sort" => Some(("sort", 2)),
+        Expr::ReceiverCall { name, .. } if name == "sortBy" => Some(("sortBy", 2)),
         Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
             match static_expr_type(target, type_env) {
                 Some(Type::String) => None,
@@ -2327,6 +2330,32 @@ mod tests {
                     ConformanceValue::Int(3),
                 ],
             ),
+            (
+                "lists@2",
+                "[1, 2, 2, 1].distinct()",
+                vec![ConformanceValue::Int(1), ConformanceValue::Int(2)],
+            ),
+            (
+                "lists@2",
+                "[4, 3, 2, 1].sort()",
+                vec![
+                    ConformanceValue::Int(1),
+                    ConformanceValue::Int(2),
+                    ConformanceValue::Int(3),
+                    ConformanceValue::Int(4),
+                ],
+            ),
+            (
+                "lists@2",
+                "[-3, 1, -5, -2, 4].sortBy(e, -(e * e))",
+                vec![
+                    ConformanceValue::Int(-5),
+                    ConformanceValue::Int(4),
+                    ConformanceValue::Int(-3),
+                    ConformanceValue::Int(-2),
+                    ConformanceValue::Int(1),
+                ],
+            ),
         ] {
             let mut case = single_case(Some(ExpectedResult::Value(ConformanceValue::List(
                 expected,
@@ -2351,6 +2380,9 @@ mod tests {
             ("lists@0", "[[1]].flatten()", "flatten"),
             ("lists@1", "[1, 2, 3].reverse()", "reverse"),
             ("lists@1", "lists.range(4)", "lists.range"),
+            ("lists@1", "[1, 2, 2, 1].distinct()", "distinct"),
+            ("lists@1", "[4, 3, 2, 1].sort()", "sort"),
+            ("lists@1", "[1, 2, 3].sortBy(e, -e)", "sortBy"),
         ] {
             let mut case = single_case(Some(ExpectedResult::EvalError(vec![format!(
                 "env.extensions:{extension} does not include {helper:?}"

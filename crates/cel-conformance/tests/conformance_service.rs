@@ -4520,6 +4520,12 @@ fn conformance_service_checked_expr_includes_extension_lists_overload_ids() {
         ("[[1], [2]].flatten()", "list_flatten"),
         ("[[1], [2]].flatten(1)", "list_flatten_int"),
         ("[1, 2].reverse()", "list_reverse"),
+        ("[1, 2, 2, 1].distinct()", "list_distinct"),
+        ("[2, 1, 3].sort()", "list_int_sort"),
+        (
+            "[-3, 1, -5, -2, 4].sortBy(e, -(e * e))",
+            "list_int_sortByAssociatedKeys",
+        ),
         ("lists.range(2)", "lists_range"),
     ];
 
@@ -5476,5 +5482,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2583);
+    assert_eq!(passed, 2589);
 }

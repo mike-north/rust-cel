@@ -7,7 +7,7 @@ string_ext	221	0	0	221	100.0
 math_ext	204	0	0	204	100.0
 proto2	136	0	0	136	100.0
 conversions	110	0	0	110	100.0
-suite_format	119	0	0	119	100.0
+suite_format	125	0	0	125	100.0
 macros	102	0	0	102	100.0
 checker	89	0	0	89	100.0
 enums	85	0	0	85	100.0
@@ -32,4 +32,4 @@ feature_flags	7	0	0	7	100.0
 validators	6	0	0	6	100.0
 encoders_ext	5	0	0	5	100.0
 plumbing	5	0	0	5	100.0
-lists_ext	4	0	0	4	100.0
+lists_ext	7	0	0	7	100.0

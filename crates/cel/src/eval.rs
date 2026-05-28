@@ -6,6 +6,7 @@
 
 use std::borrow::Cow;
 use std::cell::RefCell;
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
@@ -3066,6 +3067,14 @@ fn eval_receiver_call_outcome(
                 .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
         };
     }
+    if name == "sortBy" {
+        return match target {
+            EvalResult::Value(target) => eval_sort_by_receiver(target, args, context),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => validate_sort_by_args(args)
+                .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
+        };
+    }
     match target {
         EvalResult::Value(target) => eval_receiver_call(target, name, args, context),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -3947,6 +3956,36 @@ fn single_var_iteration_items(target: &Value, var: &str) -> Result<Vec<MacroIter
     }
 }
 
+fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let var = match validate_sort_by_args(args) {
+        Ok(var) => var,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let Value::List(values) = target else {
+        return EvalResult::Error(no_overload("sortBy receiver must be a list"));
+    };
+    let key_expr = &args[1];
+    let mut keys = Vec::with_capacity(values.len());
+    for value in &values {
+        match eval_outcome_with_bindings(key_expr, context, &[(var.to_owned(), value.clone())]) {
+            EvalResult::Value(key) => keys.push(key),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    sort_list_by_associated_keys(values, keys).map_or_else(EvalResult::Error, EvalResult::Value)
+}
+
+fn validate_sort_by_args(args: &[Expr]) -> Result<&str> {
+    match args {
+        [Expr::Ident(var), _] => Ok(var),
+        [_, _] => Err(no_overload(
+            "sortBy variable name must be a simple identifier",
+        )),
+        _ => Err(no_overload("sortBy expects two macro arguments")),
+    }
+}
+
 fn is_supported_receiver(name: &str) -> bool {
     is_supported_string_receiver(name)
         || is_supported_timestamp_receiver(name)
@@ -4020,7 +4059,15 @@ fn is_supported_network_receiver(name: &str) -> bool {
 fn is_supported_list_receiver(name: &str) -> bool {
     matches!(
         name,
-        "first" | "last" | "join" | "unwrapOpt" | "slice" | "flatten" | "reverse"
+        "first"
+            | "last"
+            | "join"
+            | "unwrapOpt"
+            | "slice"
+            | "flatten"
+            | "reverse"
+            | "distinct"
+            | "sort"
     )
 }
 
@@ -4167,7 +4214,7 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
 
 fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     match name {
-        "first" | "last" | "reverse" | "unwrapOpt" => match args {
+        "first" | "last" | "reverse" | "unwrapOpt" | "distinct" | "sort" => match args {
             [] => Ok(()),
             _ => Err(no_overload(format!("{name} expects no arguments"))),
         },
@@ -4500,6 +4547,8 @@ fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> 
             eval_list_flatten(target, depth)
         }
         "reverse" => Ok(Value::List(target.into_iter().rev().collect())),
+        "distinct" => Ok(Value::List(distinct_list_values(target))),
+        "sort" => sort_list_values(target),
         _ => unreachable!("list receiver method is known before evaluation"),
     }
 }
@@ -4568,6 +4617,135 @@ fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
         }
     }
     Ok(flattened)
+}
+
+fn distinct_list_values(target: Vec<Value>) -> Vec<Value> {
+    // CEL distinct() uses runtime equality, not Rust structural equality:
+    // numeric domains can compare equal and map/object order does not matter.
+    let mut distinct = Vec::new();
+    for value in target {
+        if !distinct
+            .iter()
+            .any(|existing| values_equal(existing, &value))
+        {
+            distinct.push(value);
+        }
+    }
+    distinct
+}
+
+fn sort_list_values(target: Vec<Value>) -> Result<Value> {
+    sort_list_by_associated_keys(target.clone(), target)
+}
+
+fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>) -> Result<Value> {
+    if values.len() != keys.len() {
+        return Err(ErrorSet::eval(format!(
+            "@sortByAssociatedKeys() expected a list of the same size as the associated keys list, but got {} and {} elements respectively",
+            values.len(),
+            keys.len()
+        )));
+    }
+    let Some(first_key) = keys.first() else {
+        return Ok(Value::List(values));
+    };
+    let key_kind = comparable_sort_key_kind(first_key)?;
+    for key in &keys[1..] {
+        let next_kind = comparable_sort_key_kind(key)?;
+        if next_kind != key_kind {
+            return Err(ErrorSet::eval("list elements must have the same type"));
+        }
+    }
+
+    let mut indexed = values.into_iter().zip(keys).collect::<Vec<_>>();
+    indexed.sort_by(|(_, left_key), (_, right_key)| {
+        sort_key_ordering(left_key, right_key, key_kind)
+            .expect("sort keys were validated before sorting")
+    });
+    Ok(Value::List(
+        indexed.into_iter().map(|(value, _)| value).collect(),
+    ))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SortKeyKind {
+    Numeric,
+    Bool,
+    String,
+    Bytes,
+    Timestamp,
+    Duration,
+}
+
+fn comparable_sort_key_kind(value: &Value) -> Result<SortKeyKind> {
+    match value {
+        Value::Int(_) | Value::Uint(_) | Value::Double(_) => Ok(SortKeyKind::Numeric),
+        Value::Bool(_) => Ok(SortKeyKind::Bool),
+        Value::String(_) => Ok(SortKeyKind::String),
+        Value::Bytes(_) => Ok(SortKeyKind::Bytes),
+        Value::Timestamp { .. } => Ok(SortKeyKind::Timestamp),
+        Value::Duration { .. } => Ok(SortKeyKind::Duration),
+        _ => Err(ErrorSet::eval("list elements must be comparable")),
+    }
+}
+
+fn sort_key_ordering(left: &Value, right: &Value, kind: SortKeyKind) -> Result<Ordering> {
+    match kind {
+        SortKeyKind::Numeric => numeric_sort_ordering(left, right),
+        SortKeyKind::Bool => match (left, right) {
+            (Value::Bool(left), Value::Bool(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::String => match (left, right) {
+            (Value::String(left), Value::String(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Bytes => match (left, right) {
+            (Value::Bytes(left), Value::Bytes(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Timestamp => match (left, right) {
+            (
+                Value::Timestamp {
+                    seconds: left_seconds,
+                    nanos: left_nanos,
+                },
+                Value::Timestamp {
+                    seconds: right_seconds,
+                    nanos: right_nanos,
+                },
+            ) => Ok(timestamp_total_nanos(*left_seconds, *left_nanos)
+                .cmp(&timestamp_total_nanos(*right_seconds, *right_nanos))),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Duration => match (left, right) {
+            (
+                Value::Duration {
+                    seconds: left_seconds,
+                    nanos: left_nanos,
+                },
+                Value::Duration {
+                    seconds: right_seconds,
+                    nanos: right_nanos,
+                },
+            ) => Ok(duration_total_nanos(*left_seconds, *left_nanos)
+                .cmp(&duration_total_nanos(*right_seconds, *right_nanos))),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+    }
+}
+
+fn numeric_sort_ordering(left: &Value, right: &Value) -> Result<Ordering> {
+    let ordering = match (left, right) {
+        (Value::Int(left), Value::Int(right)) => left.cmp(right),
+        (Value::Uint(left), Value::Uint(right)) => left.cmp(right),
+        (Value::Double(left), Value::Double(right)) => left
+            .partial_cmp(right)
+            .ok_or_else(|| ErrorSet::eval("list elements must be comparable"))?,
+        _ => numeric_ordering(left, right)
+            .ok_or_else(|| ErrorSet::eval("list elements must have the same type"))?,
+    };
+    Ok(ordering)
 }
 
 fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {

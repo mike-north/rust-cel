@@ -1495,6 +1495,8 @@ fn infer_receiver_call_type(
         (Type::String, "format") if args.len() == 1 => Type::String,
         (Type::List(_), "slice") if args.len() == 2 => target_type.clone(),
         (Type::List(_), "reverse") if args.is_empty() => target_type.clone(),
+        (Type::List(_), "distinct" | "sort") if args.is_empty() => target_type.clone(),
+        (Type::List(_), "sortBy") if args.len() == 2 => target_type.clone(),
         (Type::List(element), "flatten") if args.len() <= 1 => {
             infer_flattened_list_type(element.as_ref(), args)
         }
