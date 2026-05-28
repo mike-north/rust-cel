@@ -337,6 +337,7 @@ pub struct EnvBuilder {
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -393,6 +394,22 @@ impl EnvBuilder {
         fields: BTreeMap<String, Type>,
     ) -> Self {
         self.message_fields.insert(type_name.into(), fields);
+        self
+    }
+
+    /// Adds explicit descriptor defaults for fields on one protobuf message.
+    ///
+    /// Proto2 descriptors can attach scalar defaults that CEL observes during
+    /// field selection even when the message payload did not contain the
+    /// field. Keeping these values separate from runtime object fields lets
+    /// `has()` still report absent-field presence correctly.
+    pub fn with_message_type_field_defaults(
+        mut self,
+        type_name: impl Into<String>,
+        defaults: BTreeMap<String, Value>,
+    ) -> Self {
+        self.message_field_defaults
+            .insert(type_name.into(), defaults);
         self
     }
 
@@ -482,6 +499,7 @@ impl EnvBuilder {
             functions: self.functions,
             host_functions: self.host_functions,
             message_fields: self.message_fields,
+            message_field_defaults: self.message_field_defaults,
             proto_enum_constants: self.proto_enum_constants,
             type_imports: self.type_imports,
             container: self.container,
@@ -518,6 +536,7 @@ pub struct Env {
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -603,6 +622,7 @@ impl Env {
             output_type,
             container: self.container.clone(),
             message_fields: self.message_fields.clone(),
+            message_field_defaults: self.message_field_defaults.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants.clone(),
         })
@@ -709,6 +729,18 @@ impl Env {
         fields: BTreeMap<String, Type>,
     ) -> Self {
         self.message_fields.insert(type_name.into(), fields);
+        self
+    }
+
+    /// Returns a copy of this environment with descriptor defaults for one
+    /// protobuf message type.
+    pub fn with_message_type_field_defaults(
+        mut self,
+        type_name: impl Into<String>,
+        defaults: BTreeMap<String, Value>,
+    ) -> Self {
+        self.message_field_defaults
+            .insert(type_name.into(), defaults);
         self
     }
 
@@ -3159,6 +3191,7 @@ pub struct CheckedAst {
     output_type: Type,
     container: String,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
@@ -3185,6 +3218,11 @@ impl CheckedAst {
         &self.message_fields
     }
 
+    /// Returns explicit descriptor defaults captured at check time.
+    pub fn message_field_defaults(&self) -> &BTreeMap<String, BTreeMap<String, Value>> {
+        &self.message_field_defaults
+    }
+
     /// Returns the protobuf enum runtime representation captured at check time.
     pub fn proto_enum_semantics(&self) -> ProtoEnumSemantics {
         self.proto_enum_semantics
@@ -3209,6 +3247,7 @@ impl Program {
         eval::EvalDeps::new(
             self.ast.container(),
             self.ast.message_fields(),
+            self.ast.message_field_defaults(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
             &self.host_functions,

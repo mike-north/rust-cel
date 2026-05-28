@@ -18,7 +18,7 @@ use protobuf::well_known_types::timestamp::Timestamp;
 use protobuf::Message;
 use protobuf::MessageField;
 
-use crate::corpus::{type_env_from_proto, TypeEnv};
+use crate::corpus::{descriptor_field_defaults_for_type_env, type_env_from_proto, TypeEnv};
 use crate::pb;
 
 const INVALID_ARGUMENT: i32 = 3;
@@ -437,6 +437,11 @@ fn env_from_type_env(
     }
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
+    }
+    for (type_name, defaults) in
+        descriptor_field_defaults_for_type_env(type_env, proto_enum_semantics)
+    {
+        builder = builder.with_message_type_field_defaults(type_name, defaults);
     }
     for (name, constant) in &type_env.enum_constants {
         builder = builder.with_proto_enum_constant(

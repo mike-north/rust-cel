@@ -7,7 +7,8 @@ use regex::Regex;
 use thiserror::Error;
 
 use crate::corpus::{
-    Corpus, SimpleTestCase, StdlibSubset, SuiteValidator, TypeEnv, ValidatorConfigValue,
+    descriptor_field_defaults_for_type_env, Corpus, SimpleTestCase, StdlibSubset, SuiteValidator,
+    TypeEnv, ValidatorConfigValue,
 };
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
@@ -56,7 +57,12 @@ impl CaseExecutor for NativeCelExecutor {
             message: "case does not have parsed expression metadata".to_owned(),
         })?;
         let mut env = self.env.clone();
-        if case.id.starts_with("enums/strong_") {
+        let proto_enum_semantics = if case.id.starts_with("enums/strong_") {
+            ProtoEnumSemantics::Strong
+        } else {
+            ProtoEnumSemantics::LegacyInt
+        };
+        if proto_enum_semantics == ProtoEnumSemantics::Strong {
             env = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
         }
         if let Some(container) = case.container.as_deref() {
@@ -85,6 +91,11 @@ impl CaseExecutor for NativeCelExecutor {
         }
         for (type_name, fields) in &case.type_env.message_fields {
             env = env.with_message_type_fields(type_name.clone(), fields.clone());
+        }
+        for (type_name, defaults) in
+            descriptor_field_defaults_for_type_env(&case.type_env, proto_enum_semantics)
+        {
+            env = env.with_message_type_field_defaults(type_name, defaults);
         }
         for (name, constant) in &case.type_env.enum_constants {
             env = env.with_proto_enum_constant(

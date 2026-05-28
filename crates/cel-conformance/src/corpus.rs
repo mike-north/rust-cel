@@ -274,6 +274,96 @@ pub struct DescriptorField {
     /// scalar fields are serialized canonically as one length-delimited packed
     /// field unless the descriptor explicitly disables packing.
     pub packed: bool,
+    /// Raw `FieldDescriptorProto.default_value` for proto2 scalar defaults.
+    ///
+    /// The conformance runner parses this only when installing descriptor
+    /// defaults into the native environment. It stays raw here so field
+    /// metadata remains comparable and independent from CEL's floating-point
+    /// `Value` equality limitations.
+    pub default_value: Option<String>,
+}
+
+pub(crate) fn descriptor_field_defaults_for_type_env(
+    type_env: &TypeEnv,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> BTreeMap<String, BTreeMap<String, Value>> {
+    let enum_mode = enum_value_mode_from_proto_enum_semantics(proto_enum_semantics);
+    type_env
+        .message_fields_by_number
+        .iter()
+        .filter_map(|(type_name, fields_by_number)| {
+            let defaults = fields_by_number
+                .values()
+                .filter_map(|field| {
+                    descriptor_field_default_value(field, &type_env.enum_constants, enum_mode)
+                        .map(|value| (field.name.clone(), value))
+                })
+                .collect::<BTreeMap<_, _>>();
+            (!defaults.is_empty()).then(|| (type_name.clone(), defaults))
+        })
+        .collect()
+}
+
+fn enum_value_mode_from_proto_enum_semantics(
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> EnumValueMode {
+    match proto_enum_semantics {
+        ProtoEnumSemantics::LegacyInt => EnumValueMode::LegacyInt,
+        ProtoEnumSemantics::Strong => EnumValueMode::Strong,
+    }
+}
+
+fn descriptor_field_default_value(
+    field: &DescriptorField,
+    enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    enum_mode: EnumValueMode,
+) -> Option<Value> {
+    let raw = field.default_value.as_deref()?;
+    if matches!(field.ty, Type::List(_) | Type::Map(_, _)) {
+        return None;
+    }
+    match field.proto_type {
+        field_descriptor_proto::Type::TYPE_DOUBLE => {
+            parse_descriptor_default_float(raw, false).map(Value::Double)
+        }
+        field_descriptor_proto::Type::TYPE_FLOAT => {
+            parse_descriptor_default_float(raw, true).map(Value::Double)
+        }
+        field_descriptor_proto::Type::TYPE_INT64
+        | field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_SFIXED64
+        | field_descriptor_proto::Type::TYPE_SFIXED32
+        | field_descriptor_proto::Type::TYPE_SINT64
+        | field_descriptor_proto::Type::TYPE_SINT32 => raw.parse::<i64>().ok().map(Value::Int),
+        field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_FIXED64
+        | field_descriptor_proto::Type::TYPE_FIXED32 => raw.parse::<u64>().ok().map(Value::Uint),
+        field_descriptor_proto::Type::TYPE_BOOL => raw.parse::<bool>().ok().map(Value::Bool),
+        field_descriptor_proto::Type::TYPE_STRING => Some(Value::String(raw.to_owned())),
+        field_descriptor_proto::Type::TYPE_BYTES => Some(Value::Bytes(raw.as_bytes().to_vec())),
+        field_descriptor_proto::Type::TYPE_ENUM => {
+            let enum_type = field.enum_type.as_deref()?;
+            descriptor_backed_enum_label_value(enum_type, raw, enum_constants, enum_mode)
+        }
+        field_descriptor_proto::Type::TYPE_MESSAGE | field_descriptor_proto::Type::TYPE_GROUP => {
+            None
+        }
+    }
+}
+
+fn parse_descriptor_default_float(raw: &str, narrow_to_float: bool) -> Option<f64> {
+    let value = match raw {
+        "inf" => f64::INFINITY,
+        "-inf" => f64::NEG_INFINITY,
+        "nan" => f64::NAN,
+        other => other.parse::<f64>().ok()?,
+    };
+    Some(if narrow_to_float && value.is_finite() {
+        f64::from(value as f32)
+    } else {
+        value
+    })
 }
 
 type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
@@ -824,6 +914,7 @@ fn descriptor_message_fields_by_number(
                     message_type,
                     enum_type,
                     packed,
+                    default_value: field.default_value.clone(),
                 },
             ))
         })
@@ -1749,6 +1840,11 @@ fn evaluate_suite_expr(
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
     }
+    for (type_name, defaults) in
+        descriptor_field_defaults_for_type_env(type_env, proto_enum_semantics_from_mode(enum_mode))
+    {
+        builder = builder.with_message_type_field_defaults(type_name, defaults);
+    }
     for imported_type in type_env.imports.values() {
         builder = builder.with_type_import(imported_type.clone());
     }
@@ -1765,6 +1861,13 @@ fn evaluate_suite_expr(
         activation.insert(name.clone(), value.clone());
     }
     program.eval(&activation).ok()
+}
+
+fn proto_enum_semantics_from_mode(enum_mode: EnumValueMode) -> ProtoEnumSemantics {
+    match enum_mode {
+        EnumValueMode::LegacyInt => ProtoEnumSemantics::LegacyInt,
+        EnumValueMode::Strong => ProtoEnumSemantics::Strong,
+    }
 }
 
 fn suite_input_context_bindings_from_proto(

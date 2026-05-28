@@ -1,4 +1,4 @@
-use std::collections::BTreeSet;
+use std::collections::{BTreeSet, HashMap};
 
 use cel_conformance::matcher::{
     assert_match, ConformanceOutcome, ConformanceValue, ExpectedResult,
@@ -10,6 +10,7 @@ use cel_conformance::runner::{
 };
 use cel_conformance::NativeConformanceService;
 use cel_conformance::{load_corpus, workspace_root, SimpleTestCase};
+use protobuf::descriptor::field_descriptor_proto;
 use protobuf::well_known_types::any::Any;
 use protobuf::well_known_types::duration::Duration;
 use protobuf::well_known_types::empty::Empty;
@@ -1985,6 +1986,7 @@ fn run_case_through_service(
                 expr_value.set_unknown(pb_unknown);
                 eval_request.bindings.insert(name.clone(), expr_value);
             }
+            insert_descriptor_default_bindings(&mut eval_request.bindings, case);
             let eval_response = service.eval(eval_request);
             assert!(
                 eval_response.issues.as_ref().is_none(),
@@ -2022,6 +2024,7 @@ fn run_case_through_service(
         expr_value.set_unknown(pb_unknown);
         eval_request.bindings.insert(name.clone(), expr_value);
     }
+    insert_descriptor_default_bindings(&mut eval_request.bindings, case);
 
     let eval_response = service.eval(eval_request);
     assert!(
@@ -2034,6 +2037,80 @@ fn run_case_through_service(
         eval_response.result.as_ref().expect("eval result"),
         case.id.starts_with("enums/strong_"),
     )
+}
+
+fn insert_descriptor_default_bindings(
+    bindings: &mut HashMap<String, pb::eval::ExprValue>,
+    case: &SimpleTestCase,
+) {
+    // CheckRequest has no descriptor-set field, so the service-shaped suite
+    // harness carries explicit proto2 descriptor defaults as dotted activation
+    // bindings. Ordinary field selection resolves those dotted bindings while
+    // has() still checks the original message payload and reports absence.
+    for (name, ty) in &case.type_env.variables {
+        let cel::Type::Message(type_name) = ty else {
+            continue;
+        };
+        let Some(fields) = case.type_env.message_fields_by_number.get(type_name) else {
+            continue;
+        };
+        for field in fields.values() {
+            let Some(value) = descriptor_default_value(field) else {
+                continue;
+            };
+            bindings
+                .entry(format!("{name}.{}", field.name))
+                .or_insert_with(|| expr_value_from_value(&value));
+        }
+    }
+}
+
+fn descriptor_default_value(
+    field: &cel_conformance::corpus::DescriptorField,
+) -> Option<cel::Value> {
+    let raw = field.default_value.as_deref()?;
+    match field.proto_type {
+        field_descriptor_proto::Type::TYPE_BOOL => raw.parse::<bool>().ok().map(cel::Value::Bool),
+        field_descriptor_proto::Type::TYPE_INT64
+        | field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_SFIXED64
+        | field_descriptor_proto::Type::TYPE_SFIXED32
+        | field_descriptor_proto::Type::TYPE_SINT64
+        | field_descriptor_proto::Type::TYPE_SINT32 => raw.parse::<i64>().ok().map(cel::Value::Int),
+        field_descriptor_proto::Type::TYPE_UINT64
+        | field_descriptor_proto::Type::TYPE_UINT32
+        | field_descriptor_proto::Type::TYPE_FIXED64
+        | field_descriptor_proto::Type::TYPE_FIXED32 => {
+            raw.parse::<u64>().ok().map(cel::Value::Uint)
+        }
+        field_descriptor_proto::Type::TYPE_DOUBLE => {
+            parse_descriptor_default_float(raw, false).map(cel::Value::Double)
+        }
+        field_descriptor_proto::Type::TYPE_FLOAT => {
+            parse_descriptor_default_float(raw, true).map(cel::Value::Double)
+        }
+        field_descriptor_proto::Type::TYPE_STRING => Some(cel::Value::String(raw.to_owned())),
+        field_descriptor_proto::Type::TYPE_BYTES => {
+            Some(cel::Value::Bytes(raw.as_bytes().to_vec()))
+        }
+        field_descriptor_proto::Type::TYPE_ENUM
+        | field_descriptor_proto::Type::TYPE_MESSAGE
+        | field_descriptor_proto::Type::TYPE_GROUP => None,
+    }
+}
+
+fn parse_descriptor_default_float(raw: &str, narrow_to_float: bool) -> Option<f64> {
+    let value = match raw {
+        "inf" => f64::INFINITY,
+        "-inf" => f64::NEG_INFINITY,
+        "nan" => f64::NAN,
+        other => other.parse::<f64>().ok()?,
+    };
+    Some(if narrow_to_float && value.is_finite() {
+        f64::from(value as f32)
+    } else {
+        value
+    })
 }
 
 fn suite_metadata_check_outcome(case: &SimpleTestCase) -> Option<ConformanceOutcome> {
@@ -5692,7 +5769,7 @@ fn conformance_service_returns_parse_issues_without_parsed_expr() {
 }
 
 #[test]
-fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bindings() {
+fn conformance_service_preserves_descriptor_backed_presence_and_defaults_for_suite_bindings() {
     let root = workspace_root();
     let corpus = load_corpus(&root).expect("corpus loads");
     let service = NativeConformanceService::new();
@@ -5706,6 +5783,7 @@ fn conformance_service_preserves_descriptor_backed_proto3_presence_for_suite_bin
         "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars",
         "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults",
+        "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence",
         "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field",
@@ -5782,5 +5860,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2681);
+    assert_eq!(passed, 2682);
 }

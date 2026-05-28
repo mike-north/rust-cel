@@ -3025,6 +3025,60 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_selects_unset_proto2_explicit_defaults"
+    description: "message_type_extension descriptors should provide explicit proto2 scalar defaults for absent fields while preserving absence for has()."
+    expr: "holder.score == 7 && holder.enabled == true && holder.name == 'unset' && !has(holder.score) && !has(holder.enabled) && !has(holder.name)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.LegacyDefaults" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/legacy_defaults.proto"
+          package: "example"
+          syntax: "proto2"
+          message_type {
+            name: "LegacyDefaults"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              default_value: "7"
+            }
+            field {
+              name: "enabled"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_BOOL
+              default_value: "true"
+            }
+            field {
+              name: "name"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              default_value: "unset"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.LegacyDefaults] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_rejects_unknown_field_presence"
     description: "message_type_extension descriptors should reject has() checks for fields absent from the message descriptor."
     expr: "has(holder.missing)"

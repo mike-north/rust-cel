@@ -274,6 +274,7 @@ struct BlockLazyScope {
     activation: Activation,
     container: String,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
@@ -296,6 +297,7 @@ impl BlockLazyScope {
             activation: context.activation.clone(),
             container: context.container.to_owned(),
             message_fields: context.message_fields.clone(),
+            message_field_defaults: context.message_field_defaults.clone(),
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
             host_functions: context.host_functions.clone(),
@@ -352,6 +354,7 @@ impl BlockLazyScope {
                     EvalDeps::new(
                         &self.container,
                         &self.message_fields,
+                        &self.message_field_defaults,
                         self.proto_enum_semantics,
                         &self.proto_enum_constants,
                         &self.host_functions,
@@ -544,6 +547,7 @@ pub(crate) fn eval_expr_result_with_options(
 pub(crate) struct EvalDeps<'a> {
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -553,6 +557,7 @@ impl<'a> EvalDeps<'a> {
     pub(crate) fn new(
         container: &'a str,
         message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+        message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
         host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -564,6 +569,7 @@ impl<'a> EvalDeps<'a> {
         Self {
             container,
             message_fields,
+            message_field_defaults,
             proto_enum_semantics,
             proto_enum_constants,
             host_functions,
@@ -576,6 +582,7 @@ struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -593,6 +600,7 @@ impl<'a> EvalContext<'a> {
             activation,
             container: deps.container,
             message_fields: deps.message_fields,
+            message_field_defaults: deps.message_field_defaults,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -612,6 +620,7 @@ impl<'a> EvalContext<'a> {
             activation,
             container: deps.container,
             message_fields: deps.message_fields,
+            message_field_defaults: deps.message_field_defaults,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -625,6 +634,7 @@ impl<'a> EvalContext<'a> {
         EvalDeps {
             container: self.container,
             message_fields: self.message_fields,
+            message_field_defaults: self.message_field_defaults,
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants,
             host_functions: self.host_functions,
@@ -721,6 +731,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                         eval_outcome(target, target_context),
                         field,
                         context.message_fields,
+                        context.message_field_defaults,
                         context.proto_enum_semantics,
                     )
                 })
@@ -2269,18 +2280,26 @@ fn eval_select(
     target: Value,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
         return eval_optional_select_value(target, field, message_fields, proto_enum_semantics);
     }
-    eval_strict_select(target, field, message_fields, proto_enum_semantics)
+    eval_strict_select(
+        target,
+        field,
+        message_fields,
+        message_field_defaults,
+        proto_enum_semantics,
+    )
 }
 
 fn eval_strict_select(
     target: Value,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     match target {
@@ -2324,8 +2343,13 @@ fn eval_strict_select(
                     )
                 }) {
                 Some(value) => value,
-                None => descriptor_backed_default_field_value(&type_name, field, message_fields)?
-                    .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
+                None => descriptor_backed_default_field_value(
+                    &type_name,
+                    field,
+                    message_fields,
+                    message_field_defaults,
+                )?
+                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
             };
             adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
         }
@@ -2572,6 +2596,7 @@ fn descriptor_backed_default_field_value(
     type_name: &str,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
 ) -> Result<Option<Value>> {
     let Some(field_type) = descriptor_backed_field_type(type_name, field, message_fields) else {
         if message_fields.contains_key(type_name) {
@@ -2579,6 +2604,12 @@ fn descriptor_backed_default_field_value(
         }
         return Ok(None);
     };
+    if let Some(default) = message_field_defaults
+        .get(type_name)
+        .and_then(|defaults| defaults.get(field))
+    {
+        return Ok(Some(default.clone()));
+    }
     Ok(Some(default_value_for_descriptor_type(&field_type)))
 }
 
@@ -2636,12 +2667,18 @@ fn eval_select_outcome(
     target: EvalResult,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
-        EvalResult::Value(target) => {
-            eval_select(target, field, message_fields, proto_enum_semantics).into()
-        }
+        EvalResult::Value(target) => eval_select(
+            target,
+            field,
+            message_fields,
+            message_field_defaults,
+            proto_enum_semantics,
+        )
+        .into(),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -2672,6 +2709,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
                     outcome,
                     field,
                     context.message_fields,
+                    context.message_field_defaults,
                     context.proto_enum_semantics,
                 );
             }
@@ -2691,6 +2729,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
                 outcome,
                 field,
                 context.message_fields,
+                context.message_field_defaults,
                 context.proto_enum_semantics,
             );
         }
@@ -2962,6 +3001,7 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         eval_outcome(target, context),
         &field,
         context.message_fields,
+        context.message_field_defaults,
         context.proto_enum_semantics,
     )
 }

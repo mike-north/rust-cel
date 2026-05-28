@@ -17556,6 +17556,13 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed proto3 default value selection for unset scalar, repeated, map, and message fields."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2"]
+reason = "Exercises descriptor-backed explicit proto2 scalar default selection while preserving absent-field has() semantics for suite message_type_extension inputs."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
