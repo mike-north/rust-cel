@@ -14,6 +14,7 @@ use protobuf::well_known_types::any::Any as PbAny;
 use protobuf::well_known_types::struct_::{
     value as pb_struct_value, ListValue as PbListValue, Struct as PbStruct, Value as PbJsonValue,
 };
+use protobuf::Message;
 use thiserror::Error;
 
 use crate::matcher::{ConformanceValue, ExpectedResult, TypedExpectedResult};
@@ -948,6 +949,9 @@ fn descriptor_well_known_cel_type(type_name: &str) -> Option<Type> {
     match type_name.trim_start_matches('.') {
         "google.protobuf.Duration" => Some(Type::WellKnown("duration".to_owned())),
         "google.protobuf.Timestamp" => Some(Type::WellKnown("timestamp".to_owned())),
+        "google.protobuf.Struct" => Some(Type::WellKnown("struct".to_owned())),
+        "google.protobuf.ListValue" => Some(Type::WellKnown("list_value".to_owned())),
+        "google.protobuf.Value" => Some(Type::WellKnown("value".to_owned())),
         _ => None,
     }
 }
@@ -2616,6 +2620,18 @@ fn descriptor_well_known_wire_value(name: &str, bytes: &[u8]) -> Option<Value> {
                 .ok()
                 .map(|nanos| Value::Timestamp { seconds, nanos })
         }
+        // Descriptor-backed JSON well-known fields carry nested protobuf
+        // messages on the wire, but CEL exposes them as native dyn/map/list
+        // values just like top-level Any-packed JSON well-known messages.
+        "struct" => PbStruct::parse_from_bytes(bytes)
+            .ok()
+            .and_then(|value| value_from_well_known_json_struct(&value)),
+        "list_value" => PbListValue::parse_from_bytes(bytes)
+            .ok()
+            .and_then(|value| value_from_well_known_json_list(&value)),
+        "value" => PbJsonValue::parse_from_bytes(bytes)
+            .ok()
+            .and_then(|value| value_from_well_known_json_value(&value)),
         _ => None,
     }
 }

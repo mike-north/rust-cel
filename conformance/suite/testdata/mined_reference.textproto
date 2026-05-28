@@ -2252,6 +2252,61 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "message_type_extension_decodes_well_known_json_fields"
+    description: "message_type_extension descriptors should decode well-known Struct, ListValue, and Value fields from binary Any values."
+    expr: "holder.profile['name'] == 'Ada' && holder.items == ['first', 2.0] && holder.scalar == 7.0"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.JsonCarrier" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/json_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "JsonCarrier"
+            field {
+              name: "profile"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Struct"
+            }
+            field {
+              name: "items"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.ListValue"
+            }
+            field {
+              name: "scalar"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/example.JsonCarrier"
+            value: "\012\017\012\015\012\004\156\141\155\145\022\005\032\003\101\144\141\022\024\012\007\032\005\146\151\162\163\164\012\011\021\000\000\000\000\000\000\000\100\032\011\021\000\000\000\000\000\000\034\100"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_packed_repeated_fields"
     description: "message_type_extension descriptors should decode packed repeated varint scalar fields in binary Any context_message values."
     expr: "values == [1, 2, 3] && size(values) == 3"
