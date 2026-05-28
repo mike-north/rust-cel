@@ -2789,6 +2789,30 @@ sections {
     }
   }
   tests {
+    name: "standard_modulo_rejects_static_double_arguments"
+    description: "CEL standard modulo overload is defined only for matching integer domains and should reject statically incompatible double arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "1.0 % 2.0"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_%_' applied to '(double, double)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_modulo_rejects_static_string_argument"
+    description: "CEL standard modulo overload should reject statically incompatible mixed int and string arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "1 % 'x'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_%_' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

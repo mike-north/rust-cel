@@ -1533,8 +1533,17 @@ fn evals_floating_point_math_from_cel_spec() {
     );
 
     assert_double_bits(&env, "-(0.0)", -0.0);
-    assert!(eval_error(&env, "47.5 % 5.5")
-        .contains("found no matching overload for '_%_' applied to '(double, double)'"));
+    // Modulo is rejected at check time when both operands are statically
+    // doubles; the runtime no-overload path is exercised by upstream
+    // disable_check cases.
+    let error = env.compile("47.5 % 5.5").unwrap_err();
+    assert!(
+        error.errors().iter().any(|error| error
+            .message()
+            .contains("found no matching overload for '_%_' applied to '(double, double)'")),
+        "unexpected error set for 47.5 % 5.5: {:?}",
+        error.errors()
+    );
 }
 
 #[test]
@@ -1993,6 +2002,14 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         (
             "!1",
             "found no matching overload for '!_' applied to '(int)'",
+        ),
+        (
+            "1.0 % 2.0",
+            "found no matching overload for '_%_' applied to '(double, double)'",
+        ),
+        (
+            "1 % 'x'",
+            "found no matching overload for '_%_' applied to '(int, string)'",
         ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();

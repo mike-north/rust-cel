@@ -238,7 +238,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_builtin_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size, string predicate, covered conversion calls, covered arithmetic operators, covered relation operators, and covered logical operators now reject static arguments with no matching overload before checked metadata is emitted.",
+        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size, string predicate, covered conversion calls, covered arithmetic operators including modulo, covered relation operators, and covered logical operators now reject static arguments with no matching overload before checked metadata is emitted.",
         remaining: "Complete standard overload tables and checker-owned overload resolution remain.",
     },
     CheckedMetadataSupportRow {

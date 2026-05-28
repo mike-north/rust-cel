@@ -2872,8 +2872,7 @@ fn arithmetic_operator_function_name(op: BinaryOp) -> Option<&'static str> {
         BinaryOp::Sub => Some("_-_"),
         BinaryOp::Mul => Some("_*_"),
         BinaryOp::Div => Some("_/_"),
-        // Remainder has upstream disable_check cases that intentionally
-        // exercise eval-time no-overload behavior for unsupported domains.
+        BinaryOp::Rem => Some("_%_"),
         _ => None,
     }
 }
@@ -2893,10 +2892,18 @@ fn standard_arithmetic_operator_accepts_call(name: &str, actual_types: &[Type]) 
                 || infer_unboxed_numeric_binary_type(left, right).is_some()
         }
         ("_*_" | "_/_", [left, right]) => infer_unboxed_numeric_binary_type(left, right).is_some(),
-        ("_+_", _) | ("_-_", _) | ("_*_", _) | ("_/_", _) => false,
+        // Modulo is defined only for matching integer domains, not double.
+        ("_%_", [left, right]) => infer_unboxed_integer_binary_type(left, right).is_some(),
+        ("_+_", _) | ("_-_", _) | ("_*_", _) | ("_/_", _) | ("_%_", _) => false,
         _ => return None,
     };
     Some(accepts)
+}
+
+fn infer_unboxed_integer_binary_type(left: &Type, right: &Type) -> Option<Type> {
+    let left = wrapper_inner_type(left).unwrap_or(left);
+    let right = wrapper_inner_type(right).unwrap_or(right);
+    (left == right && matches!(left, Type::Int | Type::Uint)).then(|| left.clone())
 }
 
 fn standard_add_accepts_static_types(left: &Type, right: &Type) -> bool {
