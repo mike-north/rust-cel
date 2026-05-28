@@ -44,6 +44,7 @@ const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
 pub struct EvalOptions {
     max_comprehension_iterations: Option<usize>,
+    max_evaluation_steps: Option<usize>,
 }
 
 impl EvalOptions {
@@ -67,11 +68,27 @@ impl EvalOptions {
     pub fn max_comprehension_iterations(&self) -> Option<usize> {
         self.max_comprehension_iterations
     }
+
+    /// Limits the total number of AST expression evaluations for one eval call.
+    ///
+    /// This is a deterministic guard for the current recursive evaluator: every
+    /// AST node that is actually entered consumes one step. CEL short-circuiting
+    /// still applies, so skipped branches do not spend budget.
+    pub fn with_max_evaluation_steps(mut self, max: usize) -> Self {
+        self.max_evaluation_steps = Some(max);
+        self
+    }
+
+    /// Returns the configured total expression-step limit.
+    pub fn max_evaluation_steps(&self) -> Option<usize> {
+        self.max_evaluation_steps
+    }
 }
 
 struct EvalRuntime {
     options: EvalOptions,
     comprehension_iterations: Cell<usize>,
+    evaluation_steps: Cell<usize>,
 }
 
 impl EvalRuntime {
@@ -79,7 +96,25 @@ impl EvalRuntime {
         Self {
             options,
             comprehension_iterations: Cell::new(0),
+            evaluation_steps: Cell::new(0),
         }
+    }
+
+    fn note_evaluation_step(&self) -> Result<()> {
+        let next = self
+            .evaluation_steps
+            .get()
+            .checked_add(1)
+            .ok_or_else(|| ErrorSet::eval("evaluation step counter overflowed"))?;
+        if let Some(max) = self.options.max_evaluation_steps {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "evaluation step limit exceeded: attempted step {next} with max {max}"
+                )));
+            }
+        }
+        self.evaluation_steps.set(next);
+        Ok(())
     }
 
     fn note_comprehension_iteration(&self) -> Result<()> {
@@ -502,6 +537,10 @@ impl<'a> EvalContext<'a> {
         self.runtime.note_comprehension_iteration()
     }
 
+    fn note_evaluation_step(&self) -> Result<()> {
+        self.runtime.note_evaluation_step()
+    }
+
     fn without_attribute_unknowns(self) -> Self {
         Self {
             match_unknown_attributes: false,
@@ -511,6 +550,10 @@ impl<'a> EvalContext<'a> {
 }
 
 fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    if let Err(error) = context.note_evaluation_step() {
+        return EvalResult::Error(error);
+    }
+
     match expr {
         Expr::Literal(value) => EvalResult::Value(value.clone()),
         Expr::Ident(name) => eval_identifier(name, context),

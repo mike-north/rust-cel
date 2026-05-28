@@ -102,8 +102,8 @@ closed.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**
-   - The first bounded runtime API now exposes a total comprehension-iteration
-     limit on `Program` evaluation options.
+   - The bounded runtime API now exposes total expression-step and
+     comprehension-iteration limits on `Program` evaluation options.
    - Next: add cost accounting, cancellation/deadline hooks, and service-level
      wiring for runtime limits.
    - Acceptance: runtime API and evaluator behavior expose measurable limits

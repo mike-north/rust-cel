@@ -736,6 +736,68 @@ fn comprehension_iteration_limit_counts_only_executed_short_circuit_iterations()
 }
 
 #[test]
+fn eval_options_bound_executed_expression_steps() {
+    let env = Env::default();
+    let program = env.compile("1 + 2 * 3").unwrap();
+
+    // Step budgets are a deterministic runtime guard for the current recursive
+    // evaluator. They count AST expressions that are actually evaluated, so this
+    // arithmetic expression consumes the root add, the left literal, the nested
+    // multiply, and its two literal operands.
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_evaluation_steps(5),
+            )
+            .unwrap(),
+        Value::Int(7)
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_steps(4),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected evaluation step limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("evaluation step limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn evaluation_step_limit_counts_only_executed_short_circuit_branches() {
+    let env = Env::default();
+    let program = env
+        .compile("true || [1, 2, 3].map(n, n * n).exists(n, n == 4)")
+        .unwrap();
+
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_evaluation_steps(2),
+        ),
+        EvalResult::Value(Value::Bool(true)),
+        "short-circuiting should not spend budget on the skipped branch"
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_steps(1),
+    );
+    assert!(
+        matches!(error, EvalResult::Error(_)),
+        "the root logical expression and executed left branch require two steps, got {error:?}"
+    );
+}
+
+#[test]
 fn parse_expands_standard_receiver_macros_to_comprehensions() {
     let env = Env::default();
     let parsed = env.parse("[1, 2].exists(x, x > 1)").unwrap();

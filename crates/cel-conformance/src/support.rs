@@ -334,7 +334,7 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
         status: SupportStatus::Partial,
-        current_support: "Program evaluation accepts EvalOptions with a deterministic total comprehension-iteration limit shared across nested source-level and canonical comprehension loops; default evaluation remains unbounded.",
+        current_support: "Program evaluation accepts EvalOptions with deterministic total expression-step and comprehension-iteration limits shared across nested source-level and canonical comprehension loops; default evaluation remains unbounded.",
         completion_signal: "Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations",
         next_measurement: "Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits.",
     },
@@ -588,6 +588,12 @@ mod tests {
                 .current_support
                 .contains("comprehension-iteration limit"),
             "resource-control milestone should describe the implemented bounded-comprehension slice"
+        );
+        assert!(
+            resource_controls
+                .current_support
+                .contains("expression-step"),
+            "resource-control milestone should describe the implemented evaluation step budget"
         );
 
         let partial_eval = rows

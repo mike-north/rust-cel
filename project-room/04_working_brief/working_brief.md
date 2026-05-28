@@ -50,8 +50,9 @@ This is not the final roadmap. It is the room-preparation brief for review.
   `roadmap_milestones_closed` is 1/9, or 11.1%. The support split is now 1
   supported, 8 partial, and 0 missing after adding the cross-process stdio
   harness for Parse/Check/Eval protobuf requests and the first public
-  comprehension-iteration runtime limit. The partial-eval milestone has also
-  narrowed with public `Activation` attribute-pattern unknown support for root
+  comprehension-iteration and expression-step runtime limits. The partial-eval
+  milestone has also narrowed with public `Activation` attribute-pattern
+  unknown support for root
   identifiers, qualified dotted roots, select and `has()` presence paths,
   constant and dynamic index qualifiers with CEL int/uint equality, wildcard
   qualifiers, merged unknown IDs, sibling non-overlap, and comprehension-local
