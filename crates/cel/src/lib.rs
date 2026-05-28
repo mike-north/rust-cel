@@ -2886,6 +2886,18 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if receiver
+        && is_strings_extension_format_method(name)
+        && !standard_strings_extension_format_accepts_call(actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
+    if receiver
+        && is_strings_extension_join_method(name)
+        && !standard_strings_extension_join_accepts_call(actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3221,6 +3233,53 @@ fn is_strings_extension_integer_arg_method(name: &str) -> bool {
 
 fn is_strings_extension_string_arg_method(name: &str) -> bool {
     matches!(name, "replace" | "split")
+}
+
+fn is_strings_extension_format_method(name: &str) -> bool {
+    matches!(name, "format")
+}
+
+fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool {
+    // string.format(list) -> string
+    let Some(receiver) = actual_types.first() else {
+        return false;
+    };
+    if accepts_gradual_static_type(receiver) {
+        return true;
+    }
+    if !matches!(receiver, Type::String) {
+        return false;
+    }
+    match &actual_types[1..] {
+        [arg] => accepts_gradual_static_type(arg) || matches!(arg, Type::List(_)),
+        _ => false,
+    }
+}
+
+fn is_strings_extension_join_method(name: &str) -> bool {
+    matches!(name, "join")
+}
+
+fn standard_strings_extension_join_accepts_call(actual_types: &[Type]) -> bool {
+    // list<string>.join() | list<string>.join(string) -> string
+    let Some(receiver) = actual_types.first() else {
+        return false;
+    };
+    if accepts_gradual_static_type(receiver) {
+        return true;
+    }
+    let receiver_is_string_list = matches!(
+        receiver,
+        Type::List(element) if matches!(element.as_ref(), Type::String | Type::Dyn | Type::TypeParam(_))
+    );
+    if !receiver_is_string_list {
+        return false;
+    }
+    match &actual_types[1..] {
+        [] => true,
+        [arg] => accepts_gradual_static_type(arg) || matches!(arg, Type::String),
+        _ => false,
+    }
 }
 
 fn standard_strings_extension_string_arg_accepts_call(name: &str, actual_types: &[Type]) -> bool {

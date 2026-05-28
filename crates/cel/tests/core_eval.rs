@@ -2123,6 +2123,18 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "'hello'.split('a', 'b')",
             "found no matching overload for 'split' applied to '(string, string, string)'",
         ),
+        (
+            "'hi'.format('x')",
+            "found no matching overload for 'format' applied to '(string, string)'",
+        ),
+        (
+            "[1, 2, 3].join()",
+            "found no matching overload for 'join' applied to '(list<int>)'",
+        ),
+        (
+            "['a', 'b'].join(1)",
+            "found no matching overload for 'join' applied to '(list<string>, int)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

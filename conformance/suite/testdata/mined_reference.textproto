@@ -3137,6 +3137,42 @@ sections {
     }
   }
   tests {
+    name: "strings_extension_format_rejects_static_string_argument"
+    description: "CEL strings extension format requires a list argument; the checker should reject statically incompatible string arguments at check time."
+    expr: "'hi'.format('x')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'format' applied to '(string, string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_join_rejects_static_int_list_receiver"
+    description: "CEL strings extension join requires a list<string> receiver; the checker should reject statically incompatible list<int> receivers at check time."
+    expr: "[1, 2, 3].join()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'join' applied to '(list<int>)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "strings_extension_join_rejects_static_int_separator"
+    description: "CEL strings extension join requires a string separator for the one-argument form; the checker should reject statically incompatible int separators at check time."
+    expr: "['a', 'b'].join(1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'join' applied to '(list<string>, int)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

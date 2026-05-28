@@ -17920,6 +17920,27 @@ features = ["suite_format", "checker", "string_ext"]
 reason = "Exercises checker-owned strings extension split overload validation by rejecting a non-int limit before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/strings_extension_format_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension format overload validation by rejecting a non-list argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_join_rejects_static_int_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension join overload validation by rejecting a non-string-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_join_rejects_static_int_separator"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension join overload validation by rejecting a non-string separator before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

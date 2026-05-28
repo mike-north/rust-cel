@@ -238,7 +238,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_builtin_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size, string predicate, covered conversion calls, covered arithmetic operators including modulo, covered relation operators, covered logical operators, unary negation, time accessor receivers/timezone arguments, covered equality operators, covered membership operators, covered index operators, the ternary conditional, strings extension integer-argument methods (charAt/substring/indexOf/lastIndexOf), and strings extension string-argument methods (replace/split) now reject static arguments with no matching overload before checked metadata is emitted.",
+        current_support: "Builtin arithmetic, relation, equality, logical, membership, index, ternary, size, conversion, string predicate, and time accessor overload IDs are emitted for covered native types; standard size, string predicate, covered conversion calls, covered arithmetic operators including modulo, covered relation operators, covered logical operators, unary negation, time accessor receivers/timezone arguments, covered equality operators, covered membership operators, covered index operators, the ternary conditional, strings extension integer-argument methods (charAt/substring/indexOf/lastIndexOf), strings extension string-argument methods (replace/split), and strings extension format/join methods now reject static arguments with no matching overload before checked metadata is emitted.",
         remaining: "Complete standard overload tables and checker-owned overload resolution remain.",
     },
     CheckedMetadataSupportRow {
@@ -766,7 +766,7 @@ mod tests {
         assert!(
             builtin_overloads
                 .current_support
-                .contains("strings extension string-argument methods (replace/split) now reject static arguments"),
+                .contains("strings extension format/join methods now reject static arguments"),
             "builtin overload row should describe static standard no-match validation"
         );
 
