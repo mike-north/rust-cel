@@ -17192,6 +17192,167 @@ features = ["suite_format", "regex", "type_deduction"]
 reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.regex metadata for counted regex.replace behavior."
 
 [[case]]
+id = "mined_reference/optionals/regex_extract_full_match_without_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract full-match behavior when no capture group is present."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_empty_optional_capture_is_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract optional-none behavior for empty optional captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_multiple_capture_groups_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract rejection of patterns with more than one capture group."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_invalid_pattern_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract invalid-pattern runtime errors."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_no_match_empty_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll empty-list behavior when no matches are found."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_single_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll selected single-capture results."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_named_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll single named-capture results."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_skips_empty_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll empty selected-capture filtering."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_zero_width_edges_skip_empty_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll zero-width edge filtering while preserving non-empty captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_multiple_capture_groups_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll rejection of patterns with more than one capture group."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_start_anchor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace start-anchor replacement behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_word_boundaries"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace zero-width word-boundary replacement behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_capture_reordering"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace numeric capture reordering."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_full_match_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace group zero full-match substitution."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_empty_optional_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace empty-string substitution for unmatched optional captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_named_capture_numeric_reference"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace named capture groups with numeric replacement references."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_zero"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace zero-count behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_one"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace positive count limiting."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_above_matches"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace count values larger than the match count."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_negative_replaces_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace negative-count replace-all behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_counted_capture_reordering"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace counted replacement with numeric capture reordering."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_invalid_replacement_non_digit_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace invalid non-digit replacement escapes."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_invalid_replacement_group_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace invalid capture-group replacement references."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2708
+        2731
     );
 
     for case_id in [
@@ -141,6 +141,29 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/optionals/env_extension_regex_extract_none",
         "mined_reference/optionals/env_extension_regex_v0_extract_all",
         "mined_reference/optionals/env_extension_full_name_regex_replace_count",
+        "mined_reference/optionals/regex_extract_full_match_without_capture",
+        "mined_reference/optionals/regex_extract_empty_optional_capture_is_none",
+        "mined_reference/optionals/regex_extract_multiple_capture_groups_error",
+        "mined_reference/optionals/regex_extract_invalid_pattern_error",
+        "mined_reference/optionals/regex_extract_all_no_match_empty_list",
+        "mined_reference/optionals/regex_extract_all_single_capture_values",
+        "mined_reference/optionals/regex_extract_all_named_capture_values",
+        "mined_reference/optionals/regex_extract_all_skips_empty_capture_values",
+        "mined_reference/optionals/regex_extract_all_zero_width_edges_skip_empty_values",
+        "mined_reference/optionals/regex_extract_all_multiple_capture_groups_error",
+        "mined_reference/optionals/regex_replace_start_anchor",
+        "mined_reference/optionals/regex_replace_word_boundaries",
+        "mined_reference/optionals/regex_replace_capture_reordering",
+        "mined_reference/optionals/regex_replace_full_match_capture",
+        "mined_reference/optionals/regex_replace_empty_optional_capture",
+        "mined_reference/optionals/regex_replace_named_capture_numeric_reference",
+        "mined_reference/optionals/regex_replace_count_zero",
+        "mined_reference/optionals/regex_replace_count_one",
+        "mined_reference/optionals/regex_replace_count_above_matches",
+        "mined_reference/optionals/regex_replace_count_negative_replaces_all",
+        "mined_reference/optionals/regex_replace_counted_capture_reordering",
+        "mined_reference/optionals/regex_replace_invalid_replacement_non_digit_error",
+        "mined_reference/optionals/regex_replace_invalid_replacement_group_error",
         "mined_reference/suite_semantics/env_extension_latest_version_metadata",
         "mined_reference/suite_semantics/env_extension_invalid_version_rejects",
         "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_macro_subset",

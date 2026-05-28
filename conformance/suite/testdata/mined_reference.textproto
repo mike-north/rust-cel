@@ -1714,6 +1714,346 @@ sections {
     output { result_value { string_value: "bxnxna" } }
     deduced_type { primitive: STRING }
   }
+  tests {
+    name: "regex_extract_full_match_without_capture"
+    description: "cel-go and cel-cpp regex.extract return the full match when the regex has no capture group."
+    expr: "regex.extract('The color is red', r'The color is \\w+').orValue('missing') == 'The color is red'"
+    env {
+      extensions {
+        name: "optional"
+        version: "latest"
+      }
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_empty_optional_capture_is_none"
+    description: "cel-go and cel-cpp regex.extract return optional.none() when the selected optional capture group is empty."
+    expr: "regex.extract('ac', 'a(b)?c').hasValue()"
+    env {
+      extensions {
+        name: "optional"
+        version: "latest"
+      }
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: false } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_multiple_capture_groups_error"
+    description: "cel-go and cel-cpp regex.extract reject patterns with more than one capture group."
+    expr: "regex.extract('testuser@testdomain', '(.*)@([^.]*)')"
+    env {
+      extensions {
+        name: "optional"
+        version: "latest"
+      }
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "more than one capturing group"
+        }
+      }
+    }
+  }
+  tests {
+    name: "regex_extract_invalid_pattern_error"
+    description: "cel-go and cel-cpp regex.extract surface invalid regex syntax as a runtime error."
+    expr: "regex.extract('foo bar', '(')"
+    env {
+      extensions {
+        name: "optional"
+        version: "latest"
+      }
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "invalid regex"
+        }
+      }
+    }
+  }
+  tests {
+    name: "regex_extract_all_no_match_empty_list"
+    description: "cel-go and cel-cpp regex.extractAll return an empty list when there are no matches."
+    expr: "regex.extractAll('id:123, id:456', 'assa') == []"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_all_single_capture_values"
+    description: "cel-go and cel-cpp regex.extractAll return the first capture group when exactly one capture group is present."
+    expr: "regex.extractAll('Files: f_1.txt, f_2.csv', r'f_(\\d+)') == ['1', '2']"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_all_named_capture_values"
+    description: "cel-go and cel-cpp regex.extractAll treat a single named capture group as the selected capture."
+    expr: "regex.extractAll('testuser@', '(?P<username>.*)@') == ['testuser']"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_all_skips_empty_capture_values"
+    description: "cel-go and cel-cpp regex.extractAll skip empty selected capture values."
+    expr: "regex.extractAll('val=a, val=, val=c', 'val=([^,]*)') == ['a', 'c']"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_all_zero_width_edges_skip_empty_values"
+    description: "cel-go and cel-cpp regex.extractAll skip empty full or selected matches while preserving non-empty captures."
+    expr: "regex.extractAll('abc', 'a|(b)|c*') == ['b']"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_extract_all_multiple_capture_groups_error"
+    description: "cel-go and cel-cpp regex.extractAll reject patterns with more than one capture group."
+    expr: "regex.extractAll('testuser@testdomain', '(.*)@([^.]*)')"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "more than one capturing group"
+        }
+      }
+    }
+  }
+  tests {
+    name: "regex_replace_start_anchor"
+    description: "cel-go regex.replace tests anchor replacement at the start of a string."
+    expr: "regex.replace('abc', '^', 'start_') == 'start_abc'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_word_boundaries"
+    description: "cel-go and cel-cpp regex.replace tests zero-width word-boundary replacement."
+    expr: "regex.replace('a-b', r'\\b', '|') == '|a|-|b|'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_capture_reordering"
+    description: "cel-go and cel-cpp regex.replace use backslash-number capture references in replacement strings."
+    expr: "regex.replace('foo bar', '(fo)o (ba)r', r'\\2 \\1') == 'ba fo'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_full_match_capture"
+    description: "cel-go and cel-cpp regex.replace support replacement group zero as the full match."
+    expr: "regex.replace('foo bar baz', r'\\w+', r'(\\0)') == '(foo) (bar) (baz)'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_empty_optional_capture"
+    description: "cel-go and cel-cpp regex.replace substitute an empty string for an unmatched optional capture group."
+    expr: "regex.replace('ac', 'a(b)?c', r'[\\1]') == '[]'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_named_capture_numeric_reference"
+    description: "cel-go regex.replace allows named capture groups while replacement still uses numeric references."
+    expr: "regex.replace('id=123', r'id=(?P<value>\\d+)', r'value: \\1') == 'value: 123'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_count_zero"
+    description: "cel-go and cel-cpp regex.replace leave the target unchanged when count is zero."
+    expr: "regex.replace('banana', 'a', 'x', 0) == 'banana'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_count_one"
+    description: "cel-go and cel-cpp regex.replace limit counted replacement to the requested number of matches."
+    expr: "regex.replace('banana', 'a', 'x', 1) == 'bxnana'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_count_above_matches"
+    description: "cel-go and cel-cpp regex.replace replace every match when count exceeds the number of matches."
+    expr: "regex.replace('banana', 'a', 'x', 100) == 'bxnxnx'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_count_negative_replaces_all"
+    description: "cel-go and cel-cpp regex.replace treat negative counts as replace-all."
+    expr: "regex.replace('banana', 'a', 'x', -100) == 'bxnxnx'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_counted_capture_reordering"
+    description: "cel-go and cel-cpp regex.replace apply capture replacement while respecting a positive count limit."
+    expr: "regex.replace('cat-dog dog-cat cat-dog dog-cat', '(cat)-(dog)', r'\\2-\\1', 2) == 'dog-cat dog-cat dog-cat dog-cat'"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "regex_replace_invalid_replacement_non_digit_error"
+    description: "cel-go regex.replace rejects replacement escapes that are not a digit or escaped backslash."
+    expr: "regex.replace('id=123', r'id=(?P<value>\\d+)', r'value: \\values')"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "must be followed by a digit"
+        }
+      }
+    }
+  }
+  tests {
+    name: "regex_replace_invalid_replacement_group_error"
+    description: "cel-go and cel-cpp regex.replace reject replacement references to missing capture groups."
+    expr: "regex.replace('test', '(.)', r'\\2')"
+    env {
+      extensions {
+        name: "regex"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "references group 2"
+        }
+      }
+    }
+  }
 }
 sections {
   name: "suite_semantics"

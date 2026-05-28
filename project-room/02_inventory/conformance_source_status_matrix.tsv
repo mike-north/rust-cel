@@ -1,10 +1,10 @@
 source	pass	xfail	unsupported	total	pass_pct
 third_party/cel-spec/tests/simple/testdata/comparisons.textproto	406	0	0	406	100.0
+conformance/suite/testdata/mined_reference.textproto	277	0	0	277	100.0
 third_party/cel-spec/tests/simple/testdata/dynamic.textproto	226	0	0	226	100.0
 third_party/cel-spec/tests/simple/testdata/parse.textproto	219	0	0	219	100.0
 third_party/cel-spec/tests/simple/testdata/string_ext.textproto	216	0	0	216	100.0
 third_party/cel-spec/tests/simple/testdata/math_ext.textproto	199	0	0	199	100.0
-conformance/suite/testdata/mined_reference.textproto	254	0	0	254	100.0
 third_party/cel-spec/tests/simple/testdata/proto2.textproto	118	0	0	118	100.0
 third_party/cel-spec/tests/simple/testdata/conversions.textproto	109	0	0	109	100.0
 third_party/cel-spec/tests/simple/testdata/enums.textproto	85	0	0	85	100.0
