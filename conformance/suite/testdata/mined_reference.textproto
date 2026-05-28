@@ -225,6 +225,37 @@ sections {
     }
   }
   tests {
+    name: "env_extension_strings_v2_join"
+    description: "CEL-Go and CEL-C++ introduce list join in strings-library v2, so env_config.proto strings@2 should admit the receiver function."
+    expr: "['a', 'b', 'c'].join('-')"
+    env {
+      extensions {
+        name: "strings"
+        version: "2"
+      }
+    }
+    output { result_value { string_value: "a-b-c" } }
+    deduced_type { primitive: STRING }
+  }
+  tests {
+    name: "env_extension_strings_v1_rejects_join"
+    description: "CEL-Go and CEL-C++ introduce list join in strings-library v2, so env_config.proto strings@1 must reject the receiver function instead of running the latest strings subset."
+    expr: "['a', 'b'].join('-')"
+    env {
+      extensions {
+        name: "strings"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:strings@1 does not include \"join\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_strings_v3_reverse"
     description: "cel-go introduced reverse in strings-library v3, so env_config.proto strings@3 should admit the receiver function."
     expr: "'taco'.reverse()"

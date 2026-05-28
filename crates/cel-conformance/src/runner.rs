@@ -666,6 +666,15 @@ fn strings_helper_introduced_version(
     }
     match expr {
         Expr::ReceiverCall { name, .. } if name == "format" => Some(("format", 1)),
+        Expr::ReceiverCall { target, name, .. } if name == "join" => {
+            // `join` is a strings-library helper on list receivers. Keep the
+            // version preflight tied to static list receivers so unrelated
+            // receiver errors still come from the native checker/evaluator.
+            match static_expr_type(target, type_env) {
+                Some(Type::List(_)) | None => Some(("join", 2)),
+                Some(_) => None,
+            }
+        }
         Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
             match static_expr_type(target, type_env) {
                 Some(Type::List(_)) => None,

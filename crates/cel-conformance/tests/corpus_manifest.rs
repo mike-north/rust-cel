@@ -89,6 +89,8 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/optionals/env_extension_strings_v0_rejects_quote",
         "mined_reference/optionals/env_extension_strings_v1_format",
         "mined_reference/optionals/env_extension_strings_v0_rejects_format",
+        "mined_reference/optionals/env_extension_strings_v2_join",
+        "mined_reference/optionals/env_extension_strings_v1_rejects_join",
         "mined_reference/optionals/env_extension_strings_v3_reverse",
         "mined_reference/optionals/env_extension_strings_v1_rejects_reverse",
         "mined_reference/optionals/env_extension_lists_v0_slice",

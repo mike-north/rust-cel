@@ -16569,6 +16569,20 @@ features = ["suite_format"]
 reason = "Exercises fail-closed env_config.proto strings-library version metadata when format is requested under strings@0."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_strings_v2_join"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v2 metadata for the list join receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_rejects_join"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when join is requested under strings@1."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_strings_v3_reverse"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
