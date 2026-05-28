@@ -17673,3 +17673,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Exercises env_config.proto extension fail-closed behavior for invalid version strings on known extension libraries."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_macro_subset"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib validation by rejecting conflicting include_macros and exclude_macros metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_function_subset"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib validation by rejecting conflicting include_functions and exclude_functions metadata."

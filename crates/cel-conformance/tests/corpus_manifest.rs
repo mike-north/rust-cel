@@ -283,6 +283,8 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/env_stdlib_include_overload_receiver_string_size",
         "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_size_string",
         "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_receiver_string_size",
+        "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_macro_subset",
+        "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_function_subset",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),

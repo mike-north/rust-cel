@@ -96,6 +96,11 @@ impl CaseExecutor for NativeCelExecutor {
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
+        if let Some(stdlib) = case.type_env.stdlib.as_ref() {
+            if let Err(message) = validate_stdlib_subset_metadata(stdlib) {
+                return Ok(ConformanceOutcome::CheckError(message));
+            }
+        }
         let stdlib_restrictions =
             case.type_env.stdlib.as_ref().filter(|stdlib| {
                 stdlib_restricts_macros(stdlib) || stdlib_restricts_functions(stdlib)
@@ -183,6 +188,18 @@ fn stdlib_restricts_macros(stdlib: &StdlibSubset) -> bool {
 
 fn stdlib_restricts_functions(stdlib: &StdlibSubset) -> bool {
     !stdlib.include_functions.is_empty() || !stdlib.exclude_functions.is_empty()
+}
+
+// Reference LibrarySubset validation treats mixed include/exclude styles as an
+// invalid environment configuration, rather than giving either side precedence.
+fn validate_stdlib_subset_metadata(stdlib: &StdlibSubset) -> Result<(), String> {
+    if !stdlib.include_macros.is_empty() && !stdlib.exclude_macros.is_empty() {
+        return Err("env.stdlib cannot both include and exclude macros".to_owned());
+    }
+    if !stdlib.include_functions.is_empty() && !stdlib.exclude_functions.is_empty() {
+        return Err("env.stdlib cannot both include and exclude functions".to_owned());
+    }
+    Ok(())
 }
 
 // Suite stdlib subsets can remove macros or whole functions while leaving the
@@ -1936,6 +1953,42 @@ mod tests {
             }
             status => panic!("expected exclude_functions overload failure, got {status:?}"),
         }
+    }
+
+    #[test]
+    fn native_runner_rejects_conflicting_stdlib_macro_subset_metadata() {
+        let mut case = single_case(Some(ExpectedResult::EvalError(vec![
+            "env.stdlib cannot both include and exclude macros".to_owned(),
+        ])));
+        case.expr = Some("[1].exists(x, x == 1)".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_macros: vec!["exists".to_owned()],
+            exclude_macros: vec!["exists".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
+    }
+
+    #[test]
+    fn native_runner_rejects_conflicting_stdlib_function_subset_metadata() {
+        let mut case = single_case(Some(ExpectedResult::EvalError(vec![
+            "env.stdlib cannot both include and exclude functions".to_owned(),
+        ])));
+        case.expr = Some("size([1, 2])".to_owned());
+        case.has_type_env = true;
+        case.type_env.stdlib = Some(StdlibSubset {
+            include_functions: vec!["size".to_owned()],
+            exclude_functions: vec!["size".to_owned()],
+            ..Default::default()
+        });
+
+        let report = run_case(CaseStatus::Pass, case, &NativeCelExecutor::new());
+
+        assert_eq!(report.cases["suite/section/case"], CaseRunStatus::Passed);
     }
 
     #[test]

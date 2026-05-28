@@ -5053,4 +5053,40 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_stdlib_rejects_conflicting_macro_subset"
+    description: "env_config.proto stdlib metadata should fail closed when include_macros and exclude_macros are both configured."
+    expr: "[1].exists(x, x == 1)"
+    env {
+      stdlib {
+        include_macros: "exists"
+        exclude_macros: "exists"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib cannot both include and exclude macros"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_rejects_conflicting_function_subset"
+    description: "env_config.proto stdlib metadata should fail closed when include_functions and exclude_functions are both configured."
+    expr: "size([1, 2])"
+    env {
+      stdlib {
+        include_functions { name: "size" }
+        exclude_functions { name: "size" }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib cannot both include and exclude functions"
+        }
+      }
+    }
+  }
 }
