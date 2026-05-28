@@ -2898,6 +2898,12 @@ fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    if receiver
+        && is_lists_extension_receiver_method(name)
+        && !standard_lists_extension_receiver_accepts_call(name, actual_types)
+    {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if let Some(accepted) = standard_conversion_accepts_call(name, actual_types) {
         if !accepted {
             return Err(no_matching_overload_error(name, actual_types));
@@ -3258,6 +3264,38 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+fn is_lists_extension_receiver_method(name: &str) -> bool {
+    // `reverse` is intentionally omitted because both strings and lists
+    // ship a reverse method and the string overload is validated through
+    // the string-receiver path; this list-only table would otherwise
+    // reject `string.reverse()` calls.
+    matches!(name, "slice" | "distinct" | "sort" | "flatten")
+}
+
+fn standard_lists_extension_receiver_accepts_call(name: &str, actual_types: &[Type]) -> bool {
+    let Some(receiver) = actual_types.first() else {
+        return false;
+    };
+    if accepts_gradual_static_type(receiver) {
+        return true;
+    }
+    if !matches!(receiver, Type::List(_)) {
+        return false;
+    }
+    let args = &actual_types[1..];
+    let is_int_or_dyn = |t: &Type| accepts_gradual_static_type(t) || matches!(t, Type::Int);
+    match (name, args) {
+        // slice(int, int) -> list<T>
+        ("slice", [a, b]) => is_int_or_dyn(a) && is_int_or_dyn(b),
+        // distinct() | sort() -> list<T>
+        ("distinct" | "sort", []) => true,
+        // flatten() | flatten(int) -> list<...>
+        ("flatten", []) => true,
+        ("flatten", [a]) => is_int_or_dyn(a),
+        _ => false,
+    }
 }
 
 fn standard_strings_extension_join_accepts_call(actual_types: &[Type]) -> bool {

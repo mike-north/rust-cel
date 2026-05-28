@@ -4479,6 +4479,52 @@ fn conformance_service_rejects_static_equality_without_matching_overload() {
 }
 
 #[test]
+fn conformance_service_rejects_static_lists_extension_receiver_method_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    for (source, expected) in [
+        (
+            "'x'.slice(0, 1)",
+            "found no matching overload for 'slice' applied to '(string, int, int)'",
+        ),
+        (
+            "[1, 2, 3].slice('a', 1)",
+            "found no matching overload for 'slice' applied to '(list<int>, string, int)'",
+        ),
+        (
+            "'abc'.distinct()",
+            "found no matching overload for 'distinct' applied to '(string)'",
+        ),
+        (
+            "1.sort()",
+            "found no matching overload for 'sort' applied to '(int)'",
+        ),
+        (
+            "[1, 2, 3].flatten('depth')",
+            "found no matching overload for 'flatten' applied to '(list<int>, string)'",
+        ),
+    ] {
+        let mut parse_request = pb::conformance_service::ParseRequest::new();
+        parse_request.cel_source = source.to_owned();
+        let parse_response = service.parse(parse_request);
+        assert!(parse_response.issues.as_ref().is_none(), "{source}");
+
+        let mut check_request = pb::conformance_service::CheckRequest::new();
+        check_request.parsed_expr = parse_response.parsed_expr.clone();
+        let check_response = service.check(check_request);
+
+        assert!(check_response.checked_expr.as_ref().is_none(), "{source}");
+        let issues = check_response.issues.as_ref().expect("check issues");
+        assert_eq!(issues.errors.len(), 1, "{source}");
+        assert!(
+            issues.errors[0].message.contains(expected),
+            "unexpected issue message for {source}: {}",
+            issues.errors[0].message
+        );
+    }
+}
+
+#[test]
 fn conformance_service_rejects_static_strings_extension_format_and_join_without_matching_overload()
 {
     let service = NativeConformanceService::new();
@@ -6639,5 +6685,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2774);
+    assert_eq!(passed, 2779);
 }

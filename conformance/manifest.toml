@@ -17941,6 +17941,41 @@ features = ["suite_format", "checker", "string_ext"]
 reason = "Exercises checker-owned strings extension join overload validation by rejecting a non-string separator before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/lists_extension_slice_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension slice overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_slice_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension slice overload validation by rejecting a non-int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_distinct_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension distinct overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_sort_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension sort overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_flatten_rejects_static_string_depth"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension flatten overload validation by rejecting a non-int depth argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

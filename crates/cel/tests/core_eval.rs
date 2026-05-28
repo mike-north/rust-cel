@@ -2135,6 +2135,26 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
             "['a', 'b'].join(1)",
             "found no matching overload for 'join' applied to '(list<string>, int)'",
         ),
+        (
+            "'x'.slice(0, 1)",
+            "found no matching overload for 'slice' applied to '(string, int, int)'",
+        ),
+        (
+            "[1, 2, 3].slice('a', 1)",
+            "found no matching overload for 'slice' applied to '(list<int>, string, int)'",
+        ),
+        (
+            "'abc'.distinct()",
+            "found no matching overload for 'distinct' applied to '(string)'",
+        ),
+        (
+            "1.sort()",
+            "found no matching overload for 'sort' applied to '(int)'",
+        ),
+        (
+            "[1, 2, 3].flatten('depth')",
+            "found no matching overload for 'flatten' applied to '(list<int>, string)'",
+        ),
     ] {
         let error = env.check(env.parse(source).unwrap()).unwrap_err();
         assert!(

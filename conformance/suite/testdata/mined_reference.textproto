@@ -3173,6 +3173,66 @@ sections {
     }
   }
   tests {
+    name: "lists_extension_slice_rejects_static_non_list_receiver"
+    description: "CEL lists extension slice requires a list receiver; the checker should reject statically incompatible string receivers at check time."
+    expr: "'x'.slice(0, 1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'slice' applied to '(string, int, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "lists_extension_slice_rejects_static_string_argument"
+    description: "CEL lists extension slice requires int arguments for the start and end indices; the checker should reject statically incompatible string arguments at check time."
+    expr: "[1, 2, 3].slice('a', 1)"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'slice' applied to '(list<int>, string, int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "lists_extension_distinct_rejects_static_non_list_receiver"
+    description: "CEL lists extension distinct requires a list receiver; the checker should reject statically incompatible string receivers at check time."
+    expr: "'abc'.distinct()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'distinct' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "lists_extension_sort_rejects_static_non_list_receiver"
+    description: "CEL lists extension sort requires a list receiver; the checker should reject statically incompatible int receivers at check time."
+    expr: "1.sort()"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'sort' applied to '(int)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "lists_extension_flatten_rejects_static_string_depth"
+    description: "CEL lists extension flatten accepts an optional int depth argument; the checker should reject statically incompatible string depths at check time."
+    expr: "[1, 2, 3].flatten('depth')"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'flatten' applied to '(list<int>, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"
