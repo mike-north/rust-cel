@@ -152,9 +152,10 @@ This is not the final roadmap. It is the room-preparation brief for review.
   aggregates, strings/regex, macros, unknowns, optionals, network values,
   protobuf-shaped objects, and eval errors. It has a smoke test, compiles with
   `cargo bench -p cel --bench conformance_baselines --no-run`, and now has one
-  accepted local baseline artifact plus a review threshold policy. Automated
-  threshold enforcement and broader protobuf/allocation workloads still do not
-  exist.
+  accepted local baseline artifact plus a review threshold policy. `cargo run
+  -p xtask -- performance-threshold-check [candidate.tsv]` compares candidate
+  summaries to the latest archived baseline with a 20% mean-regression policy.
+  CI wiring and broader protobuf/allocation workloads still do not exist.
 
 ## Preliminary Roadmap Shape
 
@@ -166,7 +167,7 @@ This is a working outline, not the final deliverable.
 
 2. Establish performance testing early.
    - Keep benchmark workloads compiling before major architecture changes.
-   - Maintain baseline measurements and add automated threshold enforcement before evaluator rewrites.
+   - Maintain baseline measurements, run the threshold checker for benchmark review, and wire automated threshold enforcement into CI before evaluator rewrites.
    - Use Go and C++ benchmark workload categories for parse, compile, eval, allocations, maps/lists, string/regex, unknowns, and protobuf-heavy evaluation.
 
 3. Preserve the all-pass conformance baseline while broadening real capability.
@@ -215,8 +216,8 @@ This is a working outline, not the final deliverable.
 
 ## Unsupported Or Conflicting Claims
 
-- "High-performance" has an initial Rust benchmark baseline, but no automated
-  regression threshold gate or final quantitative target.
+- "High-performance" has an initial Rust benchmark baseline and local threshold
+  checker, but no CI regression gate or final quantitative target.
 - `rust-cel` README appears stale where it implies parser/evaluator work has not begun.
 - The final public API compatibility target is not selected: Go-like, C++-style builder/runtime, Java-style runtime API, or a Rust-first hybrid.
 

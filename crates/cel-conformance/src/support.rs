@@ -327,9 +327,9 @@ const FULL_CONFORMANCE_MILESTONE_ROWS: &[FullConformanceMilestoneRow] = &[
     FullConformanceMilestoneRow {
         axis: "performance_regression_gate",
         status: SupportStatus::Partial,
-        current_support: "Criterion workloads compile, a smoke test covers shared workloads, and one accepted local baseline is archived.",
+        current_support: "Criterion workloads compile, a smoke test covers shared workloads, one accepted local baseline is archived, and xtask performance-threshold-check compares candidate TSV summaries against the latest archive with a 20% mean-regression policy.",
         completion_signal: "Automated threshold enforcement protects parse, check, compile, eval, allocation, and protobuf-heavy workloads",
-        next_measurement: "Add a threshold-check command over archived Criterion summaries.",
+        next_measurement: "Wire the threshold check into CI and broaden allocation-sensitive and protobuf-heavy workloads.",
     },
     FullConformanceMilestoneRow {
         axis: "runtime_resource_controls",
@@ -564,6 +564,18 @@ mod tests {
                 .completion_signal
                 .contains("cross-process ConformanceService"),
             "service milestone should expose upstream-driver compatibility"
+        );
+
+        let performance = rows
+            .iter()
+            .find(|row| row.axis == "performance_regression_gate")
+            .expect("performance milestone");
+        assert_eq!(performance.status, SupportStatus::Partial);
+        assert!(
+            performance
+                .current_support
+                .contains("performance-threshold-check"),
+            "performance milestone should describe automated threshold-check coverage"
         );
 
         let resource_controls = rows

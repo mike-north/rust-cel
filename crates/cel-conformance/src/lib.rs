@@ -8,6 +8,7 @@ pub mod audit;
 pub mod corpus;
 pub mod manifest;
 pub mod matcher;
+pub mod performance;
 pub mod progress;
 pub mod runner;
 pub mod service;
@@ -23,6 +24,10 @@ pub use corpus::{
     load_corpus, load_test_suite_file, workspace_root, Corpus, SimpleTestCase, SimpleTestFile,
 };
 pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
+pub use performance::{
+    check_performance_thresholds, format_performance_threshold_report, PerformanceRegression,
+    PerformanceThresholdError, PerformanceThresholdReport,
+};
 pub use progress::{conformance_progress, format_conformance_progress, ConformanceProgress};
 pub use service::NativeConformanceService;
 pub use support::{

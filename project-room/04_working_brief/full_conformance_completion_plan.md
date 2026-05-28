@@ -90,8 +90,11 @@ closed.
      adapter that can be driven by upstream-style conformance drivers.
 
 6. **Performance Gate**
-   - Add threshold enforcement over archived Criterion summaries before major
-     evaluator rewrites.
+   - `cargo run -p xtask -- performance-threshold-check [candidate.tsv]` now
+     compares candidate benchmark summaries against the latest archived TSV
+     with a 20% mean-regression policy.
+   - Next: wire the threshold checker into CI and broaden allocation-sensitive
+     and protobuf-heavy workloads.
    - Acceptance: CI can reject regressions for selected workloads.
 
 7. **Runtime Controls**
