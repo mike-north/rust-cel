@@ -2737,6 +2737,62 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_any_extension_well_known_fields"
+    description: "message_type_extension descriptors should pack time well-known message fields inside bracketed google.protobuf.Any payloads from textproto Any context_message values."
+    expr: "payload.type_url == 'type.googleapis.com/example.TimedInner' && payload.value == b'\012\004\010\007\020\003\022\004\010\011\020\004'"
+    env {
+      context_variable { type_name: "example.AnyCarrier" }
+      message_type_extension {
+        file {
+          name: "example/any_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "AnyCarrier"
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Any"
+            }
+          }
+          message_type {
+            name: "TimedInner"
+            field {
+              name: "elapsed"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Duration"
+            }
+            field {
+              name: "seen"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Timestamp"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.AnyCarrier] {
+          payload {
+            [type.googleapis.com/example.TimedInner] {
+              elapsed { seconds: 7 nanos: 3 }
+              seen { seconds: 9 nanos: 4 }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_field_mask_and_empty_fields"
     description: "message_type_extension descriptors should decode google.protobuf.FieldMask and Empty fields from binary Any values."
     expr: "holder.mask == 'foo,bar' && has(holder.empty)"

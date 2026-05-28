@@ -4077,20 +4077,40 @@ fn encode_descriptor_backed_single_field(
             bytes.extend_from_slice(&value.to_le_bytes());
             Some(())
         }
-        field_descriptor_proto::Type::TYPE_MESSAGE => {
-            let Type::Message(expected_type) = field_type else {
-                return None;
-            };
-            let Value::Object { type_name, fields } = value else {
-                return None;
-            };
-            let nested_type = message_type.unwrap_or(expected_type);
-            (type_name == nested_type).then_some(())?;
-            let payload = encode_descriptor_backed_object_fields(nested_type, fields, context)?;
-            write_length_delimited_descriptor_field(number, &payload, bytes);
-            Some(())
-        }
+        field_descriptor_proto::Type::TYPE_MESSAGE => match field_type {
+            Type::WellKnown(name) => {
+                let payload = encode_descriptor_backed_well_known_message(name, value)?;
+                write_length_delimited_descriptor_field(number, &payload, bytes);
+                Some(())
+            }
+            Type::Message(expected_type) => {
+                let Value::Object { type_name, fields } = value else {
+                    return None;
+                };
+                let nested_type = message_type.unwrap_or(expected_type);
+                (type_name == nested_type).then_some(())?;
+                let payload = encode_descriptor_backed_object_fields(nested_type, fields, context)?;
+                write_length_delimited_descriptor_field(number, &payload, bytes);
+                Some(())
+            }
+            _ => None,
+        },
         field_descriptor_proto::Type::TYPE_GROUP => None,
+    }
+}
+
+fn encode_descriptor_backed_well_known_message(name: &str, value: &Value) -> Option<Vec<u8>> {
+    // Bracketed text-format Any payloads are packed through this fixture-local
+    // encoder. Keep WKT support explicit so unsupported protobuf message
+    // shapes fail closed instead of silently encoding as an empty message.
+    match (name, value) {
+        ("duration", Value::Duration { seconds, nanos }) => {
+            Some(encode_seconds_nanos_message(*seconds, i64::from(*nanos)))
+        }
+        ("timestamp", Value::Timestamp { seconds, nanos }) => {
+            Some(encode_seconds_nanos_message(*seconds, i64::from(*nanos)))
+        }
+        _ => None,
     }
 }
 
