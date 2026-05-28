@@ -720,6 +720,45 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_extension_duplicate_same_version_is_idempotent"
+    description: "cel-cpp Config::AddExtensionConfig treats duplicate extension entries with the same version as idempotent; suite env.extensions should preserve that behavior."
+    expr: "math.least(3, 1, 2)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_conflicting_versions_reject"
+    description: "cel-cpp Config::AddExtensionConfig rejects the same extension configured with conflicting versions; suite env.extensions should fail closed instead of silently choosing a version."
+    expr: "true"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@1 conflicts with already configured math@0"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_math_v1_bit_and"
     description: "cel-go introduced math.bitAnd in math-library v1, so env_config.proto math@1 should admit that helper."
     expr: "math.bitAnd(3, 5)"

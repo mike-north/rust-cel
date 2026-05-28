@@ -16779,6 +16779,20 @@ features = ["suite_format", "math_ext"]
 reason = "Exercises env_config.proto math-library v0 metadata for the base greatest helper."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_duplicate_same_version_is_idempotent"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Mined from cel-cpp Config::AddExtensionConfig behavior; exercises idempotent duplicate extension metadata for the same version."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_conflicting_versions_reject"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-cpp Config::AddExtensionConfig behavior; exercises fail-closed suite env.extensions metadata for conflicting versions of the same library."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_math_v1_bit_and"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

@@ -1380,11 +1380,25 @@ fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
 }
 
 fn add_suite_extension_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
+    let mut configured_extensions: BTreeMap<&'static str, (String, String)> = BTreeMap::new();
     for extension in &env.extensions {
         if is_supported_suite_extension(&extension.name, &extension.version) {
             let canonical_name = canonical_suite_extension_name(&extension.name)
                 .expect("supported suite extension has canonical name");
             let key = suite_extension_key(canonical_name, &extension.version);
+            let version_identity = suite_extension_version_identity(&extension.version);
+            if let Some((configured_identity, configured_key)) =
+                configured_extensions.get(canonical_name)
+            {
+                if configured_identity != &version_identity {
+                    type_env.unsupported.push(format!(
+                        "env.extensions:{key} conflicts with already configured {configured_key}"
+                    ));
+                    continue;
+                }
+            } else {
+                configured_extensions.insert(canonical_name, (version_identity, key.clone()));
+            }
             type_env.extensions.push(key);
         } else {
             let key = suite_extension_key(&extension.name, &extension.version);
@@ -1398,6 +1412,17 @@ fn suite_extension_key(name: &str, version: &str) -> String {
         name.to_owned()
     } else {
         format!("{name}@{version}")
+    }
+}
+
+fn suite_extension_version_identity(version: &str) -> String {
+    // An omitted suite extension version means "latest" in the upstream
+    // environment config flow. Treat it as identical to the explicit marker so
+    // duplicate-version validation does not reject equivalent metadata.
+    if version.is_empty() {
+        "latest".to_owned()
+    } else {
+        version.to_owned()
     }
 }
 
@@ -7173,6 +7198,43 @@ sections {
     deduced_type { primitive: INT64 }
   }
   tests {
+    name: "env_extension_duplicate_same_version_is_idempotent"
+    expr: "math.least(3, 1, 2)"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+      extensions {
+        name: "math"
+        version: "0"
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_conflicting_versions_reject"
+    expr: "true"
+    env {
+      extensions {
+        name: "math"
+        version: "0"
+      }
+      extensions {
+        name: "math"
+        version: "1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:math@1 conflicts with already configured math@0"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_invalid_version_rejects"
     expr: "true"
     env {
@@ -7246,7 +7308,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 58);
+        assert_eq!(file.sections[0].tests.len(), 60);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -7536,6 +7598,34 @@ sections {
         assert!(
             latest_extension.type_env.unsupported.is_empty(),
             "latest is a valid version marker for supported suite env.extensions"
+        );
+
+        let duplicate_extension = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_duplicate_same_version_is_idempotent")
+            .expect("duplicate same-version extension case");
+        assert_eq!(
+            duplicate_extension.type_env.extensions,
+            vec!["math@0".to_owned()],
+            "duplicate same-version suite env.extensions entries should collapse to one metadata key"
+        );
+        assert!(
+            duplicate_extension.type_env.unsupported.is_empty(),
+            "duplicate same-version suite env.extensions entries should be idempotent"
+        );
+
+        let conflicting_extension = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_conflicting_versions_reject")
+            .expect("conflicting extension version case");
+        assert_eq!(
+            conflicting_extension.type_env.unsupported,
+            vec![
+                "env.extensions:math@1 conflicts with already configured math@0".to_owned()
+            ],
+            "suite env.extensions should fail closed when one extension is configured with conflicting versions"
         );
 
         let invalid_extension = file.sections[0]
