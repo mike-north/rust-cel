@@ -271,24 +271,25 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         }
     }
 
+    // Every completion slice is listed here, including closed ones, so that
+    // promoted work stays visible as a regression signal rather than vanishing
+    // from the report once it is supported.
     writeln!(
         &mut output,
         "\nfull_conformance_slice\taxis\tslice\tstatus\tcompletion_signal\tnext_measurement"
     )
     .expect("write to string");
     for row in full_conformance_slice_rows() {
-        if matches!(row.status, SupportStatus::Partial | SupportStatus::Missing) {
-            writeln!(
-                &mut output,
-                "{}\t{}\t{}\t{}\t{}",
-                row.axis,
-                row.slice,
-                row.status.as_str(),
-                row.completion_signal,
-                row.next_measurement
-            )
-            .expect("write to string");
-        }
+        writeln!(
+            &mut output,
+            "{}\t{}\t{}\t{}\t{}",
+            row.axis,
+            row.slice,
+            row.status.as_str(),
+            row.completion_signal,
+            row.next_measurement
+        )
+        .expect("write to string");
     }
 
     output
