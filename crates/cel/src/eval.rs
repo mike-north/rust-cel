@@ -2831,6 +2831,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "sets.contains" | "sets.equivalent" | "sets.intersects" => {
+            eval_sets_call(name, args, context)
+        }
         "cel.@block" | "cel.block" => eval_cel_block(args, context),
         "cel.@mapInsert" => eval_cel_map_insert(args, context),
         "cel.bind" => eval_cel_bind(args, context),
@@ -3055,6 +3058,9 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "optional.ofNonZeroValue"
             | "optional.unwrap"
             | "lists.range"
+            | "sets.contains"
+            | "sets.equivalent"
+            | "sets.intersects"
             | "strings.quote"
     ) || is_supported_math_function(name)
 }
@@ -6074,6 +6080,48 @@ fn eval_function_args(
         Some(unknown) => Ok(FunctionArgs::Unknown(unknown)),
         None => Ok(FunctionArgs::Values(values)),
     }
+}
+
+fn eval_sets_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    match values.as_slice() {
+        [Value::List(left), Value::List(right)] => {
+            // CEL's sets library is list-based. Membership uses CEL equality,
+            // so cross-domain numeric values and nested aggregate values follow
+            // the same equality semantics as `in`, `==`, and `distinct()`.
+            let result = match name {
+                "sets.contains" => sets_contains(left, right),
+                "sets.equivalent" => sets_contains(left, right) && sets_contains(right, left),
+                "sets.intersects" => sets_intersects(left, right),
+                _ => unreachable!("sets call name is matched before dispatch"),
+            };
+            EvalResult::Value(Value::Bool(result))
+        }
+        [left, right] => EvalResult::Error(no_overload(format!(
+            "{name} expects list arguments, got {left:?} and {right:?}"
+        ))),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "{name} expects exactly two arguments"
+        ))),
+    }
+}
+
+fn sets_contains(left: &[Value], right: &[Value]) -> bool {
+    right
+        .iter()
+        .all(|needle| left.iter().any(|candidate| values_equal(candidate, needle)))
+}
+
+fn sets_intersects(left: &[Value], right: &[Value]) -> bool {
+    left.iter().any(|needle| {
+        right
+            .iter()
+            .any(|candidate| values_equal(candidate, needle))
+    })
 }
 
 fn eval_math_abs(value: Value) -> Result<Value> {

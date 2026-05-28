@@ -1143,6 +1143,9 @@ fn is_supported_qualified_extension_call(name: &str) -> bool {
             | "optional.unwrap"
             | "ip.isCanonical"
             | "lists.range"
+            | "sets.contains"
+            | "sets.equivalent"
+            | "sets.intersects"
             | "strings.quote"
     ) || name.starts_with("math.")
 }
@@ -1274,6 +1277,9 @@ pub(crate) fn builtin_call_overload_id(
         ) if receiver => network_receiver_overload_id(function, actual_types),
         ("base64.decode", [Type::String]) => Some("base64_decode_string"),
         ("base64.encode", [Type::Bytes]) => Some("base64_encode_bytes"),
+        ("sets.contains", [Type::List(_), Type::List(_)]) => Some("list_sets_contains_list"),
+        ("sets.equivalent", [Type::List(_), Type::List(_)]) => Some("list_sets_equivalent_list"),
+        ("sets.intersects", [Type::List(_), Type::List(_)]) => Some("list_sets_intersects_list"),
         // transformMap and transformMapEntry lower to the CEL
         // comprehensions-v2 internal insertion helper. The promoted Rust
         // subset emits the key/value and map/map forms used by upstream

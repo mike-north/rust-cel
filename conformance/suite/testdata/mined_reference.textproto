@@ -1616,22 +1616,43 @@ sections {
     }
   }
   tests {
-    name: "env_extension_sets_alias_rejects"
-    description: "cel-go exposes a sets extension alias, but this Rust port has not promoted the sets library yet; suite env.extensions should fail closed instead of silently accepting unsupported library metadata."
-    expr: "true"
+    name: "env_extension_sets_contains"
+    description: "cel-go ExtensionOptionFactory exposes sets as the alias for cel.lib.ext.sets; suite env.extensions should recognize it for supported sets.contains behavior."
+    expr: "sets.contains([1, 2.0, 3u], [1.0, 2u])"
     env {
       extensions {
         name: "sets"
         version: "latest"
       }
     }
-    output {
-      eval_error {
-        errors {
-          message: "env.extensions:sets@latest"
-        }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_extension_sets_v0_equivalent"
+    description: "cel-go keeps sets.equivalent in the base sets extension version, so env_config.proto sets@0 should admit the helper."
+    expr: "sets.equivalent([1, 2, 3], [3u, 2.0, 1])"
+    env {
+      extensions {
+        name: "sets"
+        version: "0"
       }
     }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_extension_full_name_sets_intersects"
+    description: "cel-go ExtensionOptionFactory accepts cel.lib.ext.sets as the canonical sets-library name; suite env.extensions should recognize the full name for supported sets.intersects behavior."
+    expr: "sets.intersects([[1], [2, 3]], [[1, 2], [2, 3.0]])"
+    env {
+      extensions {
+        name: "cel.lib.ext.sets"
+        version: "latest"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
   }
   tests {
     name: "env_extension_regex_alias_rejects"

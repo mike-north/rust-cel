@@ -1665,6 +1665,9 @@ fn infer_receiver_call_type(
             "base64.encode" if args.len() == 1 => return Type::String,
             "base64.decode" if args.len() == 1 => return Type::Bytes,
             "lists.range" if args.len() == 1 => return Type::List(Box::new(Type::Int)),
+            "sets.contains" | "sets.equivalent" | "sets.intersects" if args.len() == 2 => {
+                return Type::Bool;
+            }
             "proto.hasExt" if args.len() == 2 => {
                 // The protos extension presence helper is a predicate over a
                 // message and extension field reference. Exact extension

@@ -165,7 +165,9 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/optionals/env_extension_two_var_comprehensions_alias_transform_map_entry",
         "mined_reference/optionals/env_extension_full_name_comprev2_transform_map_entry",
         "mined_reference/optionals/env_extension_full_name_protos_has_ext",
-        "mined_reference/optionals/env_extension_sets_alias_rejects",
+        "mined_reference/optionals/env_extension_sets_contains",
+        "mined_reference/optionals/env_extension_sets_v0_equivalent",
+        "mined_reference/optionals/env_extension_full_name_sets_intersects",
         "mined_reference/optionals/env_extension_regex_alias_rejects",
     ] {
         assert!(

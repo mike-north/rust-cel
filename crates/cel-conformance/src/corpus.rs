@@ -1450,6 +1450,7 @@ fn canonical_suite_extension_name(name: &str) -> Option<&'static str> {
         "network" => "network",
         "optional" => "optional",
         "protos" | "cel.lib.ext.protos" => "protos",
+        "sets" | "cel.lib.ext.sets" => "sets",
         "strings" | "cel.lib.ext.strings" => "strings",
         _ => return None,
     })
@@ -7287,8 +7288,8 @@ sections {
     deduced_type { primitive: DOUBLE }
   }
   tests {
-    name: "env_extension_sets_alias_fails_closed"
-    expr: "true"
+    name: "env_extension_sets_contains"
+    expr: "sets.contains([1, 2], [2])"
     env {
       extensions {
         name: "sets"
@@ -7684,12 +7685,16 @@ sections {
         let sets_alias = file.sections[0]
             .tests
             .iter()
-            .find(|case| case.name == "env_extension_sets_alias_fails_closed")
+            .find(|case| case.name == "env_extension_sets_contains")
             .expect("sets extension alias case");
         assert_eq!(
-            sets_alias.type_env.unsupported,
-            vec!["env.extensions:sets@latest".to_owned()],
-            "cel-go aliases for libraries outside the promoted Rust subset should remain fail-closed"
+            sets_alias.type_env.extensions,
+            vec!["sets@latest".to_owned()],
+            "sets should be normalized as a supported cel-go extension alias"
+        );
+        assert!(
+            sets_alias.type_env.unsupported.is_empty(),
+            "promoted sets extension metadata should not fail closed"
         );
 
         let default_stdlib = &file.sections[0].tests[20];
