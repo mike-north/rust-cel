@@ -2488,6 +2488,112 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_wrapper_fields"
+    description: "message_type_extension descriptors should decode protobuf wrapper payload and default fields from textproto Any context_message values."
+    expr: "count == 7 && label == 'ready' && flag == true && payload == b'ok' && amount == 12u && small == -4 && ratio == 1.25 && empty_count == 0 && empty_label == '' && empty_flag == false"
+    env {
+      context_variable { type_name: "example.WrapperCarrier" }
+      message_type_extension {
+        file {
+          name: "example/wrapper_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "WrapperCarrier"
+            field {
+              name: "count"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Int64Value"
+            }
+            field {
+              name: "label"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.StringValue"
+            }
+            field {
+              name: "flag"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.BoolValue"
+            }
+            field {
+              name: "empty_count"
+              number: 4
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Int64Value"
+            }
+            field {
+              name: "empty_label"
+              number: 5
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.StringValue"
+            }
+            field {
+              name: "empty_flag"
+              number: 6
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.BoolValue"
+            }
+            field {
+              name: "payload"
+              number: 7
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.BytesValue"
+            }
+            field {
+              name: "amount"
+              number: 8
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.UInt32Value"
+            }
+            field {
+              name: "small"
+              number: 9
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Int32Value"
+            }
+            field {
+              name: "ratio"
+              number: 10
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.FloatValue"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.WrapperCarrier] {
+          count { value: 7 }
+          label { value: "ready" }
+          flag { value: true }
+          empty_count {}
+          empty_label {}
+          empty_flag {}
+          payload { value: "ok" }
+          amount { value: 12 }
+          small { value: -4 }
+          ratio { value: 1.25 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_any_fields"
     description: "message_type_extension descriptors should decode google.protobuf.Any fields from binary Any values."
     expr: "holder.payload.type_url == 'type.googleapis.com/example.Inner' && size(holder.payload.value) == 4"

@@ -2806,6 +2806,64 @@ fn descriptor_wrapper_wire_value(inner: &Type, bytes: &[u8]) -> Option<Value> {
     value.or_else(|| descriptor_wrapper_default(inner))
 }
 
+fn descriptor_wrapper_text_value(
+    inner: &Type,
+    descriptor_field: Option<&DescriptorField>,
+    body: &str,
+) -> Option<Value> {
+    // Textproto wrapper messages use an optional scalar `value` field. Decode
+    // them through the same primitive CEL view used by binary suite fixtures,
+    // while keeping empty wrapper blocks as explicit protobuf defaults.
+    let mut parser = DescriptorFreeObjectParser::new("", body, EnumValueMode::LegacyInt);
+    parser.skip_separators();
+    if parser.is_eof() {
+        return descriptor_wrapper_default(inner);
+    }
+
+    let field = parser.parse_field_name()?;
+    if field != "value" {
+        return None;
+    }
+    parser.skip_separators();
+    parser.consume(':')?;
+    parser.skip_separators();
+    let value = if matches!(inner, Type::Bytes) {
+        parser.parse_quoted_bytes().map(Value::Bytes)
+    } else {
+        parser.parse_scalar_value()
+    }?;
+    let value = coerce_descriptor_scalar_value(inner, value)?;
+    parser.skip_separators();
+    parser
+        .is_eof()
+        .then(|| adapt_descriptor_wrapper_text_payload(descriptor_field, value))?
+}
+
+fn adapt_descriptor_wrapper_text_payload(
+    descriptor_field: Option<&DescriptorField>,
+    value: Value,
+) -> Option<Value> {
+    match descriptor_field.and_then(|field| field.message_type.as_deref()) {
+        Some("google.protobuf.FloatValue") => match value {
+            Value::Double(value) => Some(Value::Double(f64::from(value as f32))),
+            other => Some(other),
+        },
+        Some("google.protobuf.Int32Value") => match value {
+            Value::Int(value) => i32::try_from(value)
+                .ok()
+                .map(|value| Value::Int(value.into())),
+            other => Some(other),
+        },
+        Some("google.protobuf.UInt32Value") => match value {
+            Value::Uint(value) => u32::try_from(value)
+                .ok()
+                .map(|value| Value::Uint(value.into())),
+            other => Some(other),
+        },
+        _ => Some(value),
+    }
+}
+
 fn descriptor_wrapper_default(inner: &Type) -> Option<Value> {
     match inner {
         Type::Bool => Some(Value::Bool(false)),
@@ -3219,6 +3277,7 @@ impl DescriptorFreeObjectParser {
                 fields: parse_descriptor_backed_object_fields(type_name, &body, context)?,
             }),
             Type::WellKnown(name) => descriptor_well_known_text_value(name, &body),
+            Type::Wrapper(inner) => descriptor_wrapper_text_value(inner, descriptor_field, &body),
             Type::Map(key_type, value_type) => {
                 let entry_type = descriptor_field.and_then(|field| field.message_type.as_deref());
                 parse_descriptor_backed_map_entry(&body, key_type, value_type, entry_type, context)
