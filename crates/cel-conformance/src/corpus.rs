@@ -2130,6 +2130,7 @@ fn merge_function_decl(
     overload_ids: &mut BTreeSet<String>,
 ) {
     let mut overloads = Vec::with_capacity(function.overloads.len());
+    let mut accepted_param_sets: Vec<(usize, bool, Vec<Type>)> = Vec::new();
     for (index, overload) in function.overloads.iter().enumerate() {
         if overload.overload_id.is_empty() {
             // checked.proto requires overload IDs because CheckedExpr references
@@ -2167,10 +2168,30 @@ fn merge_function_decl(
             ));
             continue;
         };
+        if let Some(previous_index) = accepted_param_sets.iter().find_map(
+            |(previous_index, is_instance_function, existing_params)| {
+                (*is_instance_function == overload.is_instance_function
+                    && erased_decl_types_overlap(existing_params, &params))
+                .then_some(*previous_index)
+            },
+        ) {
+            // checked.proto rejects overloads whose parameter types overlap
+            // after type-parameter erasure because such declarations cannot
+            // identify a single overload_id for every checked call.
+            type_env.unsupported.push(format!(
+                "{name}: overload {index} overlaps overload {previous_index} after type-parameter erasure"
+            ));
+            continue;
+        }
         let mut native_overload = FunctionOverload::new(params, result_type);
         if overload.is_instance_function {
             native_overload = native_overload.with_instance_function();
         }
+        accepted_param_sets.push((
+            index,
+            overload.is_instance_function,
+            native_overload.params().to_vec(),
+        ));
         overloads.push(native_overload.with_overload_id(overload.overload_id.clone()));
     }
 
@@ -2193,6 +2214,52 @@ fn merge_function_decl(
         type_env
             .functions
             .insert(name.to_owned(), FunctionDecl::new(overloads));
+    }
+}
+
+fn erased_decl_types_overlap(left: &[Type], right: &[Type]) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .all(|(left, right)| erased_type_overlaps(left, right))
+}
+
+fn erased_type_overlaps(left: &Type, right: &Type) -> bool {
+    if matches!(left, Type::Dyn | Type::TypeParam(_))
+        || matches!(right, Type::Dyn | Type::TypeParam(_))
+    {
+        return true;
+    }
+    if left == right {
+        return true;
+    }
+
+    match (left, right) {
+        (Type::List(left), Type::List(right)) => erased_type_overlaps(left, right),
+        (Type::Map(left_key, left_value), Type::Map(right_key, right_value)) => {
+            erased_type_overlaps(left_key, right_key)
+                && erased_type_overlaps(left_value, right_value)
+        }
+        (Type::Type(left), Type::Type(right)) => erased_type_overlaps(left, right),
+        (Type::Wrapper(left), Type::Wrapper(right)) => erased_type_overlaps(left, right),
+        (Type::Wrapper(inner), other) | (other, Type::Wrapper(inner)) => {
+            erased_type_overlaps(inner, other)
+        }
+        (
+            Type::Abstract {
+                name: left_name,
+                parameters: left_params,
+            },
+            Type::Abstract {
+                name: right_name,
+                parameters: right_params,
+            },
+        ) if left_name == right_name && left_params.len() == right_params.len() => left_params
+            .iter()
+            .zip(right_params)
+            .all(|(left, right)| erased_type_overlaps(left, right)),
+        _ => false,
     }
 }
 

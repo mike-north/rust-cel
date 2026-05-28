@@ -1738,6 +1738,35 @@ sections {
     }
   }
   tests {
+    name: "env_declaration_function_rejects_overlapping_overloads"
+    description: "env_config.proto function declarations should fail closed when checked.proto overload parameter types overlap after type-parameter erasure."
+    expr: "true"
+    env {
+      declarations {
+        name: "identity"
+        function {
+          overloads {
+            overload_id: "identity_type_param"
+            params { type_param: "T" }
+            result_type { type_param: "T" }
+          }
+          overloads {
+            overload_id: "identity_dyn"
+            params { dyn {} }
+            result_type { dyn {} }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"identity: overload 1 overlaps overload 0 after type-parameter erasure\"]"
+        }
+      }
+    }
+  }
+  tests {
     name: "expression_input_dependency_chain"
     description: "suite.proto expression-valued inputs are evaluated in the same test environment, so dependency chains must resolve deterministically independent of map ordering."
     expr: "a"

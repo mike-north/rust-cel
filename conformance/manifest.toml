@@ -17185,6 +17185,13 @@ features = ["suite_format", "checker"]
 reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads without globally unique overload_id values."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_overlapping_overloads"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads whose parameter types overlap after type-parameter erasure."
+
+[[case]]
 id = "mined_reference/suite_semantics/expression_input_dependency_chain"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
