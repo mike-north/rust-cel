@@ -7,7 +7,7 @@ use crate::corpus::{load_corpus, SimpleTestFile};
 use crate::manifest::CaseStatus;
 use crate::support::{
     checked_metadata_support_rows, env_config_support_rows, full_conformance_milestone_rows,
-    SupportStatus,
+    full_conformance_slice_rows, SupportStatus,
 };
 
 /// Manifest status counts used as the loaded-corpus progress denominator.
@@ -68,6 +68,8 @@ pub struct ConformanceProgress {
     pub performance_baselines_archived: usize,
     /// Broad milestones that define remaining work toward native full conformance.
     pub roadmap_milestones: SupportProgress,
+    /// Smaller slices that make the broad milestones incrementally measurable.
+    pub completion_slices: SupportProgress,
 }
 
 /// Builds the current progress snapshot from the same audited inputs used by CI.
@@ -103,6 +105,9 @@ pub fn conformance_progress(root: &Path) -> Result<ConformanceProgress, AuditErr
             full_conformance_milestone_rows()
                 .iter()
                 .map(|row| row.status),
+        ),
+        completion_slices: support_progress(
+            full_conformance_slice_rows().iter().map(|row| row.status),
         ),
     })
 }
@@ -159,6 +164,12 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         "roadmap_milestones_closed",
         progress.roadmap_milestones.closed(),
         progress.roadmap_milestones.total,
+    );
+    write_metric(
+        &mut output,
+        "completion_slices_closed",
+        progress.completion_slices.closed(),
+        progress.completion_slices.total,
     );
 
     writeln!(
@@ -225,6 +236,7 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
         "roadmap_milestones",
         progress.roadmap_milestones,
     );
+    write_support_counts(&mut output, "completion_slices", progress.completion_slices);
 
     writeln!(&mut output, "\naudit_signal\tcount").expect("write to string");
     writeln!(
@@ -251,6 +263,26 @@ pub fn format_conformance_progress(progress: &ConformanceProgress) -> String {
                 &mut output,
                 "{}\t{}\t{}\t{}",
                 row.axis,
+                row.status.as_str(),
+                row.completion_signal,
+                row.next_measurement
+            )
+            .expect("write to string");
+        }
+    }
+
+    writeln!(
+        &mut output,
+        "\nfull_conformance_slice\taxis\tslice\tstatus\tcompletion_signal\tnext_measurement"
+    )
+    .expect("write to string");
+    for row in full_conformance_slice_rows() {
+        if matches!(row.status, SupportStatus::Partial | SupportStatus::Missing) {
+            writeln!(
+                &mut output,
+                "{}\t{}\t{}\t{}\t{}",
+                row.axis,
+                row.slice,
                 row.status.as_str(),
                 row.completion_signal,
                 row.next_measurement

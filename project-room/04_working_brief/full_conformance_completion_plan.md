@@ -51,22 +51,42 @@ snapshot. The current state is:
 | Checked metadata supported categories | 12 / 18 |
 | Performance baselines archived | 1 |
 | Broad roadmap milestones closed | 1 / 9 |
+| Completion slices closed | 12 / 32 |
 
 The loaded corpus is a regression gate. The `1 / 9` roadmap milestone count is
 the conservative high-level signal for how much broad architecture work is
 closed.
+
+`completion_slices_closed` is the finer plan-mode denominator for incremental
+movement inside the broad milestones. It is still conservative: `supported`
+slices count as closed, `partial` slices record implemented subsets with
+remaining gaps, and `missing` slices are explicit work that has not started.
+Use `cargo run -p xtask -- full-conformance-slices` for the full slice table.
+
+| Slice status | Count |
+|---|---:|
+| Supported | 12 |
+| Partial | 12 |
+| Missing | 8 |
+| Total | 32 |
 
 ## Milestone Order
 
 1. **Suite Environment Schema**
    - Convert one partial `env_config` row at a time into `supported` or
      `metadata_only`.
+   - Completion slices: `stdlib_subsets_and_declarations`,
+     `extension_versions_and_aliases`, `context_variable_activation`,
+     `type_env_declarations`, and `message_type_extension_provider`.
    - Acceptance: new suite-format cases, closed support-row gap note, green
      `cargo run -p xtask -- conformance-progress`.
 
 2. **Checked AST Metadata**
    - Pick one partial checked metadata category and make service output match
      CEL proto expectations for that category.
+   - Completion slices: `type_map_selects_and_calls`,
+     `reference_map_constructors_and_enums`, and
+     `reference_map_overload_ids`.
    - Acceptance: failing service assertion first, category promoted or gap note
      narrowed, `checked_metadata_supported_categories` increases when complete.
 
@@ -74,18 +94,25 @@ closed.
    - Replace fixture-scoped protobuf behavior with descriptor/type provider
      paths, starting from field typing and value decoding cases that do not
      depend on `TestAllTypes` shortcuts.
+   - Completion slices: `descriptor_metadata_extraction`,
+     `descriptor_textproto_binary_decoding`,
+     `general_runtime_descriptor_provider`, and
+     `arbitrary_enum_type_value_provider`.
    - Acceptance: descriptor-provider cases pass through native runner and
      service; protobuf support notes identify less fixture-scoped behavior.
 
 4. **Typed Overload Dispatch**
    - Move one function family from hard-coded runtime dispatch into typed
      checker-owned overload resolution.
+   - Completion slices: `standard_builtin_overload_registry`,
+     `host_function_overload_dispatch`, and `extension_overload_registry`.
    - Acceptance: overload IDs and runtime dispatch agree for builtin,
      extension, and declared-function tests.
 
 5. **Upstream Driver Service**
    - The `cel-conformance-stdio` harness now proves Parse, Check, and Eval can
      cross a process boundary with protobuf request/response bytes.
+   - Completion slice still missing: `upstream_driver_transport`.
    - Acceptance: replace or augment the stdio harness with a transport or
      adapter that can be driven by upstream-style conformance drivers.
 
@@ -97,6 +124,7 @@ closed.
      with a 20% mean-regression policy.
    - CI now runs `cargo run -p xtask -- performance-threshold-check` against
      the accepted archive so the checker and baseline policy stay exercised.
+   - Completion slice still missing: `criterion_candidate_generation_in_ci`.
    - Next: run Criterion in CI to generate fresh candidate benchmark summaries
      and broaden allocation-sensitive and protobuf-heavy workloads.
    - Acceptance: CI can reject regressions for selected workloads.
@@ -104,6 +132,7 @@ closed.
 7. **Runtime Controls**
    - The bounded runtime API now exposes total expression-step and
      comprehension-iteration limits on `Program` evaluation options.
+   - Completion slice still missing: `cost_cancellation_deadline_limits`.
    - Next: add cost accounting, cancellation/deadline hooks, and service-level
      wiring for runtime limits.
    - Acceptance: runtime API and evaluator behavior expose measurable limits
@@ -115,6 +144,8 @@ closed.
      qualifiers, dynamic index qualifiers with CEL int/uint equality, wildcard
      qualifiers, merged unknown IDs, sibling non-overlap, and
      comprehension-local shadowing through the public `Activation` API.
+   - Completion slices still missing: `residual_prune_and_trace_outputs` and
+     `function_result_unknowns_and_stable_ids`.
    - Next: add residual/prune behavior, evaluation tracing, function-result
      unknowns, descriptor-backed attribute paths, and service-level stable-ID
      coverage.
@@ -127,7 +158,7 @@ Every status update should include both:
 
 - admitted-case health: loaded cases, upstream simple cases, mined suite cases;
 - completion health: env config fields, checked metadata categories, roadmap
-  milestones, and named open `full_conformance_gap` rows.
+  milestones, completion slices, and named open `full_conformance_gap` rows.
 
 This keeps "all currently admitted tests pass" separate from "the native CEL
 library is fully conformant."

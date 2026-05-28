@@ -1,4 +1,6 @@
-use cel_conformance::{conformance_progress, format_conformance_progress, workspace_root};
+use cel_conformance::{
+    conformance_progress, format_conformance_progress, full_conformance_slice_rows, workspace_root,
+};
 
 #[test]
 fn ci_runs_performance_threshold_check() {
@@ -38,6 +40,10 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.supported, 1);
     assert_eq!(progress.roadmap_milestones.partial, 8);
     assert_eq!(progress.roadmap_milestones.missing, 0);
+    assert_eq!(progress.completion_slices.total, 32);
+    assert_eq!(progress.completion_slices.supported, 12);
+    assert_eq!(progress.completion_slices.partial, 12);
+    assert_eq!(progress.completion_slices.missing, 8);
 }
 
 #[test]
@@ -86,12 +92,44 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should quantify the high-level completion milestone denominator"
     );
     assert!(
+        report.contains("completion_slices_closed\t12\t32\t37.5"),
+        "report should expose a finer-grained completion-slice denominator"
+    );
+    assert!(
         report.contains("tracked_roadmap_milestones\t1\t9\t11.1\topen"),
         "report should keep broad full-conformance work visible as an open axis"
     );
     assert!(
         report.contains("roadmap_milestones\t1\t8\t0\t0\t9"),
         "report should summarize broad milestone support levels"
+    );
+    assert!(
+        report.contains("completion_slices\t12\t12\t0\t8\t32"),
+        "report should summarize finer-grained completion slice support levels"
+    );
+    assert!(
+        report.contains(
+            "\nfull_conformance_slice\taxis\tslice\tstatus\tcompletion_signal\tnext_measurement"
+        ),
+        "report should include the actionable submilestone rows"
+    );
+    assert!(
+        report.contains(
+            "descriptor_backed_protobuf_provider\tgeneral_runtime_descriptor_provider\tmissing\tDescriptor-backed activation and value access work for arbitrary protobuf messages"
+        ),
+        "report should expose that the general runtime descriptor provider has not landed"
+    );
+    assert!(
+        report.contains(
+            "typed_overload_dispatch\thost_function_overload_dispatch\tmissing\tHost functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins"
+        ),
+        "report should expose host-function overload dispatch as a missing completion slice"
+    );
+    assert!(
+        report.contains(
+            "partial_eval_residual_tracing\tresidual_prune_and_trace_outputs\tmissing\tPartial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs"
+        ),
+        "report should expose residual and tracing work as a missing completion slice"
     );
     assert!(
         report.contains(
@@ -111,4 +149,39 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         ),
         "report should show that resource controls have moved from missing to partial while keeping the remaining safety gap visible"
     );
+}
+
+#[test]
+fn project_room_slice_matrix_matches_progress_model() {
+    let root = workspace_root();
+    let matrix = std::fs::read_to_string(
+        root.join("project-room/02_inventory/full_conformance_slice_matrix.tsv"),
+    )
+    .expect("project-room completion-slice matrix can be read");
+    let lines = matrix.lines().collect::<Vec<_>>();
+    assert_eq!(
+        lines.first(),
+        Some(&"axis\tslice\tstatus\tcompletion_signal\tnext_measurement"),
+        "project-room slice matrix should keep the generated schema"
+    );
+    assert_eq!(
+        lines.len() - 1,
+        full_conformance_slice_rows().len(),
+        "project-room slice matrix should track every completion slice"
+    );
+
+    for row in full_conformance_slice_rows() {
+        let expected = format!(
+            "{}\t{}\t{}\t{}\t{}",
+            row.axis,
+            row.slice,
+            row.status.as_str(),
+            row.completion_signal,
+            row.next_measurement
+        );
+        assert!(
+            lines.contains(&expected.as_str()),
+            "project-room slice matrix missing row: {expected}"
+        );
+    }
 }

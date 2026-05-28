@@ -23,6 +23,7 @@ green while the implementation still has major architecture gaps.
 | Checked metadata supported categories | 12 / 18 (66.7%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 1 archived baseline run | Accepted local Criterion baseline and review threshold policy are archived in `crates/cel/benches/baselines/` |
 | Broad full-conformance roadmap milestones closed | 1 / 9 (11.1%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
+| Incremental completion slices closed | 12 / 32 (37.5%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -68,6 +69,33 @@ are:
 | Runtime resource controls | Partial | Evaluation exposes cost, cancellation, and bounded-comprehension controls compatible with CEL safety expectations. | Add cost accounting, cancellation/deadline hooks, and service-level wiring for runtime limits. |
 | Partial eval, residuals, and tracing | Partial | Partial activation, attribute-pattern unknowns, residual/prune support, and evaluation tracing are available over stable expression IDs. | Add residual/prune behavior, evaluation tracing, function-result unknowns, descriptor-backed attribute paths, and service-level stable-ID coverage. |
 
+## Incremental Completion Slice Denominator
+
+`completion_slices_closed` is the finer-grained progress denominator for plan
+mode. It is intentionally not a claim that the project is 37.5% semantically
+conformant; it says that 12 of the 32 tracked implementation slices are closed
+well enough to become regression gates.
+
+| Status | Count |
+|---|---:|
+| `supported` | 12 |
+| `partial` | 12 |
+| `missing` | 8 |
+| Total | 32 |
+
+The highest-leverage missing slices are:
+
+| Axis | Missing slice | Completion signal |
+|---|---|---|
+| Descriptor-backed protobuf provider | `general_runtime_descriptor_provider` | Descriptor-backed activation and value access work for arbitrary protobuf messages. |
+| Descriptor-backed protobuf provider | `arbitrary_enum_type_value_provider` | Enum type names and numeric/string constants are resolved through the general descriptor provider. |
+| Typed overload dispatch | `host_function_overload_dispatch` | Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins. |
+| Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
+| Performance regression gate | `criterion_candidate_generation_in_ci` | CI generates fresh Criterion candidate summaries for regression comparison. |
+| Runtime resource controls | `cost_cancellation_deadline_limits` | Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths. |
+| Partial eval, residuals, and tracing | `residual_prune_and_trace_outputs` | Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs. |
+| Partial eval, residuals, and tracing | `function_result_unknowns_and_stable_ids` | Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs. |
+
 ## Progress Axes Toward Full CEL
 
 | Axis | Current state | Incremental progress metric |
@@ -84,8 +112,8 @@ are:
 
 1. Use `cargo run -p xtask -- conformance-progress` as the generated status
    snapshot before and after each slice. Report both the raw case counts and
-   the `full_conformance_axis`, `support_matrix`, and `full_conformance_gap`
-   sections.
+   the `full_conformance_axis`, `support_matrix`, `full_conformance_gap`, and
+   `full_conformance_slice` sections.
 2. Keep `cargo run -p xtask -- conformance-audit` at zero drift while adding
    new suite-format and mined-reference cases.
 3. Maintain the `env_config` support matrix so every `Environment` field has a
@@ -104,12 +132,16 @@ are:
    signal. It is not a percentage of language semantics; it is a tracked
    denominator for the broad architecture milestones required before this can
    honestly be called fully conformant.
-8. Attribute-pattern unknown support is now a qualitative narrowing of the
+8. Use `cargo run -p xtask -- full-conformance-slices` when deciding the next
+   slice; a slice should move from `missing` to `partial` only when tests prove
+   a real subset exists, and from `partial` to `supported` only when its
+   completion signal is satisfied.
+9. Attribute-pattern unknown support is now a qualitative narrowing of the
    partial-eval milestone, backed by six public API unit tests. It does not
    change `roadmap_milestones_closed` yet because residual/prune behavior,
    tracing, function-result unknowns, descriptor-backed attribute paths, and
    stable-ID service coverage remain open.
-9. Runtime resource controls now include both a total comprehension-iteration
+10. Runtime resource controls now include both a total comprehension-iteration
    budget and a deterministic expression-step budget. This keeps
    `runtime_resource_controls` partial because cost accounting,
    cancellation/deadline hooks, and service-level limit wiring remain open.

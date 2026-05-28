@@ -33,5 +33,6 @@ pub use progress::{conformance_progress, format_conformance_progress, Conformanc
 pub use service::NativeConformanceService;
 pub use support::{
     checked_metadata_support_rows, env_config_support_rows, full_conformance_milestone_rows,
-    CheckedMetadataSupportRow, FullConformanceMilestoneRow, SupportRow, SupportStatus,
+    full_conformance_slice_rows, CheckedMetadataSupportRow, FullConformanceMilestoneRow,
+    FullConformanceSliceRow, SupportRow, SupportStatus,
 };

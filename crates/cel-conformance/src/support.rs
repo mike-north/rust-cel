@@ -352,6 +352,253 @@ pub fn full_conformance_milestone_rows() -> &'static [FullConformanceMilestoneRo
     FULL_CONFORMANCE_MILESTONE_ROWS
 }
 
+/// One smaller, measurable slice inside a broad full-conformance milestone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FullConformanceSliceRow {
+    /// Broad milestone axis that owns this slice.
+    pub axis: &'static str,
+    /// Stable slice identifier emitted by `xtask conformance-progress`.
+    pub slice: &'static str,
+    /// Current implementation status for the slice.
+    pub status: SupportStatus,
+    /// Evidence that would let this slice be called complete.
+    pub completion_signal: &'static str,
+    /// Next measurable movement toward closing this slice.
+    pub next_measurement: &'static str,
+}
+
+const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
+    FullConformanceSliceRow {
+        axis: "loaded_corpus_regression",
+        slice: "manifest_clean_gate",
+        status: SupportStatus::Supported,
+        completion_signal: "The manifest has no xfail, unsupported, stale, unreasoned, or duplicate canonical entries.",
+        next_measurement: "Keep the gate closed while importing additional cases.",
+    },
+    FullConformanceSliceRow {
+        axis: "loaded_corpus_regression",
+        slice: "upstream_simple_corpus",
+        status: SupportStatus::Supported,
+        completion_signal: "Every executable vendored cel-spec simple textproto case is loaded and passing.",
+        next_measurement: "Track upstream refresh deltas against the pinned cel-spec commit.",
+    },
+    FullConformanceSliceRow {
+        axis: "loaded_corpus_regression",
+        slice: "mined_suite_deduped_corpus",
+        status: SupportStatus::Supported,
+        completion_signal: "Imported suite-format cases are source-backed, deduplicated, manifest-tracked, and passing.",
+        next_measurement: "Mine additional language-neutral Go, Java, and C++ cases without duplicating canonical behavior.",
+    },
+    FullConformanceSliceRow {
+        axis: "loaded_corpus_regression",
+        slice: "in_process_service_loaded_corpus",
+        status: SupportStatus::Supported,
+        completion_signal: "The in-process ConformanceService-shaped runner covers every loaded corpus case.",
+        next_measurement: "Keep service coverage at parity with every admitted manifest case.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "environment_field_matrix",
+        status: SupportStatus::Supported,
+        completion_signal: "Every Environment proto field is tracked in the support matrix.",
+        next_measurement: "Keep the matrix synchronized with env_config.proto descriptor fields.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "stdlib_subsets_and_declarations",
+        status: SupportStatus::Partial,
+        completion_signal: "Stdlib enable/disable, macro subsets, function subsets, overload subsets, and declaration interactions are fully validated.",
+        next_measurement: "Close the remaining checker-owned overload subset and declaration validation gaps.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "extension_versions_and_aliases",
+        status: SupportStatus::Partial,
+        completion_signal: "All promoted extension libraries enforce version-specific function availability and recognized aliases.",
+        next_measurement: "Add version gates for promoted-library functions beyond the currently covered helpers.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "context_variable_activation",
+        status: SupportStatus::Partial,
+        completion_signal: "Context variables activate arbitrary descriptor-backed messages without fixture-specific shortcuts.",
+        next_measurement: "Replace fixture-scoped context-message activation with a general descriptor-backed provider path.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "type_env_declarations",
+        status: SupportStatus::Partial,
+        completion_signal: "All supported Decl forms are installed with complete checker metadata, validation, and overload identity.",
+        next_measurement: "Add unsupported Decl fail-closed cases and complete checker-owned declaration metadata.",
+    },
+    FullConformanceSliceRow {
+        axis: "suite_environment_schema",
+        slice: "message_type_extension_provider",
+        status: SupportStatus::Partial,
+        completion_signal: "FileDescriptorSet-backed message types, enum constants, field metadata, and runtime values are provided through a general provider.",
+        next_measurement: "Extend message_type_extension beyond decoding and fixture-scoped metadata into runtime provider semantics.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "checked_envelope_source_and_macros",
+        status: SupportStatus::Supported,
+        completion_signal: "CheckedExpr envelopes preserve parsed expr, source_info, line offsets, positions, macro_calls, and expr_version for the native subset.",
+        next_measurement: "Keep metadata stable as new parser and macro surfaces are admitted.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "type_map_literals_aggregates_comprehensions",
+        status: SupportStatus::Supported,
+        completion_signal: "Primitive constants, aggregate literals, optional aggregates, and comprehension locals receive checked type_map entries.",
+        next_measurement: "Keep type_map coverage stable as new aggregate and macro cases land.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "type_map_selects_and_calls",
+        status: SupportStatus::Partial,
+        completion_signal: "Select and call type_map entries are produced from general descriptor-backed field typing and checker-owned overload resolution.",
+        next_measurement: "Promote descriptor-backed select typing and one call family at a time with service assertions.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "reference_map_identifiers_types_and_fields",
+        status: SupportStatus::Supported,
+        completion_signal: "Declared identifiers, qualified declarations, type denotations, and descriptor field-select reference placement match checked.proto expectations.",
+        next_measurement: "Keep reference placement stable as descriptor-provider scope expands.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "reference_map_constructors_and_enums",
+        status: SupportStatus::Partial,
+        completion_signal: "Message constructor and enum constant references come from general descriptor/type providers.",
+        next_measurement: "Move constructor and enum references away from fixture-scoped qualification.",
+    },
+    FullConformanceSliceRow {
+        axis: "checked_ast_metadata",
+        slice: "reference_map_overload_ids",
+        status: SupportStatus::Partial,
+        completion_signal: "Builtin, extension, and declared-function overload IDs are selected by complete checker-owned overload resolution.",
+        next_measurement: "Replace one hard-coded overload family with registry-backed typed resolution.",
+    },
+    FullConformanceSliceRow {
+        axis: "descriptor_backed_protobuf_provider",
+        slice: "descriptor_metadata_extraction",
+        status: SupportStatus::Partial,
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, and imports.",
+        next_measurement: "Add descriptor-backed cases that are not tied to TestAllTypes or mined fixture shapes.",
+    },
+    FullConformanceSliceRow {
+        axis: "descriptor_backed_protobuf_provider",
+        slice: "descriptor_textproto_binary_decoding",
+        status: SupportStatus::Partial,
+        completion_signal: "Descriptor-guided textproto and binary decoding covers protobuf scalar, enum, repeated, map, WKT, Any, extension, and nested values.",
+        next_measurement: "Broaden descriptor-guided decoding to extensions and remaining WKT/provider edge cases.",
+    },
+    FullConformanceSliceRow {
+        axis: "descriptor_backed_protobuf_provider",
+        slice: "general_runtime_descriptor_provider",
+        status: SupportStatus::Missing,
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages.",
+        next_measurement: "Introduce a runtime type/value provider instead of conformance-specific object adapters.",
+    },
+    FullConformanceSliceRow {
+        axis: "descriptor_backed_protobuf_provider",
+        slice: "arbitrary_enum_type_value_provider",
+        status: SupportStatus::Missing,
+        completion_signal: "Enum type names and numeric/string constants are resolved through the general descriptor provider.",
+        next_measurement: "Add descriptor-backed enum provider tests outside the conformance fixture shortcuts.",
+    },
+    FullConformanceSliceRow {
+        axis: "typed_overload_dispatch",
+        slice: "standard_builtin_overload_registry",
+        status: SupportStatus::Partial,
+        completion_signal: "Every standard CEL builtin overload has a typed registry entry used by both checker metadata and runtime dispatch.",
+        next_measurement: "Move one builtin family from hard-coded runtime handling into the registry.",
+    },
+    FullConformanceSliceRow {
+        axis: "typed_overload_dispatch",
+        slice: "host_function_overload_dispatch",
+        status: SupportStatus::Missing,
+        completion_signal: "Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins.",
+        next_measurement: "Add service-level declared host-function cases with ambiguity diagnostics and runtime invocation.",
+    },
+    FullConformanceSliceRow {
+        axis: "typed_overload_dispatch",
+        slice: "extension_overload_registry",
+        status: SupportStatus::Partial,
+        completion_signal: "Promoted extension overloads use a complete version-gated typed registry for metadata and runtime dispatch.",
+        next_measurement: "Fill gaps in extension function families after each version gate is admitted.",
+    },
+    FullConformanceSliceRow {
+        axis: "upstream_driver_conformance_service",
+        slice: "stdio_protobuf_smoke",
+        status: SupportStatus::Supported,
+        completion_signal: "Parse, Check, and Eval requests cross a process boundary as protobuf bytes.",
+        next_measurement: "Keep stdio smoke coverage as the service message surface grows.",
+    },
+    FullConformanceSliceRow {
+        axis: "upstream_driver_conformance_service",
+        slice: "upstream_driver_transport",
+        status: SupportStatus::Missing,
+        completion_signal: "An upstream-style conformance driver can invoke the Rust service over a compatible transport.",
+        next_measurement: "Add a network service or adapter compatible with upstream conformance driver expectations.",
+    },
+    FullConformanceSliceRow {
+        axis: "performance_regression_gate",
+        slice: "archived_baseline_and_threshold_checker",
+        status: SupportStatus::Supported,
+        completion_signal: "Accepted Criterion summaries are archived and threshold checks can reject regressions against them.",
+        next_measurement: "Keep the archive schema and threshold policy exercised in CI.",
+    },
+    FullConformanceSliceRow {
+        axis: "performance_regression_gate",
+        slice: "criterion_candidate_generation_in_ci",
+        status: SupportStatus::Missing,
+        completion_signal: "CI generates fresh Criterion candidate summaries for regression comparison.",
+        next_measurement: "Run Criterion in CI and feed generated summaries to performance-threshold-check.",
+    },
+    FullConformanceSliceRow {
+        axis: "runtime_resource_controls",
+        slice: "step_and_comprehension_limits",
+        status: SupportStatus::Supported,
+        completion_signal: "Program evaluation exposes deterministic expression-step and comprehension-iteration limits.",
+        next_measurement: "Keep limit behavior covered as evaluator internals change.",
+    },
+    FullConformanceSliceRow {
+        axis: "runtime_resource_controls",
+        slice: "cost_cancellation_deadline_limits",
+        status: SupportStatus::Missing,
+        completion_signal: "Evaluation exposes cost accounting, cancellation, and deadline hooks through public API and service paths.",
+        next_measurement: "Add cost accounting and cancellation/deadline tests before wiring runtime controls.",
+    },
+    FullConformanceSliceRow {
+        axis: "partial_eval_residual_tracing",
+        slice: "attribute_pattern_unknowns",
+        status: SupportStatus::Supported,
+        completion_signal: "Partial activation unknowns cover root, qualified, select, has(), index, wildcard, and shadowing behavior.",
+        next_measurement: "Keep attribute-pattern matching stable while residual support lands.",
+    },
+    FullConformanceSliceRow {
+        axis: "partial_eval_residual_tracing",
+        slice: "residual_prune_and_trace_outputs",
+        status: SupportStatus::Missing,
+        completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
+        next_measurement: "Define residual and trace result APIs, then add service and public API assertions.",
+    },
+    FullConformanceSliceRow {
+        axis: "partial_eval_residual_tracing",
+        slice: "function_result_unknowns_and_stable_ids",
+        status: SupportStatus::Missing,
+        completion_signal: "Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs.",
+        next_measurement: "Add function-result unknown tests and stable-ID service assertions.",
+    },
+];
+
+/// Returns the smaller completion slices used for incremental full-conformance planning.
+pub fn full_conformance_slice_rows() -> &'static [FullConformanceSliceRow] {
+    FULL_CONFORMANCE_SLICE_ROWS
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
@@ -606,6 +853,85 @@ mod tests {
                 .current_support
                 .contains("attribute-pattern unknown"),
             "partial-eval milestone should describe the implemented attribute-pattern slice"
+        );
+    }
+
+    #[test]
+    fn full_conformance_slice_matrix_tracks_incremental_work() {
+        let rows = full_conformance_slice_rows();
+        let slices = rows
+            .iter()
+            .map(|row| row.slice.to_owned())
+            .collect::<BTreeSet<_>>();
+
+        assert_eq!(rows.len(), 32, "completion-slice denominator changed");
+        for slice in [
+            "manifest_clean_gate",
+            "environment_field_matrix",
+            "type_map_selects_and_calls",
+            "general_runtime_descriptor_provider",
+            "host_function_overload_dispatch",
+            "upstream_driver_transport",
+            "criterion_candidate_generation_in_ci",
+            "residual_prune_and_trace_outputs",
+        ] {
+            assert!(
+                slices.contains(slice),
+                "completion-slice matrix missing slice {slice}"
+            );
+        }
+
+        let supported = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Supported)
+            .count();
+        let partial = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Partial)
+            .count();
+        let missing = rows
+            .iter()
+            .filter(|row| row.status == SupportStatus::Missing)
+            .count();
+
+        assert_eq!(supported, 12);
+        assert_eq!(partial, 12);
+        assert_eq!(missing, 8);
+
+        let descriptor_provider = rows
+            .iter()
+            .find(|row| row.slice == "general_runtime_descriptor_provider")
+            .expect("runtime descriptor provider slice");
+        assert_eq!(descriptor_provider.status, SupportStatus::Missing);
+        assert!(
+            descriptor_provider
+                .completion_signal
+                .contains("arbitrary protobuf messages"),
+            "descriptor-provider slice should describe the runtime provider gap"
+        );
+
+        let overload_dispatch = rows
+            .iter()
+            .find(|row| row.slice == "host_function_overload_dispatch")
+            .expect("host function dispatch slice");
+        assert_eq!(overload_dispatch.status, SupportStatus::Missing);
+        assert!(
+            overload_dispatch
+                .completion_signal
+                .contains("checker-owned overload registry"),
+            "host-function slice should name typed overload dispatch"
+        );
+
+        let residuals = rows
+            .iter()
+            .find(|row| row.slice == "residual_prune_and_trace_outputs")
+            .expect("residual and trace slice");
+        assert_eq!(residuals.status, SupportStatus::Missing);
+        assert!(
+            residuals
+                .completion_signal
+                .contains("stable expression IDs"),
+            "residual slice should keep stable expression IDs visible"
         );
     }
 }

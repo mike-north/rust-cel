@@ -5,7 +5,8 @@ use std::process::ExitCode;
 use cel_conformance::{
     audit_workspace, check_performance_thresholds, checked_metadata_support_rows,
     conformance_progress, criterion_summary_from_directory, env_config_support_rows,
-    format_conformance_progress, format_performance_threshold_report, workspace_root,
+    format_conformance_progress, format_performance_threshold_report, full_conformance_slice_rows,
+    workspace_root,
 };
 
 fn main() -> ExitCode {
@@ -19,13 +20,14 @@ fn main() -> ExitCode {
         Some("performance-summary") => performance_summary(args.next(), args.next()),
         Some("env-config-support") => env_config_support(),
         Some("checked-metadata-support") => checked_metadata_support(),
+        Some("full-conformance-slices") => full_conformance_slices(),
         Some(command) => {
             eprintln!("unknown xtask command: {command}");
             ExitCode::from(2)
         }
         None => {
             eprintln!(
-                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-summary [target/criterion]|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support>"
+                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-summary [target/criterion]|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support|full-conformance-slices>"
             );
             ExitCode::from(2)
         }
@@ -116,6 +118,21 @@ fn env_config_support() -> ExitCode {
             row.status.as_str(),
             row.current_support,
             row.remaining
+        );
+    }
+    ExitCode::SUCCESS
+}
+
+fn full_conformance_slices() -> ExitCode {
+    println!("axis\tslice\tstatus\tcompletion_signal\tnext_measurement");
+    for row in full_conformance_slice_rows() {
+        println!(
+            "{}\t{}\t{}\t{}\t{}",
+            row.axis,
+            row.slice,
+            row.status.as_str(),
+            row.completion_signal,
+            row.next_measurement
         );
     }
     ExitCode::SUCCESS
