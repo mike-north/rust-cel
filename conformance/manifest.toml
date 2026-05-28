@@ -17640,6 +17640,20 @@ features = ["suite_format", "checker", "conversions"]
 reason = "Exercises checker-owned standard string conversion overload validation by rejecting a static list argument before evaluation."
 
 [[case]]
+id = "mined_reference/suite_semantics/standard_add_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard addition overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_subtract_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard subtraction overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

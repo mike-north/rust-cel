@@ -2657,6 +2657,30 @@ sections {
     }
   }
   tests {
+    name: "standard_add_rejects_static_bool_argument"
+    description: "CEL standard addition overloads should reject statically incompatible bool arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "1 + true"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_+_' applied to '(int, bool)'"
+        }
+      }
+    }
+  }
+  tests {
+    name: "standard_subtract_rejects_static_string_argument"
+    description: "CEL standard subtraction overloads should reject statically incompatible string arguments at check time while preserving dynamic runtime no-overload behavior."
+    expr: "1 - 'x'"
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for '_-_' applied to '(int, string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_size_bytes"
     description: "env_config.proto stdlib.include_functions can include the bytes overload ID for the standard size function."
     expr: "size(b'abc')"

@@ -4391,6 +4391,31 @@ fn conformance_service_checked_expr_includes_builtin_arithmetic_overload_ids() {
 }
 
 #[test]
+fn conformance_service_rejects_static_arithmetic_operator_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "1 + true".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    let check_response = service.check(check_request);
+
+    assert!(check_response.checked_expr.as_ref().is_none());
+    let issues = check_response.issues.as_ref().expect("check issues");
+    assert_eq!(issues.errors.len(), 1);
+    assert!(
+        issues.errors[0]
+            .message
+            .contains("found no matching overload for '_+_' applied to '(int, bool)'"),
+        "unexpected issue message: {}",
+        issues.errors[0].message
+    );
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_builtin_relation_overload_ids() {
     let cases = [
         ("false < true", "less_bool"),
@@ -6162,5 +6187,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2731);
+    assert_eq!(passed, 2733);
 }

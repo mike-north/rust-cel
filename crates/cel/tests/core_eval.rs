@@ -1949,6 +1949,23 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool
     );
+    for (source, expected) in [
+        (
+            "1 + true",
+            "found no matching overload for '_+_' applied to '(int, bool)'",
+        ),
+        (
+            "1 - 'x'",
+            "found no matching overload for '_-_' applied to '(int, string)'",
+        ),
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0].message().contains(expected),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
     for source in [
         "'abc'.matches(1)",
         "'abc'.contains(1)",

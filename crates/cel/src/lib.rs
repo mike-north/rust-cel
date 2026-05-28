@@ -2574,7 +2574,7 @@ fn validate_declared_function_calls(
         Expr::Unary { expr, .. } => {
             validate_declared_function_calls(expr, container, variables, functions, message_fields)
         }
-        Expr::Binary { left, right, .. } => {
+        Expr::Binary { op, left, right } => {
             validate_declared_function_calls(
                 left,
                 container,
@@ -2582,7 +2582,21 @@ fn validate_declared_function_calls(
                 functions,
                 message_fields,
             )?;
-            validate_declared_function_calls(right, container, variables, functions, message_fields)
+            validate_declared_function_calls(
+                right,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            if let Some(function) = arithmetic_operator_function_name(*op) {
+                let actual_types = [
+                    infer_type(left, container, variables, functions, message_fields),
+                    infer_type(right, container, variables, functions, message_fields),
+                ];
+                validate_function_overload(function, &actual_types, functions, false)?;
+            }
+            Ok(())
         }
         Expr::Conditional {
             condition,
@@ -2727,7 +2741,60 @@ fn validate_standard_function_overload(
             return Err(no_matching_overload_error(name, actual_types));
         }
     }
+    if let Some(accepted) = standard_arithmetic_operator_accepts_call(name, actual_types) {
+        if !accepted {
+            return Err(no_matching_overload_error(name, actual_types));
+        }
+    }
     Ok(())
+}
+
+fn arithmetic_operator_function_name(op: BinaryOp) -> Option<&'static str> {
+    match op {
+        BinaryOp::Add => Some("_+_"),
+        BinaryOp::Sub => Some("_-_"),
+        BinaryOp::Mul => Some("_*_"),
+        BinaryOp::Div => Some("_/_"),
+        // Remainder has upstream disable_check cases that intentionally
+        // exercise eval-time no-overload behavior for unsupported domains.
+        _ => None,
+    }
+}
+
+fn standard_arithmetic_operator_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
+    if actual_types.iter().any(accepts_gradual_static_type) {
+        return Some(true);
+    }
+
+    let accepts = match (name, actual_types) {
+        ("_+_", [left, right]) => {
+            standard_add_accepts_static_types(left, right)
+                || infer_unboxed_numeric_binary_type(left, right).is_some()
+        }
+        ("_-_", [left, right]) => {
+            standard_subtract_accepts_static_types(left, right)
+                || infer_unboxed_numeric_binary_type(left, right).is_some()
+        }
+        ("_*_" | "_/_", [left, right]) => infer_unboxed_numeric_binary_type(left, right).is_some(),
+        ("_+_", _) | ("_-_", _) | ("_*_", _) | ("_/_", _) => false,
+        _ => return None,
+    };
+    Some(accepts)
+}
+
+fn standard_add_accepts_static_types(left: &Type, right: &Type) -> bool {
+    matches!(
+        (left, right),
+        (Type::String, Type::String) | (Type::Bytes, Type::Bytes) | (Type::List(_), Type::List(_))
+    ) || (is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration"))
+        || (is_well_known_type(left, "duration") && is_well_known_type(right, "timestamp"))
+        || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
+}
+
+fn standard_subtract_accepts_static_types(left: &Type, right: &Type) -> bool {
+    (is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp"))
+        || (is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration"))
+        || (is_well_known_type(left, "duration") && is_well_known_type(right, "duration"))
 }
 
 fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
