@@ -4391,6 +4391,26 @@ fn conformance_service_checked_expr_includes_builtin_arithmetic_overload_ids() {
 }
 
 #[test]
+fn conformance_service_resolves_logical_operators_through_typed_registry() {
+    // The logical operator family is resolved through
+    // cel::standard_builtin_function_overloads rather than the ad-hoc overload
+    // table, so the reference-map overload ids must continue to match upstream.
+    let cases = [
+        ("true && false", "logical_and"),
+        ("true || false", "logical_or"),
+        ("!true", "logical_not"),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_rejects_static_arithmetic_operator_without_matching_overload() {
     let service = NativeConformanceService::new();
 

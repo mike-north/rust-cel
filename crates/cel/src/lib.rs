@@ -6,6 +6,7 @@
 //! is added behind tests.
 
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 pub mod ast;
 mod eval;
@@ -162,6 +163,48 @@ impl FunctionDecl {
             .filter_map(FunctionOverload::overload_id)
             .collect()
     }
+}
+
+static STANDARD_BUILTIN_FUNCTION_OVERLOADS: OnceLock<BTreeMap<String, FunctionDecl>> =
+    OnceLock::new();
+
+/// Returns the typed overload registry for the standard CEL builtins that have
+/// been migrated off ad-hoc overload-id tables.
+///
+/// Entries are keyed by canonical CEL function name (for example `_&&_`) and
+/// carry the canonical overload ids that appear in checked expression reference
+/// maps. The checker and conformance service resolve these names through
+/// [`FunctionDecl::matching_overload_ids_for_call`] so checker metadata and
+/// runtime dispatch share one source of truth.
+pub fn standard_builtin_function_overloads() -> &'static BTreeMap<String, FunctionDecl> {
+    STANDARD_BUILTIN_FUNCTION_OVERLOADS.get_or_init(build_standard_builtin_function_overloads)
+}
+
+fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl> {
+    let mut registry = BTreeMap::new();
+    registry.insert(
+        "_&&_".to_owned(),
+        FunctionDecl::new(vec![FunctionOverload::new(
+            vec![Type::Bool, Type::Bool],
+            Type::Bool,
+        )
+        .with_overload_id("logical_and")]),
+    );
+    registry.insert(
+        "_||_".to_owned(),
+        FunctionDecl::new(vec![FunctionOverload::new(
+            vec![Type::Bool, Type::Bool],
+            Type::Bool,
+        )
+        .with_overload_id("logical_or")]),
+    );
+    registry.insert(
+        "!_".to_owned(),
+        FunctionDecl::new(vec![
+            FunctionOverload::new(vec![Type::Bool], Type::Bool).with_overload_id("logical_not")
+        ]),
+    );
+    registry
 }
 
 /// One declared CEL function overload.

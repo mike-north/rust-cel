@@ -5865,6 +5865,43 @@ fn json_field_names_feature_selects_protobuf_json_names() {
     );
 }
 
+#[test]
+fn standard_builtin_overloads_expose_logical_operator_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    let and = registry
+        .get("_&&_")
+        .expect("logical conjunction is registered");
+    assert_eq!(
+        and.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["logical_and"],
+    );
+    assert!(
+        and.matching_overload_ids_for_call(&[Type::Int, Type::Bool], false)
+            .is_empty(),
+        "logical conjunction has no integer overload",
+    );
+
+    let or = registry
+        .get("_||_")
+        .expect("logical disjunction is registered");
+    assert_eq!(
+        or.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["logical_or"],
+    );
+
+    let not = registry.get("!_").expect("logical negation is registered");
+    assert_eq!(
+        not.matching_overload_ids_for_call(&[Type::Bool], false),
+        vec!["logical_not"],
+    );
+    assert!(
+        not.matching_overload_ids_for_call(&[Type::String], false)
+            .is_empty(),
+        "logical negation has no string overload",
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

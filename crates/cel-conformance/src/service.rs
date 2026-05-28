@@ -1197,13 +1197,23 @@ pub(crate) fn builtin_call_overload_id(
     actual_types: &[Type],
     receiver: bool,
 ) -> Option<&'static str> {
-    // These names match the standard CEL overload IDs used by the upstream
-    // implementations for the argument types currently covered by service
-    // regression tests.
+    // Families that have been migrated onto the typed builtin registry resolve
+    // through the same checker-owned overload matching as declared functions.
+    if let Some(overload_id) = cel::standard_builtin_function_overloads()
+        .get(function)
+        .and_then(|decl| {
+            decl.matching_overload_ids_for_call(actual_types, receiver)
+                .into_iter()
+                .next()
+        })
+    {
+        return Some(overload_id);
+    }
+
+    // The remaining names match the standard CEL overload IDs used by the
+    // upstream implementations for the argument types currently covered by
+    // service regression tests, pending migration into the registry above.
     match (function, actual_types) {
-        ("_&&_", [Type::Bool, Type::Bool]) => Some("logical_and"),
-        ("_||_", [Type::Bool, Type::Bool]) => Some("logical_or"),
-        ("!_", [Type::Bool]) => Some("logical_not"),
         ("_?_:_", [Type::Bool, _, _]) => Some("conditional"),
         ("_==_", [_, _]) => Some("equals"),
         ("_!=_", [_, _]) => Some("not_equals"),
