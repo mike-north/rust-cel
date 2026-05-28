@@ -2807,4 +2807,35 @@ sections {
     output { result_value { int64_value: 9 } }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "env_extension_latest_version_metadata"
+    description: "env_config.proto extension versions may use the conventional latest marker for supported libraries."
+    expr: "math.greatest([1, 3, 2])"
+    env {
+      extensions {
+        name: "math"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_invalid_version_rejects"
+    description: "env_config.proto extension versions must fail closed when a known extension library uses a non-numeric, non-latest version string."
+    expr: "true"
+    env {
+      extensions {
+        name: "optional"
+        version: "v1"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.extensions:optional@v1"
+        }
+      }
+    }
+  }
 }

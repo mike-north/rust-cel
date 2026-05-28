@@ -1194,7 +1194,7 @@ fn suite_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
 fn add_suite_extension_metadata(env: &pb::env_config::Environment, type_env: &mut TypeEnv) {
     for extension in &env.extensions {
         let key = suite_extension_key(&extension.name, &extension.version);
-        if is_supported_suite_extension(&extension.name) {
+        if is_supported_suite_extension(&extension.name, &extension.version) {
             type_env.extensions.push(key);
         } else {
             type_env.unsupported.push(format!("env.extensions:{key}"));
@@ -1210,7 +1210,7 @@ fn suite_extension_key(name: &str, version: &str) -> String {
     }
 }
 
-fn is_supported_suite_extension(name: &str) -> bool {
+fn is_supported_suite_extension(name: &str, version: &str) -> bool {
     // The native environment currently enables the promoted CEL extension
     // subset unconditionally. Suite `env.extensions` entries for those
     // libraries are therefore metadata, while unknown extension names still
@@ -1227,7 +1227,14 @@ fn is_supported_suite_extension(name: &str) -> bool {
             | "optional"
             | "protos"
             | "strings"
-    )
+    ) && is_valid_suite_extension_version(version)
+}
+
+fn is_valid_suite_extension_version(version: &str) -> bool {
+    // Reference environment config files use either the moving `latest`
+    // marker or a numeric version. Other strings are rejected so future
+    // versioned fixtures do not silently run with the current latest subset.
+    version.is_empty() || version == "latest" || version.parse::<u32>().is_ok()
 }
 
 const MACRO_CALL_TRACKING_FEATURE: &str = "cel.feature.macro_call_tracking";
@@ -6004,6 +6011,29 @@ sections {
     output { result_value { int64_value: 9 } }
     deduced_type { primitive: INT64 }
   }
+  tests {
+    name: "env_extension_latest_version_metadata"
+    expr: "math.greatest([1, 3, 2])"
+    env {
+      extensions {
+        name: "math"
+        version: "latest"
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_extension_invalid_version_rejects"
+    expr: "true"
+    env {
+      extensions {
+        name: "optional"
+        version: "v1"
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
 }
 "#,
         )
@@ -6015,7 +6045,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 52);
+        assert_eq!(file.sections[0].tests.len(), 54);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -6291,6 +6321,30 @@ sections {
                 .message_fields
                 .contains_key("example.Context"),
             "message_type_extension should provide fields for the imported descriptor type"
+        );
+
+        let latest_extension = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_latest_version_metadata")
+            .expect("latest extension case");
+        assert_eq!(
+            latest_extension.type_env.extensions,
+            vec!["math@latest".to_owned()]
+        );
+        assert!(
+            latest_extension.type_env.unsupported.is_empty(),
+            "latest is a valid version marker for supported suite env.extensions"
+        );
+
+        let invalid_extension = file.sections[0]
+            .tests
+            .iter()
+            .find(|case| case.name == "env_extension_invalid_version_rejects")
+            .expect("invalid extension case");
+        assert_eq!(
+            invalid_extension.type_env.unsupported,
+            vec!["env.extensions:optional@v1".to_owned()]
         );
 
         let default_stdlib = &file.sections[0].tests[20];

@@ -78,8 +78,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "extensions",
         status: SupportStatus::Partial,
-        current_support: "Promoted native extension libraries are accepted as metadata: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries fail closed.",
-        remaining: "Version-specific extension semantics for promoted libraries remain incomplete.",
+        current_support: "Promoted native extension libraries are accepted as metadata for empty, latest, or numeric versions: bindings, block, comprehensions, encoders, math, network, optional, protos, and strings; unknown extension libraries and invalid version strings fail closed.",
+        remaining: "Version-specific extension availability for individual promoted-library functions remains incomplete.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",

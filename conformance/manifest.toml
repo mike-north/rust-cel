@@ -17176,3 +17176,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises env_config.proto imports with descriptor-backed message types supplied by message_type_extension."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_extension_latest_version_metadata"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto extension version metadata for the conventional latest marker on a supported extension library."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_extension_invalid_version_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto extension fail-closed behavior for invalid version strings on known extension libraries."
