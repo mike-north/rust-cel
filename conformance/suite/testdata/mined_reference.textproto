@@ -2354,6 +2354,64 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_well_known_json_fields"
+    description: "message_type_extension descriptors should decode well-known Struct, ListValue, and Value fields from textproto Any context_message values."
+    expr: "profile['name'] == 'Ada' && items == ['first', 2.0] && scalar == 7.0"
+    env {
+      context_variable { type_name: "example.JsonCarrier" }
+      message_type_extension {
+        file {
+          name: "example/json_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "JsonCarrier"
+            field {
+              name: "profile"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Struct"
+            }
+            field {
+              name: "items"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.ListValue"
+            }
+            field {
+              name: "scalar"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.JsonCarrier] {
+          profile {
+            fields {
+              key: "name"
+              value { string_value: "Ada" }
+            }
+          }
+          items {
+            values { string_value: "first" }
+            values { number_value: 2.0 }
+          }
+          scalar { number_value: 7.0 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_wrapper_fields"
     description: "message_type_extension descriptors should decode protobuf wrapper payload and default fields from binary Any values."
     expr: "holder.count == 7 && holder.label == 'ready' && holder.flag == true && holder.empty_count == 0 && holder.empty_label == '' && holder.empty_flag == false"

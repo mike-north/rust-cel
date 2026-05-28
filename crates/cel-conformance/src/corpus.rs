@@ -2670,6 +2670,12 @@ fn descriptor_well_known_text_value(name: &str, body: &str) -> Option<Value> {
         "timestamp" => descriptor_seconds_nanos_text_value(name, body),
         "field_mask" => descriptor_field_mask_text_value(body),
         "empty" => descriptor_empty_text_value(body),
+        "struct" => parse_well_known_text::<PbStruct>(body)
+            .and_then(|value| value_from_well_known_json_struct(&value)),
+        "list_value" => parse_well_known_text::<PbListValue>(body)
+            .and_then(|value| value_from_well_known_json_list(&value)),
+        "value" => parse_well_known_text::<PbJsonValue>(body)
+            .and_then(|value| value_from_well_known_json_value(&value)),
         _ => None,
     }
 }
