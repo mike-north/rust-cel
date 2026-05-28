@@ -1145,9 +1145,11 @@ pub(crate) fn builtin_call_overload_id(
         ) if receiver => network_receiver_overload_id(function, actual_types),
         ("base64.decode", [Type::String]) => Some("base64_decode_string"),
         ("base64.encode", [Type::Bytes]) => Some("base64_encode_bytes"),
-        // transformMap lowers to the CEL comprehensions-v2 internal insertion
-        // helper. The promoted Rust subset emits the key/value form used by
-        // CEL C++'s @mapInsert_map_key_value overload declaration.
+        // transformMap and transformMapEntry lower to the CEL
+        // comprehensions-v2 internal insertion helper. The promoted Rust
+        // subset emits the key/value and map/map forms used by upstream
+        // @mapInsert overload declarations.
+        ("cel.@mapInsert", [Type::Map(_, _), Type::Map(_, _)]) => Some("@mapInsert_map_map"),
         ("cel.@mapInsert", [Type::Map(_, _), _, _]) => Some("@mapInsert_map_key_value"),
         ("cel.block", [Type::List(_), _]) => Some("cel_block_list"),
         ("lists.range", [Type::Int]) => Some("lists_range"),
@@ -2093,6 +2095,7 @@ impl<'a> ProtoAstBuilder<'a> {
             }
             "filter" | "map" | "transformList" => list_macro_comprehension_expr(target, name, args),
             "transformMap" => map_macro_comprehension_expr(target, args),
+            "transformMapEntry" => map_entry_macro_comprehension_expr(target, args),
             _ => None,
         }
     }
@@ -2415,6 +2418,53 @@ fn map_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
     // Comprehensions V2 lowers transformMap through the internal
     // cel.@mapInsert helper so the accumulator remains an immutable CEL map at
     // each loop step.
+    Some(Expr::Comprehension {
+        iter_var: key_var.to_owned(),
+        iter_var2: Some(value_var.to_owned()),
+        iter_range: Box::new(target.clone()),
+        accu_var: accu_var.clone(),
+        accu_init: Box::new(Expr::Map(Vec::new())),
+        loop_condition: Box::new(Expr::Literal(Value::Bool(true))),
+        loop_step: Box::new(loop_step),
+        result: Box::new(accu_ident()),
+    })
+}
+
+fn map_entry_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
+    let (key_var, value_var, predicate, transform) = match args {
+        [key_var, value_var, transform] => (
+            macro_variable_name(key_var)?,
+            macro_variable_name(value_var)?,
+            None,
+            transform,
+        ),
+        [key_var, value_var, predicate, transform] => (
+            macro_variable_name(key_var)?,
+            macro_variable_name(value_var)?,
+            Some(predicate),
+            transform,
+        ),
+        _ => return None,
+    };
+
+    let accu_var = "__result__".to_owned();
+    let accu_ident = || Expr::Ident(accu_var.clone());
+    let insert_step = Expr::Call {
+        name: "cel.@mapInsert".to_owned(),
+        args: vec![accu_ident(), transform.clone()],
+    };
+    let loop_step = if let Some(predicate) = predicate {
+        Expr::Conditional {
+            condition: Box::new(predicate.clone()),
+            then_expr: Box::new(insert_step),
+            else_expr: Box::new(accu_ident()),
+        }
+    } else {
+        insert_step
+    };
+
+    // The map-entry form merges a transformed map into the accumulator on each
+    // iteration rather than preserving the receiver key.
     Some(Expr::Comprehension {
         iter_var: key_var.to_owned(),
         iter_var2: Some(value_var.to_owned()),

@@ -16751,6 +16751,27 @@ features = ["suite_format", "macros"]
 reason = "Exercises env_config.proto extension metadata for a supported comprehensions-library suite case."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry behavior for list receivers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_filter"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry filter behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_duplicate_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry duplicate-key rejection."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_protos_has_ext"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

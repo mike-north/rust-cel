@@ -28,7 +28,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 
 - The room indexed 3214 tracked source paths and intentionally copied no source trees.
 - `cel-spec` is at `40e3bde`; the vendored `rust-cel/third_party/cel-spec` pin matches it.
-- Current `rust-cel` audit is clean: 2589 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus 135 mined suite-format cases covering optional-library behavior, deterministic expression inputs including dependency chains, supported `env.imports` for built-in and descriptor-backed qualified type names plus conflicting-import and bare-name rejection, supported `env.extensions` for optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries including `hasExt` and typed `getExt` extension accessors plus latest/numeric extension-version metadata, optional-library v1/v2 helper gating, math-library v0/v1/v2 helper gating, strings-library v0/v1/v3 helper gating, lists-library v0/v1/v2 helper gating for `slice`, `flatten`, list `reverse`, `lists.range`, `distinct`, `sort`, and `sortBy`, unknown-extension rejection, and invalid-version rejection, macro-call-tracking, cross-type numeric comparison, backtick escape syntax, and JSON field-name feature metadata, unknown enabled/disabled feature rejection, standard validator metadata plus unsupported-validator fail-closed coverage, default `env.stdlib`, `stdlib.disable_macros`, per-name macro subsets including `exists` and `all` with rejected unlisted/excluded macro coverage, name-level and overload-specific stdlib function subsets including string conversion and string/int addition overload splits with rejected unlisted/excluded function and overload coverage, no-stdlib declaration metadata, explicit declared-function and instance-function overload IDs, result-expression fixture semantics, context-expression and context-message input contexts, context variables, descriptor-backed `message_type_extension` scalar, enum-label, textproto repeated-scalar, map-entry enum-label/varint/fixed-width/zig-zag/signed-fixed/bytes/floating-point scalar, nested-field, packed/unpacked repeated scalar, enum constant, and declared-message field metadata, descriptor-backed suite textproto/binary value decoding for context messages and declared message inputs, and CEL aggregate literal rejection for duplicate message field names.
+- Current `rust-cel` audit is clean: 2592 pass, 0 unsupported, 0 xfail, no duplicate canonical mined cases, and no manifest drift errors. This includes 2454 upstream simple cases plus 138 mined suite-format cases covering optional-library behavior, deterministic expression inputs including dependency chains, supported `env.imports` for built-in and descriptor-backed qualified type names plus conflicting-import and bare-name rejection, supported `env.extensions` for optional, strings, lists, encoders, math, network, bindings, block, comprehensions, and protos libraries including `hasExt` and typed `getExt` extension accessors plus latest/numeric extension-version metadata, optional-library v1/v2 helper gating, math-library v0/v1/v2 helper gating, strings-library v0/v1/v3 helper gating, lists-library v0/v1/v2 helper gating for `slice`, `flatten`, list `reverse`, `lists.range`, `distinct`, `sort`, and `sortBy`, unknown-extension rejection, and invalid-version rejection, macro-call-tracking, cross-type numeric comparison, backtick escape syntax, and JSON field-name feature metadata, unknown enabled/disabled feature rejection, standard validator metadata plus unsupported-validator fail-closed coverage, default `env.stdlib`, `stdlib.disable_macros`, per-name macro subsets including `exists` and `all` with rejected unlisted/excluded macro coverage, name-level and overload-specific stdlib function subsets including string conversion and string/int addition overload splits with rejected unlisted/excluded function and overload coverage, no-stdlib declaration metadata, explicit declared-function and instance-function overload IDs, result-expression fixture semantics, context-expression and context-message input contexts, context variables, descriptor-backed `message_type_extension` scalar, enum-label, textproto repeated-scalar, map-entry enum-label/varint/fixed-width/zig-zag/signed-fixed/bytes/floating-point scalar, nested-field, packed/unpacked repeated scalar, enum constant, and declared-message field metadata, descriptor-backed suite textproto/binary value decoding for context messages and declared message inputs, and CEL aggregate literal rejection for duplicate message field names.
 - The `env_config_support_matrix.tsv` denominator now tracks all 13 generated
   `Environment` fields, separating supported, partial, and metadata-only
   surfaces with explicit remaining-gap notes. The generated
@@ -43,7 +43,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
   full-conformance axis open.
 - The generated progress report now separates raw admitted-case counts from
   full-conformance axes: the loaded-corpus regression gate is closed at
-  2589/2589 and the performance-baseline archive gate is closed at 1/1, while
+  2592/2592 and the performance-baseline archive gate is closed at 1/1, while
   suite environment schema and checked AST metadata remain open.
 - Audit metadata now reports one zero-case upstream file,
   `third_party/cel-spec/tests/simple/testdata/unknowns.textproto`, so the
@@ -83,7 +83,7 @@ This is not the final roadmap. It is the room-preparation brief for review.
 - Current Rust implementation includes a parser and evaluator for a meaningful expression subset, including container and absolute namespace identifier resolution, explicit type imports for simple-name protobuf message literals, descriptor-free message literals/object field selection and protobuf presence semantics for conformance `TestAllTypes`, descriptor-free object expected-value parsing with scoped unsigned/fixed/bytes scalar decoding and well-known field decoding, descriptor-free proto2 extension bindings plus direct and `proto.hasExt`/`proto.getExt` accessors, descriptor-free wrapper field-assignment parsing, message literal container qualification, protobuf wrapper equality, protobuf wrapper literal/binding primitive adaptation, protobuf dynamic comparison, descriptor-free proto3 default fields, legacy protobuf enum-as-int constants/defaults/fields, dynamic well-known JSON value/list/struct/Any adaptation, scoped conformance Any packing/unpacking, unset wrapper-field null selection, parser-expanded standard receiver comprehension macros, `cel.bind` local-binding macros, lazy `cel.block` indexed slots for the CEL spec block-extension fixtures, timestamp/duration runtime support, optional values/chaining/aggregate entries, optional-library v2 list `first`/`last`/`unwrap` helpers, lists-library `slice`, `flatten`, list `reverse`, `lists.range`, `distinct`, `sort`, and macro-like `sortBy` helpers, network IP/CIDR extension values/functions, and the currently promoted string extension corpus. The checker now has scoped type-deduction slices for literals, homogeneous aggregates, descriptor-free `TestAllTypes` messages, representative proto2/proto3 scalar, repeated, map, wrapper, well-known, enum, and nested-message fields, descriptor-free conformance enum constants, indexing, `type()` conversion and CEL type-denotation output as `type<T>`, string receiver predicates plus strings-extension `charAt`, `reverse`, `strings.quote`, and string `format` result typing, list extension `slice`, `reverse`, `lists.range`, `distinct`, `sort`, and `sortBy` result typing, network `net.IP`/`net.CIDR` constructors and receiver results, optional receiver result typing for `hasValue`, `value`, `or`, `orValue`, `optMap`, `optFlatMap`, `first`, `last`, `optional.unwrap`, and `unwrapOpt`, check-only type-only results, flexible empty-list unification, optional abstract type unification, supported `type_env` ident and function declarations, descriptor-derived message field metadata, declared-function overload result instantiation, receiver map element typing, list-add element propagation, scoped nested-message field metadata, wrapper promotion/null assignability, and legacy nullable message/well-known type unification; it still lacks complete checked-AST output and a full descriptor-backed provider.
 - The compatibility bridge has started with a source-backed in-process
   `NativeConformanceService` over the generated `ParseRequest`,
-  `CheckRequest`, and `EvalRequest` protobufs. It now exercises all 2589
+  `CheckRequest`, and `EvalRequest` protobufs. It now exercises all 2592
   loaded corpus cases through upstream-shaped messages,
   including supported service `type_env` identifier/function declarations with explicit declared function and instance-function overload IDs,
   typed-result comparison, the plumbing synthetic error result, CEL optional
@@ -99,15 +99,16 @@ This is not the final roadmap. It is the room-preparation brief for review.
   selects, calls, list/map/message creation, optional aggregate markers, source
   line offsets, `has()` presence selects, protos extension macro expansion to
   selects, and canonical comprehension expansion for `exists`, `all`,
-  `existsOne`/`exists_one`, `filter`, `map`, `transformList`, and
-  `transformMap`, with `SourceInfo.macro_calls` entries for expanded `has()`,
+  `existsOne`/`exists_one`, `filter`, `map`, `transformList`, `transformMap`,
+  and `transformMapEntry`, with `SourceInfo.macro_calls` entries for expanded `has()`,
   protos extension macros, and standard receiver macros that retain the
   replacement expression IDs. The core parser now expands those
   standard receiver macros into native comprehension nodes by default, while
   `ParseRequest.disable_macros` uses raw parsing to keep those macro surfaces
   as calls and report no macro replacements. Eval can also execute inbound
   `ParsedExpr`/`CheckedExpr` expression trees, including canonical
-  comprehension loop nodes and internal `cel.@mapInsert` transform-map steps,
+  comprehension loop nodes and internal `cel.@mapInsert` transform-map and
+  transform-map-entry steps,
   when no source-cache entry exists. Check can now
   validate inbound `ParsedExpr` expression trees for that same native AST
   subset without requiring a prior parse cache entry. Check responses now
@@ -131,7 +132,8 @@ This is not the final roadmap. It is the room-preparation brief for review.
   CEL-Go-declared overload IDs for the supported native extension subset:
   encoders, strings, lists, math unary/binary/list extrema, optionals, optional
   select/index operators, and `cel.block`, plus deterministic rust-cel
-  compatibility overload IDs for supported network extension calls. Full checked-AST conversion,
+  compatibility overload IDs for supported network extension calls and
+  comprehensions-v2 map/map insertion. Full checked-AST conversion,
   descriptor-backed field metadata, and checker-owned overload resolution are
   not implemented. The next service-bridge gaps are complete checked metadata,
   descriptor-backed protobuf support, and network transport.
@@ -181,7 +183,7 @@ This is a working outline, not the final deliverable.
      simple corpus end to end.
 
 7. Generalize extensions and advanced libraries beyond the pinned corpus.
-   - Canonical macro handling should still be revisited with the checker/AST architecture even though core parsing and service parse output now expand the standard receiver macros through `transformMap`.
+   - Canonical macro handling should still be revisited with the checker/AST architecture even though core parsing and service parse output now expand the standard receiver macros through `transformMapEntry`.
 
 ## Preliminary Testing Plan Shape
 

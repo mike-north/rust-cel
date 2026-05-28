@@ -2448,12 +2448,15 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
 }
 
 fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
-    let [map, key, value] = args else {
-        return EvalResult::Error(ErrorSet::eval(
-            "cel.@mapInsert expects exactly three arguments",
-        ));
+    let map_expr = match args {
+        [map, _, _] | [map, _] => map,
+        _ => {
+            return EvalResult::Error(ErrorSet::eval(
+                "cel.@mapInsert expects either two or three arguments",
+            ));
+        }
     };
-    let map = match eval_outcome(map, context) {
+    let mut map = match eval_outcome(map_expr, context) {
         EvalResult::Value(Value::Map(entries)) => entries,
         EvalResult::Value(other) => {
             return EvalResult::Error(no_overload(format!(
@@ -2463,32 +2466,74 @@ fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         EvalResult::Error(error) => return EvalResult::Error(error),
         EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
     };
-    let key = match eval_outcome(key, context) {
-        EvalResult::Value(key) if is_supported_map_key(&key) => key,
-        EvalResult::Value(other) => {
-            return EvalResult::Error(no_overload(format!("unsupported key type for {other:?}")));
-        }
-        EvalResult::Error(error) => return EvalResult::Error(error),
-        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-    };
-    let value = match eval_outcome(value, context) {
-        EvalResult::Value(value) => value,
-        EvalResult::Error(error) => return EvalResult::Error(error),
-        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-    };
 
-    // The internal helper models CEL's immutable map accumulator: inserting an
-    // existing key returns a fresh map with that key's value replaced.
-    let mut next_entries = map;
-    if let Some((_, existing_value)) = next_entries
-        .iter_mut()
-        .find(|(existing_key, _)| values_equal(existing_key, &key))
-    {
-        *existing_value = value;
-    } else {
-        next_entries.push((key, value));
+    let inserted = match args {
+        [_, key, value] => {
+            let key = match eval_outcome(key, context) {
+                EvalResult::Value(key) if is_supported_map_key(&key) => key,
+                EvalResult::Value(other) => {
+                    return EvalResult::Error(no_overload(format!(
+                        "unsupported key type for {other:?}"
+                    )));
+                }
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            let value = match eval_outcome(value, context) {
+                EvalResult::Value(value) => value,
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            vec![(key, value)]
+        }
+        [_, entries] => {
+            let entries = match eval_outcome(entries, context) {
+                EvalResult::Value(Value::Map(entries)) => entries,
+                EvalResult::Value(other) => {
+                    return EvalResult::Error(no_overload(format!(
+                        "cel.@mapInsert entries must be a map, got {other:?}"
+                    )));
+                }
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            entries
+        }
+        _ => unreachable!("map insert argument count validated before value evaluation"),
+    };
+    match insert_map_entries(&mut map, inserted) {
+        Ok(()) => EvalResult::Value(Value::Map(map)),
+        Err(error) => EvalResult::Error(error),
     }
-    EvalResult::Value(Value::Map(next_entries))
+}
+
+fn insert_map_entries(
+    target: &mut Vec<(Value, Value)>,
+    entries: Vec<(Value, Value)>,
+) -> Result<()> {
+    for (key, value) in entries {
+        insert_map_entry(target, key, value)?;
+    }
+    Ok(())
+}
+
+fn insert_map_entry(target: &mut Vec<(Value, Value)>, key: Value, value: Value) -> Result<()> {
+    if !is_supported_map_key(&key) {
+        return Err(no_overload(format!("unsupported key type for {key:?}")));
+    }
+    if target
+        .iter()
+        .any(|(existing_key, _)| values_equal(existing_key, &key))
+    {
+        return Err(duplicate_map_insert_error(&key));
+    }
+    target.push((key, value));
+    Ok(())
+}
+
+fn duplicate_map_insert_error(key: &Value) -> ErrorSet {
+    let key = format_cel_string_clause(key).unwrap_or_else(|_| format!("{key:?}"));
+    ErrorSet::eval(format!("insert failed: key {key} already exists"))
 }
 
 fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
@@ -3255,6 +3300,7 @@ fn is_supported_comprehension_receiver(name: &str) -> bool {
             | "map"
             | "transformList"
             | "transformMap"
+            | "transformMapEntry"
     )
 }
 
@@ -3288,6 +3334,12 @@ enum ComprehensionSpec<'a> {
         transform: &'a Expr,
     },
     TransformMap {
+        key_var: Cow<'a, str>,
+        value_var: Cow<'a, str>,
+        predicate: Option<&'a Expr>,
+        transform: &'a Expr,
+    },
+    TransformMapEntry {
         key_var: Cow<'a, str>,
         value_var: Cow<'a, str>,
         predicate: Option<&'a Expr>,
@@ -3385,6 +3437,25 @@ fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<Comprehe
                 "transformMap expects either three or four macro arguments",
             )),
         },
+        "transformMapEntry" => match args {
+            [key_var, value_var, transform] => Ok(ComprehensionSpec::TransformMapEntry {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: None,
+                transform,
+            }),
+            [key_var, value_var, predicate, transform] => {
+                Ok(ComprehensionSpec::TransformMapEntry {
+                    key_var: macro_variable_name(key_var)?,
+                    value_var: macro_variable_name(value_var)?,
+                    predicate: Some(predicate),
+                    transform,
+                })
+            }
+            _ => Err(ErrorSet::eval(
+                "transformMapEntry expects either three or four macro arguments",
+            )),
+        },
         _ => Err(ErrorSet::eval(format!("unbound receiver function: {name}"))),
     }
 }
@@ -3464,6 +3535,19 @@ fn eval_comprehension_receiver(
             predicate,
             transform,
         } => eval_transform_map_macro(
+            &target,
+            key_var.as_ref(),
+            value_var.as_ref(),
+            predicate,
+            transform,
+            context,
+        ),
+        ComprehensionSpec::TransformMapEntry {
+            key_var,
+            value_var,
+            predicate,
+            transform,
+        } => eval_transform_map_entry_macro(
             &target,
             key_var.as_ref(),
             value_var.as_ref(),
@@ -3654,6 +3738,42 @@ fn eval_transform_map_macro(
             EvalResult::Value(value) => mapped.push((key.clone(), value)),
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    EvalResult::Value(Value::Map(mapped))
+}
+
+fn eval_transform_map_entry_macro(
+    target: &Value,
+    key_var: &str,
+    value_var: &str,
+    predicate: Option<&Expr>,
+    transform: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let bindings = match iteration_bindings(target, Some(key_var), value_var) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut mapped = Vec::new();
+    for binding in bindings {
+        match macro_filter_allows(predicate, context, &binding) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(outcome) => return outcome,
+        }
+        let entries = match eval_outcome_with_bindings(transform, context, &binding) {
+            EvalResult::Value(Value::Map(entries)) => entries,
+            EvalResult::Value(other) => {
+                return EvalResult::Error(no_overload(format!(
+                    "transformMapEntry transform must produce a map, got {other:?}"
+                )));
+            }
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        };
+        if let Err(error) = insert_map_entries(&mut mapped, entries) {
+            return EvalResult::Error(error);
         }
     }
     EvalResult::Value(Value::Map(mapped))

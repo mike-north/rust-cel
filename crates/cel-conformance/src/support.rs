@@ -202,7 +202,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "type_map_comprehension_locals",
         status: SupportStatus::Supported,
-        current_support: "Comprehension iteration and accumulator local types are inferred for parser-expanded exists, all, existsOne, filter, map, transformList, transformMap, and inbound canonical comprehension loops; comprehension locals do not receive global reference_map entries.",
+        current_support: "Comprehension iteration and accumulator local types are inferred for parser-expanded exists, all, existsOne, filter, map, transformList, transformMap, transformMapEntry, and inbound canonical comprehension loops; comprehension locals do not receive global reference_map entries.",
         remaining: "No remaining gap for this category.",
     },
     CheckedMetadataSupportRow {
@@ -244,7 +244,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_extension_overload_ids",
         status: SupportStatus::Supported,
-        current_support: "Promoted extension overload IDs are emitted for encoders, strings, lists, math, optional, block, network, and comprehensions-v2 map insertion subsets.",
+        current_support: "Promoted extension overload IDs are emitted for encoders, strings, lists, math, optional, block, network, and comprehensions-v2 map insertion and map-entry insertion subsets.",
         remaining: "",
     },
     CheckedMetadataSupportRow {
@@ -387,7 +387,7 @@ mod tests {
         assert!(
             comprehension_locals
                 .current_support
-                .contains("transformMap"),
+                .contains("transformMapEntry"),
             "comprehension locals row should include collection macro coverage"
         );
 
@@ -399,8 +399,8 @@ mod tests {
         assert!(
             extension_overloads
                 .current_support
-                .contains("comprehensions-v2"),
-            "extension overload row should include the promoted transformMap lowering"
+                .contains("map-entry insertion"),
+            "extension overload row should include the promoted transformMapEntry lowering"
         );
     }
 }

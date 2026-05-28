@@ -1568,6 +1568,14 @@ fn infer_receiver_call_type(
             functions,
             message_fields,
         ),
+        (_, "transformMapEntry") => infer_transform_map_entry_type(
+            &target_type,
+            args,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
         _ => Type::Dyn,
     }
 }
@@ -1647,6 +1655,39 @@ fn infer_optional_unwrap_result(list_type: Type) -> Type {
         Type::List(element) => optional_parameter(&element)
             .map(|parameter| Type::List(Box::new(parameter.clone())))
             .unwrap_or(Type::Dyn),
+        _ => Type::Dyn,
+    }
+}
+
+fn infer_transform_map_entry_type(
+    target_type: &Type,
+    args: &[Expr],
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Type {
+    let (key_var, value_var, transform) = match args {
+        [key_var, value_var, transform] | [key_var, value_var, _, transform] => {
+            (key_var, value_var, transform)
+        }
+        _ => return Type::Dyn,
+    };
+    let (Some(key_var), Some(value_var)) =
+        (macro_variable_name(key_var), macro_variable_name(value_var))
+    else {
+        return Type::Dyn;
+    };
+    let mut scoped_variables = variables.clone();
+    add_comprehension_iteration_types(key_var, Some(value_var), target_type, &mut scoped_variables);
+    match infer_type(
+        transform,
+        container,
+        &scoped_variables,
+        functions,
+        message_fields,
+    ) {
+        Type::Map(key, value) => Type::Map(key, value),
         _ => Type::Dyn,
     }
 }
@@ -1881,12 +1922,31 @@ fn infer_map_insert_type(
     functions: &BTreeMap<String, FunctionDecl>,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
-    let [map, key, value] = args else {
-        return Type::Dyn;
-    };
-    let key_type = infer_type(key, container, variables, functions, message_fields);
-    let value_type = infer_type(value, container, variables, functions, message_fields);
-    match infer_type(map, container, variables, functions, message_fields) {
+    match args {
+        [map, key, value] => {
+            let key_type = infer_type(key, container, variables, functions, message_fields);
+            let value_type = infer_type(value, container, variables, functions, message_fields);
+            merge_map_insert_result_type(
+                infer_type(map, container, variables, functions, message_fields),
+                key_type,
+                value_type,
+            )
+        }
+        [map, entries] => {
+            let map_type = infer_type(map, container, variables, functions, message_fields);
+            match infer_type(entries, container, variables, functions, message_fields) {
+                Type::Map(key_type, value_type) => {
+                    merge_map_insert_result_type(map_type, *key_type, *value_type)
+                }
+                _ => Type::Dyn,
+            }
+        }
+        _ => Type::Dyn,
+    }
+}
+
+fn merge_map_insert_result_type(map_type: Type, key_type: Type, value_type: Type) -> Type {
+    match map_type {
         Type::Map(existing_key, existing_value) => Type::Map(
             Box::new(merge_map_insert_type(*existing_key, key_type)),
             Box::new(merge_map_insert_type(*existing_value, value_type)),

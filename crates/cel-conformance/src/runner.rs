@@ -514,7 +514,7 @@ pub fn case_has_suite_extension_version_preflight(case: &SimpleTestCase) -> bool
 // later helper functions. Apply the same rule to the promoted math subset,
 // which cel-go documents as base extrema helpers, v1 scalar/bit helpers, and
 // v2 sqrt, to strings where v1 adds quote/format and v3 adds reverse, and to
-// lists where v1 adds flatten and v2 adds range/reverse.
+// lists where v1 adds flatten and v2 adds range/reverse/distinct/sort/sortBy.
 fn validate_suite_extension_versions(expr: &Expr, type_env: &TypeEnv) -> Result<(), String> {
     if let Some(optional_version) =
         minimum_numeric_suite_extension_version(&type_env.extensions, "optional")

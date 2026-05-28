@@ -34,7 +34,7 @@ The project room is ready for human review under the
 
 ## Current Verified Baseline
 
-- Conformance audit: `2589` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
+- Conformance audit: `2592` pass, `0` unsupported, `1` zero-case upstream file, `0` duplicate canonical mined cases.
 - Manifest drift: none detected.
 - Progress axes: loaded-corpus regression and performance-baseline archive
   gates are closed; suite environment schema and checked AST metadata remain
@@ -58,7 +58,7 @@ The project room is ready for human review under the
 - Room source policy: pointer-only; no copied source trees retained.
 - Compatibility bridge status: source-backed in-process
   `NativeConformanceService` exists for generated Parse/Check/Eval protobufs,
-  and now runs all 2589 loaded corpus cases through
+  and now runs all 2592 loaded corpus cases through
   service-shaped requests, including supported service `type_env` declarations with explicit declared function and instance-function overload IDs,
   typed-result comparison, proto2 extension bindings, and descriptor-free
   `TestAllTypes` object values for the pinned corpus field subset, plus the
@@ -81,7 +81,7 @@ The project room is ready for human review under the
   declared timestamp/duration operator forms, and core standard functions
   covering size, conversions, string receiver predicates, and
   timestamp/duration accessors, plus promoted extension overload IDs including
-  comprehensions-v2 map insertion. Full checked-AST conversion,
+  comprehensions-v2 map insertion and map-entry insertion. Full checked-AST conversion,
   checker-owned descriptor-backed field references, descriptor-backed protobuf conversion,
   unsupported service request forms, and network transport are still future
   slices.

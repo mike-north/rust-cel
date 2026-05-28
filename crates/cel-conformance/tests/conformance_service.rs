@@ -4659,6 +4659,19 @@ fn conformance_service_checked_expr_includes_extension_comprehension_overload_id
         reference.overload_id,
         vec!["@mapInsert_map_key_value".to_owned()]
     );
+
+    let checked_expr =
+        checked_expr_with_type_env("{'a': 1}.transformMapEntry(k, v, {v: k})", Vec::new());
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+    let map_insert_id = call_expr_id_by_function(root, "cel.@mapInsert")
+        .expect("transformMapEntry map insertion call");
+    let reference = checked_expr
+        .reference_map
+        .get(&map_insert_id)
+        .expect("map-entry insertion reference");
+
+    assert_eq!(reference.name, "cel.@mapInsert");
+    assert_eq!(reference.overload_id, vec!["@mapInsert_map_map".to_owned()]);
 }
 
 #[test]
@@ -5482,5 +5495,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2589);
+    assert_eq!(passed, 2592);
 }

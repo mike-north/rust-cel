@@ -493,6 +493,47 @@ fn parse_expands_transform_map_to_map_insert_comprehension() {
 }
 
 #[test]
+fn parse_expands_transform_map_entry_to_map_merge_comprehension() {
+    let env = Env::default();
+    let parsed = env
+        .parse("{'foo': 'bar'}.transformMapEntry(k, v, {v: k})")
+        .unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned transformMapEntry macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "k");
+    assert_eq!(iter_var2.as_deref(), Some("v"));
+    assert_eq!(accu_var, "__result__");
+    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
+    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
+    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
+    let Expr::Call { name, args } = loop_step.as_ref() else {
+        panic!("expected transformMapEntry loop step to call cel.@mapInsert");
+    };
+    assert_eq!(name, "cel.@mapInsert");
+    assert!(matches!(
+        args.as_slice(),
+        [Expr::Ident(accu), Expr::Map(entries)] if accu == "__result__" && entries.len() == 1
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
 fn parse_with_macros_disabled_preserves_source_level_macro_calls() {
     let env = Env::default();
     let parsed = env

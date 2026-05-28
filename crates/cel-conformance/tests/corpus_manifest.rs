@@ -115,6 +115,9 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/optionals/env_extension_bindings_bind_add",
         "mined_reference/optionals/env_extension_block_index",
         "mined_reference/optionals/env_extension_comprehensions_transform_list",
+        "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_list",
+        "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_filter",
+        "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_duplicate_rejects",
         "mined_reference/optionals/env_extension_protos_has_ext",
         "mined_reference/optionals/env_extension_protos_get_ext",
     ] {

@@ -671,6 +671,70 @@ sections {
     }
   }
   tests {
+    name: "env_extension_comprehensions_transform_map_entry_list"
+    description: "CEL-Go, CEL-Java, and CEL-C++ agree that transformMapEntry maps each list element to a map entry set."
+    expr: "[1, 2].transformMapEntry(i, v, {v: i})"
+    env {
+      extensions {
+        name: "comprehensions"
+        version: "latest"
+      }
+    }
+    output {
+      result_value {
+        map_value {
+          entries {
+            key { int64_value: 1 }
+            value { int64_value: 0 }
+          }
+          entries {
+            key { int64_value: 2 }
+            value { int64_value: 1 }
+          }
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_comprehensions_transform_map_entry_filter"
+    description: "CEL-Go, CEL-Java, and CEL-C++ agree that the four-argument transformMapEntry form filters before inserting transformed entries."
+    expr: "{'hello': 'world', 'same': 'same'}.transformMapEntry(k, v, k != v, {v: k})"
+    env {
+      extensions {
+        name: "comprehensions"
+        version: "latest"
+      }
+    }
+    output {
+      result_value {
+        map_value {
+          entries {
+            key { string_value: "world" }
+            value { string_value: "hello" }
+          }
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_extension_comprehensions_transform_map_entry_duplicate_rejects"
+    description: "CEL-Go, CEL-Java, and CEL-C++ reject transformMapEntry output when two iterations insert CEL-equal keys."
+    expr: "[1, 1].transformMapEntry(i, v, {v: i})"
+    env {
+      extensions {
+        name: "comprehensions"
+        version: "latest"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "insert failed: key 1 already exists"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_extension_protos_has_ext"
     description: "env_config.proto declares extension libraries on a TestSuite environment; the protos extension entry should be recognized for supported proto extension helper calls."
     expr: "proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)"
