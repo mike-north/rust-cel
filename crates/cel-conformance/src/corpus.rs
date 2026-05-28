@@ -267,6 +267,13 @@ pub struct DescriptorField {
     /// the descriptor enum type beside field metadata lets the importer decode
     /// labels without introducing a general descriptor pool yet.
     pub enum_type: Option<String>,
+    /// Whether repeated primitive values should be serialized as packed wire data.
+    ///
+    /// Bracketed text-format Any payloads are converted back to protobuf wire
+    /// bytes for CEL `google.protobuf.Any` values. Proto3 repeated packable
+    /// scalar fields are serialized canonically as one length-delimited packed
+    /// field unless the descriptor explicitly disables packing.
+    pub packed: bool,
 }
 
 type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
@@ -709,6 +716,7 @@ fn suite_message_fields_from_descriptor_set(
             collect_descriptor_message_fields(
                 file.package(),
                 "",
+                file.syntax(),
                 message,
                 &mut message_fields,
                 &mut message_fields_by_number,
@@ -722,6 +730,7 @@ fn suite_message_fields_from_descriptor_set(
 fn collect_descriptor_message_fields(
     package_name: &str,
     parent_name: &str,
+    syntax: &str,
     message: &DescriptorProto,
     message_fields: &mut BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &mut BTreeMap<String, BTreeMap<i32, DescriptorField>>,
@@ -736,7 +745,7 @@ fn collect_descriptor_message_fields(
         message_fields.insert(full_name.clone(), fields);
     };
     if let Some(fields_by_number) =
-        descriptor_message_fields_by_number(message, &full_name, &map_entry_types)
+        descriptor_message_fields_by_number(message, &full_name, &map_entry_types, syntax)
     {
         message_fields_by_number.insert(full_name.clone(), fields_by_number);
     }
@@ -745,6 +754,7 @@ fn collect_descriptor_message_fields(
         collect_descriptor_message_fields(
             "",
             &full_name,
+            syntax,
             nested,
             message_fields,
             message_fields_by_number,
@@ -794,6 +804,7 @@ fn descriptor_message_fields_by_number(
     message: &DescriptorProto,
     full_name: &str,
     map_entry_types: &BTreeMap<String, (Type, Type)>,
+    syntax: &str,
 ) -> Option<BTreeMap<i32, DescriptorField>> {
     message
         .field
@@ -802,6 +813,7 @@ fn descriptor_message_fields_by_number(
             let proto_type = field.type_.as_ref()?.enum_value_or_default();
             let enum_type = descriptor_field_enum_type(field, full_name, proto_type);
             let message_type = descriptor_field_message_type(field, full_name, proto_type);
+            let packed = descriptor_field_is_packed(field, syntax, proto_type);
             Some((
                 field.number?,
                 DescriptorField {
@@ -811,6 +823,7 @@ fn descriptor_message_fields_by_number(
                     proto_type,
                     message_type,
                     enum_type,
+                    packed,
                 },
             ))
         })
@@ -835,6 +848,51 @@ fn descriptor_field_message_type(
     matches!(proto_type, field_descriptor_proto::Type::TYPE_MESSAGE)
         .then(|| descriptor_field_type_name(field.type_name(), scope_name))
         .flatten()
+}
+
+fn descriptor_field_is_packed(
+    field: &FieldDescriptorProto,
+    syntax: &str,
+    proto_type: field_descriptor_proto::Type,
+) -> bool {
+    if !matches!(
+        field
+            .label
+            .as_ref()
+            .map(|label| label.enum_value_or_default()),
+        Some(field_descriptor_proto::Label::LABEL_REPEATED)
+    ) || !descriptor_proto_type_is_packable(proto_type)
+    {
+        return false;
+    }
+
+    if let Some(options) = field.options.as_ref() {
+        if options.has_packed() {
+            return options.packed();
+        }
+    }
+
+    syntax == "proto3"
+}
+
+fn descriptor_proto_type_is_packable(proto_type: field_descriptor_proto::Type) -> bool {
+    matches!(
+        proto_type,
+        field_descriptor_proto::Type::TYPE_DOUBLE
+            | field_descriptor_proto::Type::TYPE_FLOAT
+            | field_descriptor_proto::Type::TYPE_INT64
+            | field_descriptor_proto::Type::TYPE_UINT64
+            | field_descriptor_proto::Type::TYPE_INT32
+            | field_descriptor_proto::Type::TYPE_FIXED64
+            | field_descriptor_proto::Type::TYPE_FIXED32
+            | field_descriptor_proto::Type::TYPE_BOOL
+            | field_descriptor_proto::Type::TYPE_UINT32
+            | field_descriptor_proto::Type::TYPE_ENUM
+            | field_descriptor_proto::Type::TYPE_SFIXED32
+            | field_descriptor_proto::Type::TYPE_SFIXED64
+            | field_descriptor_proto::Type::TYPE_SINT32
+            | field_descriptor_proto::Type::TYPE_SINT64
+    )
 }
 
 fn descriptor_map_entry_types(
@@ -3939,16 +3997,33 @@ fn encode_descriptor_backed_field_value(
 ) -> Option<()> {
     match (&field.ty, value) {
         (Type::List(element_type), Value::List(values)) => {
-            for value in values {
-                encode_descriptor_backed_single_field(
-                    field.number,
-                    element_type,
-                    field.proto_type,
-                    field.message_type.as_deref(),
-                    value,
-                    context,
+            if field.packed {
+                let mut packed = Vec::new();
+                for value in values {
+                    encode_descriptor_backed_packed_scalar(
+                        element_type,
+                        field.proto_type,
+                        value,
+                        &mut packed,
+                    )?;
+                }
+                write_length_delimited_descriptor_field(
+                    u64::try_from(field.number).ok()?,
+                    &packed,
                     bytes,
-                )?;
+                );
+            } else {
+                for value in values {
+                    encode_descriptor_backed_single_field(
+                        field.number,
+                        element_type,
+                        field.proto_type,
+                        field.message_type.as_deref(),
+                        value,
+                        context,
+                        bytes,
+                    )?;
+                }
             }
             Some(())
         }
@@ -4102,6 +4177,110 @@ fn encode_descriptor_backed_single_field(
             _ => None,
         },
         field_descriptor_proto::Type::TYPE_GROUP => None,
+    }
+}
+
+fn encode_descriptor_backed_packed_scalar(
+    field_type: &Type,
+    proto_type: field_descriptor_proto::Type,
+    value: &Value,
+    bytes: &mut Vec<u8>,
+) -> Option<()> {
+    match proto_type {
+        field_descriptor_proto::Type::TYPE_BOOL => {
+            let Value::Bool(value) = value else {
+                return None;
+            };
+            write_varint(u64::from(*value), bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_INT32 | field_descriptor_proto::Type::TYPE_INT64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            write_varint(*value as u64, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_UINT32 | field_descriptor_proto::Type::TYPE_UINT64 => {
+            let Value::Uint(value) = value else {
+                return None;
+            };
+            write_varint(*value, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_ENUM => {
+            let value = match value {
+                Value::Enum { value, .. } => u64::try_from(*value).ok()?,
+                Value::Int(value) => u64::try_from(*value).ok()?,
+                Value::Uint(value) => *value,
+                _ => return None,
+            };
+            write_varint(value, bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SINT32 | field_descriptor_proto::Type::TYPE_SINT64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            write_varint(encode_zig_zag(*value), bytes);
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FIXED32 => {
+            let value = match value {
+                Value::Uint(value) => u32::try_from(*value).ok()?,
+                Value::Int(value) => u32::try_from(*value).ok()?,
+                _ => return None,
+            };
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FIXED64 => {
+            let value = match value {
+                Value::Uint(value) => *value,
+                Value::Int(value) => u64::try_from(*value).ok()?,
+                _ => return None,
+            };
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SFIXED32 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            bytes.extend_from_slice(&i32::try_from(*value).ok()?.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_SFIXED64 => {
+            let Value::Int(value) = value else {
+                return None;
+            };
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_FLOAT => {
+            let Type::Double = field_type else {
+                return None;
+            };
+            let Value::Double(value) = value else {
+                return None;
+            };
+            bytes.extend_from_slice(&(*value as f32).to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_DOUBLE => {
+            let Type::Double = field_type else {
+                return None;
+            };
+            let Value::Double(value) = value else {
+                return None;
+            };
+            bytes.extend_from_slice(&value.to_le_bytes());
+            Some(())
+        }
+        field_descriptor_proto::Type::TYPE_STRING
+        | field_descriptor_proto::Type::TYPE_BYTES
+        | field_descriptor_proto::Type::TYPE_MESSAGE
+        | field_descriptor_proto::Type::TYPE_GROUP => None,
     }
 }
 

@@ -3001,6 +3001,70 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_any_extension_packed_scalars"
+    description: "message_type_extension descriptors should pack proto3 repeated scalar fields inside bracketed google.protobuf.Any payloads from textproto Any context_message values."
+    expr: "payload.type_url == 'type.googleapis.com/example.PackedInner' && payload.value == b'\012\002\001\002\022\002\001\000\032\020\000\000\000\000\000\000\\370\077\000\000\000\000\000\000\004\100'"
+    env {
+      context_variable { type_name: "example.AnyCarrier" }
+      message_type_extension {
+        file {
+          name: "example/any_carrier.proto"
+          package: "example"
+          syntax: "proto3"
+          message_type {
+            name: "AnyCarrier"
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Any"
+            }
+          }
+          message_type {
+            name: "PackedInner"
+            field {
+              name: "scores"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_INT32
+            }
+            field {
+              name: "flags"
+              number: 2
+              label: LABEL_REPEATED
+              type: TYPE_BOOL
+            }
+            field {
+              name: "weights"
+              number: 3
+              label: LABEL_REPEATED
+              type: TYPE_DOUBLE
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.AnyCarrier] {
+          payload {
+            [type.googleapis.com/example.PackedInner] {
+              scores: 1
+              scores: 2
+              flags: true
+              flags: false
+              weights: 1.5
+              weights: 2.5
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_decodes_field_mask_and_empty_fields"
     description: "message_type_extension descriptors should decode google.protobuf.FieldMask and Empty fields from binary Any values."
     expr: "holder.mask == 'foo,bar' && has(holder.empty)"
