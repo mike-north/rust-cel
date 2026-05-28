@@ -17701,3 +17701,17 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.exclude_functions validation by rejecting non-function declarations in the function subset."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_rejects_empty_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions validation by rejecting overload declarations that omit the overload ID."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_empty_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions validation by rejecting overload declarations that omit the overload ID."

@@ -287,6 +287,8 @@ fn suite_format_cases_are_manifest_audited() {
         "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_function_subset",
         "mined_reference/suite_semantics/env_stdlib_include_function_rejects_non_function_decl",
         "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_non_function_decl",
+        "mined_reference/suite_semantics/env_stdlib_include_function_rejects_empty_overload_id",
+        "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_empty_overload_id",
     ] {
         assert!(
             case_ids.iter().any(|id| id == case_id),

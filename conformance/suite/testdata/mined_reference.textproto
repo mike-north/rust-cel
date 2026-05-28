@@ -5129,4 +5129,44 @@ sections {
       }
     }
   }
+  tests {
+    name: "env_stdlib_include_function_rejects_empty_overload_id"
+    description: "env_config.proto stdlib.include_functions should fail closed when an overload-specific function subset omits the overload ID."
+    expr: "true"
+    env {
+      stdlib {
+        include_functions {
+          name: "size"
+          function { overloads {} }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"env.stdlib.include_functions.overloads\"]"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_exclude_function_rejects_empty_overload_id"
+    description: "env_config.proto stdlib.exclude_functions should fail closed when an overload-specific function subset omits the overload ID."
+    expr: "true"
+    env {
+      stdlib {
+        exclude_functions {
+          name: "size"
+          function { overloads {} }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"env.stdlib.exclude_functions.overloads\"]"
+        }
+      }
+    }
+  }
 }

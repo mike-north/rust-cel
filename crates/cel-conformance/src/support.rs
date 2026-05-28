@@ -71,7 +71,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "stdlib",
         status: SupportStatus::Partial,
-        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, and global/receiver size overload splits.",
+        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations and empty overload IDs in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, and global/receiver size overload splits.",
         remaining: "Complete checker-owned overload dispatch coverage beyond the covered overload IDs is not complete.",
     },
     SupportRow {
