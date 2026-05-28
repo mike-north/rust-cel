@@ -1,7 +1,7 @@
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, AttributePattern, CancellationToken, Env, ErrorKind, EvalOptions, EvalResult,
-    FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
+    Activation, AttributePattern, CancellationToken, Env, EnvBuilder, ErrorKind, EvalOptions,
+    EvalResult, FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
     ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 use std::time::{Duration, Instant};
@@ -2481,6 +2481,33 @@ fn checks_cel_spec_type_deduction_declared_function_result_types() {
         checked_type("tuple(dyn(1), dyn(2u), 3.0) == tuple(1, 2u, 3.0)"),
         Type::Bool
     );
+
+    let mismatch = env.check(env.parse("fn(123, 'abc')").unwrap()).unwrap_err();
+    assert!(
+        mismatch.errors()[0]
+            .message()
+            .contains("found no matching overload for 'fn' applied to '(int, string)'"),
+        "unexpected check error: {:?}",
+        mismatch.errors()
+    );
+
+    let list_env = EnvBuilder::new()
+        .with_function(
+            "collect",
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![Type::List(Box::new(Type::Int))],
+                Type::Int,
+            )
+            .with_overload_id("collect_int_list")]),
+        )
+        .build();
+    assert_eq!(
+        list_env
+            .check(list_env.parse("collect([])").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Int
+    );
 }
 
 #[test]
@@ -2540,12 +2567,11 @@ fn host_function_dispatch_uses_declared_overload_types() {
         Value::String("string:x".to_owned())
     );
 
-    let no_overload = env
-        .compile("label(true)")
-        .unwrap()
-        .eval_result(&Activation::new());
+    let no_overload = env.check(env.parse("label(true)").unwrap()).unwrap_err();
     assert!(
-        matches!(no_overload, EvalResult::Error(_)),
+        no_overload.errors()[0]
+            .message()
+            .contains("found no matching overload for 'label' applied to '(bool)'"),
         "bool should not match the int or string host overloads, got {no_overload:?}"
     );
 

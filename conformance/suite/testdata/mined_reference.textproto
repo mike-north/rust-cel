@@ -1663,6 +1663,30 @@ sections {
     deduced_type { primitive: STRING }
   }
   tests {
+    name: "env_declaration_function_rejects_unmatched_overload"
+    description: "env_config.proto function declarations should reject calls whose argument types match no declared checked.proto overload."
+    expr: "identity('x')"
+    env {
+      declarations {
+        name: "identity"
+        function {
+          overloads {
+            overload_id: "identity_int"
+            params { primitive: INT64 }
+            result_type { primitive: INT64 }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "found no matching overload for 'identity' applied to '(string)'"
+        }
+      }
+    }
+  }
+  tests {
     name: "env_declaration_instance_function_overload_result_type"
     description: "env_config.proto function declarations can include checked.proto instance-function overloads whose receiver type is parameter 0."
     expr: "s.codepointCount()"

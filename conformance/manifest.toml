@@ -17164,6 +17164,13 @@ features = ["suite_format", "checker", "type_deduction"]
 reason = "Exercises env_config.proto function declarations with explicit overload IDs and check-only result type inference."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_unmatched_overload"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declarations by rejecting calls whose argument types match no declared checked.proto overload."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_declaration_instance_function_overload_result_type"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

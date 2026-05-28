@@ -5437,6 +5437,38 @@ fn conformance_service_preserves_declared_function_overload_ids() {
 }
 
 #[test]
+fn conformance_service_rejects_declared_function_call_without_matching_overload() {
+    let service = NativeConformanceService::new();
+
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "identity('x')".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(parse_response.issues.as_ref().is_none());
+
+    let identity = cel::FunctionDecl::new(vec![cel::FunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::Int,
+    )
+    .with_overload_id("identity_int")]);
+
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    check_request.type_env = vec![function_decl("identity", &identity)];
+    let check_response = service.check(check_request);
+
+    assert!(check_response.checked_expr.as_ref().is_none());
+    let issues = check_response.issues.as_ref().expect("check issues");
+    assert_eq!(issues.errors.len(), 1);
+    assert!(
+        issues.errors[0]
+            .message
+            .contains("found no matching overload for 'identity' applied to '(string)'"),
+        "unexpected issue message: {}",
+        issues.errors[0].message
+    );
+}
+
+#[test]
 fn conformance_service_rejects_duplicate_declared_function_overload_ids() {
     let service = NativeConformanceService::new();
 
@@ -5959,5 +5991,5 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2686);
+    assert_eq!(passed, 2687);
 }

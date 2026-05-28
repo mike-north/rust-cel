@@ -92,7 +92,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "declarations",
         status: SupportStatus::Partial,
-        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; suite and service function declarations that omit or duplicate checked.proto overload IDs, or whose parameter types overlap after type-parameter erasure, fail closed.",
+        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; declared calls with no matching overload fail checking; suite and service function declarations that omit or duplicate checked.proto overload IDs, or whose parameter types overlap after type-parameter erasure, fail closed.",
         remaining: "Unsupported Decl forms, complete overload resolution, and full checker-owned declaration metadata remain.",
     },
     SupportRow {
@@ -250,7 +250,7 @@ const CHECKED_METADATA_SUPPORT_ROWS: &[CheckedMetadataSupportRow] = &[
     CheckedMetadataSupportRow {
         category: "reference_map_declared_function_overload_ids",
         status: SupportStatus::Partial,
-        current_support: "Supported service type_env free-function and instance-function declarations preserve supplied overload IDs; suite and service type_env imports reject missing or duplicate checked.proto overload IDs and overlapping overload parameter sets before producing checked references.",
+        current_support: "Supported service type_env free-function and instance-function declarations preserve supplied overload IDs and reject calls with no matching declared overload; suite and service type_env imports reject missing or duplicate checked.proto overload IDs and overlapping overload parameter sets before producing checked references.",
         remaining: "Full checker-owned overload resolution, ambiguity diagnostics, and complete upstream overload identity coverage remain.",
     },
     CheckedMetadataSupportRow {
@@ -646,6 +646,12 @@ mod tests {
             "declarations row should describe fail-closed overload overlap validation"
         );
         assert!(
+            declarations
+                .current_support
+                .contains("declared calls with no matching overload fail checking"),
+            "declarations row should describe declared-call overload checking"
+        );
+        assert!(
             declarations.remaining.contains("Unsupported Decl forms"),
             "declarations row should expose remaining checker declaration gaps"
         );
@@ -726,6 +732,12 @@ mod tests {
                     "reject missing or duplicate checked.proto overload IDs and overlapping overload parameter sets",
                 ),
             "declared overload row should describe overload identity validation coverage"
+        );
+        assert!(
+            overloads
+                .current_support
+                .contains("reject calls with no matching declared overload"),
+            "declared overload row should describe no-match diagnostics"
         );
         assert!(
             overloads

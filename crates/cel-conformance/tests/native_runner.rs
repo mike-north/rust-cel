@@ -28,7 +28,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
             .values()
             .filter(|status| matches!(status, CaseRunStatus::Passed))
             .count(),
-        2686
+        2687
     );
 
     for case_id in [
@@ -145,6 +145,7 @@ fn native_runner_passes_promoted_core_expression_slice() {
         "mined_reference/suite_semantics/env_stdlib_disabled_declared_ident",
         "mined_reference/suite_semantics/env_disable_standard_declarations_declared_ident",
         "mined_reference/suite_semantics/env_declaration_function_overload_result_type",
+        "mined_reference/suite_semantics/env_declaration_function_rejects_unmatched_overload",
         "mined_reference/suite_semantics/env_declaration_instance_function_overload_result_type",
         "mined_reference/suite_semantics/env_declaration_function_rejects_empty_overload_id",
         "mined_reference/suite_semantics/env_declaration_function_rejects_duplicate_overload_id",

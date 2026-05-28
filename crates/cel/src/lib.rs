@@ -610,6 +610,16 @@ impl Env {
         // Unknown arbitrary object types remain permissive until the full type
         // provider can distinguish them from protobuf messages.
         validate_message_literal_fields(&parsed.expr, &self.container, &self.message_fields)?;
+        // Declared functions are checker-visible contracts; reject concrete
+        // calls that cannot match any declared overload before producing a
+        // CheckedAst that would otherwise carry a misleading dyn output type.
+        validate_declared_function_calls(
+            &parsed.expr,
+            &self.container,
+            &self.variables,
+            &self.functions,
+            &self.message_fields,
+        )?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
@@ -2195,7 +2205,13 @@ fn match_declared_type(
         return true;
     }
 
-    if expected == actual || matches!(expected, Type::Dyn) || matches!(actual, Type::Dyn) {
+    // Empty aggregate literals and unresolved comprehension-local values carry
+    // checker-internal type parameters. They should not produce a no-overload
+    // diagnostic when a concrete declared parameter can still constrain them.
+    if expected == actual
+        || matches!(expected, Type::Dyn)
+        || matches!(actual, Type::Dyn | Type::TypeParam(_))
+    {
         return true;
     }
 
@@ -2492,6 +2508,255 @@ fn message_literal_type_has_known_fields(
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> bool {
     message_fields.contains_key(type_name)
+}
+
+fn validate_declared_function_calls(
+    expr: &Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
+        Expr::List(values) => validate_declared_function_exprs(
+            values,
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => {
+            validate_declared_function_calls(value, container, variables, functions, message_fields)
+        }
+        Expr::Map(entries) => {
+            for (key, value) in entries {
+                validate_declared_function_calls(
+                    key,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+                validate_declared_function_calls(
+                    value,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+            }
+            Ok(())
+        }
+        Expr::Message { fields, .. } => {
+            for (_, value) in fields {
+                validate_declared_function_calls(
+                    value,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                )?;
+            }
+            Ok(())
+        }
+        Expr::Unary { expr, .. } => {
+            validate_declared_function_calls(expr, container, variables, functions, message_fields)
+        }
+        Expr::Binary { left, right, .. } => {
+            validate_declared_function_calls(
+                left,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            validate_declared_function_calls(right, container, variables, functions, message_fields)
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => validate_declared_function_exprs(
+            [condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Index { target, index } => validate_declared_function_exprs(
+            [target.as_ref(), index.as_ref()],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            validate_declared_function_calls(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )
+        }
+        Expr::Call { name, args } => {
+            validate_declared_function_exprs(
+                args,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            let actual_types = args
+                .iter()
+                .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+                .collect::<Vec<_>>();
+            validate_declared_function_overload(name, &actual_types, functions, false)
+        }
+        Expr::ReceiverCall { target, name, args } => {
+            validate_declared_function_calls(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            validate_declared_function_exprs(
+                args,
+                container,
+                variables,
+                functions,
+                message_fields,
+            )?;
+            let mut actual_types = Vec::with_capacity(args.len() + 1);
+            actual_types.push(infer_type(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            ));
+            actual_types.extend(
+                args.iter()
+                    .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
+            );
+            validate_declared_function_overload(name, &actual_types, functions, true)
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => validate_declared_function_exprs(
+            [
+                iter_range.as_ref(),
+                accu_init.as_ref(),
+                loop_condition.as_ref(),
+                loop_step.as_ref(),
+                result.as_ref(),
+            ],
+            container,
+            variables,
+            functions,
+            message_fields,
+        ),
+    }
+}
+
+fn validate_declared_function_exprs<'a>(
+    exprs: impl IntoIterator<Item = &'a Expr>,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<()> {
+    for expr in exprs {
+        validate_declared_function_calls(expr, container, variables, functions, message_fields)?;
+    }
+    Ok(())
+}
+
+fn validate_declared_function_overload(
+    name: &str,
+    actual_types: &[Type],
+    functions: &BTreeMap<String, FunctionDecl>,
+    receiver: bool,
+) -> Result<()> {
+    let Some(decl) = functions.get(name) else {
+        return Ok(());
+    };
+    if declared_function_has_matching_overload(decl, actual_types, receiver) {
+        return Ok(());
+    }
+    Err(ErrorSet::check(format!(
+        "found no matching overload for '{name}' applied to '({})'",
+        format_declared_call_arg_types(actual_types)
+    )))
+}
+
+fn declared_function_has_matching_overload(
+    decl: &FunctionDecl,
+    actual_types: &[Type],
+    receiver: bool,
+) -> bool {
+    decl.overloads().iter().any(|overload| {
+        if overload.is_instance_function() != receiver
+            || overload.params().len() != actual_types.len()
+        {
+            return false;
+        }
+        let mut substitutions = BTreeMap::new();
+        overload
+            .params()
+            .iter()
+            .zip(actual_types)
+            .all(|(expected, actual)| match_declared_type(expected, actual, &mut substitutions))
+    })
+}
+
+fn format_declared_call_arg_types(actual_types: &[Type]) -> String {
+    actual_types
+        .iter()
+        .map(format_declared_type)
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+fn format_declared_type(value: &Type) -> String {
+    match value {
+        Type::Dyn | Type::TypeParam(_) => "dyn".to_owned(),
+        Type::Bool => "bool".to_owned(),
+        Type::Int => "int".to_owned(),
+        Type::Uint => "uint".to_owned(),
+        Type::Double => "double".to_owned(),
+        Type::String => "string".to_owned(),
+        Type::Bytes => "bytes".to_owned(),
+        Type::Null => "null_type".to_owned(),
+        Type::List(element) => format!("list<{}>", format_declared_type(element)),
+        Type::Map(key, value) => format!(
+            "map<{},{}>",
+            format_declared_type(key),
+            format_declared_type(value)
+        ),
+        Type::Type(inner) => format!("type<{}>", format_declared_type(inner)),
+        Type::Wrapper(inner) => format!("wrapper<{}>", format_declared_type(inner)),
+        Type::WellKnown(name) => name.clone(),
+        Type::Message(name) => format!("message<{name}>"),
+        Type::Abstract { name, parameters } => {
+            let parameters = parameters
+                .iter()
+                .map(format_declared_type)
+                .collect::<Vec<_>>()
+                .join(",");
+            format!("abstract<{name}:{parameters}>")
+        }
+    }
 }
 
 fn validate_static_cross_type_numeric_comparisons(
