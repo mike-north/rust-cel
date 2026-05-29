@@ -18870,3 +18870,38 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed binary-wire decoding of extension fields encoded by field number (not name) in binary Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_scalar_arithmetic_checker"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed field typing for a wholly user-defined shop.Order message: scalar int64 field used in arithmetic and comparison, not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_enum_field_comparison"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum field decoding and package-qualified enum constant comparison for a user-defined shop.Order / shop.OrderStatus pair not present in TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_nested_message_field_select"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed nested message field selection (order.customer.name) for a user-defined shop.Order.Customer nested type not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_map_field_access"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed map<string,int32> field decoding and CEL map key-lookup for a user-defined shop.Order.ItemCountsEntry map not present in TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_repeated_field_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated string field decoding and CEL size() for a user-defined shop.Order.tags field not derived from TestAllTypes."

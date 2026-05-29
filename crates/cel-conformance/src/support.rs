@@ -485,7 +485,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
         completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, and imports.",
-        next_measurement: "Add descriptor-backed cases that are not tied to TestAllTypes or mined fixture shapes.",
+        next_measurement: "Extend non-TestAllTypes descriptor cases to cover imports between files and oneof field metadata.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
