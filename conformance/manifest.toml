@@ -18291,6 +18291,20 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed context_variable nested message fields by retaining message_type_extension field metadata for nested message selections."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_variable_novel_proto_unqualified_type_name"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises the descriptor-derived context_variable activation path for a novel message type (app.Request) defined via an inline message_type_extension FileDescriptorSet, with an unqualified type_name."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_novel_proto_dot_prefixed_type_name"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises the leading-dot trim path in descriptor-derived context_variable activation: a .app.Request type_name strips the leading dot before matching message_fields populated by message_type_extension."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_declares_message_field_types"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

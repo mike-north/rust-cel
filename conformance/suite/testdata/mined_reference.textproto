@@ -3954,6 +3954,68 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_variable_novel_proto_unqualified_type_name"
+    description: "context_variable should promote fields from an entirely novel message type defined via message_type_extension when the type_name has no leading dot."
+    expr: "id + 10"
+    env {
+      context_variable { type_name: "app.Request" }
+      message_type_extension {
+        file {
+          name: "app/request.proto"
+          package: "app"
+          syntax: "proto3"
+          message_type {
+            name: "Request"
+            field {
+              name: "id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "name"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "context_variable_novel_proto_dot_prefixed_type_name"
+    description: "context_variable should promote fields from a novel message type when the type_name has a leading dot, matching protobuf fully-qualified name convention."
+    expr: "name"
+    env {
+      context_variable { type_name: ".app.Request" }
+      message_type_extension {
+        file {
+          name: "app/request.proto"
+          package: "app"
+          syntax: "proto3"
+          message_type {
+            name: "Request"
+            field {
+              name: "id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "name"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: STRING }
+  }
+  tests {
     name: "message_type_extension_declares_message_field_types"
     description: "message_type_extension descriptors should type field selections on message variables declared through env.declarations, not only context_variable fields."
     expr: "ctx.score + ctx.count"

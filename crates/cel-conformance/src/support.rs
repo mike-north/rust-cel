@@ -422,7 +422,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "context_variable_activation",
         status: SupportStatus::Partial,
         completion_signal: "Context variables activate arbitrary descriptor-backed messages without fixture-specific shortcuts.",
-        next_measurement: "Replace fixture-scoped context-message activation with a general descriptor-backed provider path.",
+        next_measurement: "Checker field promotion now works for arbitrary descriptor-backed types (including dot-prefixed names) via the message_fields recheck path; complete the slice by replacing fixture-scoped context-message runtime activation with a general descriptor-backed provider.",
     },
     FullConformanceSliceRow {
         axis: "suite_environment_schema",
