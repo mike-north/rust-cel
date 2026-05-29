@@ -7765,4 +7765,77 @@ sections {
       }
     }
   }
+  tests {
+    name: "descriptor_extension_field_decodes_textproto_bracketed_scalar"
+    description: "message_type_extension descriptors that declare FileDescriptorProto.extension fields should decode textproto bracket-syntax extension references when the field names a scalar integer extension on a descriptor-backed message type."
+    expr: "score == 42"
+    env {
+      context_variable { type_name: "example.Base" }
+      message_type_extension {
+        file {
+          name: "example/ext.proto"
+          package: "example"
+          syntax: "proto2"
+          message_type {
+            name: "Base"
+            extension_range { start: 100 end: 200 }
+          }
+          extension {
+            name: "score"
+            number: 100
+            label: LABEL_OPTIONAL
+            type: TYPE_INT32
+            extendee: ".example.Base"
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Base] {
+          [example.score]: 42
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "descriptor_extension_field_decodes_textproto_message_scoped_extension"
+    description: "message_type_extension descriptors that declare DescriptorProto.extension (message-scoped) fields should decode textproto bracket-syntax references like [pkg.Scope.field_name] when extending a descriptor-backed message type."
+    expr: "label == 'hello'"
+    env {
+      context_variable { type_name: "example.Target" }
+      message_type_extension {
+        file {
+          name: "example/scoped_ext.proto"
+          package: "example"
+          syntax: "proto2"
+          message_type {
+            name: "Target"
+            extension_range { start: 200 end: 300 }
+          }
+          message_type {
+            name: "Scope"
+            extension {
+              name: "label"
+              number: 200
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              extendee: ".example.Target"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Target] {
+          [example.Scope.label]: "hello"
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

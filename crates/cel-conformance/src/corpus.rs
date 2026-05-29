@@ -188,6 +188,15 @@ pub struct TypeEnv {
     /// The text-format suite importer needs field names for checker metadata,
     /// while binary `Any` payloads need field numbers to decode wire values.
     pub message_fields_by_number: BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    /// Descriptor-derived protobuf extension fields keyed by extendee type.
+    ///
+    /// Each inner map is keyed by the fully-qualified extension name (matching
+    /// the bracket-syntax textproto spelling, e.g. `"example.score"`).  The
+    /// outer map is keyed by the extendee message type with its leading dot
+    /// stripped (e.g., `"example.Base"`).  This registry lets the textproto
+    /// decoder resolve `[example.score]` even when the field is absent from the
+    /// regular per-type `message_fields` entry built from `DescriptorProto.field`.
+    pub extension_fields: DescriptorExtensionsByName,
     /// Descriptor-derived protobuf enum constants keyed by fully-qualified
     /// constant name.
     pub enum_constants: BTreeMap<String, ProtoEnumConstant>,
@@ -369,6 +378,12 @@ fn parse_descriptor_default_float(raw: &str, narrow_to_float: bool) -> Option<f6
 type DescriptorFieldsByName = BTreeMap<String, BTreeMap<String, Type>>;
 type DescriptorFieldsByNumber = BTreeMap<String, BTreeMap<i32, DescriptorField>>;
 type DescriptorEnumConstants = BTreeMap<String, ProtoEnumConstant>;
+/// Extension fields keyed by `(extendee_type, fully_qualified_extension_name)`.
+///
+/// `extendee_type` has the leading dot stripped (e.g., `"example.Base"`).
+/// `fully_qualified_extension_name` matches the bracket-syntax name used in
+/// textproto (e.g., `"example.score"` or `"example.Scope.label"`).
+type DescriptorExtensionsByName = BTreeMap<String, BTreeMap<String, DescriptorField>>;
 
 // Shared descriptor state for the binary Any bridge. Keeping it together makes
 // recursive message and map decoding use the same fail-closed descriptor view.
@@ -385,6 +400,13 @@ struct DescriptorTextContext<'a> {
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &'a BTreeMap<String, BTreeMap<i32, DescriptorField>>,
     enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    /// Extension fields keyed by `(extendee_type, fully_qualified_extension_name)`.
+    ///
+    /// When a field name arrived via bracket syntax (e.g., `[example.score]`),
+    /// the parser returns the full dotted name.  If the name is absent from the
+    /// regular per-type `message_fields` map, the textproto decoder falls back to
+    /// this registry, using `(current_type_name, bracketed_name)` as the key.
+    extension_fields: &'a DescriptorExtensionsByName,
     enum_mode: EnumValueMode,
 }
 
@@ -736,16 +758,30 @@ fn add_suite_message_type_extension_metadata(
     let Some(message_type_extension) = env.message_type_extension.as_ref() else {
         return false;
     };
-    let (message_fields, message_fields_by_number, enum_constants) =
+    let (message_fields, message_fields_by_number, enum_constants, extension_fields) =
         suite_message_fields_from_descriptor_set(message_type_extension);
-    if message_fields.is_empty() && enum_constants.is_empty() {
+    if message_fields.is_empty() && enum_constants.is_empty() && extension_fields.is_empty() {
         false
     } else {
+        // Inject extension fields' short names into the regular per-type field
+        // map so that `context_variable` and `declarations` type-checking can
+        // find them alongside ordinary fields.  This is textproto-only: the
+        // wire decoder uses field numbers, not names, so binary Any payloads
+        // for extension fields are not covered here.
+        for (extendee, ext_map) in &extension_fields {
+            let type_fields = type_env.message_fields.entry(extendee.clone()).or_default();
+            for ext_field in ext_map.values() {
+                type_fields
+                    .entry(ext_field.name.clone())
+                    .or_insert_with(|| ext_field.ty.clone());
+            }
+        }
         type_env.message_fields.extend(message_fields);
         type_env
             .message_fields_by_number
             .extend(message_fields_by_number);
         type_env.enum_constants.extend(enum_constants);
+        type_env.extension_fields.extend(extension_fields);
         true
     }
 }
@@ -785,6 +821,7 @@ fn suite_message_fields_from_descriptor_set(
     DescriptorFieldsByName,
     DescriptorFieldsByNumber,
     DescriptorEnumConstants,
+    DescriptorExtensionsByName,
 ) {
     // TestSuite environments may carry runtime descriptors for message types
     // that are not part of the pinned conformance protos. The importer records
@@ -793,6 +830,7 @@ fn suite_message_fields_from_descriptor_set(
     let mut message_fields = BTreeMap::new();
     let mut message_fields_by_number = BTreeMap::new();
     let mut enum_constants = BTreeMap::new();
+    let mut extension_fields: DescriptorExtensionsByName = BTreeMap::new();
     for file in &descriptor_set.file {
         for enum_descriptor in &file.enum_type {
             collect_descriptor_enum_constants(
@@ -812,9 +850,38 @@ fn suite_message_fields_from_descriptor_set(
                 &mut message_fields_by_number,
                 &mut enum_constants,
             );
+            // Collect message-scoped extension fields whose full name is
+            // qualified by both the file package and the enclosing message name.
+            let message_full_name =
+                descriptor_message_full_name(file.package(), "", message.name());
+            for ext_field in &message.extension {
+                collect_descriptor_extension_field(
+                    file.package(),
+                    &message_full_name,
+                    file.syntax(),
+                    ext_field,
+                    &mut extension_fields,
+                );
+            }
+        }
+        // Collect file-level extension fields whose full name is qualified only
+        // by the file package.
+        for ext_field in &file.extension {
+            collect_descriptor_extension_field(
+                file.package(),
+                "",
+                file.syntax(),
+                ext_field,
+                &mut extension_fields,
+            );
         }
     }
-    (message_fields, message_fields_by_number, enum_constants)
+    (
+        message_fields,
+        message_fields_by_number,
+        enum_constants,
+        extension_fields,
+    )
 }
 
 fn collect_descriptor_message_fields(
@@ -851,6 +918,70 @@ fn collect_descriptor_message_fields(
             enum_constants,
         );
     }
+}
+
+fn collect_descriptor_extension_field(
+    package_name: &str,
+    scope_name: &str,
+    syntax: &str,
+    field: &FieldDescriptorProto,
+    extension_fields: &mut DescriptorExtensionsByName,
+) {
+    // Resolve the extendee type, stripping the mandatory leading dot that
+    // protobuf uses to mark a fully-qualified type reference.
+    let extendee = field
+        .extendee
+        .as_deref()
+        .unwrap_or("")
+        .trim_start_matches('.');
+    if extendee.is_empty() {
+        return;
+    }
+
+    // Build the fully-qualified extension name: `package.scope.field_name`.
+    // File-level extensions omit the scope segment; message-scoped extensions
+    // include it.  This matches the bracket-syntax spelling used in textproto.
+    let full_ext_name = if scope_name.is_empty() {
+        if package_name.is_empty() {
+            field.name().to_owned()
+        } else {
+            format!("{}.{}", package_name, field.name())
+        }
+    } else {
+        format!("{}.{}", scope_name, field.name())
+    };
+
+    let short_name = field.name().to_owned();
+    let proto_type = match field.type_.as_ref() {
+        Some(t) => t.enum_value_or_default(),
+        None => return,
+    };
+    let map_entry_types = BTreeMap::new();
+    let Some(ty) = descriptor_field_cel_type(field, extendee, &map_entry_types) else {
+        return;
+    };
+    let enum_type = descriptor_field_enum_type(field, extendee, proto_type);
+    let message_type = descriptor_field_message_type(field, extendee, proto_type);
+    let packed = descriptor_field_is_packed(field, syntax, proto_type);
+
+    let descriptor_field = DescriptorField {
+        number: match field.number {
+            Some(n) => n,
+            None => return,
+        },
+        name: short_name,
+        ty,
+        proto_type,
+        message_type,
+        enum_type,
+        packed,
+        default_value: field.default_value.clone(),
+    };
+
+    extension_fields
+        .entry(extendee.to_owned())
+        .or_default()
+        .insert(full_ext_name, descriptor_field);
 }
 
 fn collect_descriptor_enum_constants(
@@ -2570,6 +2701,7 @@ fn value_from_any_with_type_env(
         &type_env.message_fields,
         &type_env.message_fields_by_number,
         &type_env.enum_constants,
+        &type_env.extension_fields,
     )
     .or_else(|| value_from_any(value, enum_mode))
 }
@@ -2580,13 +2712,19 @@ fn descriptor_backed_object_from_any(
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
     enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    extension_fields: &DescriptorExtensionsByName,
 ) -> Option<Value> {
     let type_name = value.type_url.strip_prefix("type.googleapis.com/")?;
-    message_fields.contains_key(type_name).then_some(())?;
+    // Accept messages that have either regular fields or extension fields
+    // registered for the target type.
+    let known_type =
+        message_fields.contains_key(type_name) || extension_fields.contains_key(type_name);
+    known_type.then_some(())?;
     let text_context = DescriptorTextContext {
         message_fields,
         message_fields_by_number,
         enum_constants,
+        extension_fields,
         enum_mode,
     };
     let fields = std::str::from_utf8(&value.value)
@@ -2781,7 +2919,7 @@ fn parse_descriptor_backed_object_fields(
     // runtime. It uses descriptor-derived field types so suite fixtures with
     // arbitrary message names can exercise the same map/nested/scalar behavior
     // as the hard-coded conformance message bridge.
-    let field_types = context.message_fields.get(type_name)?;
+    let field_types = context.message_fields.get(type_name);
     let mut parser = DescriptorFreeObjectParser::new(type_name, body, context.enum_mode);
     let mut fields = Vec::new();
 
@@ -2792,13 +2930,36 @@ fn parse_descriptor_backed_object_fields(
         }
 
         let name = parser.parse_field_name()?;
-        let field_type = field_types.get(&name)?;
-        let descriptor_field =
+
+        // A bracketed name that contains a dot is a fully-qualified extension
+        // reference (e.g., `[example.score]` or `[example.Scope.label]`).  Try
+        // the extension registry first so the short name is exposed as the CEL
+        // field name, then fall back to the regular per-type field map for
+        // ordinary field names.
+        let (field_type, descriptor_field_owned) = if let Some(ext_field) = context
+            .extension_fields
+            .get(type_name)
+            .and_then(|ext_map| ext_map.get(&name))
+        {
+            (ext_field.ty.clone(), Some(ext_field.clone()))
+        } else {
+            let ft = field_types?.get(&name)?.clone();
+            (ft, None)
+        };
+        let descriptor_field_ref =
             descriptor_field_by_name(context.message_fields_by_number, type_name, &name);
+        let descriptor_field = descriptor_field_owned.as_ref().or(descriptor_field_ref);
+
+        // When the name came from the extension registry, expose it under the
+        // short field name so that CEL selection (e.g., `score`) finds it.
+        let exposed_name = descriptor_field
+            .map(|f| f.name.clone())
+            .unwrap_or_else(|| name.clone());
+
         parser.skip_separators();
         let value =
-            parser.parse_descriptor_backed_field_value(field_type, descriptor_field, context)?;
-        push_descriptor_backed_object_field(&mut fields, name, value, field_type);
+            parser.parse_descriptor_backed_field_value(&field_type, descriptor_field, context)?;
+        push_descriptor_backed_object_field(&mut fields, exposed_name, value, &field_type);
     }
 }
 
