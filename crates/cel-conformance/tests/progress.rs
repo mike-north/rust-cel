@@ -16,7 +16,7 @@ fn ci_runs_performance_threshold_check() {
         "CI should generate fresh Criterion estimates for the conformance baseline workload"
     );
     assert!(
-        workflow.contains("cargo run -p xtask -- performance-summary crates/cel/target/criterion"),
+        workflow.contains("cargo run -p xtask -- performance-summary target/criterion"),
         "CI should convert fresh Criterion estimates into a candidate threshold summary"
     );
     assert!(
