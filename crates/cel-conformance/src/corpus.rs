@@ -390,6 +390,13 @@ type DescriptorExtensionsByName = BTreeMap<String, BTreeMap<String, DescriptorFi
 struct DescriptorWireContext<'a> {
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &'a BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    /// Extension fields keyed by `(extendee_type, fully_qualified_extension_name)`.
+    ///
+    /// When a wire field number is absent from `message_fields_by_number` for
+    /// the current type, the decoder checks this registry by scanning for a
+    /// `DescriptorField` whose `.number` matches, allowing extension fields
+    /// encoded by field number to be decoded and exposed under their short name.
+    extension_fields: &'a DescriptorExtensionsByName,
     enum_mode: EnumValueMode,
 }
 
@@ -2736,6 +2743,7 @@ fn descriptor_backed_object_from_any(
                 &value.value,
                 message_fields,
                 message_fields_by_number,
+                extension_fields,
                 enum_mode,
             )
         })?;
@@ -3008,17 +3016,25 @@ fn parse_descriptor_backed_wire_object(
     bytes: &[u8],
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     message_fields_by_number: &BTreeMap<String, BTreeMap<i32, DescriptorField>>,
+    extension_fields: &DescriptorExtensionsByName,
     enum_mode: EnumValueMode,
 ) -> Option<Vec<(String, Value)>> {
     // This is a conformance-suite bridge for binary Any fixtures, not the
     // general protobuf provider. It deliberately fails closed for descriptor
     // shapes the currently promoted suite cases do not cover.
-    let fields_by_number = message_fields_by_number.get(type_name)?;
+    //
+    // A message that only has extension fields (no regular fields) has no entry
+    // in `message_fields_by_number`; allow that case via `unwrap_or_default`.
+    let empty_by_number = BTreeMap::new();
+    let fields_by_number = message_fields_by_number
+        .get(type_name)
+        .unwrap_or(&empty_by_number);
     let mut index = 0usize;
     let mut fields = Vec::new();
     let context = DescriptorWireContext {
         message_fields,
         message_fields_by_number,
+        extension_fields,
         enum_mode,
     };
 
@@ -3026,7 +3042,17 @@ fn parse_descriptor_backed_wire_object(
         let key = read_varint(bytes, &mut index)?;
         let field_number = i32::try_from(key >> 3).ok()?;
         let wire_type = key & 0x07;
-        let Some(field) = fields_by_number.get(&field_number) else {
+
+        // First check regular fields by number; if not found, fall back to the
+        // extension registry by scanning for a matching field number.
+        let field = if let Some(f) = fields_by_number.get(&field_number) {
+            f
+        } else if let Some(ext_field) = extension_fields
+            .get(type_name)
+            .and_then(|ext_map| ext_map.values().find(|f| f.number == field_number))
+        {
+            ext_field
+        } else {
             skip_wire_field(bytes, &mut index, wire_type)?;
             continue;
         };
@@ -3087,6 +3113,7 @@ fn parse_descriptor_backed_wire_field(
                     message,
                     context.message_fields,
                     context.message_fields_by_number,
+                    context.extension_fields,
                     context.enum_mode,
                 )?,
             })

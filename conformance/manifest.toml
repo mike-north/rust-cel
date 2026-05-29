@@ -18863,3 +18863,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed decoding of DescriptorProto.extension (message-scoped) fields referenced with bracket syntax [pkg.Message.ext_name] in textproto Any values."
+
+[[case]]
+id = "mined_reference/suite_semantics/descriptor_extension_field_decodes_binary_wire_scalar"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed binary-wire decoding of extension fields encoded by field number (not name) in binary Any context_message values."

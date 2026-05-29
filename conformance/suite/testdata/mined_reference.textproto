@@ -7838,4 +7838,38 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "descriptor_extension_field_decodes_binary_wire_scalar"
+    description: "message_type_extension descriptors that declare extension fields should decode binary-wire Any context_message values where the extension field is encoded by its field number, not its name."
+    expr: "wire_score == 42"
+    env {
+      context_variable { type_name: "example.WireBase" }
+      message_type_extension {
+        file {
+          name: "example/wire_ext.proto"
+          package: "example"
+          syntax: "proto2"
+          message_type {
+            name: "WireBase"
+            extension_range { start: 100 end: 200 }
+          }
+          extension {
+            name: "wire_score"
+            number: 100
+            label: LABEL_OPTIONAL
+            type: TYPE_INT32
+            extendee: ".example.WireBase"
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        type_url: "type.googleapis.com/example.WireBase"
+        value: "\240\006*"
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

@@ -491,8 +491,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_textproto_binary_decoding",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-guided textproto and binary decoding covers protobuf scalar, enum, repeated, map, WKT, Any, extension, and nested values.",
-        next_measurement: "Broaden descriptor-guided decoding to remaining WKT/provider edge cases and binary-wire extension fields.",
+        completion_signal: "Descriptor-guided textproto and binary decoding covers protobuf scalar, enum, repeated, map, WKT, Any, textproto extension, binary-wire extension, and nested values.",
+        next_measurement: "Broaden descriptor-guided decoding to remaining WKT/provider edge cases.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
