@@ -1487,6 +1487,45 @@ fn unknown_receiver_calls_still_validate_method_and_argument_shape() {
 }
 
 #[test]
+fn field_select_on_unknown_variable_propagates_unknown() {
+    // Regression gate: selecting a field from a variable marked unknown must
+    // propagate the Unknown result rather than producing an error.  This covers
+    // the attribute-path unknown-propagation requirement: when an activation
+    // marks a root identifier as unknown, every field-select path rooted at
+    // that identifier should resolve to Unknown with the same stable expr-id set.
+    let env = Env::default();
+    let mut activation = Activation::new();
+    // Stable expr-id chosen to be distinct from other tests so any cross-test
+    // contamination would be obvious.
+    activation.insert_unknown("msg", UnknownSet::new(vec![5]));
+
+    // Single-level select: msg.field_name
+    assert_eq!(
+        env.compile("msg.field_name")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "single-level select on unknown variable must propagate Unknown"
+    );
+
+    // Two-level nested select: msg.a.b
+    assert_eq!(
+        env.compile("msg.a.b").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "nested select chain on unknown variable must propagate Unknown"
+    );
+
+    // Unknown propagates through boolean comparison
+    assert_eq!(
+        env.compile("msg.field_name == 42")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "comparison against unknown field select must propagate Unknown"
+    );
+}
+
+#[test]
 fn evals_integer_math_and_division_errors() {
     let env = Env::default();
 
