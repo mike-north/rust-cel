@@ -1251,10 +1251,6 @@ pub(crate) fn builtin_call_overload_id(
         ("_<=_", [left, right]) => relation_overload_id("less_equals", left, right),
         ("_>_", [left, right]) => relation_overload_id("greater", left, right),
         ("_>=_", [left, right]) => relation_overload_id("greater_equals", left, right),
-        ("@in", [_, Type::List(_)]) => Some("in_list"),
-        ("@in", [_, Type::Map(_, _)]) => Some("in_map"),
-        ("_[_]", [Type::List(_), _]) => Some("index_list"),
-        ("_[_]", [Type::Map(_, _), _]) => Some("index_map"),
         ("_[_]", [target, Type::Int]) if optional_list_type(target).is_some() => {
             Some("optional_list_index_int")
         }

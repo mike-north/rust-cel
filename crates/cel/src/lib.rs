@@ -403,6 +403,53 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
         ]),
     );
 
+    // Membership operator `@in`. The element position uses `Dyn` as a wildcard
+    // so that any concrete value type matches against a list or map container.
+    // Optional-typed containers use `Type::Abstract` (not `Type::List`/
+    // `Type::Map`), so those arms fall through to the service table.
+    registry.insert(
+        "@in".to_owned(),
+        FunctionDecl::new(vec![
+            overload(
+                vec![Type::Dyn, Type::List(Box::new(Type::Dyn))],
+                Type::Bool,
+                "in_list",
+            ),
+            overload(
+                vec![
+                    Type::Dyn,
+                    Type::Map(Box::new(Type::Dyn), Box::new(Type::Dyn)),
+                ],
+                Type::Bool,
+                "in_map",
+            ),
+        ]),
+    );
+
+    // Index operator `_[_]`. `Dyn` element types act as wildcards so that any
+    // concrete element/key type matches the declared overload. Optional-typed
+    // list/map containers use `Type::Abstract`, which does not unify with
+    // `Type::List`/`Type::Map` here, so the optional-index guarded arms in the
+    // service table are still reached via the registry-first/table-fallback path.
+    registry.insert(
+        "_[_]".to_owned(),
+        FunctionDecl::new(vec![
+            overload(
+                vec![Type::List(Box::new(Type::Dyn)), Type::Dyn],
+                Type::Dyn,
+                "index_list",
+            ),
+            overload(
+                vec![
+                    Type::Map(Box::new(Type::Dyn), Box::new(Type::Dyn)),
+                    Type::Dyn,
+                ],
+                Type::Dyn,
+                "index_map",
+            ),
+        ]),
+    );
+
     registry
 }
 

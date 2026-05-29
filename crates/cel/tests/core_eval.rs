@@ -6208,6 +6208,57 @@ fn standard_builtin_overloads_expose_conversion_family() {
     }
 }
 
+#[test]
+fn standard_builtin_overloads_expose_membership_and_index_families() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // @in: element in list → in_list; element in map → in_map.
+    let in_decl = registry.get("@in").expect("@in is registered");
+    assert_eq!(
+        in_decl
+            .matching_overload_ids_for_call(&[Type::Int, Type::List(Box::new(Type::Int))], false,),
+        vec!["in_list"],
+        "@in list",
+    );
+    assert_eq!(
+        in_decl.matching_overload_ids_for_call(
+            &[
+                Type::String,
+                Type::Map(Box::new(Type::String), Box::new(Type::Int)),
+            ],
+            false,
+        ),
+        vec!["in_map"],
+        "@in map",
+    );
+    assert!(
+        in_decl
+            .matching_overload_ids_for_call(&[Type::Int, Type::Int], false)
+            .is_empty(),
+        "@in with non-collection second arg returns no overload",
+    );
+
+    // _[_]: list[index] → index_list; map[key] → index_map.
+    let index_decl = registry.get("_[_]").expect("_[_] is registered");
+    assert_eq!(
+        index_decl
+            .matching_overload_ids_for_call(&[Type::List(Box::new(Type::Int)), Type::Int], false,),
+        vec!["index_list"],
+        "_[_] list",
+    );
+    assert_eq!(
+        index_decl.matching_overload_ids_for_call(
+            &[
+                Type::Map(Box::new(Type::String), Box::new(Type::Int)),
+                Type::String,
+            ],
+            false,
+        ),
+        vec!["index_map"],
+        "_[_] map",
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

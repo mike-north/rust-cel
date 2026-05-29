@@ -512,8 +512,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "typed_overload_dispatch",
         slice: "standard_builtin_overload_registry",
         status: SupportStatus::Partial,
-        completion_signal: "The logical operator family (_&&_, _||_, !_), scalar arithmetic family (_+_, _-_, _*_, _/_, _%_, -_), comparison family (_<_, _<=_, _>_, _>=_), and concrete-type conversion family (bool, bytes, double, duration, int, string, timestamp, uint) resolve through a typed standard_builtin_function_overloads registry shared by runner and service metadata; timestamp/duration arithmetic and comparison, well-known-type conversions, equality, membership, and index builtins still use the ad-hoc overload-id table.",
-        next_measurement: "Move the timestamp/duration arithmetic and comparison pairs, then equality, membership, and index builtins, from the hard-coded overload-id table into the typed registry.",
+        completion_signal: "The logical operator family (_&&_, _||_, !_), scalar arithmetic family (_+_, _-_, _*_, _/_, _%_, -_), comparison family (_<_, _<=_, _>_, _>=_), concrete-type conversion family (bool, bytes, double, duration, int, string, timestamp, uint), membership operator (@in), and index operator (_[_]) resolve through a typed standard_builtin_function_overloads registry shared by runner and service metadata; timestamp/duration arithmetic and comparison, well-known-type conversions, and equality (_==_, _!=_) still use the ad-hoc overload-id table.",
+        next_measurement: "Move the timestamp/duration arithmetic and comparison pairs, then equality (_==_, _!=_), from the hard-coded overload-id table into the typed registry.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
