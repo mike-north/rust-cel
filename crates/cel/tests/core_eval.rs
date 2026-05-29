@@ -6105,11 +6105,18 @@ fn standard_builtin_overloads_expose_time_arithmetic_family() {
 
 #[test]
 fn standard_builtin_overloads_expose_comparison_family() {
+    // Well-known types appear in two forms: `WellKnown("timestamp")` and
+    // `Message("google.protobuf.Timestamp")`. Both must resolve to the same
+    // overload id via `match_declared_type`'s WKT dual-form equivalence.
     let registry = cel::standard_builtin_function_overloads();
 
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
     // Each operator carries the same concrete type-pair matrix; ids are
-    // uniformly `{prefix}_{suffix}`. Timestamp/duration pairs are intentionally
-    // absent (resolved by the conformance service table fallback).
+    // uniformly `{prefix}_{suffix}`.
     for (function, prefix) in [
         ("_<_", "less"),
         ("_<=_", "less_equals"),
@@ -6139,16 +6146,48 @@ fn standard_builtin_overloads_expose_comparison_family() {
                 "{function}",
             );
         }
+
+        // --- WellKnown form: timestamp and duration comparisons ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_wkt(), ts_wkt()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} WellKnown timestamp pairs",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_wkt(), dur_wkt()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} WellKnown duration pairs",
+        );
+
+        // --- Message form: proves WKT dual-form equivalence ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_msg(), ts_msg()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} Message form timestamp pairs",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_msg(), dur_msg()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} Message form duration pairs",
+        );
+
+        // --- Cross-form (WellKnown × Message) ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_wkt(), ts_msg()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} cross-form ts_wkt × ts_msg",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_msg(), dur_wkt()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} cross-form dur_msg × dur_wkt",
+        );
+
+        // --- Negative: mixed timestamp/duration has no overload ---
         assert!(
-            decl.matching_overload_ids_for_call(
-                &[
-                    Type::WellKnown("timestamp".to_owned()),
-                    Type::WellKnown("timestamp".to_owned()),
-                ],
-                false,
-            )
-            .is_empty(),
-            "{function} timestamp pairs stay in the table fallback",
+            decl.matching_overload_ids_for_call(&[ts_wkt(), dur_wkt()], false)
+                .is_empty(),
+            "{function} has no timestamp/duration mixed overload",
         );
     }
 }
@@ -6194,22 +6233,32 @@ fn standard_builtin_overloads_expose_conversion_family() {
         );
     }
 
-    // duration: only String → duration in the registry; well-known duration
-    // stays in the table fallback.
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
+    // duration: String → duration and duration → duration both resolve through
+    // the registry (WKT dual-form matching confirms both WellKnown and Message
+    // forms resolve to duration_to_duration).
     let duration_decl = registry.get("duration").expect("duration is registered");
     assert_eq!(
         duration_decl.matching_overload_ids_for_call(&[Type::String], false),
         vec!["string_to_duration"],
     );
-    assert!(
-        duration_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
-            .is_empty(),
-        "duration(duration) stays in the table fallback",
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_duration"],
+        "duration(WellKnown duration)",
+    );
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_duration"],
+        "duration(Message duration)",
     );
 
-    // int: concrete Int, Uint, Double, String sources; timestamp/duration well-known
-    // sources stay in the table fallback.
+    // int: concrete Int, Uint, Double, String plus WKT timestamp and duration
+    // sources — all resolve through the registry.
     let int_decl = registry.get("int").expect("int is registered");
     for (src, id) in [
         (Type::Int, "int64_to_int64"),
@@ -6223,21 +6272,30 @@ fn standard_builtin_overloads_expose_conversion_family() {
             "int({id})",
         );
     }
-    assert!(
-        int_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
-            .is_empty(),
-        "int(timestamp) stays in the table fallback",
+    // WKT timestamp/duration — WellKnown and Message forms both resolve.
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_int64"],
+        "int(WellKnown timestamp)",
     );
-    assert!(
-        int_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
-            .is_empty(),
-        "int(duration) stays in the table fallback",
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_int64"],
+        "int(WellKnown duration)",
+    );
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_int64"],
+        "int(Message timestamp)",
+    );
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_int64"],
+        "int(Message duration)",
     );
 
-    // string: concrete String, Bool, Bytes, Double, Int, Uint sources;
-    // timestamp/duration well-known sources stay in the table fallback.
+    // string: concrete String, Bool, Bytes, Double, Int, Uint plus WKT
+    // timestamp and duration — all resolve through the registry.
     let string_decl = registry.get("string").expect("string is registered");
     for (src, id) in [
         (Type::String, "string_to_string"),
@@ -6253,21 +6311,29 @@ fn standard_builtin_overloads_expose_conversion_family() {
             "string({id})",
         );
     }
-    assert!(
-        string_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
-            .is_empty(),
-        "string(timestamp) stays in the table fallback",
+    // WKT timestamp/duration — WellKnown and Message forms both resolve.
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_string"],
+        "string(WellKnown timestamp)",
     );
-    assert!(
-        string_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
-            .is_empty(),
-        "string(duration) stays in the table fallback",
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_string"],
+        "string(WellKnown duration)",
+    );
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_string"],
+        "string(Message timestamp)",
+    );
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_string"],
+        "string(Message duration)",
     );
 
-    // timestamp: concrete Int and String sources; well-known timestamp stays in
-    // the table fallback.
+    // timestamp: concrete Int and String plus WKT timestamp → timestamp.
     let timestamp_decl = registry.get("timestamp").expect("timestamp is registered");
     assert_eq!(
         timestamp_decl.matching_overload_ids_for_call(&[Type::Int], false),
@@ -6277,11 +6343,16 @@ fn standard_builtin_overloads_expose_conversion_family() {
         timestamp_decl.matching_overload_ids_for_call(&[Type::String], false),
         vec!["string_to_timestamp"],
     );
-    assert!(
-        timestamp_decl
-            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
-            .is_empty(),
-        "timestamp(timestamp) stays in the table fallback",
+    // WKT timestamp — WellKnown and Message forms both resolve.
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_timestamp"],
+        "timestamp(WellKnown timestamp)",
+    );
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_timestamp"],
+        "timestamp(Message timestamp)",
     );
 
     // uint: concrete Uint, Int, Double, String sources.

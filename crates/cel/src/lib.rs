@@ -296,9 +296,10 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
 
     // Comparison operators. Each operator shares the same concrete numeric,
     // boolean, string, and bytes type-pair overloads, whose ids are uniformly
-    // `{prefix}_{suffix}`. The timestamp/duration pairs stay in the service
-    // table pending well-known-type modeling, so they are intentionally absent
-    // here and resolved by the table fallback.
+    // `{prefix}_{suffix}`. Timestamp/duration pairs use `WellKnown` forms;
+    // `match_declared_type` treats them as equivalent to the corresponding
+    // `Message("google.protobuf.*")` forms, so they match regardless of which
+    // proto-encoding the checker produced.
     let relation_pairs: [(Type, Type, &str); 12] = [
         (Type::Bool, Type::Bool, "bool"),
         (Type::Int, Type::Int, "int64"),
@@ -319,7 +320,7 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
         ("_>_", "greater"),
         ("_>=_", "greater_equals"),
     ] {
-        let overloads = relation_pairs
+        let mut overloads: Vec<FunctionOverload> = relation_pairs
             .iter()
             .map(|(left, right, suffix)| {
                 overload(
@@ -329,15 +330,25 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
                 )
             })
             .collect();
+        // Timestamp/duration comparison — ids from the CEL standard:
+        overloads.push(overload(
+            vec![ts(), ts()],
+            Type::Bool,
+            &format!("{prefix}_timestamp"),
+        ));
+        overloads.push(overload(
+            vec![dur(), dur()],
+            Type::Bool,
+            &format!("{prefix}_duration"),
+        ));
         registry.insert(function.to_owned(), FunctionDecl::new(overloads));
     }
 
-    // Type-conversion functions. Each entry covers only the concrete source
-    // types whose overload ids are stable and fully enumerated. Well-known-type
-    // sources (timestamp, duration) cannot be expressed in this registry without
-    // well-known-type matching support, so those arms stay in the conformance
-    // service's hard-coded table and are reached via the registry-first/table-
-    // fallback path.
+    // Type-conversion functions. Concrete source types use their concrete
+    // `Type` variants. Well-known-type sources (timestamp, duration) use the
+    // `WellKnown` form; `match_declared_type` treats them as equivalent to
+    // `Message("google.protobuf.*")` forms so they match regardless of which
+    // proto-encoding the checker produced.
     registry.insert(
         "bool".to_owned(),
         FunctionDecl::new(vec![
@@ -363,11 +374,11 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
     );
     registry.insert(
         "duration".to_owned(),
-        FunctionDecl::new(vec![overload(
-            vec![Type::String],
-            Type::WellKnown("duration".to_owned()),
-            "string_to_duration",
-        )]),
+        FunctionDecl::new(vec![
+            overload(vec![Type::String], dur(), "string_to_duration"),
+            // Timestamp/duration conversion — ids from the CEL standard:
+            overload(vec![dur()], dur(), "duration_to_duration"),
+        ]),
     );
     registry.insert(
         "int".to_owned(),
@@ -376,6 +387,9 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
             overload(vec![Type::Uint], Type::Int, "uint64_to_int64"),
             overload(vec![Type::Double], Type::Int, "double_to_int64"),
             overload(vec![Type::String], Type::Int, "string_to_int64"),
+            // Timestamp/duration conversion — ids from the CEL standard:
+            overload(vec![ts()], Type::Int, "timestamp_to_int64"),
+            overload(vec![dur()], Type::Int, "duration_to_int64"),
         ]),
     );
     registry.insert(
@@ -387,21 +401,18 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
             overload(vec![Type::Double], Type::String, "double_to_string"),
             overload(vec![Type::Int], Type::String, "int64_to_string"),
             overload(vec![Type::Uint], Type::String, "uint64_to_string"),
+            // Timestamp/duration conversion — ids from the CEL standard:
+            overload(vec![ts()], Type::String, "timestamp_to_string"),
+            overload(vec![dur()], Type::String, "duration_to_string"),
         ]),
     );
     registry.insert(
         "timestamp".to_owned(),
         FunctionDecl::new(vec![
-            overload(
-                vec![Type::Int],
-                Type::WellKnown("timestamp".to_owned()),
-                "int64_to_timestamp",
-            ),
-            overload(
-                vec![Type::String],
-                Type::WellKnown("timestamp".to_owned()),
-                "string_to_timestamp",
-            ),
+            overload(vec![Type::Int], ts(), "int64_to_timestamp"),
+            overload(vec![Type::String], ts(), "string_to_timestamp"),
+            // Timestamp conversion — id from the CEL standard:
+            overload(vec![ts()], ts(), "timestamp_to_timestamp"),
         ]),
     );
     registry.insert(

@@ -1219,10 +1219,8 @@ pub(crate) fn builtin_call_overload_id(
         ("_!=_", [_, _]) => Some("not_equals"),
         // NOTE: timestamp/duration arithmetic arms were here before being
         // migrated into the typed registry via WKT-aware `match_declared_type`.
-        ("_<_", [left, right]) => relation_overload_id("less", left, right),
-        ("_<=_", [left, right]) => relation_overload_id("less_equals", left, right),
-        ("_>_", [left, right]) => relation_overload_id("greater", left, right),
-        ("_>=_", [left, right]) => relation_overload_id("greater_equals", left, right),
+        // NOTE: timestamp/duration comparison arms (_<_, _<=_, _>_, _>=_) were
+        // also here; they are now in the typed registry (WKT-aware matching).
         ("_[_]", [target, Type::Int]) if optional_list_type(target).is_some() => {
             Some("optional_list_index_int")
         }
@@ -1241,18 +1239,14 @@ pub(crate) fn builtin_call_overload_id(
         ("size", [value]) => size_overload_id(value, receiver),
         ("type", [_]) => Some("type"),
         ("dyn", [_]) => Some("to_dyn"),
-        ("bool", [value]) => conversion_overload_id("bool", value),
-        ("bytes", [value]) => conversion_overload_id("bytes", value),
-        ("double", [value]) => conversion_overload_id("double", value),
-        ("duration", [value]) => conversion_overload_id("duration", value),
-        ("int", [value]) => conversion_overload_id("int", value),
+        // NOTE: conversion function arms (bool, bytes, double, duration, int,
+        // string, timestamp, uint) were here with conversion_overload_id calls;
+        // all WKT and concrete conversion overloads now resolve through the
+        // typed registry, so the table fallback arms are no longer needed.
         ("cidr", [Type::String]) => Some("net_CIDR_string"),
         ("ip", [Type::String]) => Some("net_IP_string"),
         ("ip.isCanonical", [Type::String]) => Some("ip_isCanonical_string"),
         ("isIP", [Type::String]) => Some("isIP_string"),
-        ("string", [value]) => conversion_overload_id("string", value),
-        ("timestamp", [value]) => conversion_overload_id("timestamp", value),
-        ("uint", [value]) => conversion_overload_id("uint", value),
         ("contains" | "endsWith" | "startsWith" | "matches", [target, arg]) if receiver => {
             string_receiver_overload_id(function, target, arg)
         }
@@ -1665,25 +1659,11 @@ fn size_overload_id(value: &Type, receiver: bool) -> Option<&'static str> {
     }
 }
 
-// Concrete conversion overloads resolve through the typed builtin registry;
-// only the well-known-type sources (timestamp, duration) — which depend on
-// well-known-type matching the registry does not model yet — remain here as a
-// table fallback.
-fn conversion_overload_id(function: &str, value: &Type) -> Option<&'static str> {
-    match (function, value) {
-        ("duration", value) if is_well_known_type(value, "duration") => {
-            Some("duration_to_duration")
-        }
-        ("int", value) if is_well_known_type(value, "timestamp") => Some("timestamp_to_int64"),
-        ("int", value) if is_well_known_type(value, "duration") => Some("duration_to_int64"),
-        ("string", value) if is_well_known_type(value, "timestamp") => Some("timestamp_to_string"),
-        ("string", value) if is_well_known_type(value, "duration") => Some("duration_to_string"),
-        ("timestamp", value) if is_well_known_type(value, "timestamp") => {
-            Some("timestamp_to_timestamp")
-        }
-        _ => None,
-    }
-}
+// NOTE: conversion_overload_id was here before being migrated into the typed
+// registry via WKT-aware `match_declared_type`. All timestamp/duration
+// conversion arms (duration_to_duration, timestamp_to_int64, duration_to_int64,
+// timestamp_to_string, duration_to_string, timestamp_to_timestamp) are now
+// declared in build_standard_builtin_function_overloads with WellKnown params.
 
 fn string_receiver_overload_id(function: &str, target: &Type, arg: &Type) -> Option<&'static str> {
     match (function, target, arg) {
@@ -1777,38 +1757,12 @@ fn time_receiver_overload_id(
     }
 }
 
-// Concrete comparison pairs resolve through the typed builtin registry; only
-// the timestamp/duration pairs, which depend on well-known-type matching the
-// registry does not model yet, remain here as a table fallback.
-fn relation_overload_id(prefix: &str, left: &Type, right: &Type) -> Option<&'static str> {
-    match (left, right) {
-        (left, right)
-            if is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp") =>
-        {
-            relation_type_overload_id(prefix, "timestamp")
-        }
-        (left, right)
-            if is_well_known_type(left, "duration") && is_well_known_type(right, "duration") =>
-        {
-            relation_type_overload_id(prefix, "duration")
-        }
-        _ => None,
-    }
-}
-
-fn relation_type_overload_id(prefix: &str, suffix: &str) -> Option<&'static str> {
-    match (prefix, suffix) {
-        ("less", "timestamp") => Some("less_timestamp"),
-        ("less", "duration") => Some("less_duration"),
-        ("less_equals", "timestamp") => Some("less_equals_timestamp"),
-        ("less_equals", "duration") => Some("less_equals_duration"),
-        ("greater", "timestamp") => Some("greater_timestamp"),
-        ("greater", "duration") => Some("greater_duration"),
-        ("greater_equals", "timestamp") => Some("greater_equals_timestamp"),
-        ("greater_equals", "duration") => Some("greater_equals_duration"),
-        _ => None,
-    }
-}
+// NOTE: relation_overload_id and relation_type_overload_id were here before
+// being migrated into the typed registry via WKT-aware `match_declared_type`.
+// All timestamp/duration comparison overloads (less_timestamp, less_duration,
+// less_equals_timestamp, less_equals_duration, greater_timestamp,
+// greater_duration, greater_equals_timestamp, greater_equals_duration) are now
+// declared in build_standard_builtin_function_overloads with WellKnown params.
 
 fn is_well_known_type(value: &Type, name: &str) -> bool {
     matches!(value, Type::WellKnown(value) if value == name)
