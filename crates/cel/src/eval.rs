@@ -5,11 +5,17 @@
 //! rules local to evaluation code as the language surface grows.
 
 use std::borrow::Cow;
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
+use std::cmp::Ordering;
 use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
+use std::sync::{
+    atomic::{AtomicBool, Ordering as AtomicOrdering},
+    Arc,
+};
+use std::time::Instant;
 
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
@@ -18,7 +24,10 @@ use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::value::{numeric_ordering, values_equal};
-use crate::{Cidr, ErrorSet, ProtoEnumSemantics, Result, UnknownSet, Value};
+use crate::{
+    AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
+    ProtoEnumSemantics, Result, Type, UnknownSet, Value,
+};
 
 const NANOS_PER_SECOND: i128 = 1_000_000_000;
 const NANOS_PER_MILLISECOND: i128 = 1_000_000;
@@ -30,10 +39,248 @@ const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 
+/// Runtime options applied to one program evaluation.
+///
+/// CEL is commonly embedded for untrusted expressions, and cel-spec calls out
+/// comprehension-style macros as the construct that can drive exponential
+/// behavior. This options object is intentionally small today, but it gives the
+/// public API a stable place for cost, cancellation, and tracing controls as
+/// those conformance slices are added.
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct EvalOptions {
+    max_comprehension_iterations: Option<usize>,
+    max_evaluation_steps: Option<usize>,
+    max_evaluation_cost: Option<u64>,
+    cancellation_token: Option<CancellationToken>,
+    deadline: Option<Instant>,
+}
+
+/// Shared cancellation signal for one or more evaluations.
+///
+/// CEL programs are often embedded in request paths where another thread or
+/// scheduler must be able to interrupt evaluation. The token is cloneable so a
+/// caller can keep one handle while passing another through `EvalOptions`.
+#[derive(Debug, Default, Clone)]
+pub struct CancellationToken {
+    cancelled: Arc<AtomicBool>,
+}
+
+impl CancellationToken {
+    /// Creates a token in the non-cancelled state.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Requests cancellation for evaluations using this token.
+    pub fn cancel(&self) {
+        self.cancelled.store(true, AtomicOrdering::SeqCst);
+    }
+
+    /// Returns true after cancellation has been requested.
+    pub fn is_cancelled(&self) -> bool {
+        self.cancelled.load(AtomicOrdering::SeqCst)
+    }
+}
+
+impl PartialEq for CancellationToken {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.cancelled, &other.cancelled)
+    }
+}
+
+impl Eq for CancellationToken {}
+
+impl EvalOptions {
+    /// Creates default evaluation options with no resource limits.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Limits the total number of comprehension iterations for one eval call.
+    ///
+    /// The counter is shared across nested comprehensions and counts iterations
+    /// that are actually entered. Short-circuiting quantifiers such as
+    /// `exists` only consume iterations up to the point where CEL semantics
+    /// determine the result.
+    pub fn with_max_comprehension_iterations(mut self, max: usize) -> Self {
+        self.max_comprehension_iterations = Some(max);
+        self
+    }
+
+    /// Returns the configured total comprehension-iteration limit.
+    pub fn max_comprehension_iterations(&self) -> Option<usize> {
+        self.max_comprehension_iterations
+    }
+
+    /// Limits the total number of AST expression evaluations for one eval call.
+    ///
+    /// This is a deterministic guard for the current recursive evaluator: every
+    /// AST node that is actually entered consumes one step. CEL short-circuiting
+    /// still applies, so skipped branches do not spend budget.
+    pub fn with_max_evaluation_steps(mut self, max: usize) -> Self {
+        self.max_evaluation_steps = Some(max);
+        self
+    }
+
+    /// Returns the configured total expression-step limit.
+    pub fn max_evaluation_steps(&self) -> Option<usize> {
+        self.max_evaluation_steps
+    }
+
+    /// Limits the total accumulated evaluation cost for one eval call.
+    ///
+    /// This is the first slice of the runtime cost-accounting milestone:
+    /// every evaluation step contributes a weight to a shared cost counter,
+    /// and evaluation halts when the counter would exceed the configured
+    /// budget. Initial weights are 1 per AST expression evaluation, with
+    /// future calibration via per-operation cost tables once the standard
+    /// overload registry is in place. The counter is independent of
+    /// `with_max_evaluation_steps`, so callers can apply either or both
+    /// limits in the same `EvalOptions`.
+    pub fn with_max_evaluation_cost(mut self, max: u64) -> Self {
+        self.max_evaluation_cost = Some(max);
+        self
+    }
+
+    /// Returns the configured total evaluation-cost limit.
+    pub fn max_evaluation_cost(&self) -> Option<u64> {
+        self.max_evaluation_cost
+    }
+
+    /// Attaches a cancellation token checked during evaluation.
+    pub fn with_cancellation_token(mut self, token: CancellationToken) -> Self {
+        self.cancellation_token = Some(token);
+        self
+    }
+
+    /// Returns the configured cancellation token, if any.
+    pub fn cancellation_token(&self) -> Option<&CancellationToken> {
+        self.cancellation_token.as_ref()
+    }
+
+    /// Stops evaluation once the current time reaches or passes `deadline`.
+    pub fn with_deadline(mut self, deadline: Instant) -> Self {
+        self.deadline = Some(deadline);
+        self
+    }
+
+    /// Returns the configured wall-clock deadline.
+    pub fn deadline(&self) -> Option<Instant> {
+        self.deadline
+    }
+}
+
+struct EvalRuntime {
+    options: EvalOptions,
+    // Default evaluation is the hot path; cache whether cancellation/deadline
+    // checks are needed so unbounded evaluations keep the preexisting budget
+    // counter cost without extra option probes on every expression step.
+    interruption_checks_enabled: bool,
+    comprehension_iterations: Cell<usize>,
+    evaluation_steps: Cell<usize>,
+    evaluation_cost: Cell<u64>,
+}
+
+impl EvalRuntime {
+    fn new(options: EvalOptions) -> Self {
+        let interruption_checks_enabled =
+            options.cancellation_token.is_some() || options.deadline.is_some();
+        Self {
+            options,
+            interruption_checks_enabled,
+            comprehension_iterations: Cell::new(0),
+            evaluation_steps: Cell::new(0),
+            evaluation_cost: Cell::new(0),
+        }
+    }
+
+    fn note_evaluation_step(&self) -> Result<()> {
+        if self.interruption_checks_enabled {
+            self.check_interrupted()?;
+        }
+        let next = self
+            .evaluation_steps
+            .get()
+            .checked_add(1)
+            .ok_or_else(|| ErrorSet::eval("evaluation step counter overflowed"))?;
+        if let Some(max) = self.options.max_evaluation_steps {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "evaluation step limit exceeded: attempted step {next} with max {max}"
+                )));
+            }
+        }
+        self.evaluation_steps.set(next);
+        // Initial cost calibration: every evaluation step has weight 1. Once
+        // the standard overload registry is in place, per-operation weights
+        // can replace this uniform default without changing the public
+        // EvalOptions surface.
+        self.charge_evaluation_cost(1)?;
+        Ok(())
+    }
+
+    fn charge_evaluation_cost(&self, weight: u64) -> Result<()> {
+        let next = self
+            .evaluation_cost
+            .get()
+            .checked_add(weight)
+            .ok_or_else(|| ErrorSet::eval("evaluation cost counter overflowed"))?;
+        if let Some(max) = self.options.max_evaluation_cost {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "evaluation cost limit exceeded: attempted cost {next} with max {max}"
+                )));
+            }
+        }
+        self.evaluation_cost.set(next);
+        Ok(())
+    }
+
+    fn note_comprehension_iteration(&self) -> Result<()> {
+        if self.interruption_checks_enabled {
+            self.check_interrupted()?;
+        }
+        let next = self
+            .comprehension_iterations
+            .get()
+            .checked_add(1)
+            .ok_or_else(|| ErrorSet::eval("comprehension iteration counter overflowed"))?;
+        if let Some(max) = self.options.max_comprehension_iterations {
+            if next > max {
+                return Err(ErrorSet::eval(format!(
+                    "comprehension iteration limit exceeded: attempted iteration {next} with max {max}"
+                )));
+            }
+        }
+        self.comprehension_iterations.set(next);
+        Ok(())
+    }
+
+    fn check_interrupted(&self) -> Result<()> {
+        if self
+            .options
+            .cancellation_token
+            .as_ref()
+            .is_some_and(CancellationToken::is_cancelled)
+        {
+            return Err(ErrorSet::eval("evaluation cancelled"));
+        }
+        if self
+            .options
+            .deadline
+            .is_some_and(|deadline| Instant::now() >= deadline)
+        {
+            return Err(ErrorSet::eval("evaluation deadline exceeded"));
+        }
+        Ok(())
+    }
+}
+
 /// Variable bindings supplied at evaluation time.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Activation {
     values: BTreeMap<String, ActivationBinding>,
+    unknown_attributes: Vec<(AttributePattern, UnknownSet)>,
 }
 
 #[derive(Clone)]
@@ -71,8 +318,13 @@ struct BlockLazyScope {
     states: RefCell<Vec<BlockSlotState>>,
     activation: Activation,
     container: String,
+    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
+    runtime: Rc<EvalRuntime>,
 }
 
 #[derive(Debug, Clone)]
@@ -89,8 +341,13 @@ impl BlockLazyScope {
             states: RefCell::new(vec![BlockSlotState::Unevaluated; slot_exprs.len()]),
             activation: context.activation.clone(),
             container: context.container.to_owned(),
+            message_fields: context.message_fields.clone(),
+            message_field_defaults: context.message_field_defaults.clone(),
             proto_enum_semantics: context.proto_enum_semantics,
+            proto_enum_constants: context.proto_enum_constants.clone(),
+            host_functions: context.host_functions.clone(),
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
+            runtime: Rc::clone(context.runtime),
         });
 
         // cel.block exposes each list element as a synthetic @indexN variable.
@@ -139,8 +396,15 @@ impl BlockLazyScope {
                 &self.slot_exprs[index],
                 EvalContext::with_locals(
                     &self.activation,
-                    &self.container,
-                    self.proto_enum_semantics,
+                    EvalDeps::new(
+                        &self.container,
+                        &self.message_fields,
+                        &self.message_field_defaults,
+                        self.proto_enum_semantics,
+                        &self.proto_enum_constants,
+                        &self.host_functions,
+                    ),
+                    &self.runtime,
                     &locals,
                 ),
             )
@@ -169,6 +433,15 @@ impl Activation {
             .insert(name.into(), ActivationBinding::Unknown(unknown));
     }
 
+    /// Adds an attribute pattern whose overlapping evaluated paths are unknown.
+    ///
+    /// This supports CEL partial activation: a concrete root object can be
+    /// present while selected subfields are still treated as unknown. Multiple
+    /// matching patterns merge their expression-id sets.
+    pub fn insert_unknown_attribute(&mut self, pattern: AttributePattern, unknown: UnknownSet) {
+        self.unknown_attributes.push((pattern, unknown));
+    }
+
     /// Returns a concrete variable binding by name.
     pub fn get(&self, name: &str) -> Option<&Value> {
         match self.values.get(name) {
@@ -181,6 +454,47 @@ impl Activation {
 
     fn get_binding(&self, name: &str) -> Option<&ActivationBinding> {
         self.values.get(name)
+    }
+
+    fn unknown_for_attribute(
+        &self,
+        root: &str,
+        qualifiers: &[AttributeQualifier],
+    ) -> Option<UnknownSet> {
+        let mut unknown = None;
+        self.merge_unknown_for_attribute_candidate(root, qualifiers, &mut unknown);
+
+        // Reference CEL APIs allow dotted roots for qualified variables, such
+        // as `request.auth.claims`, with any later selects or indexes modeled
+        // as qualifiers. Build those string-select prefixes from the evaluated
+        // path without crossing an index or non-string qualifier.
+        let mut qualified_root = root.to_owned();
+        for (index, qualifier) in qualifiers.iter().enumerate() {
+            let AttributeQualifier::String(field) = qualifier else {
+                break;
+            };
+            qualified_root.push('.');
+            qualified_root.push_str(field);
+            self.merge_unknown_for_attribute_candidate(
+                &qualified_root,
+                &qualifiers[index + 1..],
+                &mut unknown,
+            );
+        }
+        unknown
+    }
+
+    fn merge_unknown_for_attribute_candidate(
+        &self,
+        root: &str,
+        qualifiers: &[AttributeQualifier],
+        unknown: &mut Option<UnknownSet>,
+    ) {
+        for (pattern, next) in &self.unknown_attributes {
+            if pattern.overlaps_attribute(root, qualifiers) {
+                merge_optional_unknown(unknown, next.clone());
+            }
+        }
     }
 }
 
@@ -241,70 +555,162 @@ impl EvalResult {
 pub(crate) fn eval_expr_with_container(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
+    deps: EvalDeps<'_>,
 ) -> Result<Value> {
-    eval_outcome(
-        expr,
-        EvalContext::new(activation, container, proto_enum_semantics),
-    )
-    .into_result()
+    eval_expr_with_options(expr, activation, deps, EvalOptions::default())
+}
+
+pub(crate) fn eval_expr_with_options(
+    expr: &Expr,
+    activation: &Activation,
+    deps: EvalDeps<'_>,
+    options: EvalOptions,
+) -> Result<Value> {
+    let runtime = Rc::new(EvalRuntime::new(options));
+    eval_outcome(expr, EvalContext::new(activation, deps, &runtime)).into_result()
 }
 
 pub(crate) fn eval_expr_result_with_container(
     expr: &Expr,
     activation: &Activation,
-    container: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
+    deps: EvalDeps<'_>,
 ) -> EvalResult {
-    eval_outcome(
-        expr,
-        EvalContext::new(activation, container, proto_enum_semantics),
-    )
+    eval_expr_result_with_options(expr, activation, deps, EvalOptions::default())
+}
+
+pub(crate) fn eval_expr_result_with_options(
+    expr: &Expr,
+    activation: &Activation,
+    deps: EvalDeps<'_>,
+    options: EvalOptions,
+) -> EvalResult {
+    let runtime = Rc::new(EvalRuntime::new(options));
+    eval_outcome(expr, EvalContext::new(activation, deps, &runtime))
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct EvalDeps<'a> {
+    container: &'a str,
+    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+}
+
+impl<'a> EvalDeps<'a> {
+    pub(crate) fn new(
+        container: &'a str,
+        message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+        message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+        proto_enum_semantics: ProtoEnumSemantics,
+        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+        host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+    ) -> Self {
+        // These dependencies are immutable for a compiled Program evaluation,
+        // but they must be threaded through every nested CEL expression so
+        // lazy blocks, comprehensions, and descriptor-backed field selections
+        // observe the same environment metadata.
+        Self {
+            container,
+            message_fields,
+            message_field_defaults,
+            proto_enum_semantics,
+            proto_enum_constants,
+            host_functions,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
 struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
+    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
+    host_functions: &'a BTreeMap<String, HostFunctionDecl>,
+    runtime: &'a Rc<EvalRuntime>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
+    // Attribute unknowns are matched against the whole attribute path before
+    // target evaluation. Intermediate target reads disable pattern matching so
+    // `a[0]` unknown does not make sibling `a[1]` unknown through the root `a`.
+    match_unknown_attributes: bool,
 }
 
 impl<'a> EvalContext<'a> {
-    fn new(
-        activation: &'a Activation,
-        container: &'a str,
-        proto_enum_semantics: ProtoEnumSemantics,
-    ) -> Self {
+    fn new(activation: &'a Activation, deps: EvalDeps<'a>, runtime: &'a Rc<EvalRuntime>) -> Self {
         Self {
             activation,
-            container,
-            proto_enum_semantics,
+            container: deps.container,
+            message_fields: deps.message_fields,
+            message_field_defaults: deps.message_field_defaults,
+            proto_enum_semantics: deps.proto_enum_semantics,
+            proto_enum_constants: deps.proto_enum_constants,
+            host_functions: deps.host_functions,
+            runtime,
             locals: None,
+            match_unknown_attributes: true,
         }
     }
 
     fn with_locals(
         activation: &'a Activation,
-        container: &'a str,
-        proto_enum_semantics: ProtoEnumSemantics,
+        deps: EvalDeps<'a>,
+        runtime: &'a Rc<EvalRuntime>,
         locals: &'a BTreeMap<String, ActivationBinding>,
     ) -> Self {
         Self {
             activation,
-            container,
-            proto_enum_semantics,
+            container: deps.container,
+            message_fields: deps.message_fields,
+            message_field_defaults: deps.message_field_defaults,
+            proto_enum_semantics: deps.proto_enum_semantics,
+            proto_enum_constants: deps.proto_enum_constants,
+            host_functions: deps.host_functions,
+            runtime,
             locals: Some(locals),
+            match_unknown_attributes: true,
+        }
+    }
+
+    fn deps(&self) -> EvalDeps<'a> {
+        EvalDeps {
+            container: self.container,
+            message_fields: self.message_fields,
+            message_field_defaults: self.message_field_defaults,
+            proto_enum_semantics: self.proto_enum_semantics,
+            proto_enum_constants: self.proto_enum_constants,
+            host_functions: self.host_functions,
         }
     }
 
     fn local_binding(&self, name: &str) -> Option<&'a ActivationBinding> {
         self.locals.and_then(|locals| locals.get(name))
     }
+
+    fn note_comprehension_iteration(&self) -> Result<()> {
+        self.runtime.note_comprehension_iteration()
+    }
+
+    fn note_evaluation_step(&self) -> Result<()> {
+        self.runtime.note_evaluation_step()
+    }
+
+    fn without_attribute_unknowns(self) -> Self {
+        Self {
+            match_unknown_attributes: false,
+            ..self
+        }
+    }
 }
 
 fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    if let Err(error) = context.note_evaluation_step() {
+        return EvalResult::Error(error);
+    }
+
     match expr {
         Expr::Literal(value) => EvalResult::Value(value.clone()),
         Expr::Ident(name) => eval_identifier(name, context),
@@ -349,38 +755,83 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             BoolOutcome::Error(error) => EvalResult::Error(error),
             BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        Expr::Index { target, index } => eval_index_expr(target, index, context),
+        Expr::Index { target, index } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            eval_index_expr(target, index, context)
+        }
         Expr::OptionalIndexSelector(_) => EvalResult::Error(ErrorSet::eval(
             "optional index marker is only valid inside index expressions",
         )),
         Expr::Select { target, field } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            let target_context = attribute_target_context(target, context);
             eval_well_known_internal_field_select(target, field, context)
                 .or_else(|| eval_qualified_select(expr, context))
                 .unwrap_or_else(|| {
                     eval_select_outcome(
-                        eval_outcome(target, context),
+                        eval_outcome(target, target_context),
                         field,
+                        context.message_fields,
+                        context.message_field_defaults,
                         context.proto_enum_semantics,
                     )
                 })
         }
-        Expr::OptionalSelect { target, field } => eval_optional_select_outcome(
-            eval_outcome(target, context),
-            field,
-            context.proto_enum_semantics,
-        ),
+        Expr::OptionalSelect { target, field } => {
+            if let Some(unknown) = unknown_for_expr(expr, context) {
+                return EvalResult::Unknown(unknown);
+            }
+            let target_context = attribute_target_context(target, context);
+            eval_optional_select_outcome(
+                eval_outcome(target, target_context),
+                field,
+                context.message_fields,
+                context.proto_enum_semantics,
+            )
+        }
         Expr::Call { name, args } => eval_call(name, args, context),
         Expr::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
                 eval_receiver_call_outcome(eval_outcome(target, context), name, args, context)
             })
         }
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => eval_comprehension(
+            ComprehensionEval {
+                iter_var,
+                iter_var2: iter_var2.as_deref(),
+                iter_range,
+                accu_var,
+                accu_init,
+                loop_condition,
+                loop_step,
+                result,
+            },
+            context,
+        ),
     }
 }
 
 fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     if let Some(binding) = context.local_binding(name) {
         return binding_outcome(binding);
+    }
+    if context.match_unknown_attributes {
+        if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
+            return EvalResult::Unknown(unknown);
+        }
     }
     match lookup_identifier(name, context) {
         Some(binding) => binding_outcome(binding),
@@ -395,7 +846,98 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
+fn attribute_target_context<'a>(target: &Expr, context: EvalContext<'a>) -> EvalContext<'a> {
+    if attribute_for_expr(target, context).is_some() {
+        context.without_attribute_unknowns()
+    } else {
+        context
+    }
+}
+
+fn unknown_for_expr(expr: &Expr, context: EvalContext<'_>) -> Option<UnknownSet> {
+    if !context.match_unknown_attributes {
+        return None;
+    }
+    let attribute = attribute_for_expr(expr, context)?;
+    context
+        .activation
+        .unknown_for_attribute(&attribute.root, &attribute.qualifiers)
+}
+
+#[derive(Debug, Clone)]
+struct Attribute {
+    root: String,
+    qualifiers: Vec<AttributeQualifier>,
+}
+
+fn attribute_for_expr(expr: &Expr, context: EvalContext<'_>) -> Option<Attribute> {
+    let mut attribute = Attribute {
+        root: String::new(),
+        qualifiers: Vec::new(),
+    };
+    // CEL partial activation only treats source attributes as unknown. Local
+    // comprehension variables shadow activation attributes, so an expression
+    // like `[1].map(x, x.y)` must not inherit an outer unknown pattern for `x`.
+    collect_attribute(expr, &mut attribute).then(|| {
+        if context.local_binding(&attribute.root).is_some() {
+            None
+        } else {
+            Some(attribute)
+        }
+    })?
+}
+
+fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
+    match expr {
+        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+            attribute.root = name.clone();
+            true
+        }
+        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+            if !collect_attribute(target, attribute) {
+                return false;
+            }
+            // Selects and string-key indexes share the same qualifier kind in
+            // CEL attribute patterns, matching reference implementation APIs.
+            attribute
+                .qualifiers
+                .push(AttributeQualifier::String(field.clone()));
+            true
+        }
+        Expr::Index { target, index } => {
+            if !collect_attribute(target, attribute) {
+                return false;
+            }
+            let index = match index.as_ref() {
+                Expr::OptionalIndexSelector(index) => index.as_ref(),
+                index => index,
+            };
+            let Some(qualifier) = attribute_qualifier_from_expr(index) else {
+                return false;
+            };
+            attribute.qualifiers.push(qualifier);
+            true
+        }
+        _ => false,
+    }
+}
+
+fn attribute_qualifier_from_expr(expr: &Expr) -> Option<AttributeQualifier> {
+    match expr {
+        Expr::Literal(Value::String(value)) => Some(AttributeQualifier::String(value.clone())),
+        Expr::Literal(Value::Int(value)) => Some(AttributeQualifier::Int(*value)),
+        Expr::Literal(Value::Uint(value)) => Some(AttributeQualifier::Uint(*value)),
+        Expr::Literal(Value::Bool(value)) => Some(AttributeQualifier::Bool(*value)),
+        _ => None,
+    }
+}
+
 fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
+    if context.match_unknown_attributes {
+        if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
+            return EvalResult::Unknown(unknown);
+        }
+    }
     match context.activation.get_binding(name) {
         Some(binding) => binding_outcome(binding),
         None => type_denotation(name)
@@ -718,6 +1260,9 @@ fn eval_message(
         match eval_outcome(value_expr, context) {
             EvalResult::Value(value) if optional => match optional_parts(value) {
                 Some(Some(value)) => {
+                    if let Err(error) = ensure_unique_message_field(&evaluated, field) {
+                        return EvalResult::Error(error);
+                    }
                     match adapt_conformance_message_field_value(
                         &type_name,
                         field,
@@ -739,6 +1284,9 @@ fn eval_message(
                 }
             },
             EvalResult::Value(value) => {
+                if let Err(error) = ensure_unique_message_field(&evaluated, field) {
+                    return EvalResult::Error(error);
+                }
                 match adapt_conformance_message_field_value(
                     &type_name,
                     field,
@@ -769,6 +1317,16 @@ fn eval_message(
             }
         }
     }
+}
+
+fn ensure_unique_message_field(fields: &[(String, Value)], field: &str) -> Result<()> {
+    // CEL aggregate literals reject duplicate message field names. Optional
+    // message fields that evaluate to optional.none() are skipped before this
+    // check because they do not initialize a field.
+    if fields.iter().any(|(existing, _)| existing == field) {
+        return Err(ErrorSet::eval(format!("duplicate message field: {field}")));
+    }
+    Ok(())
 }
 
 fn eval_well_known_internal_field_select(
@@ -833,6 +1391,9 @@ fn adapt_conformance_message_field_value(
         ("single_value", value) => {
             adapt_conformance_json_value(value).map(AdaptedMessageField::Store)
         }
+        ("single_float", Value::Double(value)) => Ok(AdaptedMessageField::Store(Value::Double(
+            f64::from(value as f32),
+        ))),
         ("single_any", Value::Null) => Ok(AdaptedMessageField::Store(Value::Null)),
         (field, Value::Null) if conformance_null_pruned_singular_field(field) => {
             Ok(AdaptedMessageField::Prune)
@@ -1684,13 +2245,52 @@ fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
 }
 
 fn eval_index_expr(target: &Expr, index: &Expr, context: EvalContext<'_>) -> EvalResult {
+    let target_attribute = attribute_for_expr(target, context);
+    let target_context = attribute_target_context(target, context);
     if let Expr::OptionalIndexSelector(index) = index {
-        return eval_optional_index_outcome(
-            eval_outcome(target, context),
-            eval_outcome(index, context),
-        );
+        let target = eval_outcome(target, target_context);
+        let index = eval_outcome(index, context);
+        if let Some(unknown) = unknown_for_dynamic_index(target_attribute.as_ref(), &index, context)
+        {
+            return EvalResult::Unknown(unknown);
+        }
+        return eval_optional_index_outcome(target, index);
     }
-    eval_index_outcome(eval_outcome(target, context), eval_outcome(index, context))
+    let target = eval_outcome(target, target_context);
+    let index = eval_outcome(index, context);
+    if let Some(unknown) = unknown_for_dynamic_index(target_attribute.as_ref(), &index, context) {
+        return EvalResult::Unknown(unknown);
+    }
+    eval_index_outcome(target, index)
+}
+
+fn unknown_for_dynamic_index(
+    target_attribute: Option<&Attribute>,
+    index: &EvalResult,
+    context: EvalContext<'_>,
+) -> Option<UnknownSet> {
+    if !context.match_unknown_attributes {
+        return None;
+    }
+    let EvalResult::Value(index) = index else {
+        return None;
+    };
+    let qualifier = attribute_qualifier_from_value(index)?;
+    let mut attribute = target_attribute.cloned()?;
+    attribute.qualifiers.push(qualifier);
+    context
+        .activation
+        .unknown_for_attribute(&attribute.root, &attribute.qualifiers)
+}
+
+fn attribute_qualifier_from_value(value: &Value) -> Option<AttributeQualifier> {
+    match value {
+        Value::String(value) => Some(AttributeQualifier::String(value.clone())),
+        Value::Int(value) => Some(AttributeQualifier::Int(*value)),
+        Value::Uint(value) => Some(AttributeQualifier::Uint(*value)),
+        Value::Bool(value) => Some(AttributeQualifier::Bool(*value)),
+        _ => None,
+    }
 }
 
 fn eval_index_outcome(target: EvalResult, index: EvalResult) -> EvalResult {
@@ -1724,17 +2324,27 @@ fn eval_optional_index_outcome(target: EvalResult, index: EvalResult) -> EvalRes
 fn eval_select(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
-        return eval_optional_select_value(target, field, proto_enum_semantics);
+        return eval_optional_select_value(target, field, message_fields, proto_enum_semantics);
     }
-    eval_strict_select(target, field, proto_enum_semantics)
+    eval_strict_select(
+        target,
+        field,
+        message_fields,
+        message_field_defaults,
+        proto_enum_semantics,
+    )
 }
 
 fn eval_strict_select(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     match target {
@@ -1758,9 +2368,10 @@ fn eval_strict_select(
             })
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
         Value::Object { type_name, fields } => {
-            let value = fields
+            let explicit_value = fields
                 .into_iter()
-                .find_map(|(key, value)| (key == field).then_some(value))
+                .find_map(|(key, value)| (key == field).then_some(value));
+            let value = match explicit_value
                 .or_else(|| unset_wrapper_field_value(&type_name, field))
                 .or_else(|| {
                     proto2_conformance_default_field_value(
@@ -1775,8 +2386,16 @@ fn eval_strict_select(
                         field,
                         proto_enum_semantics,
                     )
-                })
-                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?;
+                }) {
+                Some(value) => value,
+                None => descriptor_backed_default_field_value(
+                    &type_name,
+                    field,
+                    message_fields,
+                    message_field_defaults,
+                )?
+                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
+            };
             adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
@@ -1796,6 +2415,7 @@ fn eval_strict_select(
 fn eval_optional_select_value(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     // Optional selection powers both `.?field` and optional chaining through
@@ -1803,7 +2423,9 @@ fn eval_optional_select_value(
     // while scalar field access remains an evaluation error.
     match target {
         Value::Optional(target) => match target {
-            Some(target) => eval_optional_select_value(*target, field, proto_enum_semantics),
+            Some(target) => {
+                eval_optional_select_value(*target, field, message_fields, proto_enum_semantics)
+            }
             None => Ok(optional_none()),
         },
         Value::Map(entries) => Ok(entries
@@ -1813,6 +2435,11 @@ fn eval_optional_select_value(
             })
             .unwrap_or_else(optional_none)),
         Value::Object { type_name, fields } => {
+            if descriptor_backed_field_type(&type_name, field, message_fields).is_none()
+                && message_fields.contains_key(&type_name)
+            {
+                return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+            }
             let Some(value) = fields
                 .into_iter()
                 .find_map(|(key, value)| (key == field).then_some(value))
@@ -2010,13 +2637,93 @@ fn proto3_test_all_types_default(
     }
 }
 
+fn descriptor_backed_default_field_value(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
+) -> Result<Option<Value>> {
+    let Some(field_type) = descriptor_backed_field_type(type_name, field, message_fields) else {
+        if message_fields.contains_key(type_name) {
+            return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+        }
+        return Ok(None);
+    };
+    if let Some(default) = message_field_defaults
+        .get(type_name)
+        .and_then(|defaults| defaults.get(field))
+    {
+        return Ok(Some(default.clone()));
+    }
+    Ok(Some(default_value_for_descriptor_type(&field_type)))
+}
+
+fn descriptor_backed_field_type(
+    type_name: &str,
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Option<Type> {
+    message_fields
+        .get(type_name)
+        .and_then(|fields| fields.get(field))
+        .cloned()
+}
+
+fn default_value_for_descriptor_type(ty: &Type) -> Value {
+    // CEL field selection over protobuf messages observes descriptor defaults
+    // even when the runtime object does not carry an explicit field entry. This
+    // covers proto3-shaped descriptor-backed suite values while the future
+    // provider can preserve explicit proto2 defaults and presence bits.
+    match ty {
+        Type::Bool => Value::Bool(false),
+        Type::Int => Value::Int(0),
+        Type::Uint => Value::Uint(0),
+        Type::Double => Value::Double(0.0),
+        Type::String => Value::String(String::new()),
+        Type::Bytes => Value::Bytes(Vec::new()),
+        Type::List(_) => Value::List(Vec::new()),
+        Type::Map(_, _) => Value::Map(Vec::new()),
+        Type::Message(type_name) => Value::Object {
+            type_name: type_name.clone(),
+            fields: Vec::new(),
+        },
+        Type::Wrapper(_) => Value::Null,
+        Type::WellKnown(name) if name == "duration" => Value::Duration {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "timestamp" => Value::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "struct" => Value::Map(Vec::new()),
+        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new()),
+        Type::WellKnown(name) if name == "value" => Value::Null,
+        Type::WellKnown(name) if name == "field_mask" => Value::String(String::new()),
+        Type::WellKnown(name) if name == "empty" => Value::Object {
+            type_name: "google.protobuf.Empty".to_owned(),
+            fields: Vec::new(),
+        },
+        _ => Value::Null,
+    }
+}
+
 fn eval_select_outcome(
     target: EvalResult,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
-        EvalResult::Value(target) => eval_select(target, field, proto_enum_semantics).into(),
+        EvalResult::Value(target) => eval_select(
+            target,
+            field,
+            message_fields,
+            message_field_defaults,
+            proto_enum_semantics,
+        )
+        .into(),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -2025,11 +2732,12 @@ fn eval_select_outcome(
 fn eval_optional_select_outcome(
     target: EvalResult,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
         EvalResult::Value(target) => {
-            eval_optional_select_value(target, field, proto_enum_semantics).into()
+            eval_optional_select_value(target, field, message_fields, proto_enum_semantics).into()
         }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -2042,7 +2750,13 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         if let Some(binding) = context.local_binding(&path[0]) {
             let mut outcome = binding_outcome(binding);
             for field in &path[1..] {
-                outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
+                outcome = eval_select_outcome(
+                    outcome,
+                    field,
+                    context.message_fields,
+                    context.message_field_defaults,
+                    context.proto_enum_semantics,
+                );
             }
             return Some(outcome);
         }
@@ -2056,7 +2770,13 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         };
         let mut outcome = binding_outcome(binding);
         for field in &path[prefix_len..] {
-            outcome = eval_select_outcome(outcome, field, context.proto_enum_semantics);
+            outcome = eval_select_outcome(
+                outcome,
+                field,
+                context.message_fields,
+                context.message_field_defaults,
+                context.proto_enum_semantics,
+            );
         }
         return Some(outcome);
     }
@@ -2068,9 +2788,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
     } else {
         context.container
     };
-    if let Some(value) =
-        enum_constant_denotation(&path.join("."), container, context.proto_enum_semantics)
-    {
+    if let Some(value) = enum_constant_denotation(
+        &path.join("."),
+        container,
+        context.proto_enum_semantics,
+        context.proto_enum_constants,
+    ) {
         return Some(EvalResult::Value(value));
     }
     None
@@ -2133,14 +2856,34 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             eval_conformance_enum_constructor(name, args, context)
                 .expect("enum type checked before constructor dispatch")
         }
+        name if descriptor_enum_type_name(
+            name,
+            context.container,
+            context.proto_enum_constants,
+        )
+        .is_some() =>
+        {
+            eval_descriptor_enum_constructor(name, args, context)
+                .expect("descriptor enum type checked before constructor dispatch")
+        }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
+        "lists.range" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_lists_range)
+        }
         "base64.decode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_decode)
         }
         "base64.encode" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
         }
+        "regex.extract" | "regex.extractAll" | "regex.replace" => {
+            eval_regex_call(name, args, context)
+        }
+        "sets.contains" | "sets.equivalent" | "sets.intersects" => {
+            eval_sets_call(name, args, context)
+        }
         "cel.@block" | "cel.block" => eval_cel_block(args, context),
+        "cel.@mapInsert" => eval_cel_map_insert(args, context),
         "cel.bind" => eval_cel_bind(args, context),
         "cel.index" => eval_cel_index(args, context),
         "cel.iterVar" => eval_cel_synthetic_variable(args, context, "cel.iterVar", "@it"),
@@ -2176,6 +2919,9 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
             .and_then_value(|value| Ok(optional_some(value))),
         "optional.ofNonZeroValue" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_optional_of_non_zero_value),
+        "optional.unwrap" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_optional_unwrap)
+        }
         "size" => eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_size),
         "int" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_int_conversion)
@@ -2191,7 +2937,49 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         "uint" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_uint_conversion)
         }
+        name if context.host_functions.contains_key(name) => {
+            eval_host_function_call(name, args, context)
+        }
         _ => EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}"))),
+    }
+}
+
+fn eval_host_function_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let decl = context
+        .host_functions
+        .get(name)
+        .expect("host function existence checked before dispatch");
+    match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => dispatch_host_function(name, decl, &values, false),
+        Ok(FunctionArgs::Unknown(unknown)) => {
+            if decl.has_matching_arity(args.len(), false) {
+                EvalResult::Unknown(unknown)
+            } else {
+                EvalResult::Error(no_overload(format!(
+                    "{name} has no host overload with {} arguments",
+                    args.len()
+                )))
+            }
+        }
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn dispatch_host_function(
+    name: &str,
+    decl: &HostFunctionDecl,
+    values: &[Value],
+    receiver: bool,
+) -> EvalResult {
+    let matches = decl.matching_overloads_for_values(values, receiver);
+    match matches.as_slice() {
+        [] => EvalResult::Error(no_overload(format!(
+            "{name} has no matching host overload for {values:?}"
+        ))),
+        [overload] => (overload.implementation())(values),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "{name} has ambiguous host overloads for {values:?}"
+        ))),
     }
 }
 
@@ -2219,6 +3007,10 @@ fn eval_qualified_extension_call(
     if conformance_enum_type_name(&qualified_name, container).is_some() {
         return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
+    if descriptor_enum_type_name(&qualified_name, container, context.proto_enum_constants).is_some()
+    {
+        return eval_descriptor_enum_constructor(&qualified_name, args, context);
+    }
 
     // CEL extension libraries use dotted function names such as
     // `base64.encode`. The current AST models dotted calls as receiver calls,
@@ -2237,9 +3029,12 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         Err(error) => return EvalResult::Error(error),
     };
     match eval_outcome(target, context) {
-        EvalResult::Value(target) => {
-            presence_for_field(target, &field, context.proto_enum_semantics)
-        }
+        EvalResult::Value(target) => presence_for_field(
+            target,
+            &field,
+            context.message_fields,
+            context.proto_enum_semantics,
+        ),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -2256,6 +3051,8 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     eval_select_outcome(
         eval_outcome(target, context),
         &field,
+        context.message_fields,
+        context.message_field_defaults,
         context.proto_enum_semantics,
     )
 }
@@ -2307,6 +3104,14 @@ fn is_supported_qualified_function(name: &str) -> bool {
             | "optional.none"
             | "optional.of"
             | "optional.ofNonZeroValue"
+            | "optional.unwrap"
+            | "lists.range"
+            | "regex.extract"
+            | "regex.extractAll"
+            | "regex.replace"
+            | "sets.contains"
+            | "sets.equivalent"
+            | "sets.intersects"
             | "strings.quote"
     ) || is_supported_math_function(name)
 }
@@ -2320,6 +3125,25 @@ fn eval_conformance_enum_constructor(
     Some(
         eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
             construct_conformance_enum_value(&enum_type, value, context.proto_enum_semantics)
+        }),
+    )
+}
+
+fn eval_descriptor_enum_constructor(
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> Option<EvalResult> {
+    let enum_type =
+        descriptor_enum_type_name(name, context.container, context.proto_enum_constants)?;
+    Some(
+        eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
+            construct_descriptor_enum_value(
+                &enum_type,
+                value,
+                context.proto_enum_semantics,
+                context.proto_enum_constants,
+            )
         }),
     )
 }
@@ -2349,6 +3173,34 @@ fn construct_conformance_enum_value(
     }
 }
 
+fn construct_descriptor_enum_value(
+    enum_type: &str,
+    value: Value,
+    proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Result<Value> {
+    match value {
+        Value::Int(value) => i32::try_from(value)
+            .map(|value| {
+                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+            })
+            .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
+        Value::String(label) => {
+            descriptor_enum_number_by_label(enum_type, &label, proto_enum_constants)
+                .map(|value| {
+                    conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+                })
+                .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}")))
+        }
+        Value::Enum { type_name, value } if type_name == enum_type => Ok(
+            conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
+        ),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to enum {enum_type}"
+        ))),
+    }
+}
+
 fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let [Expr::List(slots), body] = args else {
         return EvalResult::Error(ErrorSet::eval(
@@ -2363,13 +3215,97 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let locals = scope.locals.borrow();
     eval_outcome(
         body,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
+}
+
+fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let map_expr = match args {
+        [map, _, _] | [map, _] => map,
+        _ => {
+            return EvalResult::Error(ErrorSet::eval(
+                "cel.@mapInsert expects either two or three arguments",
+            ));
+        }
+    };
+    let mut map = match eval_outcome(map_expr, context) {
+        EvalResult::Value(Value::Map(entries)) => entries,
+        EvalResult::Value(other) => {
+            return EvalResult::Error(no_overload(format!(
+                "cel.@mapInsert accumulator must be a map, got {other:?}"
+            )));
+        }
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+
+    let inserted = match args {
+        [_, key, value] => {
+            let key = match eval_outcome(key, context) {
+                EvalResult::Value(key) if is_supported_map_key(&key) => key,
+                EvalResult::Value(other) => {
+                    return EvalResult::Error(no_overload(format!(
+                        "unsupported key type for {other:?}"
+                    )));
+                }
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            let value = match eval_outcome(value, context) {
+                EvalResult::Value(value) => value,
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            vec![(key, value)]
+        }
+        [_, entries] => {
+            let entries = match eval_outcome(entries, context) {
+                EvalResult::Value(Value::Map(entries)) => entries,
+                EvalResult::Value(other) => {
+                    return EvalResult::Error(no_overload(format!(
+                        "cel.@mapInsert entries must be a map, got {other:?}"
+                    )));
+                }
+                EvalResult::Error(error) => return EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+            };
+            entries
+        }
+        _ => unreachable!("map insert argument count validated before value evaluation"),
+    };
+    match insert_map_entries(&mut map, inserted) {
+        Ok(()) => EvalResult::Value(Value::Map(map)),
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn insert_map_entries(
+    target: &mut Vec<(Value, Value)>,
+    entries: Vec<(Value, Value)>,
+) -> Result<()> {
+    for (key, value) in entries {
+        insert_map_entry(target, key, value)?;
+    }
+    Ok(())
+}
+
+fn insert_map_entry(target: &mut Vec<(Value, Value)>, key: Value, value: Value) -> Result<()> {
+    if !is_supported_map_key(&key) {
+        return Err(no_overload(format!("unsupported key type for {key:?}")));
+    }
+    if target
+        .iter()
+        .any(|(existing_key, _)| values_equal(existing_key, &key))
+    {
+        return Err(duplicate_map_insert_error(&key));
+    }
+    target.push((key, value));
+    Ok(())
+}
+
+fn duplicate_map_insert_error(key: &Value) -> ErrorSet {
+    let key = format_cel_string_clause(key).unwrap_or_else(|_| format!("{key:?}"));
+    ErrorSet::eval(format!("insert failed: key {key} already exists"))
 }
 
 fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
@@ -2394,12 +3330,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     locals.insert(name.to_owned(), binding);
     eval_outcome(
         body,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -2480,6 +3411,7 @@ fn is_supported_math_function(name: &str) -> bool {
             | "math.least"
             | "math.round"
             | "math.sign"
+            | "math.sqrt"
             | "math.trunc"
     )
 }
@@ -2517,6 +3449,9 @@ fn eval_math_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
         "math.sign" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_sign)
         }
+        "math.sqrt" => {
+            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_math_sqrt)
+        }
         "math.trunc" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(|value| eval_math_double_unary("trunc", value, f64::trunc)),
         _ => unreachable!("math function support is checked before dispatch"),
@@ -2549,8 +3484,16 @@ fn enum_constant_denotation(
     name: &str,
     container: &str,
     proto_enum_semantics: ProtoEnumSemantics,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
 ) -> Option<Value> {
     for candidate in namespace_candidates(container, name) {
+        if let Some(constant) = proto_enum_constants.get(&candidate) {
+            return Some(conformance_enum_value_for_semantics(
+                &constant.enum_type,
+                constant.value,
+                proto_enum_semantics,
+            ));
+        }
         if let Some((type_name, value)) = conformance_enum_constant_denotation(&candidate) {
             return Some(conformance_enum_value_for_semantics(
                 &type_name,
@@ -2560,6 +3503,32 @@ fn enum_constant_denotation(
         }
     }
     None
+}
+
+fn descriptor_enum_type_name(
+    name: &str,
+    container: &str,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Option<String> {
+    namespace_candidates(container, name)
+        .into_iter()
+        .find(|candidate| {
+            proto_enum_constants
+                .values()
+                .any(|constant| constant.enum_type == *candidate)
+        })
+}
+
+fn descriptor_enum_number_by_label(
+    enum_type: &str,
+    label: &str,
+    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+) -> Option<i32> {
+    // Descriptor-backed enum constants are registered by fully-qualified value
+    // name. That is enough to support CEL's string-label enum constructor form
+    // while the general descriptor provider is still being built.
+    let constant = proto_enum_constants.get(&format!("{enum_type}.{label}"))?;
+    (constant.enum_type == enum_type).then_some(constant.value)
 }
 
 fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
@@ -2704,6 +3673,50 @@ fn eval_size(value: Value) -> Result<Value> {
     }
 }
 
+fn eval_list_first(values: Vec<Value>) -> Value {
+    // Optional library v2 list accessors never fail on empty lists; they return
+    // optional.none() when no element exists and optional.of(element) otherwise.
+    values
+        .into_iter()
+        .next()
+        .map(optional_some)
+        .unwrap_or_else(optional_none)
+}
+
+fn eval_list_last(values: Vec<Value>) -> Value {
+    values
+        .into_iter()
+        .last()
+        .map(optional_some)
+        .unwrap_or_else(optional_none)
+}
+
+fn eval_optional_unwrap(value: Value) -> Result<Value> {
+    let Value::List(values) = value else {
+        return Err(no_overload("optional.unwrap argument must be a list"));
+    };
+    unwrap_optional_list(values)
+}
+
+fn unwrap_optional_list(values: Vec<Value>) -> Result<Value> {
+    // CEL optional library v2 treats unwrap as a filter-map over optional
+    // elements: present payloads are preserved in order and absent optionals
+    // are discarded. Non-optional elements fail closed instead of guessing.
+    let mut unwrapped = Vec::new();
+    for value in values {
+        match value {
+            Value::Optional(Some(value)) => unwrapped.push(*value),
+            Value::Optional(None) => {}
+            other => {
+                return Err(no_overload(format!(
+                    "optional unwrap element must be optional, got {other:?}"
+                )))
+            }
+        }
+    }
+    Ok(Value::List(unwrapped))
+}
+
 fn is_zero_value(value: &Value) -> bool {
     // optional.ofNonZeroValue follows CEL truthiness-like default detection:
     // null, false, numeric zero, empty strings/bytes/aggregates, empty objects,
@@ -2737,18 +3750,27 @@ fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
 }
 
 fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    if let Some(unknown) = unknown_for_expr(expr, context) {
+        return EvalResult::Unknown(unknown);
+    }
     match expr {
-        Expr::Select { target, field } => match eval_outcome(target, context) {
-            EvalResult::Value(target) => {
-                presence_for_field(target, field, context.proto_enum_semantics)
+        Expr::Select { target, field } => {
+            match eval_outcome(target, attribute_target_context(target, context)) {
+                EvalResult::Value(target) => presence_for_field(
+                    target,
+                    field,
+                    context.message_fields,
+                    context.proto_enum_semantics,
+                ),
+                EvalResult::Error(error) => EvalResult::Error(error),
+                EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
             }
-            EvalResult::Error(error) => EvalResult::Error(error),
-            EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
-        },
+        }
         Expr::OptionalSelect { target, field } => {
             match eval_optional_select_outcome(
-                eval_outcome(target, context),
+                eval_outcome(target, attribute_target_context(target, context)),
                 field,
+                context.message_fields,
                 context.proto_enum_semantics,
             ) {
                 EvalResult::Value(Value::Optional(value)) => {
@@ -2768,6 +3790,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 fn presence_for_field(
     target: Value,
     field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -2779,15 +3802,21 @@ fn presence_for_field(
         Value::Object { type_name, fields } => {
             match conformance_object_field_presence(&type_name, &fields, field) {
                 Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
-                Ok(None) => {
-                    EvalResult::Value(Value::Bool(fields.iter().any(|(key, _)| key == field)))
-                }
+                Ok(None) => match descriptor_backed_object_field_presence(
+                    &type_name,
+                    &fields,
+                    field,
+                    message_fields,
+                ) {
+                    Ok(present) => EvalResult::Value(Value::Bool(present)),
+                    Err(error) => EvalResult::Error(error),
+                },
                 Err(error) => EvalResult::Error(error),
             }
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => {
-            match eval_optional_select_value(*target, field, proto_enum_semantics) {
+            match eval_optional_select_value(*target, field, message_fields, proto_enum_semantics) {
                 Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
                 Ok(value) => EvalResult::Error(no_overload(format!(
                     "optional field selection produced non-optional value {value:?}"
@@ -2832,6 +3861,45 @@ fn conformance_object_field_presence(
     // Proto2 optionals, proto3 message fields, wrappers, and oneof fields have
     // explicit presence in the current descriptor-free TestAllTypes model.
     Ok(Some(explicit_value.is_some()))
+}
+
+fn descriptor_backed_object_field_presence(
+    type_name: &str,
+    fields: &[(String, Value)],
+    field: &str,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) -> Result<bool> {
+    if descriptor_backed_field_type(type_name, field, message_fields).is_none()
+        && message_fields.contains_key(type_name)
+    {
+        return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+    }
+    Ok(fields
+        .iter()
+        .find_map(|(name, value)| (name == field).then_some(value))
+        .is_some_and(descriptor_backed_value_has_presence))
+}
+
+fn descriptor_backed_value_has_presence(value: &Value) -> bool {
+    // Descriptor-backed suite messages are currently proto3-shaped. In CEL,
+    // proto3 scalar fields have presence only when their value is non-default,
+    // while repeated and map fields have presence only when non-empty. Message
+    // and WKT-shaped values still have explicit presence even when their
+    // payload is empty, so this deliberately does not reuse `is_zero_value`.
+    match value {
+        Value::Bool(false) => false,
+        Value::Int(0) => false,
+        Value::Uint(0) => false,
+        Value::Double(value) => *value != 0.0,
+        Value::String(value) => !value.is_empty(),
+        Value::Bytes(value) => !value.is_empty(),
+        Value::Enum { value, .. } => *value != 0,
+        Value::List(values) => !values.is_empty(),
+        Value::Map(entries) => !entries.is_empty(),
+        Value::Optional(None) => false,
+        Value::Optional(Some(value)) => descriptor_backed_value_has_presence(value),
+        _ => true,
+    }
 }
 
 fn conformance_repeated_or_map_field(field: &str) -> bool {
@@ -2891,6 +3959,14 @@ fn eval_receiver_call_outcome(
                 .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
         };
     }
+    if name == "sortBy" {
+        return match target {
+            EvalResult::Value(target) => eval_sort_by_receiver(target, args, context),
+            EvalResult::Error(error) => EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => validate_sort_by_args(args)
+                .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(unknown)),
+        };
+    }
     match target {
         EvalResult::Value(target) => eval_receiver_call(target, name, args, context),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -2906,12 +3982,37 @@ fn eval_unknown_receiver_call(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    if let Some(decl) = context.host_functions.get(name) {
+        return eval_unknown_host_receiver_call(target_unknown, name, decl, args, context);
+    }
     if !is_supported_receiver(name) {
         return EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")));
     }
     match eval_receiver_args(args, context) {
         Ok(ReceiverArgs::Values(values)) => validate_receiver_args(name, &values)
             .map_or_else(EvalResult::Error, |_| EvalResult::Unknown(target_unknown)),
+        Ok(ReceiverArgs::Unknown(arg_unknown)) => {
+            EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
+        }
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn eval_unknown_host_receiver_call(
+    target_unknown: UnknownSet,
+    name: &str,
+    decl: &HostFunctionDecl,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let arity = args.len() + 1;
+    if !decl.has_matching_arity(arity, true) {
+        return EvalResult::Error(no_overload(format!(
+            "{name} has no receiver host overload with {arity} arguments"
+        )));
+    }
+    match eval_receiver_args(args, context) {
+        Ok(ReceiverArgs::Values(_)) => EvalResult::Unknown(target_unknown),
         Ok(ReceiverArgs::Unknown(arg_unknown)) => {
             EvalResult::Unknown(merge_unknown_sets(target_unknown, arg_unknown))
         }
@@ -3015,12 +4116,7 @@ fn eval_optional_map(
     let locals = merged_locals(context, &[(name.clone(), *value)]);
     match eval_outcome(
         &args[1],
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     ) {
         EvalResult::Value(value) => match kind {
             OptionalMapKind::Map => EvalResult::Value(optional_some(value)),
@@ -3070,6 +4166,7 @@ fn is_supported_comprehension_receiver(name: &str) -> bool {
             | "map"
             | "transformList"
             | "transformMap"
+            | "transformMapEntry"
     )
 }
 
@@ -3103,6 +4200,12 @@ enum ComprehensionSpec<'a> {
         transform: &'a Expr,
     },
     TransformMap {
+        key_var: Cow<'a, str>,
+        value_var: Cow<'a, str>,
+        predicate: Option<&'a Expr>,
+        transform: &'a Expr,
+    },
+    TransformMapEntry {
         key_var: Cow<'a, str>,
         value_var: Cow<'a, str>,
         predicate: Option<&'a Expr>,
@@ -3200,6 +4303,25 @@ fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<Comprehe
                 "transformMap expects either three or four macro arguments",
             )),
         },
+        "transformMapEntry" => match args {
+            [key_var, value_var, transform] => Ok(ComprehensionSpec::TransformMapEntry {
+                key_var: macro_variable_name(key_var)?,
+                value_var: macro_variable_name(value_var)?,
+                predicate: None,
+                transform,
+            }),
+            [key_var, value_var, predicate, transform] => {
+                Ok(ComprehensionSpec::TransformMapEntry {
+                    key_var: macro_variable_name(key_var)?,
+                    value_var: macro_variable_name(value_var)?,
+                    predicate: Some(predicate),
+                    transform,
+                })
+            }
+            _ => Err(ErrorSet::eval(
+                "transformMapEntry expects either three or four macro arguments",
+            )),
+        },
         _ => Err(ErrorSet::eval(format!("unbound receiver function: {name}"))),
     }
 }
@@ -3286,6 +4408,19 @@ fn eval_comprehension_receiver(
             transform,
             context,
         ),
+        ComprehensionSpec::TransformMapEntry {
+            key_var,
+            value_var,
+            predicate,
+            transform,
+        } => eval_transform_map_entry_macro(
+            &target,
+            key_var.as_ref(),
+            value_var.as_ref(),
+            predicate,
+            transform,
+            context,
+        ),
     }
 }
 
@@ -3306,6 +4441,9 @@ fn eval_quantifier_macro(
     let mut deferred_unknown = None;
 
     for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match eval_bool_with_bindings(predicate, context, &binding) {
             BoolOutcome::Bool(true) => match kind {
                 QuantifierKind::Exists => return EvalResult::Value(Value::Bool(true)),
@@ -3378,6 +4516,9 @@ fn eval_filter_macro(
     };
     let mut selected = Vec::new();
     for (bindings, value) in items {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match eval_bool_with_bindings(predicate, context, &bindings) {
             BoolOutcome::Bool(true) => selected.push(value),
             BoolOutcome::Bool(false) => {}
@@ -3401,6 +4542,9 @@ fn eval_map_macro(
     };
     let mut mapped = Vec::new();
     for (bindings, _) in items {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match macro_filter_allows(predicate, context, &bindings) {
             Ok(true) => {}
             Ok(false) => continue,
@@ -3429,6 +4573,9 @@ fn eval_transform_list_macro(
     };
     let mut mapped = Vec::new();
     for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         match macro_filter_allows(predicate, context, &binding) {
             Ok(true) => {}
             Ok(false) => continue,
@@ -3456,6 +4603,9 @@ fn eval_transform_map_macro(
     };
     let mut mapped = Vec::with_capacity(entries.len());
     for (key, value) in entries {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
         let bindings = vec![
             (key_var.to_owned(), key.clone()),
             (value_var.to_owned(), value.clone()),
@@ -3472,6 +4622,228 @@ fn eval_transform_map_macro(
         }
     }
     EvalResult::Value(Value::Map(mapped))
+}
+
+fn eval_transform_map_entry_macro(
+    target: &Value,
+    key_var: &str,
+    value_var: &str,
+    predicate: Option<&Expr>,
+    transform: &Expr,
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let bindings = match iteration_bindings(target, Some(key_var), value_var) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let mut mapped = Vec::new();
+    for binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
+        match macro_filter_allows(predicate, context, &binding) {
+            Ok(true) => {}
+            Ok(false) => continue,
+            Err(outcome) => return outcome,
+        }
+        let entries = match eval_outcome_with_bindings(transform, context, &binding) {
+            EvalResult::Value(Value::Map(entries)) => entries,
+            EvalResult::Value(other) => {
+                return EvalResult::Error(no_overload(format!(
+                    "transformMapEntry transform must produce a map, got {other:?}"
+                )));
+            }
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        };
+        if let Err(error) = insert_map_entries(&mut mapped, entries) {
+            return EvalResult::Error(error);
+        }
+    }
+    EvalResult::Value(Value::Map(mapped))
+}
+
+struct ComprehensionEval<'a> {
+    iter_var: &'a str,
+    iter_var2: Option<&'a str>,
+    iter_range: &'a Expr,
+    accu_var: &'a str,
+    accu_init: &'a Expr,
+    loop_condition: &'a Expr,
+    loop_step: &'a Expr,
+    result: &'a Expr,
+}
+
+struct CanonicalQuantifier<'a> {
+    kind: QuantifierKind,
+    predicate: &'a Expr,
+}
+
+fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) -> EvalResult {
+    // Canonical protobuf comprehensions are CEL's macro-expanded loop form.
+    // The evaluator keeps this path generic so inbound ParsedExpr/CheckedExpr
+    // requests do not need to be translated back into source-level receiver
+    // macros.
+    let quantifier = canonical_quantifier_macro(&parts);
+    let range = match eval_outcome(parts.iter_range, context) {
+        EvalResult::Value(value) => value,
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+
+    if let Some(quantifier) = quantifier {
+        // CEL quantifier macros defer per-iteration errors and unknowns when a
+        // later iteration can determine the result. The generic comprehension
+        // loop would otherwise stop as soon as the accumulator step evaluates
+        // to an error or unknown.
+        return eval_quantifier_macro(
+            &range,
+            quantifier.kind,
+            parts.iter_var2.map(|_| parts.iter_var),
+            parts.iter_var2.unwrap_or(parts.iter_var),
+            quantifier.predicate,
+            context,
+        );
+    }
+
+    let mut accumulator = match eval_outcome(parts.accu_init, context) {
+        EvalResult::Value(value) => value,
+        EvalResult::Error(error) => return EvalResult::Error(error),
+        EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+    };
+    let bindings = match iteration_bindings(
+        &range,
+        parts.iter_var2.map(|_| parts.iter_var),
+        parts.iter_var2.unwrap_or(parts.iter_var),
+    ) {
+        Ok(bindings) => bindings,
+        Err(error) => return EvalResult::Error(error),
+    };
+
+    for mut binding in bindings {
+        if let Err(error) = context.note_comprehension_iteration() {
+            return EvalResult::Error(error);
+        }
+        binding.insert(0, (parts.accu_var.to_owned(), accumulator.clone()));
+        match eval_bool_with_bindings(parts.loop_condition, context, &binding) {
+            BoolOutcome::Bool(true) => {}
+            BoolOutcome::Bool(false) => break,
+            BoolOutcome::Error(error) => return EvalResult::Error(error),
+            BoolOutcome::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+        accumulator = match eval_outcome_with_bindings(parts.loop_step, context, &binding) {
+            EvalResult::Value(value) => value,
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        };
+    }
+
+    eval_outcome_with_bindings(
+        parts.result,
+        context,
+        &[(parts.accu_var.to_owned(), accumulator)],
+    )
+}
+
+fn canonical_quantifier_macro<'a>(
+    parts: &ComprehensionEval<'a>,
+) -> Option<CanonicalQuantifier<'a>> {
+    if !is_accu_ident(parts.result, parts.accu_var) {
+        return canonical_exists_one_macro(parts);
+    }
+
+    match (parts.accu_init, parts.loop_condition, parts.loop_step) {
+        (
+            Expr::Literal(Value::Bool(false)),
+            Expr::Unary {
+                op: UnaryOp::Not,
+                expr,
+            },
+            Expr::Binary {
+                op: BinaryOp::Or,
+                left,
+                right,
+            },
+        ) if is_accu_ident(expr, parts.accu_var) && is_accu_ident(left, parts.accu_var) => {
+            Some(CanonicalQuantifier {
+                kind: QuantifierKind::Exists,
+                predicate: right,
+            })
+        }
+        (
+            Expr::Literal(Value::Bool(true)),
+            loop_condition,
+            Expr::Binary {
+                op: BinaryOp::And,
+                left,
+                right,
+            },
+        ) if is_accu_ident(loop_condition, parts.accu_var)
+            && is_accu_ident(left, parts.accu_var) =>
+        {
+            Some(CanonicalQuantifier {
+                kind: QuantifierKind::All,
+                predicate: right,
+            })
+        }
+        _ => None,
+    }
+}
+
+fn canonical_exists_one_macro<'a>(
+    parts: &ComprehensionEval<'a>,
+) -> Option<CanonicalQuantifier<'a>> {
+    let (
+        Expr::Literal(Value::Int(0)),
+        Expr::Literal(Value::Bool(true)),
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        },
+        Expr::Binary {
+            op: BinaryOp::Eq,
+            left,
+            right,
+        },
+    ) = (
+        parts.accu_init,
+        parts.loop_condition,
+        parts.loop_step,
+        parts.result,
+    )
+    else {
+        return None;
+    };
+
+    if is_accu_increment(then_expr, parts.accu_var)
+        && is_accu_ident(else_expr, parts.accu_var)
+        && is_accu_ident(left, parts.accu_var)
+        && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+    {
+        Some(CanonicalQuantifier {
+            kind: QuantifierKind::ExistsOne,
+            predicate: condition,
+        })
+    } else {
+        None
+    }
+}
+
+fn is_accu_increment(expr: &Expr, accu_var: &str) -> bool {
+    matches!(
+        expr,
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left,
+            right,
+        } if is_accu_ident(left, accu_var)
+            && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+    )
+}
+
+fn is_accu_ident(expr: &Expr, accu_var: &str) -> bool {
+    matches!(expr, Expr::Ident(name) if name == accu_var)
 }
 
 fn macro_filter_allows(
@@ -3497,12 +4869,7 @@ fn eval_bool_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_bool_expr(
         expr,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -3514,12 +4881,7 @@ fn eval_outcome_with_bindings(
     let locals = merged_locals(context, bindings);
     eval_outcome(
         expr,
-        EvalContext::with_locals(
-            context.activation,
-            context.container,
-            context.proto_enum_semantics,
-            &locals,
-        ),
+        EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals),
     )
 }
 
@@ -3589,12 +4951,43 @@ fn single_var_iteration_items(target: &Value, var: &str) -> Result<Vec<MacroIter
     }
 }
 
+fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let var = match validate_sort_by_args(args) {
+        Ok(var) => var,
+        Err(error) => return EvalResult::Error(error),
+    };
+    let Value::List(values) = target else {
+        return EvalResult::Error(no_overload("sortBy receiver must be a list"));
+    };
+    let key_expr = &args[1];
+    let mut keys = Vec::with_capacity(values.len());
+    for value in &values {
+        match eval_outcome_with_bindings(key_expr, context, &[(var.to_owned(), value.clone())]) {
+            EvalResult::Value(key) => keys.push(key),
+            EvalResult::Error(error) => return EvalResult::Error(error),
+            EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
+        }
+    }
+    sort_list_by_associated_keys(values, keys).map_or_else(EvalResult::Error, EvalResult::Value)
+}
+
+fn validate_sort_by_args(args: &[Expr]) -> Result<&str> {
+    match args {
+        [Expr::Ident(var), _] => Ok(var),
+        [_, _] => Err(no_overload(
+            "sortBy variable name must be a simple identifier",
+        )),
+        _ => Err(no_overload("sortBy expects two macro arguments")),
+    }
+}
+
 fn is_supported_receiver(name: &str) -> bool {
     is_supported_string_receiver(name)
         || is_supported_timestamp_receiver(name)
         || is_supported_duration_receiver(name)
         || is_supported_network_receiver(name)
-        || matches!(name, "join" | "size")
+        || is_supported_list_receiver(name)
+        || name == "size"
 }
 
 fn is_supported_string_receiver(name: &str) -> bool {
@@ -3658,12 +5051,51 @@ fn is_supported_network_receiver(name: &str) -> bool {
     )
 }
 
+fn is_supported_list_receiver(name: &str) -> bool {
+    matches!(
+        name,
+        "first"
+            | "last"
+            | "join"
+            | "unwrapOpt"
+            | "slice"
+            | "flatten"
+            | "reverse"
+            | "distinct"
+            | "sort"
+    )
+}
+
 fn eval_receiver_call(
     target: Value,
     name: &str,
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    let target = if is_supported_list_receiver(name) {
+        match target {
+            Value::List(target) => {
+                let args = match eval_receiver_args(args, context) {
+                    Ok(ReceiverArgs::Values(args)) => args,
+                    Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+                    Err(error) => return EvalResult::Error(error),
+                };
+                return match eval_list_receiver_method(target, name, &args) {
+                    Ok(value) => EvalResult::Value(value),
+                    Err(error) => EvalResult::Error(error),
+                };
+            }
+            other if !is_supported_string_receiver(name) => {
+                return EvalResult::Error(no_overload(format!(
+                    "{name} receiver must be a list, got {other:?}"
+                )));
+            }
+            other => other,
+        }
+    } else {
+        target
+    };
+
     if is_supported_string_receiver(name) {
         let Value::String(target) = target else {
             return EvalResult::Error(no_overload(format!("{name} receiver must be a string")));
@@ -3722,21 +5154,41 @@ fn eval_receiver_call(
             },
             _ => EvalResult::Error(no_overload("size expects no arguments")),
         }
-    } else if name == "join" {
-        let Value::List(target) = target else {
-            return EvalResult::Error(no_overload("join receiver must be a list"));
-        };
-        let args = match eval_receiver_args(args, context) {
-            Ok(ReceiverArgs::Values(args)) => args,
-            Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
-            Err(error) => return EvalResult::Error(error),
-        };
-        match eval_list_join(target, &args) {
-            Ok(value) => EvalResult::Value(value),
-            Err(error) => EvalResult::Error(error),
-        }
+    } else if context.host_functions.contains_key(name) {
+        eval_host_receiver_call(target, name, args, context)
     } else {
         EvalResult::Error(ErrorSet::eval(format!("unbound receiver function: {name}")))
+    }
+}
+
+fn eval_host_receiver_call(
+    target: Value,
+    name: &str,
+    args: &[Expr],
+    context: EvalContext<'_>,
+) -> EvalResult {
+    let decl = context
+        .host_functions
+        .get(name)
+        .expect("host receiver existence checked before dispatch");
+    match eval_receiver_args(args, context) {
+        Ok(ReceiverArgs::Values(args)) => {
+            let mut values = Vec::with_capacity(args.len() + 1);
+            values.push(target);
+            values.extend(args);
+            dispatch_host_function(name, decl, &values, true)
+        }
+        Ok(ReceiverArgs::Unknown(unknown)) => {
+            if decl.has_matching_arity(args.len() + 1, true) {
+                EvalResult::Unknown(unknown)
+            } else {
+                EvalResult::Error(no_overload(format!(
+                    "{name} has no receiver host overload with {} arguments",
+                    args.len() + 1
+                )))
+            }
+        }
+        Err(error) => EvalResult::Error(error),
     }
 }
 
@@ -3776,14 +5228,8 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         }
     } else if is_supported_network_receiver(name) {
         validate_network_receiver_args(name, args)
-    } else if name == "join" {
-        match args {
-            [] | [Value::String(_)] => Ok(()),
-            [other] => Err(no_overload(format!(
-                "join separator must be a string, got {other:?}"
-            ))),
-            _ => Err(no_overload("join expects zero or one argument")),
-        }
+    } else if is_supported_list_receiver(name) {
+        validate_list_receiver_args(name, args)
     } else if name == "size" {
         match args {
             [] => Ok(()),
@@ -3791,6 +5237,40 @@ fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         }
     } else {
         unreachable!("receiver method is known before validation")
+    }
+}
+
+fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+    match name {
+        "first" | "last" | "reverse" | "unwrapOpt" | "distinct" | "sort" => match args {
+            [] => Ok(()),
+            _ => Err(no_overload(format!("{name} expects no arguments"))),
+        },
+        "join" => match args {
+            [] | [Value::String(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "join separator must be a string, got {other:?}"
+            ))),
+            _ => Err(no_overload("join expects zero or one argument")),
+        },
+        "slice" => match args {
+            [Value::Int(_), Value::Int(_)] => Ok(()),
+            [first, _] if !matches!(first, Value::Int(_)) => Err(no_overload(format!(
+                "slice start argument must be an int, got {first:?}"
+            ))),
+            [_, second] => Err(no_overload(format!(
+                "slice end argument must be an int, got {second:?}"
+            ))),
+            _ => Err(no_overload("slice expects exactly two arguments")),
+        },
+        "flatten" => match args {
+            [] | [Value::Int(_)] => Ok(()),
+            [other] => Err(no_overload(format!(
+                "flatten depth argument must be an int, got {other:?}"
+            ))),
+            _ => Err(no_overload("flatten expects zero or one argument")),
+        },
+        _ => unreachable!("list receiver method is known before validation"),
     }
 }
 
@@ -4080,6 +5560,220 @@ fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {
         return Err(ErrorSet::eval(format!("index out of range: {index}")));
     }
     Ok(index as usize)
+}
+
+fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> Result<Value> {
+    validate_list_receiver_args(name, args)?;
+    match name {
+        "first" => Ok(eval_list_first(target)),
+        "last" => Ok(eval_list_last(target)),
+        "join" => eval_list_join(target, args),
+        "unwrapOpt" => unwrap_optional_list(target),
+        "slice" => eval_list_slice(target, expect_int_arg(&args[0]), expect_int_arg(&args[1])),
+        "flatten" => {
+            let depth = args.first().map(expect_int_arg).unwrap_or(1);
+            eval_list_flatten(target, depth)
+        }
+        "reverse" => Ok(Value::List(target.into_iter().rev().collect())),
+        "distinct" => Ok(Value::List(distinct_list_values(target))),
+        "sort" => sort_list_values(target),
+        _ => unreachable!("list receiver method is known before evaluation"),
+    }
+}
+
+fn eval_lists_range(value: Value) -> Result<Value> {
+    let Value::Int(end) = value else {
+        return Err(no_overload(format!(
+            "lists.range argument must be an int, got {value:?}"
+        )));
+    };
+    if end <= 0 {
+        return Ok(Value::List(Vec::new()));
+    }
+    let len = usize::try_from(end)
+        .map_err(|_| ErrorSet::eval("range error: lists.range argument is too large"))?;
+    let mut values = Vec::new();
+    values
+        .try_reserve(len)
+        .map_err(|_| ErrorSet::eval("range error: lists.range result is too large"))?;
+    for index in 0..end {
+        values.push(Value::Int(index));
+    }
+    Ok(Value::List(values))
+}
+
+fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Result<Value> {
+    if start < 0 || end < 0 {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), negative indexes not supported"
+        )));
+    }
+    if start > end {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), start index must be less than or equal to end index"
+        )));
+    }
+    let list_len = i64::try_from(target.len())
+        .map_err(|_| ErrorSet::eval("range error: list length does not fit int"))?;
+    if end > list_len {
+        return Err(ErrorSet::eval(format!(
+            "cannot slice({start}, {end}), list is length {list_len}"
+        )));
+    }
+    let start = usize::try_from(start)
+        .map_err(|_| ErrorSet::eval("range error: slice start does not fit usize"))?;
+    let end = usize::try_from(end)
+        .map_err(|_| ErrorSet::eval("range error: slice end does not fit usize"))?;
+    Ok(Value::List(target[start..end].to_vec()))
+}
+
+fn eval_list_flatten(target: Vec<Value>, depth: i64) -> Result<Value> {
+    if depth < 0 {
+        return Err(ErrorSet::eval("level must be non-negative"));
+    }
+    Ok(Value::List(flatten_list_values(target, depth)?))
+}
+
+fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
+    let mut flattened = Vec::new();
+    for value in target {
+        match value {
+            Value::List(values) if depth > 0 => {
+                flattened.extend(flatten_list_values(values, depth - 1)?);
+            }
+            other => flattened.push(other),
+        }
+    }
+    Ok(flattened)
+}
+
+fn distinct_list_values(target: Vec<Value>) -> Vec<Value> {
+    // CEL distinct() uses runtime equality, not Rust structural equality:
+    // numeric domains can compare equal and map/object order does not matter.
+    let mut distinct = Vec::new();
+    for value in target {
+        if !distinct
+            .iter()
+            .any(|existing| values_equal(existing, &value))
+        {
+            distinct.push(value);
+        }
+    }
+    distinct
+}
+
+fn sort_list_values(target: Vec<Value>) -> Result<Value> {
+    sort_list_by_associated_keys(target.clone(), target)
+}
+
+fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>) -> Result<Value> {
+    if values.len() != keys.len() {
+        return Err(ErrorSet::eval(format!(
+            "@sortByAssociatedKeys() expected a list of the same size as the associated keys list, but got {} and {} elements respectively",
+            values.len(),
+            keys.len()
+        )));
+    }
+    let Some(first_key) = keys.first() else {
+        return Ok(Value::List(values));
+    };
+    let key_kind = comparable_sort_key_kind(first_key)?;
+    for key in &keys[1..] {
+        let next_kind = comparable_sort_key_kind(key)?;
+        if next_kind != key_kind {
+            return Err(ErrorSet::eval("list elements must have the same type"));
+        }
+    }
+
+    let mut indexed = values.into_iter().zip(keys).collect::<Vec<_>>();
+    indexed.sort_by(|(_, left_key), (_, right_key)| {
+        sort_key_ordering(left_key, right_key, key_kind)
+            .expect("sort keys were validated before sorting")
+    });
+    Ok(Value::List(
+        indexed.into_iter().map(|(value, _)| value).collect(),
+    ))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum SortKeyKind {
+    Numeric,
+    Bool,
+    String,
+    Bytes,
+    Timestamp,
+    Duration,
+}
+
+fn comparable_sort_key_kind(value: &Value) -> Result<SortKeyKind> {
+    match value {
+        Value::Int(_) | Value::Uint(_) | Value::Double(_) => Ok(SortKeyKind::Numeric),
+        Value::Bool(_) => Ok(SortKeyKind::Bool),
+        Value::String(_) => Ok(SortKeyKind::String),
+        Value::Bytes(_) => Ok(SortKeyKind::Bytes),
+        Value::Timestamp { .. } => Ok(SortKeyKind::Timestamp),
+        Value::Duration { .. } => Ok(SortKeyKind::Duration),
+        _ => Err(ErrorSet::eval("list elements must be comparable")),
+    }
+}
+
+fn sort_key_ordering(left: &Value, right: &Value, kind: SortKeyKind) -> Result<Ordering> {
+    match kind {
+        SortKeyKind::Numeric => numeric_sort_ordering(left, right),
+        SortKeyKind::Bool => match (left, right) {
+            (Value::Bool(left), Value::Bool(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::String => match (left, right) {
+            (Value::String(left), Value::String(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Bytes => match (left, right) {
+            (Value::Bytes(left), Value::Bytes(right)) => Ok(left.cmp(right)),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Timestamp => match (left, right) {
+            (
+                Value::Timestamp {
+                    seconds: left_seconds,
+                    nanos: left_nanos,
+                },
+                Value::Timestamp {
+                    seconds: right_seconds,
+                    nanos: right_nanos,
+                },
+            ) => Ok(timestamp_total_nanos(*left_seconds, *left_nanos)
+                .cmp(&timestamp_total_nanos(*right_seconds, *right_nanos))),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+        SortKeyKind::Duration => match (left, right) {
+            (
+                Value::Duration {
+                    seconds: left_seconds,
+                    nanos: left_nanos,
+                },
+                Value::Duration {
+                    seconds: right_seconds,
+                    nanos: right_nanos,
+                },
+            ) => Ok(duration_total_nanos(*left_seconds, *left_nanos)
+                .cmp(&duration_total_nanos(*right_seconds, *right_nanos))),
+            _ => Err(ErrorSet::eval("list elements must have the same type")),
+        },
+    }
+}
+
+fn numeric_sort_ordering(left: &Value, right: &Value) -> Result<Ordering> {
+    let ordering = match (left, right) {
+        (Value::Int(left), Value::Int(right)) => left.cmp(right),
+        (Value::Uint(left), Value::Uint(right)) => left.cmp(right),
+        (Value::Double(left), Value::Double(right)) => left
+            .partial_cmp(right)
+            .ok_or_else(|| ErrorSet::eval("list elements must be comparable"))?,
+        _ => numeric_ordering(left, right)
+            .ok_or_else(|| ErrorSet::eval("list elements must have the same type"))?,
+    };
+    Ok(ordering)
 }
 
 fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {
@@ -4439,6 +6133,212 @@ fn eval_function_args(
     }
 }
 
+fn eval_sets_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    match values.as_slice() {
+        [Value::List(left), Value::List(right)] => {
+            // CEL's sets library is list-based. Membership uses CEL equality,
+            // so cross-domain numeric values and nested aggregate values follow
+            // the same equality semantics as `in`, `==`, and `distinct()`.
+            let result = match name {
+                "sets.contains" => sets_contains(left, right),
+                "sets.equivalent" => sets_contains(left, right) && sets_contains(right, left),
+                "sets.intersects" => sets_intersects(left, right),
+                _ => unreachable!("sets call name is matched before dispatch"),
+            };
+            EvalResult::Value(Value::Bool(result))
+        }
+        [left, right] => EvalResult::Error(no_overload(format!(
+            "{name} expects list arguments, got {left:?} and {right:?}"
+        ))),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "{name} expects exactly two arguments"
+        ))),
+    }
+}
+
+fn sets_contains(left: &[Value], right: &[Value]) -> bool {
+    right
+        .iter()
+        .all(|needle| left.iter().any(|candidate| values_equal(candidate, needle)))
+}
+
+fn sets_intersects(left: &[Value], right: &[Value]) -> bool {
+    left.iter().any(|needle| {
+        right
+            .iter()
+            .any(|candidate| values_equal(candidate, needle))
+    })
+}
+
+fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    let result = match (name, values.as_slice()) {
+        ("regex.extract", [Value::String(target), Value::String(pattern)]) => {
+            eval_regex_extract(target, pattern)
+        }
+        ("regex.extractAll", [Value::String(target), Value::String(pattern)]) => {
+            eval_regex_extract_all(target, pattern)
+        }
+        (
+            "regex.replace",
+            [Value::String(target), Value::String(pattern), Value::String(replacement)],
+        ) => eval_regex_replace(target, pattern, replacement, -1),
+        (
+            "regex.replace",
+            [
+                Value::String(target),
+                Value::String(pattern),
+                Value::String(replacement),
+                Value::Int(count),
+            ],
+        ) => eval_regex_replace(target, pattern, replacement, *count),
+        ("regex.extract" | "regex.extractAll", values) => Err(no_overload(format!(
+            "{name} expects string target and pattern arguments, got {values:?}"
+        ))),
+        ("regex.replace", values) => Err(no_overload(format!(
+            "{name} expects string target, pattern, replacement, and optional int count arguments, got {values:?}"
+        ))),
+        _ => Err(ErrorSet::eval(format!("{name} is not a supported regex helper"))),
+    };
+    match result {
+        Ok(value) => EvalResult::Value(value),
+        Err(error) => EvalResult::Error(error),
+    }
+}
+
+fn eval_regex_extract(target: &str, pattern: &str) -> Result<Value> {
+    let regex = compile_regex_extension_pattern("regex.extract", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    if group_count > 1 {
+        return Err(ErrorSet::eval(format!(
+            "regular expression has more than one capturing group: {pattern:?}"
+        )));
+    }
+
+    let Some(captures) = regex.captures(target) else {
+        return Ok(optional_none());
+    };
+    let extracted = if group_count == 1 {
+        captures.get(1).map(|capture| capture.as_str())
+    } else {
+        captures.get(0).map(|capture| capture.as_str())
+    };
+    match extracted {
+        Some(value) if !value.is_empty() => Ok(optional_some(Value::String(value.to_owned()))),
+        _ => Ok(optional_none()),
+    }
+}
+
+fn eval_regex_extract_all(target: &str, pattern: &str) -> Result<Value> {
+    let regex = compile_regex_extension_pattern("regex.extractAll", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    if group_count > 1 {
+        return Err(ErrorSet::eval(format!(
+            "regular expression has more than one capturing group: {pattern:?}"
+        )));
+    }
+
+    let group_index = usize::from(group_count == 1);
+    let values = regex
+        .captures_iter(target)
+        .filter_map(|captures| captures.get(group_index))
+        .filter_map(|capture| {
+            let value = capture.as_str();
+            (!value.is_empty()).then(|| Value::String(value.to_owned()))
+        })
+        .collect();
+    Ok(Value::List(values))
+}
+
+fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64) -> Result<Value> {
+    if count == 0 {
+        return Ok(Value::String(target.to_owned()));
+    }
+    let regex = compile_regex_extension_pattern("regex.replace", pattern)?;
+    let group_count = regex.captures_len().saturating_sub(1);
+    let limit = usize::try_from(count).ok();
+    let mut replacements = 0usize;
+    let mut last_index = 0usize;
+    let mut output = String::new();
+
+    // CEL-Go uses backslash-number replacement groups for this extension,
+    // unlike Rust's regex replacement syntax. Expand replacements manually so
+    // `\0`, `\1`, and escaped backslashes follow the reference behavior.
+    for captures in regex.captures_iter(target) {
+        if limit.is_some_and(|limit| replacements >= limit) {
+            break;
+        }
+        let Some(full_match) = captures.get(0) else {
+            continue;
+        };
+        output.push_str(&target[last_index..full_match.start()]);
+        output.push_str(&expand_regex_replacement(
+            target,
+            &captures,
+            replacement,
+            group_count,
+        )?);
+        last_index = full_match.end();
+        replacements += 1;
+    }
+
+    output.push_str(&target[last_index..]);
+    Ok(Value::String(output))
+}
+
+fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Regex> {
+    Regex::new(pattern)
+        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))
+}
+
+fn expand_regex_replacement(
+    target: &str,
+    captures: &regex::Captures<'_>,
+    replacement: &str,
+    group_count: usize,
+) -> Result<String> {
+    let mut output = String::new();
+    let mut chars = replacement.chars();
+    while let Some(ch) = chars.next() {
+        if ch != '\\' {
+            output.push(ch);
+            continue;
+        }
+        let Some(next) = chars.next() else {
+            return Err(ErrorSet::eval(format!(
+                "invalid replacement string: {replacement:?} \\ not allowed at end"
+            )));
+        };
+        if next == '\\' {
+            output.push('\\');
+            continue;
+        }
+        let Some(group_number) = next.to_digit(10).map(|value| value as usize) else {
+            return Err(ErrorSet::eval(format!(
+                "invalid replacement string: {replacement:?} \\ must be followed by a digit or \\"
+            )));
+        };
+        if group_number > group_count {
+            return Err(ErrorSet::eval(format!(
+                "replacement string references group {group_number} but regex has only {group_count} group(s)"
+            )));
+        }
+        if let Some(capture) = captures.get(group_number) {
+            output.push_str(&target[capture.start()..capture.end()]);
+        }
+    }
+    Ok(output)
+}
+
 fn eval_math_abs(value: Value) -> Result<Value> {
     match value {
         Value::Int(value) => value
@@ -4463,6 +6363,15 @@ fn eval_math_sign(value: Value) -> Result<Value> {
         Value::Double(value) if value < 0.0 => Ok(Value::Double(-1.0)),
         Value::Double(_) => Ok(Value::Double(0.0)),
         other => Err(no_overload(format!("math.sign cannot accept {other:?}"))),
+    }
+}
+
+fn eval_math_sqrt(value: Value) -> Result<Value> {
+    match value {
+        Value::Int(value) => Ok(Value::Double((value as f64).sqrt())),
+        Value::Uint(value) => Ok(Value::Double((value as f64).sqrt())),
+        Value::Double(value) => Ok(Value::Double(value.sqrt())),
+        other => Err(no_overload(format!("math.sqrt cannot accept {other:?}"))),
     }
 }
 
@@ -4758,6 +6667,7 @@ fn eval_double_conversion(value: Value) -> Result<Value> {
 fn eval_string_conversion(value: Value) -> Result<Value> {
     match value {
         Value::String(value) => Ok(Value::String(value)),
+        Value::Bool(value) => Ok(Value::String(value.to_string())),
         Value::Int(value) => Ok(Value::String(value.to_string())),
         Value::Uint(value) => Ok(Value::String(value.to_string())),
         Value::Double(value) => Ok(Value::String(value.to_string())),

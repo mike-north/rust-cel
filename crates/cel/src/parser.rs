@@ -1,7 +1,9 @@
 //! Recursive-descent parser for the conformance-driven CEL subset.
 //!
-//! The parser produces the crate-private AST and leaves type checking,
-//! macro expansion, and protobuf AST compatibility to later slices.
+//! The parser produces the crate-private source AST and leaves type checking
+//! and protobuf AST compatibility to later slices. Public `Env` parsing runs a
+//! separate post-parse pass when standard receiver macros should lower to
+//! canonical comprehensions.
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::{ErrorSet, Result, Value};

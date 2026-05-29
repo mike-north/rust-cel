@@ -1,0 +1,36 @@
+# accepted_at	2026-05-27
+# command	$HOME/.cargo/bin/cargo bench -p cel --bench conformance_baselines -- --sample-size 10 --measurement-time 1 --warm-up-time 1
+# rustc	rustc 1.95.0 (59807616e 2026-04-14)
+# host	aarch64-apple-darwin
+# policy	Review workload mean regressions above 20%; lower deltas are informational until the planned evaluator exists.
+group	workload	mean_ns	ci95_low_ns	ci95_high_ns
+cel_parse	aggregates_map_select_and_membership	1367.674	1362.787	1372.834
+cel_parse	arithmetic_add_chain	984.122	972.963	999.353
+cel_parse	errors_divide_by_zero	230.999	227.037	234.870
+cel_parse	macros_all_and_exists	2608.442	2564.231	2656.840
+cel_parse	macros_transform_map	1654.804	1649.489	1661.131
+cel_parse	network_cidr_contains_ip	667.002	663.564	672.613
+cel_parse	optionals_value_select	709.669	704.856	716.603
+cel_parse	protobuf_message_select	817.607	814.871	820.511
+cel_parse	strings_regex_match	483.786	481.854	485.905
+cel_parse	unknowns_logical_unknown	273.408	272.444	274.336
+cel_compile	aggregates_map_select_and_membership	1400.512	1398.102	1403.064
+cel_compile	arithmetic_add_chain	1110.613	1107.457	1113.521
+cel_compile	errors_divide_by_zero	291.699	291.273	292.118
+cel_compile	macros_all_and_exists	2627.346	2616.430	2638.887
+cel_compile	macros_transform_map	2594.066	2589.774	2598.878
+cel_compile	network_cidr_contains_ip	778.635	766.482	791.969
+cel_compile	optionals_value_select	902.794	897.852	909.419
+cel_compile	protobuf_message_select	881.858	873.415	894.137
+cel_compile	strings_regex_match	541.828	538.508	546.869
+cel_compile	unknowns_logical_unknown	312.617	312.049	313.248
+cel_eval	aggregates_map_select_and_membership	203.760	203.260	204.244
+cel_eval	arithmetic_add_chain	118.594	118.385	118.832
+cel_eval	errors_divide_by_zero	45.902	45.699	46.148
+cel_eval	macros_all_and_exists	834.859	833.850	835.890
+cel_eval	macros_transform_map	1496.749	1489.318	1505.319
+cel_eval	network_cidr_contains_ip	192.760	191.021	194.679
+cel_eval	optionals_value_select	244.370	242.446	246.896
+cel_eval	protobuf_message_select	98.836	98.309	99.465
+cel_eval	strings_regex_match	18952.816	18834.423	19137.760
+cel_eval	unknowns_logical_unknown	63.259	63.078	63.440

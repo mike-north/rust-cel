@@ -17,4 +17,7 @@ jobs:
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
       - run: cargo run -p xtask -- conformance-audit
-
+      - run: cargo run -p xtask -- performance-threshold-check
+      - run: cargo bench -p cel --bench conformance_baselines -- --sample-size 10 --measurement-time 1 --warm-up-time 1
+      - run: cargo run -p xtask -- performance-summary target/criterion > target/performance-candidate.tsv
+      - run: test -s target/performance-candidate.tsv

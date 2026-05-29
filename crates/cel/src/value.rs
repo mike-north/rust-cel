@@ -76,9 +76,9 @@ pub enum Value {
     Map(Vec<(Value, Value)>),
     /// CEL object value for explicitly constructed message literals.
     ///
-    /// Descriptor-backed defaults and protobuf field presence are not modeled
-    /// yet; the fields here are only the values explicitly present in the
-    /// source message literal.
+    /// Descriptor-backed field defaults live on the checked environment rather
+    /// than in this value, so the fields here remain only the values explicitly
+    /// present in the source message literal or decoded protobuf payload.
     Object {
         /// Fully-qualified CEL message type name as written in source.
         type_name: String,

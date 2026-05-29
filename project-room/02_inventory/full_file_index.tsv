@@ -6,6 +6,7 @@ rust-cel	./Cargo.lock	source	medium	supporting	current	pointer only; original fi
 rust-cel	./Cargo.toml	config	medium	supporting	current	pointer only; original file not copied
 rust-cel	./README.md	doc	high	supporting	current	pointer only; original file not copied
 rust-cel	./conformance/manifest.toml	config	high	supporting	current	pointer only; original file not copied
+rust-cel	./conformance/suite/testdata/mined_reference.textproto	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/Cargo.toml	config	medium	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/build.rs	source	medium	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/audit.rs	source	high	supporting	current	pointer only; original file not copied
@@ -13,10 +14,17 @@ rust-cel	./crates/cel-conformance/src/corpus.rs	source	high	supporting	current	p
 rust-cel	./crates/cel-conformance/src/lib.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/manifest.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/matcher.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/src/performance.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/src/runner.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/src/service.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/src/support.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/src/bin/cel_conformance_stdio.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/tests/conformance_service.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/tests/conformance_stdio.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/corpus_manifest.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/matchers.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel-conformance/tests/native_runner.rs	source	high	supporting	current	pointer only; original file not copied
+rust-cel	./crates/cel-conformance/tests/performance_thresholds.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel/Cargo.toml	config	medium	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel/src/ast.rs	source	high	supporting	current	pointer only; original file not copied
 rust-cel	./crates/cel/src/eval.rs	source	high	supporting	current	pointer only; original file not copied

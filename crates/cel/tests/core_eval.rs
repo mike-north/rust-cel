@@ -1,7 +1,10 @@
+use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, Env, ErrorKind, EvalResult, FunctionDecl, FunctionOverload, ProtoEnumSemantics,
-    Type, UnknownSet, Value,
+    Activation, AttributePattern, CancellationToken, Env, EnvBuilder, ErrorKind, EvalOptions,
+    EvalResult, FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
+    ProtoEnumSemantics, Type, UnknownSet, Value,
 };
+use std::time::{Duration, Instant};
 
 #[test]
 fn evals_integer_uint_double_bool_null_and_strings() {
@@ -73,6 +76,42 @@ fn evals_bytes_lists_maps_and_bound_identifiers() {
             Value::String("v".to_owned())
         )])
     );
+}
+
+#[test]
+fn compiles_native_parsed_ast_without_source_text() {
+    let env = Env::default();
+    let parsed = ParsedAst::from_expr(
+        "",
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left: Box::new(Expr::Ident("x".to_owned())),
+            right: Box::new(Expr::Literal(Value::Int(2))),
+        },
+    );
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(3));
+
+    let program = env.compile_ast(parsed).unwrap();
+
+    assert_eq!(program.eval(&activation).unwrap(), Value::Int(5));
+}
+
+#[test]
+fn checks_qualified_select_prefix_declarations() {
+    let env = Env::builder()
+        .with_variable(
+            "a.b",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .build();
+
+    let checked = env.check(env.parse("a.b.single_int64").unwrap()).unwrap();
+
+    // `checked.proto` treats dotted identifiers as the longest select prefix
+    // that resolves to a declaration. Once `a.b` resolves, the remaining
+    // `.single_int64` is ordinary field selection on that message type.
+    assert_eq!(checked.output_type(), &Type::Int);
 }
 
 #[test]
@@ -225,6 +264,263 @@ fn eval_result_reports_and_combines_unknown_bindings() {
 }
 
 #[test]
+fn eval_result_reports_attribute_pattern_unknowns_for_selects_and_indexes() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![
+                    (
+                        Value::String("email".to_owned()),
+                        Value::String("alice@example.com".to_owned()),
+                    ),
+                    (
+                        Value::String("roles".to_owned()),
+                        Value::List(vec![Value::String("admin".to_owned())]),
+                    ),
+                ]),
+            )]),
+        )]),
+    );
+
+    // cel-go and cel-java model partial activation with attribute patterns:
+    // an unknown pattern that overlaps the selected attribute produces an
+    // unknown result even when a concrete activation binding is present.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims")
+            .qual_string("email"),
+        UnknownSet::new(vec![7]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email == 'alice@example.com'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![7]))
+    );
+
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims")
+            .qual_string("roles")
+            .wildcard(),
+        UnknownSet::new(vec![9]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.roles[0] == 'admin'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![9]))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_respect_comprehension_local_shadowing() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(1));
+    activation.insert_unknown_attribute(AttributePattern::new("x"), UnknownSet::new(vec![1]));
+
+    assert_eq!(
+        env.compile("x + 1").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![1]))
+    );
+    assert_eq!(
+        env.compile("[2].map(x, x + 1)")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Value(Value::List(vec![Value::Int(3)]))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_do_not_match_sibling_paths() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![
+                (
+                    Value::String("claims".to_owned()),
+                    Value::String("hidden".to_owned()),
+                ),
+                (
+                    Value::String("principal".to_owned()),
+                    Value::String("alice".to_owned()),
+                ),
+            ]),
+        )]),
+    );
+
+    // Attribute patterns use overlap semantics, but non-overlapping siblings
+    // must still evaluate from the concrete activation value.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request")
+            .qual_string("auth")
+            .qual_string("claims"),
+        UnknownSet::new(vec![3]),
+    );
+    assert_eq!(
+        env.compile("request.auth.principal")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::String("alice".to_owned()))
+    );
+    assert_eq!(
+        env.compile("has(request.auth.principal)")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::Bool(true))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_do_not_poison_sibling_indexes() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "a",
+        Value::Map(vec![
+            (Value::Int(0), Value::Bool(false)),
+            (Value::Int(1), Value::Bool(true)),
+        ]),
+    );
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![2]),
+    );
+
+    assert_eq!(
+        env.compile("a[0]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![2]))
+    );
+    assert_eq!(
+        env.compile("a[1]").unwrap().eval(&activation),
+        Ok(Value::Bool(true))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_support_qualified_variable_roots() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![
+                    (
+                        Value::String("email".to_owned()),
+                        Value::String("alice@example.com".to_owned()),
+                    ),
+                    (
+                        Value::String("phone".to_owned()),
+                        Value::String("+15551234567".to_owned()),
+                    ),
+                ]),
+            )]),
+        )]),
+    );
+
+    // CEL reference APIs accept dotted attribute roots for qualified variables,
+    // then treat later selects/indexes as qualifiers on that root.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request.auth.claims").qual_string("email"),
+        UnknownSet::new(vec![11]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![11]))
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.phone")
+            .unwrap()
+            .eval(&activation),
+        Ok(Value::String("+15551234567".to_owned()))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert(
+        "request",
+        Value::Map(vec![(
+            Value::String("auth".to_owned()),
+            Value::Map(vec![(
+                Value::String("claims".to_owned()),
+                Value::Map(vec![(
+                    Value::String("email".to_owned()),
+                    Value::String("alice@example.com".to_owned()),
+                )]),
+            )]),
+        )]),
+    );
+    activation.insert_unknown_attribute(
+        AttributePattern::new("request.auth.claims.email"),
+        UnknownSet::new(vec![12]),
+    );
+    assert_eq!(
+        env.compile("request.auth.claims.email")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![12]))
+    );
+}
+
+#[test]
+fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert(
+        "a",
+        Value::Map(vec![
+            (Value::Int(0), Value::Bool(false)),
+            (Value::Int(1), Value::Bool(true)),
+        ]),
+    );
+    activation.insert("idx", Value::Int(0));
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![21]),
+    );
+
+    // CEL reference implementations resolve dynamic attribute qualifiers
+    // before matching unknown patterns, so a[idx] overlaps a[0] when idx is 0.
+    assert_eq!(
+        env.compile("a[idx]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![21]))
+    );
+
+    let mut activation = activation.clone();
+    activation.insert("idx", Value::Int(1));
+    assert_eq!(
+        env.compile("a[idx]").unwrap().eval(&activation),
+        Ok(Value::Bool(true))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert("a", Value::Map(vec![(Value::Int(0), Value::Bool(false))]));
+    activation.insert_unknown_attribute(
+        AttributePattern::new("a").qual_int(0),
+        UnknownSet::new(vec![22]),
+    );
+    assert_eq!(
+        env.compile("a[dyn(0u)]").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![22]))
+    );
+}
+
+#[test]
 fn logical_operators_follow_cel_unknown_precedence_rules() {
     let env = Env::default();
     let mut activation = Activation::new();
@@ -355,6 +651,410 @@ fn evals_cel_spec_comprehension_macros() {
             "{source}: expected divide by zero, got {error:?}"
         );
     }
+}
+
+#[test]
+fn eval_options_bound_total_comprehension_iterations() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].map(n, n * 2)").unwrap();
+
+    // cel-spec langdef "Performance Limits" calls out macros other than
+    // has() as the avenue for exponential behavior. The first runtime control
+    // exposes a deterministic total iteration budget for those macro-expanded
+    // comprehensions.
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_comprehension_iterations(3),
+        ),
+        EvalResult::Value(Value::List(vec![
+            Value::Int(2),
+            Value::Int(4),
+            Value::Int(6)
+        ]))
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(2),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected iteration limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("comprehension iteration limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+
+    let nested = env.compile("[1, 2].map(x, [3, 4].map(y, x + y))").unwrap();
+    assert_eq!(
+        nested
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_comprehension_iterations(6),
+            )
+            .unwrap(),
+        Value::List(vec![
+            Value::List(vec![Value::Int(4), Value::Int(5)]),
+            Value::List(vec![Value::Int(5), Value::Int(6)]),
+        ]),
+        "nested comprehensions should share one total iteration budget"
+    );
+    let nested_error = nested.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(5),
+    );
+    assert!(
+        matches!(nested_error, EvalResult::Error(_)),
+        "one budget should be shared across nested comprehensions, got {nested_error:?}"
+    );
+}
+
+#[test]
+fn comprehension_iteration_limit_counts_only_executed_short_circuit_iterations() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].exists(n, n == 2)").unwrap();
+
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_comprehension_iterations(2),
+        ),
+        EvalResult::Value(Value::Bool(true))
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_comprehension_iterations(1),
+    );
+    assert!(
+        matches!(error, EvalResult::Error(_)),
+        "budget should be exhausted before the exists() macro can short-circuit, got {error:?}"
+    );
+}
+
+#[test]
+fn eval_options_bound_executed_expression_steps() {
+    let env = Env::default();
+    let program = env.compile("1 + 2 * 3").unwrap();
+
+    // Step budgets are a deterministic runtime guard for the current recursive
+    // evaluator. They count AST expressions that are actually evaluated, so this
+    // arithmetic expression consumes the root add, the left literal, the nested
+    // multiply, and its two literal operands.
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_evaluation_steps(5),
+            )
+            .unwrap(),
+        Value::Int(7)
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_steps(4),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected evaluation step limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("evaluation step limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn eval_options_bound_evaluation_cost() {
+    let env = Env::default();
+    let program = env.compile("1 + 2 * 3").unwrap();
+
+    // Initial cost calibration: every evaluation step has weight 1, so this
+    // five-node arithmetic expression spends exactly five units of budget.
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_max_evaluation_cost(5),
+            )
+            .unwrap(),
+        Value::Int(7)
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_cost(4),
+    );
+    let EvalResult::Error(error) = error else {
+        panic!("expected evaluation cost limit error, got {error:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("evaluation cost limit"),
+        "unexpected error message: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn evaluation_step_limit_counts_only_executed_short_circuit_branches() {
+    let env = Env::default();
+    let program = env
+        .compile("true || [1, 2, 3].map(n, n * n).exists(n, n == 4)")
+        .unwrap();
+
+    assert_eq!(
+        program.eval_result_with_options(
+            &Activation::new(),
+            EvalOptions::new().with_max_evaluation_steps(2),
+        ),
+        EvalResult::Value(Value::Bool(true)),
+        "short-circuiting should not spend budget on the skipped branch"
+    );
+
+    let error = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_max_evaluation_steps(1),
+    );
+    assert!(
+        matches!(error, EvalResult::Error(_)),
+        "the root logical expression and executed left branch require two steps, got {error:?}"
+    );
+}
+
+#[test]
+fn eval_options_cancel_before_evaluation_runs() {
+    let env = Env::default();
+    let program = env.compile("[1, 2, 3].map(n, n * n)").unwrap();
+    let token = CancellationToken::new();
+    token.cancel();
+
+    let result = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_cancellation_token(token),
+    );
+    let EvalResult::Error(error) = result else {
+        panic!("expected cancellation error, got {result:?}");
+    };
+
+    // CEL embedders need an interrupt hook for untrusted expressions. A
+    // cancelled token must stop evaluation before any expression result is
+    // produced, even when no step or comprehension budget is configured.
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0].message().contains("cancelled"),
+        "unexpected cancellation error: {:?}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn eval_options_deadline_bounds_evaluation() {
+    let env = Env::default();
+    let program = env.compile("1 + 2").unwrap();
+
+    let expired = program.eval_result_with_options(
+        &Activation::new(),
+        EvalOptions::new().with_deadline(Instant::now() - Duration::from_secs(1)),
+    );
+    let EvalResult::Error(error) = expired else {
+        panic!("expected deadline error, got {expired:?}");
+    };
+    assert_eq!(error.errors()[0].kind(), ErrorKind::Eval);
+    assert!(
+        error.errors()[0].message().contains("deadline"),
+        "unexpected deadline error: {:?}",
+        error.errors()[0].message()
+    );
+
+    assert_eq!(
+        program
+            .eval_with_options(
+                &Activation::new(),
+                EvalOptions::new().with_deadline(Instant::now() + Duration::from_secs(60)),
+            )
+            .unwrap(),
+        Value::Int(3),
+        "future deadlines should not change ordinary evaluation results"
+    );
+}
+
+#[test]
+fn parse_expands_standard_receiver_macros_to_comprehensions() {
+    let env = Env::default();
+    let parsed = env.parse("[1, 2].exists(x, x > 1)").unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned exists macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "x");
+    assert_eq!(iter_var2, &None);
+    assert_eq!(accu_var, "__result__");
+    assert_eq!(
+        iter_range.as_ref(),
+        &Expr::List(vec![
+            Expr::Literal(Value::Int(1)),
+            Expr::Literal(Value::Int(2)),
+        ])
+    );
+    assert_eq!(accu_init.as_ref(), &Expr::Literal(Value::Bool(false)));
+    assert_eq!(
+        loop_condition.as_ref(),
+        &Expr::Unary {
+            op: UnaryOp::Not,
+            expr: Box::new(Expr::Ident("__result__".to_owned())),
+        }
+    );
+    assert!(matches!(
+        loop_step.as_ref(),
+        Expr::Binary {
+            op: BinaryOp::Or,
+            ..
+        }
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
+fn parse_expands_transform_map_to_map_insert_comprehension() {
+    let env = Env::default();
+    let parsed = env
+        .parse("{'foo': 'bar'}.transformMap(k, v, k + v)")
+        .unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned transformMap macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "k");
+    assert_eq!(iter_var2.as_deref(), Some("v"));
+    assert_eq!(accu_var, "__result__");
+    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
+    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
+    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
+    let Expr::Call { name, args } = loop_step.as_ref() else {
+        panic!("expected transformMap loop step to call cel.@mapInsert");
+    };
+    assert_eq!(name, "cel.@mapInsert");
+    assert!(matches!(
+        args.as_slice(),
+        [
+            Expr::Ident(accu),
+            Expr::Ident(key),
+            Expr::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ] if accu == "__result__" && key == "k"
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
+fn parse_expands_transform_map_entry_to_map_merge_comprehension() {
+    let env = Env::default();
+    let parsed = env
+        .parse("{'foo': 'bar'}.transformMapEntry(k, v, {v: k})")
+        .unwrap();
+
+    let Expr::Comprehension {
+        iter_var,
+        iter_var2,
+        iter_range,
+        accu_var,
+        accu_init,
+        loop_condition,
+        loop_step,
+        result,
+    } = parsed.expr()
+    else {
+        panic!(
+            "expected parser-owned transformMapEntry macro expansion, got {:?}",
+            parsed.expr()
+        );
+    };
+
+    assert_eq!(iter_var, "k");
+    assert_eq!(iter_var2.as_deref(), Some("v"));
+    assert_eq!(accu_var, "__result__");
+    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
+    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
+    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
+    let Expr::Call { name, args } = loop_step.as_ref() else {
+        panic!("expected transformMapEntry loop step to call cel.@mapInsert");
+    };
+    assert_eq!(name, "cel.@mapInsert");
+    assert!(matches!(
+        args.as_slice(),
+        [Expr::Ident(accu), Expr::Map(entries)] if accu == "__result__" && entries.len() == 1
+    ));
+    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+}
+
+#[test]
+fn parse_with_macros_disabled_preserves_source_level_macro_calls() {
+    let env = Env::default();
+    let parsed = env
+        .parse_with_macros("[1, 2].exists(x, x > 1)", false)
+        .unwrap();
+
+    let Expr::ReceiverCall { target, name, args } = parsed.expr() else {
+        panic!(
+            "expected raw parser shape for disabled receiver macros, got {:?}",
+            parsed.expr()
+        );
+    };
+    assert!(matches!(target.as_ref(), Expr::List(elements) if elements.len() == 2));
+    assert_eq!(name, "exists");
+    assert_eq!(args.len(), 2);
+
+    let parsed = env.parse_with_macros("has(msg.field)", false).unwrap();
+    let Expr::Call { name, args } = parsed.expr() else {
+        panic!(
+            "expected has() to remain a call when macros are disabled, got {:?}",
+            parsed.expr()
+        );
+    };
+    assert_eq!(name, "has");
+    assert_eq!(args.len(), 1);
 }
 
 #[test]
@@ -559,9 +1259,9 @@ fn evals_cel_spec_block_extension_message_bindings() {
 fn evals_cel_spec_optional_extension_core_forms() {
     let env = Env::default();
 
-    // These cases come from cel-spec optionals.textproto. They pin the first
-    // native optional slice: construction, non-zero filtering, optional
-    // aggregate entries, optional indexing, equality, and optional chaining.
+    // The base cases come from cel-spec optionals.textproto; the optional-list
+    // helper cases extend the same suite with behavior mined from the CEL
+    // reference optional-library docs and tests.
     for (source, expected) in [
         ("optional.of(null).hasValue()", Value::Bool(true)),
         (
@@ -616,6 +1316,25 @@ fn evals_cel_spec_optional_extension_core_forms() {
         ("optional.of(1) != optional.none()", Value::Bool(true)),
         ("optional.of(1) == optional.of(1)", Value::Bool(true)),
         ("type(optional.none()) == optional_type", Value::Bool(true)),
+        ("[].first().hasValue()", Value::Bool(false)),
+        (
+            "['a', 'b', 'c'].first().value()",
+            Value::String("a".to_owned()),
+        ),
+        ("[].last().hasValue()", Value::Bool(false)),
+        ("[1, 2, 3].last().value()", Value::Int(3)),
+        (
+            "optional.unwrap([optional.none(), optional.none()])",
+            Value::List(Vec::new()),
+        ),
+        (
+            "optional.unwrap([optional.of(42), optional.none(), optional.of('a')])",
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+        ),
+        (
+            "[optional.of(42), optional.none(), optional.of('a')].unwrapOpt()",
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+        ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
     }
@@ -629,6 +1348,15 @@ fn evals_cel_spec_optional_extension_core_forms() {
     ] {
         assert_eq!(eval(&env, source), Value::Bool(expected), "{source}");
     }
+
+    // CEL's `has()` macro is a presence test and therefore checks as bool even
+    // though the selected field may have a non-bool payload type.
+    assert_eq!(
+        env.check(env.parse("has({'foo': 1}.foo)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Bool
+    );
 
     for source in [
         "{'null_key': dyn(null)}.?null_key.invalid.hasValue()",
@@ -759,6 +1487,45 @@ fn unknown_receiver_calls_still_validate_method_and_argument_shape() {
 }
 
 #[test]
+fn field_select_on_unknown_variable_propagates_unknown() {
+    // Regression gate: selecting a field from a variable marked unknown must
+    // propagate the Unknown result rather than producing an error.  This covers
+    // the attribute-path unknown-propagation requirement: when an activation
+    // marks a root identifier as unknown, every field-select path rooted at
+    // that identifier should resolve to Unknown with the same stable expr-id set.
+    let env = Env::default();
+    let mut activation = Activation::new();
+    // Stable expr-id chosen to be distinct from other tests so any cross-test
+    // contamination would be obvious.
+    activation.insert_unknown("msg", UnknownSet::new(vec![5]));
+
+    // Single-level select: msg.field_name
+    assert_eq!(
+        env.compile("msg.field_name")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "single-level select on unknown variable must propagate Unknown"
+    );
+
+    // Two-level nested select: msg.a.b
+    assert_eq!(
+        env.compile("msg.a.b").unwrap().eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "nested select chain on unknown variable must propagate Unknown"
+    );
+
+    // Unknown propagates through boolean comparison
+    assert_eq!(
+        env.compile("msg.field_name == 42")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5])),
+        "comparison against unknown field select must propagate Unknown"
+    );
+}
+
+#[test]
 fn evals_integer_math_and_division_errors() {
     let env = Env::default();
 
@@ -839,8 +1606,17 @@ fn evals_floating_point_math_from_cel_spec() {
     );
 
     assert_double_bits(&env, "-(0.0)", -0.0);
-    assert!(eval_error(&env, "47.5 % 5.5")
-        .contains("found no matching overload for '_%_' applied to '(double, double)'"));
+    // Modulo is rejected at check time when both operands are statically
+    // doubles; the runtime no-overload path is exercised by upstream
+    // disable_check cases.
+    let error = env.compile("47.5 % 5.5").unwrap_err();
+    assert!(
+        error.errors().iter().any(|error| error
+            .message()
+            .contains("found no matching overload for '_%_' applied to '(double, double)'")),
+        "unexpected error set for 47.5 % 5.5: {:?}",
+        error.errors()
+    );
 }
 
 #[test]
@@ -971,6 +1747,8 @@ fn evals_primitive_conversions_from_cel_spec() {
         ("string(9876u)", Value::String("9876".to_owned())),
         ("string(123.456)", Value::String("123.456".to_owned())),
         ("string(-4.5e-3)", Value::String("-0.0045".to_owned())),
+        ("string(true)", Value::String("true".to_owned())),
+        ("string(false)", Value::String("false".to_owned())),
         ("string(b'abc')", Value::String("abc".to_owned())),
         ("string(b'\\303\\277')", Value::String("ÿ".to_owned())),
         ("string('hello')", Value::String("hello".to_owned())),
@@ -1059,6 +1837,57 @@ fn evals_cel_spec_type_reflection_conversions() {
         assert_eq!(eval(&env, source), Value::Bool(false), "{source}");
     }
 
+    // checked.proto represents CEL type values as `type<T>`, so the native
+    // checker should preserve the target type instead of collapsing
+    // `type(...)` calls to dyn.
+    assert_eq!(
+        env.check(env.parse("type(1)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Type(Box::new(Type::Int))
+    );
+    assert_eq!(
+        env.check(env.parse("type([1])").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Type(Box::new(Type::List(Box::new(Type::Int))))
+    );
+    // CEL type denotations evaluate as type values, and checked.proto carries
+    // their denoted target type in the `type<T>` wrapper.
+    for (source, expected) in [
+        ("int", Type::Type(Box::new(Type::Int))),
+        ("string", Type::Type(Box::new(Type::String))),
+        (
+            "list",
+            Type::Type(Box::new(Type::List(Box::new(Type::Dyn)))),
+        ),
+        (
+            "map",
+            Type::Type(Box::new(Type::Map(
+                Box::new(Type::Dyn),
+                Box::new(Type::Dyn),
+            ))),
+        ),
+        (
+            "google.protobuf.Timestamp",
+            Type::Type(Box::new(Type::WellKnown("timestamp".to_owned()))),
+        ),
+    ] {
+        assert_eq!(
+            env.check(env.parse(source).unwrap()).unwrap().output_type(),
+            &expected,
+            "{source}"
+        );
+    }
+    let shadowed_int = Env::builder().with_variable("int", Type::String).build();
+    assert_eq!(
+        shadowed_int
+            .check(shadowed_int.parse("int").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
+
     assert!(eval_error(&env, "dyn").contains("unknown variable"));
 }
 
@@ -1100,6 +1929,16 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&proto3, "TestAllTypes{single_int64: 1}"),
         Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned())
     );
+    let imported_proto3 = Env::builder()
+        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
+        .build();
+    assert_eq!(
+        checked_type(
+            &imported_proto3,
+            "TestAllTypes{single_int64: 1}.single_int64"
+        ),
+        Type::Int
+    );
 
     // These first field/index/function cases use stable TestAllTypes fields
     // and standard string receiver typing, so they can be checked before the
@@ -1128,9 +1967,461 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
     }
     assert_eq!(checked_type(&env, "['foo'][0]"), Type::String);
     assert_eq!(checked_type(&env, "{'abc': 123}['abc']"), Type::Int);
+    let bool_error = env.check(env.parse("bool(1)").unwrap()).unwrap_err();
+    assert!(
+        bool_error.errors()[0]
+            .message()
+            .contains("found no matching overload for 'bool' applied to '(int)'"),
+        "unexpected check error for bool(1): {:?}",
+        bool_error.errors()
+    );
+    assert_eq!(checked_type(&env, "bool(dyn(1))"), Type::Bool);
+    for (source, expected) in [
+        (
+            "bytes(1)",
+            "found no matching overload for 'bytes' applied to '(int)'",
+        ),
+        (
+            "double(true)",
+            "found no matching overload for 'double' applied to '(bool)'",
+        ),
+        (
+            "duration(1)",
+            "found no matching overload for 'duration' applied to '(int)'",
+        ),
+        (
+            "int(true)",
+            "found no matching overload for 'int' applied to '(bool)'",
+        ),
+        (
+            "timestamp(true)",
+            "found no matching overload for 'timestamp' applied to '(bool)'",
+        ),
+        (
+            "uint(true)",
+            "found no matching overload for 'uint' applied to '(bool)'",
+        ),
+        (
+            "string([1])",
+            "found no matching overload for 'string' applied to '(list<int>)'",
+        ),
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0].message().contains(expected),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    for (source, expected) in [
+        ("bytes(dyn(1))", Type::Bytes),
+        ("double(dyn(true))", Type::Double),
+        ("duration(dyn(1))", Type::WellKnown("duration".to_owned())),
+        ("int(dyn(true))", Type::Int),
+        (
+            "timestamp(dyn(true))",
+            Type::WellKnown("timestamp".to_owned()),
+        ),
+        ("uint(dyn(true))", Type::Uint),
+        ("string(dyn([1]))", Type::String),
+    ] {
+        assert_eq!(checked_type(&env, source), expected, "{source}");
+    }
     assert_eq!(
         checked_type(&env, "('foo' + 'bar').startsWith('foo')"),
         Type::Bool
+    );
+    for (source, expected) in [
+        (
+            "1 + true",
+            "found no matching overload for '_+_' applied to '(int, bool)'",
+        ),
+        (
+            "1 - 'x'",
+            "found no matching overload for '_-_' applied to '(int, string)'",
+        ),
+        (
+            "[0] < [1]",
+            "found no matching overload for '_<_' applied to '(list<int>, list<int>)'",
+        ),
+        (
+            "1 <= 'x'",
+            "found no matching overload for '_<=_' applied to '(int, string)'",
+        ),
+        (
+            "true > 1",
+            "found no matching overload for '_>_' applied to '(bool, int)'",
+        ),
+        (
+            "null >= null",
+            "found no matching overload for '_>=_' applied to '(null_type, null_type)'",
+        ),
+        (
+            "1 && true",
+            "found no matching overload for '_&&_' applied to '(int, bool)'",
+        ),
+        (
+            "'x' || false",
+            "found no matching overload for '_||_' applied to '(string, bool)'",
+        ),
+        (
+            "1.0 && 2.0",
+            "found no matching overload for '_&&_' applied to '(double, double)'",
+        ),
+        (
+            "null || true",
+            "found no matching overload for '_||_' applied to '(null_type, bool)'",
+        ),
+        (
+            "!1",
+            "found no matching overload for '!_' applied to '(int)'",
+        ),
+        (
+            "1.0 % 2.0",
+            "found no matching overload for '_%_' applied to '(double, double)'",
+        ),
+        (
+            "1 % 'x'",
+            "found no matching overload for '_%_' applied to '(int, string)'",
+        ),
+        (
+            "-(42u)",
+            "found no matching overload for '-_' applied to '(uint)'",
+        ),
+        (
+            "-false",
+            "found no matching overload for '-_' applied to '(bool)'",
+        ),
+        (
+            "-'x'",
+            "found no matching overload for '-_' applied to '(string)'",
+        ),
+        (
+            "1.getDate()",
+            "found no matching overload for 'getDate' applied to '(int)'",
+        ),
+        (
+            "'abc'.getFullYear()",
+            "found no matching overload for 'getFullYear' applied to '(string)'",
+        ),
+        (
+            "duration('1s').getDate()",
+            "found no matching overload for 'getDate' applied to '(duration)'",
+        ),
+        (
+            "timestamp('2024-01-01T00:00:00Z').getHours(1)",
+            "found no matching overload for 'getHours' applied to '(timestamp, int)'",
+        ),
+        (
+            "duration('1s').getHours('America/Los_Angeles')",
+            "found no matching overload for 'getHours' applied to '(duration, string)'",
+        ),
+        (
+            "1 == 'x'",
+            "found no matching overload for '_==_' applied to '(int, string)'",
+        ),
+        (
+            "true != b'b'",
+            "found no matching overload for '_!=_' applied to '(bool, bytes)'",
+        ),
+        (
+            "null == 1",
+            "found no matching overload for '_==_' applied to '(null_type, int)'",
+        ),
+        (
+            "'x' in [1, 2, 3]",
+            "found no matching overload for '@in' applied to '(string, list<int>)'",
+        ),
+        (
+            "1 in {'a': 1}",
+            "found no matching overload for '@in' applied to '(int, map<string,int>)'",
+        ),
+        (
+            "1 in 'abc'",
+            "found no matching overload for '@in' applied to '(int, string)'",
+        ),
+        (
+            "true in true",
+            "found no matching overload for '@in' applied to '(bool, bool)'",
+        ),
+        (
+            "1[0]",
+            "found no matching overload for '_[_]' applied to '(int, int)'",
+        ),
+        (
+            "[1, 2, 3]['x']",
+            "found no matching overload for '_[_]' applied to '(list<int>, string)'",
+        ),
+        (
+            "{'a': 1}[true]",
+            "found no matching overload for '_[_]' applied to '(map<string,int>, bool)'",
+        ),
+        (
+            "'x' ? 1 : 2",
+            "found no matching overload for '_?_:_' applied to '(string, int, int)'",
+        ),
+        (
+            "1 ? 'yes' : 'no'",
+            "found no matching overload for '_?_:_' applied to '(int, string, string)'",
+        ),
+        (
+            "'hello'.charAt('x')",
+            "found no matching overload for 'charAt' applied to '(string, string)'",
+        ),
+        (
+            "'hello'.substring('x')",
+            "found no matching overload for 'substring' applied to '(string, string)'",
+        ),
+        (
+            "'hello'.indexOf(1)",
+            "found no matching overload for 'indexOf' applied to '(string, int)'",
+        ),
+        (
+            "'hello'.lastIndexOf('x', 'y')",
+            "found no matching overload for 'lastIndexOf' applied to '(string, string, string)'",
+        ),
+        (
+            "'hello'.replace(1, 'x')",
+            "found no matching overload for 'replace' applied to '(string, int, string)'",
+        ),
+        (
+            "'hello'.replace('a', 'b', 'c')",
+            "found no matching overload for 'replace' applied to '(string, string, string, string)'",
+        ),
+        (
+            "'hello'.split(1)",
+            "found no matching overload for 'split' applied to '(string, int)'",
+        ),
+        (
+            "'hello'.split('a', 'b')",
+            "found no matching overload for 'split' applied to '(string, string, string)'",
+        ),
+        (
+            "'hi'.format('x')",
+            "found no matching overload for 'format' applied to '(string, string)'",
+        ),
+        (
+            "[1, 2, 3].join()",
+            "found no matching overload for 'join' applied to '(list<int>)'",
+        ),
+        (
+            "['a', 'b'].join(1)",
+            "found no matching overload for 'join' applied to '(list<string>, int)'",
+        ),
+        (
+            "'x'.slice(0, 1)",
+            "found no matching overload for 'slice' applied to '(string, int, int)'",
+        ),
+        (
+            "[1, 2, 3].slice('a', 1)",
+            "found no matching overload for 'slice' applied to '(list<int>, string, int)'",
+        ),
+        (
+            "'abc'.distinct()",
+            "found no matching overload for 'distinct' applied to '(string)'",
+        ),
+        (
+            "1.sort()",
+            "found no matching overload for 'sort' applied to '(int)'",
+        ),
+        (
+            "[1, 2, 3].flatten('depth')",
+            "found no matching overload for 'flatten' applied to '(list<int>, string)'",
+        ),
+        (
+            "math.bitAnd('a', 1)",
+            "found no matching overload for 'math.bitAnd' applied to '(string, int)'",
+        ),
+        (
+            "math.bitOr(1, 2.0)",
+            "found no matching overload for 'math.bitOr' applied to '(int, double)'",
+        ),
+        (
+            "math.bitNot(1.0)",
+            "found no matching overload for 'math.bitNot' applied to '(double)'",
+        ),
+        (
+            "math.abs('x')",
+            "found no matching overload for 'math.abs' applied to '(string)'",
+        ),
+        (
+            "math.ceil(1)",
+            "found no matching overload for 'math.ceil' applied to '(int)'",
+        ),
+        (
+            "math.isFinite('x')",
+            "found no matching overload for 'math.isFinite' applied to '(string)'",
+        ),
+        (
+            "math.sqrt(true)",
+            "found no matching overload for 'math.sqrt' applied to '(bool)'",
+        ),
+        (
+            "regex.extract(1, 'p')",
+            "found no matching overload for 'regex.extract' applied to '(int, string)'",
+        ),
+        (
+            "regex.replace('s', 'p', 1)",
+            "found no matching overload for 'regex.replace' applied to '(string, string, int)'",
+        ),
+        (
+            "sets.contains([1], 'x')",
+            "found no matching overload for 'sets.contains' applied to '(list<int>, string)'",
+        ),
+        (
+            "base64.encode('s')",
+            "found no matching overload for 'base64.encode' applied to '(string)'",
+        ),
+        (
+            "base64.decode(b'data')",
+            "found no matching overload for 'base64.decode' applied to '(bytes)'",
+        ),
+        (
+            "strings.quote(1)",
+            "found no matching overload for 'strings.quote' applied to '(int)'",
+        ),
+        (
+            "lists.range('x')",
+            "found no matching overload for 'lists.range' applied to '(string)'",
+        ),
+        (
+            "ip.isCanonical(1)",
+            "found no matching overload for 'ip.isCanonical' applied to '(int)'",
+        ),
+        (
+            "optional.of()",
+            "found no matching overload for 'optional.of' applied to '()'",
+        ),
+        (
+            "optional.of(1, 2)",
+            "found no matching overload for 'optional.of' applied to '(int, int)'",
+        ),
+        (
+            "optional.none(1)",
+            "found no matching overload for 'optional.none' applied to '(int)'",
+        ),
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0].message().contains(expected),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    // Dynamic relation operands preserve gradual typing: the checker records a
+    // bool result and leaves concrete no-overload failures to runtime dispatch.
+    assert_eq!(checked_type(&env, "dyn([0]) < [1]"), Type::Bool);
+    // Dynamic logical operands also preserve gradual typing: the checker can
+    // still infer the bool result, and runtime dispatch handles the concrete
+    // short-circuit semantics.
+    assert_eq!(checked_type(&env, "dyn(1) && true"), Type::Bool);
+    assert_eq!(checked_type(&env, "false || dyn('x')"), Type::Bool);
+    assert_eq!(checked_type(&env, "!dyn(1)"), Type::Bool);
+    for source in [
+        "'abc'.matches(1)",
+        "'abc'.contains(1)",
+        "1.matches('a')",
+        "'abc'.startsWith('a', 'b')",
+    ] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0]
+                .message()
+                .contains("found no matching overload"),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    // Dynamic predicate arguments preserve gradual typing: the checker can
+    // still infer the predicate result for a known string receiver, and runtime
+    // overload dispatch remains responsible for the concrete value check.
+    assert_eq!(checked_type(&env, "'abc'.matches(dyn(1))"), Type::Bool);
+    assert_eq!(checked_type(&env, "size([1, 2])"), Type::Int);
+    assert_eq!(checked_type(&env, "'suite'.size()"), Type::Int);
+    for source in ["size(1)", "1.size()"] {
+        let error = env.check(env.parse(source).unwrap()).unwrap_err();
+        assert!(
+            error.errors()[0]
+                .message()
+                .contains("found no matching overload for 'size' applied to '(int)'"),
+            "unexpected check error for {source}: {:?}",
+            error.errors()
+        );
+    }
+    // Dynamic arguments keep CEL's gradual-typing behavior: the checker cannot
+    // pick a static size overload, so evaluation remains responsible for the
+    // final no-overload diagnostic.
+    assert_eq!(checked_type(&env, "size(dyn(1))"), Type::Int);
+    assert_eq!(checked_type(&env, "strings.quote('suite')"), Type::String);
+    assert_eq!(checked_type(&env, "'%s'.format(['suite'])"), Type::String);
+}
+
+#[test]
+fn checks_cel_spec_network_extension_type_deduction() {
+    let env = Env::default();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+    let net_ip = Type::Abstract {
+        name: "net.IP".to_owned(),
+        parameters: Vec::new(),
+    };
+    let net_cidr = Type::Abstract {
+        name: "net.CIDR".to_owned(),
+        parameters: Vec::new(),
+    };
+
+    // cel-spec network_ext asserts that IP and CIDR constructors produce
+    // first-class `net.IP` and `net.CIDR` values. The checker should preserve
+    // those opaque extension types rather than reporting the native subset as
+    // dyn-only metadata.
+    assert_eq!(checked_type("ip('192.168.0.1')"), net_ip);
+    assert_eq!(checked_type("cidr('192.168.0.0/24')"), net_cidr);
+    assert_eq!(
+        checked_type("net.IP"),
+        Type::Type(Box::new(Type::Abstract {
+            name: "net.IP".to_owned(),
+            parameters: Vec::new(),
+        }))
+    );
+    assert_eq!(
+        checked_type("net.CIDR"),
+        Type::Type(Box::new(Type::Abstract {
+            name: "net.CIDR".to_owned(),
+            parameters: Vec::new(),
+        }))
+    );
+
+    // The promoted network_ext cases also cover the bool/int receiver methods
+    // and CIDR-to-IP/CIDR accessors used by the service checked-AST metadata.
+    for source in [
+        "isIP('192.168.0.1')",
+        "ip.isCanonical('127.0.0.1')",
+        "ip('127.0.0.1').isLoopback()",
+        "cidr('192.168.0.0/24').containsIP(ip('192.168.0.1'))",
+        "cidr('192.168.0.0/24').containsCIDR(cidr('192.168.0.0/25'))",
+    ] {
+        assert_eq!(checked_type(source), Type::Bool, "{source}");
+    }
+    assert_eq!(checked_type("ip('192.168.0.1').family()"), Type::Int);
+    assert_eq!(checked_type("cidr('192.168.0.0/24').ip()"), {
+        Type::Abstract {
+            name: "net.IP".to_owned(),
+            parameters: Vec::new(),
+        }
+    });
+    assert_eq!(checked_type("cidr('192.168.0.1/24').masked()"), {
+        Type::Abstract {
+            name: "net.CIDR".to_owned(),
+            parameters: Vec::new(),
+        }
+    });
+    assert_eq!(
+        checked_type("cidr('192.168.0.0/24').prefixLength()"),
+        Type::Int
     );
 }
 
@@ -1189,6 +2480,46 @@ fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
     );
     assert_eq!(checked_type("[optional.of(1), null][0]"), optional_int);
     assert_eq!(checked_type("([].map(x, x))[0].foo"), Type::Dyn);
+    assert_eq!(
+        checked_type("[?optional.of(1), ?optional.none()]"),
+        Type::List(Box::new(Type::Int))
+    );
+    assert_eq!(
+        checked_type("{?'a': optional.of(1), ?'b': optional.none()}"),
+        Type::Map(Box::new(Type::String), Box::new(Type::Int))
+    );
+
+    // Reference optional libraries type `hasValue` as bool, `value` as the
+    // optional payload type, and short-circuiting fallback receivers according
+    // to the optional payloads they can produce.
+    assert_eq!(
+        checked_type("optional.ofNonZeroValue(0).hasValue()"),
+        Type::Bool
+    );
+    assert_eq!(checked_type("optional.of(1).value()"), Type::Int);
+    assert_eq!(
+        checked_type("optional.none().or(optional.of(1))"),
+        optional_int.clone()
+    );
+    assert_eq!(checked_type("optional.of(1).orValue(2)"), Type::Int);
+    assert_eq!(
+        checked_type("optional.of(1).optMap(x, x + 1)"),
+        optional_int.clone()
+    );
+
+    // CEL optional library v2 list helpers are mined from the reference
+    // implementations. `first` and `last` wrap a list element into an optional,
+    // while unwrap helpers discard absent optionals and return the payload list.
+    assert_eq!(checked_type("[1, 2].first()"), optional_int.clone());
+    assert_eq!(checked_type("[1, 2].last()"), optional_int.clone());
+    assert_eq!(
+        checked_type("optional.unwrap([optional.of(1), optional.none()])"),
+        Type::List(Box::new(Type::Int))
+    );
+    assert_eq!(
+        checked_type("[optional.of(1), optional.none()].unwrapOpt()"),
+        Type::List(Box::new(Type::Int))
+    );
 }
 
 #[test]
@@ -1278,6 +2609,281 @@ fn checks_cel_spec_type_deduction_nested_message_aliasing() {
 }
 
 #[test]
+fn checks_descriptor_backed_message_field_types() {
+    let env = Env::builder()
+        .with_variable("ctx", Type::Message("example.Context".to_owned()))
+        .with_message_type_fields(
+            "example.Context",
+            [
+                ("score".to_owned(), Type::Int),
+                (
+                    "labels".to_owned(),
+                    Type::Map(Box::new(Type::String), Box::new(Type::String)),
+                ),
+                (
+                    "nested".to_owned(),
+                    Type::Message("example.Context.Nested".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Context.Nested",
+            [("enabled".to_owned(), Type::Bool)].into(),
+        )
+        .build();
+    let checked_type = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap()
+            .output_type()
+            .clone()
+    };
+
+    // env_config.proto message_type_extension provides descriptors for message
+    // types outside the built-in conformance fixtures. The checker should use
+    // descriptor-derived field metadata instead of collapsing these selects to
+    // dyn.
+    assert_eq!(checked_type("ctx.score + 1"), Type::Int);
+    assert_eq!(checked_type("ctx.labels['tier']"), Type::String);
+    assert_eq!(checked_type("ctx.nested.enabled"), Type::Bool);
+}
+
+#[test]
+fn descriptor_backed_objects_apply_proto3_presence_edges() {
+    let env = Env::builder()
+        .with_variable("holder", Type::Message("example.Presence".to_owned()))
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                ("enabled".to_owned(), Type::Bool),
+                ("name".to_owned(), Type::String),
+                ("values".to_owned(), Type::List(Box::new(Type::Int))),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields("example.Presence.Child", std::collections::BTreeMap::new())
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Presence".to_owned(),
+            fields: vec![
+                ("score".to_owned(), Value::Int(0)),
+                ("enabled".to_owned(), Value::Bool(false)),
+                ("name".to_owned(), Value::String(String::new())),
+                ("values".to_owned(), Value::List(Vec::new())),
+                (
+                    "child".to_owned(),
+                    Value::Object {
+                        type_name: "example.Presence.Child".to_owned(),
+                        fields: Vec::new(),
+                    },
+                ),
+            ],
+        },
+    );
+
+    // Descriptor-backed proto3 scalars at their default value are absent for
+    // CEL presence, and empty repeated fields are absent. Message fields still
+    // have explicit presence even when the decoded message payload is empty.
+    assert_eq!(
+        env.compile(
+            "!has(holder.score) && !has(holder.enabled) && !has(holder.name) && \
+             !has(holder.values) && has(holder.child)"
+        )
+        .unwrap()
+        .eval(&activation)
+        .unwrap(),
+        Value::Bool(true)
+    );
+}
+
+#[test]
+fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
+    let env = Env::builder()
+        .with_variable("holder", Type::Message("example.Presence".to_owned()))
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                ("enabled".to_owned(), Type::Bool),
+                ("name".to_owned(), Type::String),
+                ("values".to_owned(), Type::List(Box::new(Type::Int))),
+                (
+                    "labels".to_owned(),
+                    Type::Map(Box::new(Type::String), Box::new(Type::String)),
+                ),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Presence.Child",
+            [("bb".to_owned(), Type::Int)].into(),
+        )
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Presence".to_owned(),
+            fields: Vec::new(),
+        },
+    );
+
+    // cel-spec proto3 empty-field cases require unset scalar, repeated, map, and
+    // message fields to read as their descriptor default values. This variant
+    // proves the behavior for arbitrary descriptor-backed messages, not just the
+    // conformance TestAllTypes fixture table.
+    assert_eq!(
+        env.compile(
+            "holder.score == 0 && holder.enabled == false && holder.name == '' && \
+             holder.values == [] && holder.labels == {} && holder.child.bb == 0"
+        )
+        .unwrap()
+        .eval(&activation)
+        .unwrap(),
+        Value::Bool(true)
+    );
+    assert!(
+        eval_error_with_activation(&env, "has(holder.missing)", &activation)
+            .contains("no_such_field"),
+        "descriptor-backed messages should reject fields absent from their descriptor"
+    );
+}
+
+#[test]
+fn descriptor_backed_message_literals_validate_declared_fields() {
+    let env = Env::builder()
+        .with_message_type_fields(
+            "example.Presence",
+            [
+                ("score".to_owned(), Type::Int),
+                (
+                    "child".to_owned(),
+                    Type::Message("example.Presence.Child".to_owned()),
+                ),
+            ]
+            .into(),
+        )
+        .with_message_type_fields(
+            "example.Presence.Child",
+            [("bb".to_owned(), Type::Int)].into(),
+        )
+        .build();
+
+    // env_config.proto message_type_extension supplies descriptor fields for
+    // message constructors as well as field reads. Constructor validation must
+    // accept declared fields, preserve nested message values, and reject fields
+    // absent from the descriptor.
+    assert_eq!(
+        eval(
+            &env,
+            "example.Presence{score: 7, child: example.Presence.Child{bb: 3}}.child.bb"
+        ),
+        Value::Int(3)
+    );
+    let error = env
+        .check(env.parse("example.Presence{missing: 1}").unwrap())
+        .unwrap_err()
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        error.contains("no_such_field: missing"),
+        "descriptor-backed message constructors should reject unknown fields, got {error:?}"
+    );
+}
+
+#[test]
+fn evals_descriptor_backed_enum_constants() {
+    let env = Env::builder()
+        .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)
+        .with_proto_enum_constant("example.Status.RUNNING", "example.Status", 2)
+        .with_container("example")
+        .build();
+
+    // env_config.proto message_type_extension carries enum descriptors beside
+    // message descriptors. Those constants should resolve through CEL's normal
+    // namespace lookup instead of being hard-coded to the conformance protos.
+    assert_eq!(eval(&env, "Status.RUNNING"), Value::Int(2));
+    assert_eq!(eval(&env, "example.Status.RUNNING"), Value::Int(2));
+    assert_eq!(
+        env.check(env.parse("Status.RUNNING").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Int
+    );
+
+    let strong = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+    assert_eq!(
+        eval(&strong, "Status.RUNNING"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+}
+
+#[test]
+fn evals_descriptor_backed_enum_constructors() {
+    let env = Env::builder()
+        .with_proto_enum_constant("example.Status.UNKNOWN", "example.Status", 0)
+        .with_proto_enum_constant("example.Status.RUNNING", "example.Status", 2)
+        .with_container("example")
+        .build();
+
+    // CEL protobuf enum types are callable as constructors. Registered
+    // descriptor-derived enum constants give the runtime enough information to
+    // construct enum values without relying on TestAllTypes fixture tables.
+    assert_eq!(eval(&env, "Status(2)"), Value::Int(2));
+    assert_eq!(eval(&env, "Status('RUNNING')"), Value::Int(2));
+    assert_eq!(
+        eval(&env, "example.Status('UNKNOWN') == Status(0)"),
+        Value::Bool(true)
+    );
+    assert!(
+        eval_error(&env, "Status('MISSING')").contains("invalid enum name"),
+        "unknown enum labels should be rejected"
+    );
+    assert!(
+        eval_error(&env, "Status(5000000000)").contains("range error"),
+        "enum constructors should preserve int32 range checks"
+    );
+
+    let strong = env.with_proto_enum_semantics(ProtoEnumSemantics::Strong);
+    assert_eq!(
+        eval(&strong, "Status(2)"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+    assert_eq!(
+        eval(&strong, "Status('RUNNING')"),
+        Value::Enum {
+            type_name: "example.Status".to_owned(),
+            value: 2,
+        }
+    );
+    assert_eq!(
+        eval(&strong, "type(Status('RUNNING'))"),
+        Value::Type("example.Status".to_owned())
+    );
+}
+
+#[test]
 fn checks_cel_spec_type_deduction_declared_function_result_types() {
     let tuple_type = |parameters: Vec<Type>| Type::Abstract {
         name: "tuple".to_owned(),
@@ -1337,6 +2943,226 @@ fn checks_cel_spec_type_deduction_declared_function_result_types() {
     assert_eq!(
         checked_type("tuple(dyn(1), dyn(2u), 3.0) == tuple(1, 2u, 3.0)"),
         Type::Bool
+    );
+
+    let mismatch = env.check(env.parse("fn(123, 'abc')").unwrap()).unwrap_err();
+    assert!(
+        mismatch.errors()[0]
+            .message()
+            .contains("found no matching overload for 'fn' applied to '(int, string)'"),
+        "unexpected check error: {:?}",
+        mismatch.errors()
+    );
+
+    let list_env = EnvBuilder::new()
+        .with_function(
+            "collect",
+            FunctionDecl::new(vec![FunctionOverload::new(
+                vec![Type::List(Box::new(Type::Int))],
+                Type::Int,
+            )
+            .with_overload_id("collect_int_list")]),
+        )
+        .build();
+    assert_eq!(
+        list_env
+            .check(list_env.parse("collect([])").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Int
+    );
+}
+
+#[test]
+fn host_function_dispatch_uses_declared_overload_types() {
+    fn label_int(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::Int(value)] => EvalResult::Value(Value::String(format!("int:{value}"))),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "label_int received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    fn label_string(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::String(value)] => EvalResult::Value(Value::String(format!("string:{value}"))),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "label_string received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_host_function(
+            "label",
+            HostFunctionDecl::new(vec![
+                HostFunctionOverload::new(vec![Type::Int], Type::String, label_int)
+                    .with_overload_id("label_int"),
+                HostFunctionOverload::new(vec![Type::String], Type::String, label_string)
+                    .with_overload_id("label_string"),
+            ]),
+        )
+        .build();
+
+    // Host functions use the same declared overload types as checked
+    // type_env functions. That keeps the runtime path aligned with the
+    // checker-owned overload-resolution model used by CEL conformance
+    // services.
+    assert_eq!(
+        env.check(env.parse("label(7)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
+    assert_eq!(
+        env.compile("label(7)")
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::String("int:7".to_owned())
+    );
+    assert_eq!(
+        env.compile("label('x')")
+            .unwrap()
+            .eval(&Activation::new())
+            .unwrap(),
+        Value::String("string:x".to_owned())
+    );
+
+    let no_overload = env.check(env.parse("label(true)").unwrap()).unwrap_err();
+    assert!(
+        no_overload.errors()[0]
+            .message()
+            .contains("found no matching overload for 'label' applied to '(bool)'"),
+        "bool should not match the int or string host overloads, got {no_overload:?}"
+    );
+
+    let declared_only = env.with_function(
+        "label",
+        FunctionDecl::new(vec![FunctionOverload::new(vec![Type::Bool], Type::Bool)]),
+    );
+    assert_eq!(
+        declared_only
+            .check(declared_only.parse("label(true)").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::Bool,
+        "redeclaring a function should update checker metadata"
+    );
+    assert!(
+        matches!(
+            declared_only
+                .compile("label(true)")
+                .unwrap()
+                .eval_result(&Activation::new()),
+            EvalResult::Error(_)
+        ),
+        "a declaration without a host callback must not retain the previous runtime implementation"
+    );
+}
+
+#[test]
+fn host_receiver_functions_dispatch_and_preserve_unknowns() {
+    fn suffix(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::String(target), Value::String(suffix)] => {
+                EvalResult::Value(Value::String(format!("{target}{suffix}")))
+            }
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "suffix received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_variable("s", Type::String)
+        .with_host_function(
+            "suffix",
+            HostFunctionDecl::new(vec![HostFunctionOverload::new(
+                vec![Type::String, Type::String],
+                Type::String,
+                suffix,
+            )
+            .with_instance_function()
+            .with_overload_id("string_suffix_string")]),
+        )
+        .build();
+
+    assert_eq!(
+        env.check(env.parse("s.suffix('!')").unwrap())
+            .unwrap()
+            .output_type(),
+        &Type::String
+    );
+
+    let mut activation = Activation::new();
+    activation.insert("s", Value::String("go".to_owned()));
+    assert_eq!(
+        env.compile("s.suffix('!')")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::String("go!".to_owned())
+    );
+
+    let mut partial = Activation::new();
+    partial.insert_unknown("s", UnknownSet::new(vec![42]));
+    assert_eq!(
+        env.compile("s.suffix('!')").unwrap().eval_result(&partial),
+        EvalResult::Unknown(UnknownSet::new(vec![42])),
+        "unknown receiver values should propagate through host receiver calls once arity is valid"
+    );
+}
+
+#[test]
+fn host_function_unknown_results_propagate_with_stable_ids() {
+    fn redact(args: &[Value]) -> EvalResult {
+        match args {
+            [Value::Int(_)] => EvalResult::Unknown(UnknownSet::new(vec![99, 77, 99])),
+            other => EvalResult::Error(cel::ErrorSet::eval(format!(
+                "redact received unexpected args: {other:?}"
+            ))),
+        }
+    }
+
+    let env = Env::builder()
+        .with_variable("x", Type::Int)
+        .with_host_function(
+            "redact",
+            HostFunctionDecl::new(vec![HostFunctionOverload::new(
+                vec![Type::Int],
+                Type::Int,
+                redact,
+            )
+            .with_overload_id("redact_int")]),
+        )
+        .build();
+
+    // CEL partial evaluation lets host functions defer work by returning an
+    // unknown result. The expression ids supplied by the host must remain
+    // stable and merge with other unknown contributors as evaluation proceeds.
+    assert_eq!(
+        env.compile("redact(1)")
+            .unwrap()
+            .eval_result(&Activation::new()),
+        EvalResult::Unknown(UnknownSet::new(vec![77, 99]))
+    );
+
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![5]));
+    assert_eq!(
+        env.compile("redact(1) + x")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![5, 77, 99]))
+    );
+    assert_eq!(
+        env.compile("redact(1) == 0 || true")
+            .unwrap()
+            .eval_result(&Activation::new()),
+        EvalResult::Value(Value::Bool(true)),
+        "ordinary CEL logical short-circuiting may suppress a function-result unknown"
     );
 }
 
@@ -1426,6 +3252,19 @@ fn map_literals_reject_invalid_and_duplicate_keys() {
         .unwrap()
         .eval(&Activation::new())
         .is_err());
+}
+
+#[test]
+fn message_literals_reject_duplicate_field_names() {
+    let env = Env::default();
+
+    // CEL's aggregate literal rules reject duplicate message field names, just
+    // as map literals reject duplicate keys.
+    let error = eval_error(&env, "TestAllTypes{single_int64: 1, single_int64: 2}");
+    assert!(
+        error.contains("duplicate message field"),
+        "expected duplicate field error, got {error:?}"
+    );
 }
 
 #[test]
@@ -2237,6 +4076,25 @@ fn evals_cel_spec_proto2_extension_accessors() {
             "{source}"
         );
     }
+
+    assert_eq!(
+        env.check(
+            env.parse("proto.hasExt(msg, cel.expr.conformance.proto2.int32_ext)")
+                .unwrap()
+        )
+        .unwrap()
+        .output_type(),
+        &Type::Bool
+    );
+    assert_eq!(
+        env.check(
+            env.parse("proto.getExt(msg, cel.expr.conformance.proto2.int32_ext)")
+                .unwrap()
+        )
+        .unwrap()
+        .output_type(),
+        &Type::Int
+    );
 }
 
 #[test]
@@ -2609,6 +4467,14 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
     let namespaced = Env::builder()
         .with_container("cel.expr.conformance.proto3")
         .build();
+    assert_eq!(
+        eval(
+            &namespaced,
+            "TestAllTypes{single_float: 3.1416}.single_float",
+        ),
+        Value::Double(f64::from(f32::from_bits(0x4049_0ff9)))
+    );
+
     // cel-spec parse.struct_field_names compares the object literal result
     // against the fully-qualified protobuf message name from the environment
     // container even when the CEL source uses an unqualified type name.
@@ -2618,6 +4484,13 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
             type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
             fields: vec![("as".to_owned(), Value::Bool(true))],
         }
+    );
+    let imported = Env::builder()
+        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
+        .build();
+    assert_eq!(
+        eval(&imported, "TestAllTypes{single_int64: 7}.single_int64"),
+        Value::Int(7)
     );
 
     // cel-spec parse.nest.message_literal and parse.repeat.select exercise
@@ -2732,6 +4605,18 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
         assert_eq!(
             eval(&env, "type(TestAllTypes{}.standalone_enum)"),
             Value::Type("int".to_owned())
+        );
+        assert_eq!(
+            env.check(env.parse("GlobalEnum.GAZ").unwrap())
+                .unwrap()
+                .output_type(),
+            &Type::Int
+        );
+        assert_eq!(
+            env.check(env.parse("TestAllTypes.NestedEnum.BAR").unwrap())
+                .unwrap()
+                .output_type(),
+            &Type::Int
         );
         assert_eq!(
             eval(&env, "TestAllTypes{}.repeated_nested_enum"),
@@ -3101,10 +4986,32 @@ fn string_extension_type_errors_report_no_such_overload() {
         "'tacocat'.substring(true, 3) == ''",
         "'tacocat'.substring(0, false) == ''",
     ] {
-        let error = eval_error(&env, source);
+        // These cases historically failed at runtime with no_such_overload;
+        // checker-time validation may catch the same incompatibility earlier
+        // with a "no matching overload" diagnostic. Either source of the
+        // error is acceptable for this regression check.
+        let error = match env.compile(source) {
+            Ok(program) => program
+                .eval(&Activation::new())
+                .err()
+                .map(|set| {
+                    set.errors()
+                        .iter()
+                        .map(|error| error.message())
+                        .collect::<Vec<_>>()
+                        .join("\n")
+                })
+                .unwrap_or_default(),
+            Err(set) => set
+                .errors()
+                .iter()
+                .map(|error| error.message())
+                .collect::<Vec<_>>()
+                .join("\n"),
+        };
         assert!(
-            error.contains("no_such_overload"),
-            "{source}: expected no_such_overload, got {error}"
+            error.contains("no_such_overload") || error.contains("no matching overload"),
+            "{source}: expected a no-overload diagnostic, got {error}"
         );
     }
 }
@@ -3333,6 +5240,9 @@ fn evals_cel_spec_math_extension_scalar_functions() {
         ("math.ceil(1.2)", Value::Double(2.0)),
         ("math.floor(-1.2)", Value::Double(-2.0)),
         ("math.floor(1.2)", Value::Double(1.0)),
+        ("math.sqrt(81)", Value::Double(9.0)),
+        ("math.sqrt(81u)", Value::Double(9.0)),
+        ("math.sqrt(81.0)", Value::Double(9.0)),
         ("math.round(-1.6)", Value::Double(-2.0)),
         ("math.round(-1.4)", Value::Double(-1.0)),
         ("math.round(-1.5)", Value::Double(-2.0)),
@@ -3355,11 +5265,13 @@ fn evals_cel_spec_math_extension_scalar_functions() {
         "math.isNaN(math.round(0.0/0.0))",
         "math.isNaN(math.trunc(0.0/0.0))",
         "math.isNaN(math.sign(0.0/0.0))",
+        "math.isNaN(math.sqrt(-1))",
     ] {
         assert_eq!(eval(&env, source), Value::Bool(true), "{source}");
     }
 
     assert!(eval_error(&env, "math.abs(-9223372036854775808)").contains("overflow"));
+    assert!(eval_error(&env, "math.sqrt(dyn(true))").contains("no such overload"));
     assert!(eval_error(&env, "math.ceil(dyn(1))").contains("no such overload"));
     assert!(eval_error(&env, "math.sign(dyn(true))").contains("no such overload"));
     assert!(eval_error(&env, "math.isNaN(dyn(true))").contains("no such overload"));
@@ -3894,6 +5806,619 @@ fn evals_cel_spec_timestamp_duration_formatting_clauses() {
     assert!(
         error.contains("was given google.protobuf.Duration"),
         "expected duration type in format error, got {error:?}"
+    );
+}
+
+#[test]
+fn checks_cross_type_numeric_comparison_feature_flag() {
+    let default_env = Env::default();
+    assert_eq!(eval(&default_env, "1.0 < 2"), Value::Bool(true));
+
+    let disabled_env = Env::default().with_cross_type_numeric_comparisons(false);
+    assert_eq!(eval(&disabled_env, "dyn(1.0) < 2"), Value::Bool(true));
+
+    let error = disabled_env
+        .check(disabled_env.parse("1.0 < 2").unwrap())
+        .unwrap_err()
+        .errors()
+        .iter()
+        .map(|error| error.message())
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        error.contains("found no matching overload for '_<_' applied to '(double, int)'"),
+        "expected static cross-type check error, got {error:?}"
+    );
+}
+
+#[test]
+fn unchecked_compile_preserves_disable_check_runtime_errors() {
+    let env = Env::default();
+    let parsed = env.parse("[0] < [1]").unwrap();
+    let program = env.compile_unchecked_ast(parsed);
+    let error = program.eval(&Activation::new()).unwrap_err();
+
+    assert!(
+        error.errors()[0].message().contains("no_such_overload"),
+        "unchecked programs should leave disable_check relation failures to runtime, got {error:?}"
+    );
+}
+
+#[test]
+fn json_field_names_feature_selects_protobuf_json_names() {
+    let env = Env::builder()
+        .with_container("cel.expr.conformance.proto3")
+        .with_variable(
+            "msg",
+            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+        )
+        .with_json_field_names(true)
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
+            fields: vec![
+                ("single_int32".to_owned(), Value::Int(42)),
+                (
+                    "map_string_string".to_owned(),
+                    Value::Map(vec![(
+                        Value::String("key".to_owned()),
+                        Value::String("value".to_owned()),
+                    )]),
+                ),
+            ],
+        },
+    );
+
+    // CEL-Go's JSONFieldNames feature lets protobuf fields be addressed by
+    // their JSON lower-camel names while preserving normal proto field names.
+    let program = env.compile("msg.singleInt32").unwrap();
+    assert_eq!(program.output_type(), &Type::Int);
+    assert_eq!(program.eval(&activation).unwrap(), Value::Int(42));
+    assert_eq!(
+        env.compile("msg.mapStringString['key']")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::String("value".to_owned())
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "TestAllTypes{singleInt32: 7}.singleInt32 == 7 && TestAllTypes{singleInt32: 7}.single_int32 == 7"
+        ),
+        Value::Bool(true)
+    );
+    assert_eq!(
+        eval(
+            &env,
+            "TestAllTypes{mapStringString: {'key': 'value'}}.mapStringString['key']"
+        ),
+        Value::String("value".to_owned())
+    );
+    assert_eq!(
+        eval(&env, "has(TestAllTypes{singleInt32: 0}.singleInt32)"),
+        Value::Bool(false)
+    );
+}
+
+#[test]
+fn standard_builtin_overloads_expose_logical_operator_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    let and = registry
+        .get("_&&_")
+        .expect("logical conjunction is registered");
+    assert_eq!(
+        and.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["logical_and"],
+    );
+    assert!(
+        and.matching_overload_ids_for_call(&[Type::Int, Type::Bool], false)
+            .is_empty(),
+        "logical conjunction has no integer overload",
+    );
+
+    let or = registry
+        .get("_||_")
+        .expect("logical disjunction is registered");
+    assert_eq!(
+        or.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["logical_or"],
+    );
+
+    let not = registry.get("!_").expect("logical negation is registered");
+    assert_eq!(
+        not.matching_overload_ids_for_call(&[Type::Bool], false),
+        vec!["logical_not"],
+    );
+    assert!(
+        not.matching_overload_ids_for_call(&[Type::String], false)
+            .is_empty(),
+        "logical negation has no string overload",
+    );
+}
+
+#[test]
+fn standard_builtin_overloads_expose_scalar_arithmetic_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    let add = registry.get("_+_").expect("addition is registered");
+    for (left, right, overload_id) in [
+        (Type::Int, Type::Int, "add_int64"),
+        (Type::Uint, Type::Uint, "add_uint64"),
+        (Type::Double, Type::Double, "add_double"),
+        (Type::String, Type::String, "add_string"),
+        (Type::Bytes, Type::Bytes, "add_bytes"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&[left, right], false),
+            vec![overload_id],
+        );
+    }
+    // The list overload uses a `dyn` element type that matches any concrete
+    // list element, reproducing the prior `[List(_), List(_)]` arm.
+    assert_eq!(
+        add.matching_overload_ids_for_call(
+            &[
+                Type::List(Box::new(Type::Int)),
+                Type::List(Box::new(Type::String)),
+            ],
+            false,
+        ),
+        vec!["add_list"],
+    );
+    assert!(
+        add.matching_overload_ids_for_call(&[Type::Int, Type::Double], false)
+            .is_empty(),
+        "addition has no mixed int/double overload",
+    );
+
+    let subtract = registry.get("_-_").expect("subtraction is registered");
+    assert_eq!(
+        subtract.matching_overload_ids_for_call(&[Type::Uint, Type::Uint], false),
+        vec!["subtract_uint64"],
+    );
+
+    let modulo = registry.get("_%_").expect("modulo is registered");
+    assert_eq!(
+        modulo.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["modulo_int64"],
+    );
+    assert!(
+        modulo
+            .matching_overload_ids_for_call(&[Type::Double, Type::Double], false)
+            .is_empty(),
+        "modulo has no double overload",
+    );
+
+    let negate = registry.get("-_").expect("unary negation is registered");
+    assert_eq!(
+        negate.matching_overload_ids_for_call(&[Type::Int], false),
+        vec!["negate_int64"],
+    );
+    assert_eq!(
+        negate.matching_overload_ids_for_call(&[Type::Double], false),
+        vec!["negate_double"],
+    );
+    assert!(
+        negate
+            .matching_overload_ids_for_call(&[Type::Uint], false)
+            .is_empty(),
+        "unary negation has no uint overload",
+    );
+}
+
+#[test]
+fn standard_builtin_overloads_expose_time_arithmetic_family() {
+    // Well-known types appear in two forms in the checker: `WellKnown("timestamp")`
+    // (from the WellKnownType proto enum) and `Message("google.protobuf.Timestamp")`
+    // (from a fully-qualified message name). Both forms must resolve to the correct
+    // overload id via `match_declared_type`'s WKT dual-form equivalence.
+    let registry = cel::standard_builtin_function_overloads();
+
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
+    let add = registry.get("_+_").expect("addition is registered");
+    let subtract = registry.get("_-_").expect("subtraction is registered");
+
+    // --- WellKnown form (canonical registry form) ---
+    for (params, expected_id) in [
+        (vec![ts_wkt(), dur_wkt()], "add_timestamp_duration"),
+        (vec![dur_wkt(), ts_wkt()], "add_duration_timestamp"),
+        (vec![dur_wkt(), dur_wkt()], "add_duration_duration"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_+_ WellKnown form for {expected_id}",
+        );
+    }
+    for (params, expected_id) in [
+        (vec![ts_wkt(), ts_wkt()], "subtract_timestamp_timestamp"),
+        (vec![ts_wkt(), dur_wkt()], "subtract_timestamp_duration"),
+        (vec![dur_wkt(), dur_wkt()], "subtract_duration_duration"),
+    ] {
+        assert_eq!(
+            subtract.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_-_ WellKnown form for {expected_id}",
+        );
+    }
+
+    // --- Message form (dual form — proves WKT-aware matching) ---
+    // `match_declared_type` must treat `Message("google.protobuf.Timestamp")`
+    // as equivalent to `WellKnown("timestamp")`, and similarly for duration.
+    for (params, expected_id) in [
+        (vec![ts_msg(), dur_msg()], "add_timestamp_duration"),
+        (vec![dur_msg(), ts_msg()], "add_duration_timestamp"),
+        (vec![dur_msg(), dur_msg()], "add_duration_duration"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_+_ Message form for {expected_id}",
+        );
+    }
+    for (params, expected_id) in [
+        (vec![ts_msg(), ts_msg()], "subtract_timestamp_timestamp"),
+        (vec![ts_msg(), dur_msg()], "subtract_timestamp_duration"),
+        (vec![dur_msg(), dur_msg()], "subtract_duration_duration"),
+    ] {
+        assert_eq!(
+            subtract.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_-_ Message form for {expected_id}",
+        );
+    }
+
+    // --- Cross-form (WellKnown × Message) — also equivalent ---
+    assert_eq!(
+        add.matching_overload_ids_for_call(&[ts_wkt(), dur_msg()], false),
+        vec!["add_timestamp_duration"],
+        "_+_ cross-form ts_wkt + dur_msg",
+    );
+    assert_eq!(
+        subtract.matching_overload_ids_for_call(&[ts_msg(), dur_wkt()], false),
+        vec!["subtract_timestamp_duration"],
+        "_-_ cross-form ts_msg - dur_wkt",
+    );
+
+    // --- Negative: no overload for unrelated pairings ---
+    assert!(
+        add.matching_overload_ids_for_call(&[ts_wkt(), ts_wkt()], false)
+            .is_empty(),
+        "_+_ has no timestamp+timestamp overload",
+    );
+    assert!(
+        subtract
+            .matching_overload_ids_for_call(&[dur_wkt(), ts_wkt()], false)
+            .is_empty(),
+        "_-_ has no duration-timestamp overload",
+    );
+}
+
+#[test]
+fn standard_builtin_overloads_expose_comparison_family() {
+    // Well-known types appear in two forms: `WellKnown("timestamp")` and
+    // `Message("google.protobuf.Timestamp")`. Both must resolve to the same
+    // overload id via `match_declared_type`'s WKT dual-form equivalence.
+    let registry = cel::standard_builtin_function_overloads();
+
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
+    // Each operator carries the same concrete type-pair matrix; ids are
+    // uniformly `{prefix}_{suffix}`.
+    for (function, prefix) in [
+        ("_<_", "less"),
+        ("_<=_", "less_equals"),
+        ("_>_", "greater"),
+        ("_>=_", "greater_equals"),
+    ] {
+        let decl = registry
+            .get(function)
+            .unwrap_or_else(|| panic!("{function} is registered"));
+        for (left, right, suffix) in [
+            (Type::Bool, Type::Bool, "bool"),
+            (Type::Int, Type::Int, "int64"),
+            (Type::Int, Type::Uint, "int64_uint64"),
+            (Type::Int, Type::Double, "int64_double"),
+            (Type::Uint, Type::Uint, "uint64"),
+            (Type::Uint, Type::Int, "uint64_int64"),
+            (Type::Uint, Type::Double, "uint64_double"),
+            (Type::Double, Type::Double, "double"),
+            (Type::Double, Type::Int, "double_int64"),
+            (Type::Double, Type::Uint, "double_uint64"),
+            (Type::String, Type::String, "string"),
+            (Type::Bytes, Type::Bytes, "bytes"),
+        ] {
+            assert_eq!(
+                decl.matching_overload_ids_for_call(&[left, right], false),
+                vec![format!("{prefix}_{suffix}")],
+                "{function}",
+            );
+        }
+
+        // --- WellKnown form: timestamp and duration comparisons ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_wkt(), ts_wkt()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} WellKnown timestamp pairs",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_wkt(), dur_wkt()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} WellKnown duration pairs",
+        );
+
+        // --- Message form: proves WKT dual-form equivalence ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_msg(), ts_msg()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} Message form timestamp pairs",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_msg(), dur_msg()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} Message form duration pairs",
+        );
+
+        // --- Cross-form (WellKnown × Message) ---
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[ts_wkt(), ts_msg()], false),
+            vec![format!("{prefix}_timestamp")],
+            "{function} cross-form ts_wkt × ts_msg",
+        );
+        assert_eq!(
+            decl.matching_overload_ids_for_call(&[dur_msg(), dur_wkt()], false),
+            vec![format!("{prefix}_duration")],
+            "{function} cross-form dur_msg × dur_wkt",
+        );
+
+        // --- Negative: mixed timestamp/duration has no overload ---
+        assert!(
+            decl.matching_overload_ids_for_call(&[ts_wkt(), dur_wkt()], false)
+                .is_empty(),
+            "{function} has no timestamp/duration mixed overload",
+        );
+    }
+}
+
+#[test]
+fn standard_builtin_overloads_expose_conversion_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // bool: concrete Bool and String sources resolve through the registry.
+    let bool_decl = registry.get("bool").expect("bool is registered");
+    assert_eq!(
+        bool_decl.matching_overload_ids_for_call(&[Type::Bool], false),
+        vec!["bool_to_bool"],
+    );
+    assert_eq!(
+        bool_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_bool"],
+    );
+
+    // bytes: concrete Bytes and String sources.
+    let bytes_decl = registry.get("bytes").expect("bytes is registered");
+    assert_eq!(
+        bytes_decl.matching_overload_ids_for_call(&[Type::Bytes], false),
+        vec!["bytes_to_bytes"],
+    );
+    assert_eq!(
+        bytes_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_bytes"],
+    );
+
+    // double: concrete Double, Int, Uint, String sources.
+    let double_decl = registry.get("double").expect("double is registered");
+    for (src, id) in [
+        (Type::Double, "double_to_double"),
+        (Type::Int, "int64_to_double"),
+        (Type::Uint, "uint64_to_double"),
+        (Type::String, "string_to_double"),
+    ] {
+        assert_eq!(
+            double_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "double({id})",
+        );
+    }
+
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
+    // duration: String → duration and duration → duration both resolve through
+    // the registry (WKT dual-form matching confirms both WellKnown and Message
+    // forms resolve to duration_to_duration).
+    let duration_decl = registry.get("duration").expect("duration is registered");
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_duration"],
+    );
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_duration"],
+        "duration(WellKnown duration)",
+    );
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_duration"],
+        "duration(Message duration)",
+    );
+
+    // int: concrete Int, Uint, Double, String plus WKT timestamp and duration
+    // sources — all resolve through the registry.
+    let int_decl = registry.get("int").expect("int is registered");
+    for (src, id) in [
+        (Type::Int, "int64_to_int64"),
+        (Type::Uint, "uint64_to_int64"),
+        (Type::Double, "double_to_int64"),
+        (Type::String, "string_to_int64"),
+    ] {
+        assert_eq!(
+            int_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "int({id})",
+        );
+    }
+    // WKT timestamp/duration — WellKnown and Message forms both resolve.
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_int64"],
+        "int(WellKnown timestamp)",
+    );
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_int64"],
+        "int(WellKnown duration)",
+    );
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_int64"],
+        "int(Message timestamp)",
+    );
+    assert_eq!(
+        int_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_int64"],
+        "int(Message duration)",
+    );
+
+    // string: concrete String, Bool, Bytes, Double, Int, Uint plus WKT
+    // timestamp and duration — all resolve through the registry.
+    let string_decl = registry.get("string").expect("string is registered");
+    for (src, id) in [
+        (Type::String, "string_to_string"),
+        (Type::Bool, "bool_to_string"),
+        (Type::Bytes, "bytes_to_string"),
+        (Type::Double, "double_to_string"),
+        (Type::Int, "int64_to_string"),
+        (Type::Uint, "uint64_to_string"),
+    ] {
+        assert_eq!(
+            string_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "string({id})",
+        );
+    }
+    // WKT timestamp/duration — WellKnown and Message forms both resolve.
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_string"],
+        "string(WellKnown timestamp)",
+    );
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[dur_wkt()], false),
+        vec!["duration_to_string"],
+        "string(WellKnown duration)",
+    );
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_string"],
+        "string(Message timestamp)",
+    );
+    assert_eq!(
+        string_decl.matching_overload_ids_for_call(&[dur_msg()], false),
+        vec!["duration_to_string"],
+        "string(Message duration)",
+    );
+
+    // timestamp: concrete Int and String plus WKT timestamp → timestamp.
+    let timestamp_decl = registry.get("timestamp").expect("timestamp is registered");
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[Type::Int], false),
+        vec!["int64_to_timestamp"],
+    );
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_timestamp"],
+    );
+    // WKT timestamp — WellKnown and Message forms both resolve.
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[ts_wkt()], false),
+        vec!["timestamp_to_timestamp"],
+        "timestamp(WellKnown timestamp)",
+    );
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[ts_msg()], false),
+        vec!["timestamp_to_timestamp"],
+        "timestamp(Message timestamp)",
+    );
+
+    // uint: concrete Uint, Int, Double, String sources.
+    let uint_decl = registry.get("uint").expect("uint is registered");
+    for (src, id) in [
+        (Type::Uint, "uint64_to_uint64"),
+        (Type::Int, "int64_to_uint64"),
+        (Type::Double, "double_to_uint64"),
+        (Type::String, "string_to_uint64"),
+    ] {
+        assert_eq!(
+            uint_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "uint({id})",
+        );
+    }
+}
+
+#[test]
+fn standard_builtin_overloads_expose_membership_and_index_families() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // @in: element in list → in_list; element in map → in_map.
+    let in_decl = registry.get("@in").expect("@in is registered");
+    assert_eq!(
+        in_decl
+            .matching_overload_ids_for_call(&[Type::Int, Type::List(Box::new(Type::Int))], false,),
+        vec!["in_list"],
+        "@in list",
+    );
+    assert_eq!(
+        in_decl.matching_overload_ids_for_call(
+            &[
+                Type::String,
+                Type::Map(Box::new(Type::String), Box::new(Type::Int)),
+            ],
+            false,
+        ),
+        vec!["in_map"],
+        "@in map",
+    );
+    assert!(
+        in_decl
+            .matching_overload_ids_for_call(&[Type::Int, Type::Int], false)
+            .is_empty(),
+        "@in with non-collection second arg returns no overload",
+    );
+
+    // _[_]: list[index] → index_list; map[key] → index_map.
+    let index_decl = registry.get("_[_]").expect("_[_] is registered");
+    assert_eq!(
+        index_decl
+            .matching_overload_ids_for_call(&[Type::List(Box::new(Type::Int)), Type::Int], false,),
+        vec!["index_list"],
+        "_[_] list",
+    );
+    assert_eq!(
+        index_decl.matching_overload_ids_for_call(
+            &[
+                Type::Map(Box::new(Type::String), Box::new(Type::Int)),
+                Type::String,
+            ],
+            false,
+        ),
+        vec!["index_map"],
+        "_[_] map",
     );
 }
 

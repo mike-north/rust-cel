@@ -16434,3 +16434,2439 @@ source = "third_party/cel-spec/tests/simple/testdata/wrappers.textproto"
 status = "pass"
 features = ["protobuf", "wrappers"]
 reason = "Covered by the scoped TestAllTypes protobuf JSON/null adaptation slice: wrapper/WKT JSON projection, nullable-field null pruning, repeated/map null pruning, and unsupported null-field errors."
+
+[[case]]
+id = "mined_reference/optionals/of_non_zero_int_zero_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library tests and docs; covers optional.ofNonZeroValue zero-int filtering without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/of_non_zero_int_nonzero_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library tests; covers optional.ofNonZeroValue non-zero int presence without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/empty_list_first_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers first() on an empty list without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/non_empty_list_first_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers first() returning the first list element without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/empty_list_last_has_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers last() on an empty list without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/non_empty_list_last_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers last() returning the final list element without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/optional_unwrap_all_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs; covers optional.unwrap discarding absent optional elements without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/optional_unwrap_mixed_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers optional.unwrap preserving present optional payloads without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/list_unwrap_opt_mixed_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Mined from CEL reference implementation optional-library v2 docs and tests; covers postfix unwrapOpt preserving present optional payloads without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/expression_input_uses_literal_binding"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["optionals"]
+reason = "Exercises suite.proto expression-valued input semantics with a deterministic expression input that depends on a literal binding, without duplicating the upstream simple corpus."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_optional_list_first"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "optionals"]
+reason = "Exercises env_config.proto extension metadata for a supported optional-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_optional_v1_opt_flat_map"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "optionals"]
+reason = "Exercises env_config.proto optional-library v1 metadata for optFlatMap, which cel-go introduces before the v2 list helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_optional_v1_rejects_first"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto optional-library version metadata when a v2 helper is requested under optional@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_quote"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported strings-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_char_at"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for a base receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_index_of"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the indexOf receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_last_index_of"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the lastIndexOf receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_lower_ascii"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the lowerAscii receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_replace"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the replace receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_split"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the split receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_substring"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the substring receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_trim"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the trim receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_upper_ascii"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v0 metadata for the upperAscii receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_quote"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v1 metadata for the strings.quote helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_rejects_quote"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when strings.quote is requested under strings@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_format"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v1 metadata for the format receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v0_rejects_format"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when format is requested under strings@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v2_join"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v2 metadata for the list join receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_rejects_join"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when join is requested under strings@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v3_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string_ext"]
+reason = "Exercises env_config.proto strings-library v3 metadata for the reverse receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_strings_v1_rejects_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto strings-library version metadata when reverse is requested under strings@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v0_slice"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v0 metadata for the slice receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_flatten"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v1 metadata for the flatten receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v0_rejects_flatten"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when flatten is requested under lists@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the reverse receiver helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_reverse"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when reverse is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_range"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the namespaced lists.range helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_range"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when lists.range is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_distinct"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for the distinct receiver helper, with CEL equality preserving first-seen elements."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_distinct"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when distinct is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_sort"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for homogeneous comparable sort."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_sort"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when sort is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v2_sort_by"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists_ext"]
+reason = "Exercises env_config.proto lists-library v2 metadata for macro-style sortBy key evaluation."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_lists_v1_rejects_sort_by"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto lists-library version metadata when sortBy is requested under lists@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_encoders_base64_round_trip"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "encoders_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported encoders-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_bindings_bind_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.cel.bindings metadata without duplicating the short-name bindings case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_encoders_base64_round_trip"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "encoders_ext"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.encoders metadata without duplicating the short-name encoders case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_greatest"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported math-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_greatest"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v0 metadata for the base greatest helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_duplicate_same_version_is_idempotent"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Mined from cel-cpp Config::AddExtensionConfig behavior; exercises idempotent duplicate extension metadata for the same version."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_conflicting_versions_reject"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-cpp Config::AddExtensionConfig behavior; exercises fail-closed suite env.extensions metadata for conflicting versions of the same library."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_and"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_math_v1_ceil"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.math metadata with version-gated v1 helper admission."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_math_v0_rejects_ceil"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises fail-closed version gating for cel.lib.ext.math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_and"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when a v1 helper is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_ceil"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_ceil"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when ceil is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_abs"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar absolute-value helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_abs"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when abs is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_is_finite"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for floating-point classification helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_is_finite"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when isFinite is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_or"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for additional bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_or"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitOr is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_floor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_floor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when floor is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_round"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_round"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when round is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_trunc"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar rounding helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_trunc"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when trunc is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_is_inf"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for floating-point classification helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_is_inf"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when isInf is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_is_nan"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for floating-point classification helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_is_nan"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when isNaN is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_sign"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for scalar sign helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_sign"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when sign is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_xor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for additional bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_xor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitXor is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_not"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for additional bitwise helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_not"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitNot is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_shift_left"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for bit-shift helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_shift_left"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitShiftLeft is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_bit_shift_right"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v1 metadata for bit-shift helpers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_shift_right"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when bitShiftRight is requested under math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v2_sqrt"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto math-library v2 metadata for sqrt."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_math_v1_rejects_sqrt"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto math-library version metadata when a v2 helper is requested under math@1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_network_ip_family"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "network_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported network-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_bind_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported bindings-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_v0_bind_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Mined from cel-go bindings extension versioning; exercises base bindings@0 admission for cel.bind."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_v1_block_index"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "bindings_ext"]
+reason = "Mined from cel-go bindings extension versioning; exercises bindings@1 admission for cel.block behavior introduced by the internal cel.@block helper."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_bindings_v0_rejects_block"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-go bindings extension versioning; exercises fail-closed suite env.extensions metadata when cel.block is requested under bindings@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_block_index"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "block_ext"]
+reason = "Exercises env_config.proto extension metadata for a supported block-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto extension metadata for a supported comprehensions-library suite case."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry behavior for list receivers."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_filter"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry filter behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_comprehensions_transform_map_entry_duplicate_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises language-neutral CEL comprehensions-extension transformMapEntry duplicate-key rejection."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_protos_has_ext"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "proto2_ext"]
+reason = "Exercises env_config.proto extension metadata for the supported protos-library helper functions with a proto2 extension binding."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_protos_get_ext"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "proto2_ext", "type_deduction"]
+reason = "Exercises env_config.proto extension metadata and typed result deduction for proto.getExt over a proto2 extension binding."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_two_var_comprehensions_alias_transform_map_entry"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Mined from cel-go ExtensionOptionFactory aliases; exercises two-var-comprehensions metadata for language-neutral transformMapEntry behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_comprev2_transform_map_entry"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.comprev2 metadata for language-neutral transformMapEntry behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_protos_has_ext"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "proto2_ext"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.protos metadata with proto.hasExt over a proto2 extension binding."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_unknown_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto extension metadata for an unknown extension library."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_sets_contains"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "sets", "type_deduction"]
+reason = "Mined from cel-go ExtensionOptionFactory aliases; exercises sets metadata and sets.contains equality behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_sets_v0_equivalent"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "sets", "type_deduction"]
+reason = "Mined from cel-go sets extension versioning; exercises base sets@0 admission for sets.equivalent behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_sets_intersects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "sets", "type_deduction"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.sets metadata for sets.intersects behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_regex_extract_value"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex alias metadata and regex.extract optional-present behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_regex_extract_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.extract optional-none behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_regex_v0_extract_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension versioning; exercises base regex@0 admission for regex.extractAll behavior."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_regex_replace_count"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.regex metadata for counted regex.replace behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_full_match_without_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract full-match behavior when no capture group is present."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_empty_optional_capture_is_none"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract optional-none behavior for empty optional captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_multiple_capture_groups_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract rejection of patterns with more than one capture group."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_invalid_pattern_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "optionals"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extract invalid-pattern runtime errors."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_no_match_empty_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll empty-list behavior when no matches are found."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_single_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll selected single-capture results."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_named_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll single named-capture results."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_skips_empty_capture_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll empty selected-capture filtering."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_zero_width_edges_skip_empty_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll zero-width edge filtering while preserving non-empty captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_extract_all_multiple_capture_groups_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.extractAll rejection of patterns with more than one capture group."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_start_anchor"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace start-anchor replacement behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_word_boundaries"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace zero-width word-boundary replacement behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_capture_reordering"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace numeric capture reordering."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_full_match_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace group zero full-match substitution."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_empty_optional_capture"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace empty-string substitution for unmatched optional captures."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_named_capture_numeric_reference"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace named capture groups with numeric replacement references."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_zero"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace zero-count behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_one"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace positive count limiting."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_above_matches"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace count values larger than the match count."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_count_negative_replaces_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace negative-count replace-all behavior."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_counted_capture_reordering"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex", "type_deduction"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace counted replacement with numeric capture reordering."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_invalid_replacement_non_digit_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go regex extension tests; exercises regex.replace invalid non-digit replacement escapes."
+
+[[case]]
+id = "mined_reference/optionals/regex_replace_invalid_replacement_group_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "regex"]
+reason = "Mined from cel-go and cel-cpp regex extension tests; exercises regex.replace invalid capture-group replacement references."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_import_abbreviates_message_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "protobuf"]
+reason = "Exercises env_config.proto import metadata by abbreviating a fully qualified protobuf message type to its simple CEL source name."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_import_conflict_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto import metadata when two imports conflict on the same simple alias."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_default_stdlib_metadata"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib metadata for the default standard CEL environment without narrowing macros or functions."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_disabled_declared_ident"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto stdlib.disabled metadata by disabling standard declarations while preserving an explicit identifier declaration."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_disable_standard_declarations_declared_ident"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises deprecated env_config.proto disable_standard_cel_declarations metadata as no-stdlib checker behavior with an explicit identifier declaration."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_overload_result_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "type_deduction"]
+reason = "Exercises env_config.proto function declarations with explicit overload IDs and check-only result type inference."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_unmatched_overload"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declarations by rejecting calls whose argument types match no declared checked.proto overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_instance_function_overload_result_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "type_deduction"]
+reason = "Exercises env_config.proto instance-function declarations with explicit overload IDs and check-only receiver result type inference."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_empty_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads without the required overload_id."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_duplicate_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads without globally unique overload_id values."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_overlapping_overloads"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads whose parameter types overlap after type-parameter erasure."
+
+[[case]]
+id = "mined_reference/suite_semantics/expression_input_dependency_chain"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto expression-valued input dependency resolution with deterministic bindings evaluated in the same runtime environment."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_macro_call_tracking"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto feature metadata for enabled macro-call tracking with a parser-expanded receiver macro."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_macro_call_tracking_disabled"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto feature metadata for disabled macro-call tracking as explicit no-op metadata on a parser-expanded receiver macro."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_enable_macro_call_tracking_legacy"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises deprecated env_config.proto enable_macro_call_tracking metadata as equivalent macro-call-tracking feature support."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "comparisons"]
+reason = "Exercises env_config.proto feature metadata for enabled cross-type numeric comparisons on a static heterogeneous numeric relation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_dynamic"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "comparisons", "dynamic"]
+reason = "Exercises env_config.proto feature metadata for disabled cross-type numeric comparisons while preserving CEL-Go documented dynamic numeric comparison behavior."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_cross_type_numeric_comparisons_disabled_static_error"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "comparisons", "checker"]
+reason = "Exercises env_config.proto feature metadata for disabled cross-type numeric comparisons by requiring a check-time overload error for static heterogeneous numeric operands."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_unknown_enabled_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises fail-closed env_config.proto feature metadata for an unknown enabled feature flag."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_unknown_disabled_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises fail-closed env_config.proto feature metadata for an unknown disabled feature flag."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_timestamp_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "timestamps"]
+reason = "Exercises env_config.proto timestamp validator metadata with statically valid timestamp literal arguments."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_duration_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "timestamps"]
+reason = "Exercises env_config.proto duration validator metadata with statically valid duration literal arguments."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_matches_literal"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "string"]
+reason = "Exercises env_config.proto regex validator metadata with a statically valid matches() pattern literal."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_homogeneous_literals"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "lists"]
+reason = "Exercises env_config.proto homogeneous aggregate literal validator metadata with a homogeneous list literal."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_comprehension_nesting_limit"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "validators", "macros"]
+reason = "Exercises env_config.proto comprehension nesting limit validator metadata with primitive scalar limit configuration."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_disable_macros_keeps_operators"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.disable_macros metadata while preserving ordinary standard-operator evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_macro_exists"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.include_macros metadata by allowing only the named standard macro."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_macro_keeps_operators"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.exclude_macros metadata while preserving ordinary standard-operator evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_keeps_operators"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions metadata while preserving ordinary standard-operator evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard size function."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_size_rejects_static_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises checker-owned standard size overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_string_predicate_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string"]
+reason = "Exercises checker-owned standard string predicate overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_bool_conversion_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard bool conversion overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_bytes_conversion_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard bytes conversion overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_double_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard double conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_duration_conversion_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard duration conversion overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_int_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard int conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_timestamp_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard timestamp conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_uint_conversion_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard uint conversion overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_string_conversion_accepts_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker and runtime support for the standard string conversion bool overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_string_conversion_rejects_static_list_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "conversions"]
+reason = "Exercises checker-owned standard string conversion overload validation by rejecting a static list argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_add_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard addition overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_subtract_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard subtraction overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_less_rejects_static_list_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard less-than overload validation by rejecting static list arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_less_equals_rejects_static_mixed_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard less-or-equal overload validation by rejecting static mixed int and string arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_greater_rejects_static_mixed_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard greater-than overload validation by rejecting static mixed bool and int arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_greater_equals_rejects_static_null_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard greater-or-equal overload validation by rejecting static null arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_and_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical AND overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_or_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical OR overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_and_rejects_static_double_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical AND overload validation by rejecting static double arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_or_rejects_static_null_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical OR overload validation by rejecting a static null argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_not_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard logical NOT overload validation by rejecting a static int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_modulo_rejects_static_double_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard modulo overload validation by rejecting static double arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_modulo_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard modulo overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_negation_rejects_static_uint_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard unary negation overload validation by rejecting a static uint argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_negation_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "integer_math"]
+reason = "Exercises checker-owned standard unary negation overload validation by rejecting a static bool argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_negation_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string"]
+reason = "Exercises checker-owned standard unary negation overload validation by rejecting a static string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_static_int_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a static int receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_static_string_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a static string receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_timezone_arg_on_duration_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a timezone argument when called on a duration receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_time_accessor_rejects_int_timezone_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "timestamps"]
+reason = "Exercises checker-owned standard time accessor overload validation by rejecting a non-string timezone argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_equals_rejects_static_mixed_int_string_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard equality overload validation by rejecting mixed primitive arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_not_equals_rejects_static_mixed_bool_bytes_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard inequality overload validation by rejecting mixed primitive arguments before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_equals_rejects_static_null_against_non_nullable_primitive"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard equality null-nullability validation by rejecting null compared against a non-nullable primitive before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_membership_rejects_static_needle_list_element_mismatch"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned standard membership overload validation by rejecting a static needle/list-element type mismatch before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_membership_rejects_static_needle_map_key_mismatch"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard membership overload validation by rejecting a static needle/map-key type mismatch before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_membership_rejects_static_int_in_string_haystack"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string"]
+reason = "Exercises checker-owned standard membership overload validation by rejecting a non-string needle against a string haystack before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_membership_rejects_static_non_collection_haystack"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard membership overload validation by rejecting a non-collection haystack before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_scalar_target"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned standard index overload validation by rejecting a scalar target before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_string_index_on_list"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned standard list index overload validation by rejecting a non-integer index before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_index_rejects_static_index_map_key_mismatch"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "comparisons"]
+reason = "Exercises checker-owned standard map index overload validation by rejecting an index whose type does not match the map key before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_ternary_rejects_static_string_condition"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard ternary overload validation by rejecting a non-bool condition before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/standard_ternary_rejects_static_int_condition"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "logic"]
+reason = "Exercises checker-owned standard ternary overload validation by rejecting a non-bool int condition before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_char_at_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension charAt overload validation by rejecting a non-int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_substring_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension substring overload validation by rejecting a non-int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_index_of_rejects_static_int_needle"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension indexOf overload validation by rejecting a non-string needle before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_last_index_of_rejects_static_string_offset"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension lastIndexOf overload validation by rejecting a non-int offset before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_replace_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension replace overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_replace_rejects_static_string_count_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension replace overload validation by rejecting a non-int count argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_split_rejects_static_int_separator"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension split overload validation by rejecting a non-string separator before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_split_rejects_static_string_limit"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension split overload validation by rejecting a non-int limit before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_format_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension format overload validation by rejecting a non-list argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_join_rejects_static_int_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension join overload validation by rejecting a non-string-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_extension_join_rejects_static_int_separator"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings extension join overload validation by rejecting a non-string separator before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_slice_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension slice overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_slice_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension slice overload validation by rejecting a non-int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_distinct_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension distinct overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_sort_rejects_static_non_list_receiver"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension sort overload validation by rejecting a non-list receiver before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_extension_flatten_rejects_static_string_depth"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists extension flatten overload validation by rejecting a non-int depth argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_and_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitAnd overload validation by rejecting a non-integer argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_or_rejects_static_mixed_numeric_arguments"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitOr overload validation by rejecting mixed numeric domains before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_bit_not_rejects_static_double_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension bitNot overload validation by rejecting a non-integer argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_abs_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension abs overload validation by rejecting a non-numeric argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_ceil_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension ceil overload validation by rejecting a non-double argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_is_finite_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension isFinite overload validation by rejecting a non-double argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/math_extension_sqrt_rejects_static_bool_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "math_ext"]
+reason = "Exercises checker-owned math extension sqrt overload validation by rejecting a non-numeric argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/regex_extension_extract_rejects_static_int_target"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "regex_ext"]
+reason = "Exercises checker-owned regex extension extract overload validation by rejecting a non-string target before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/regex_extension_replace_rejects_static_int_replacement"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "regex_ext"]
+reason = "Exercises checker-owned regex extension replace overload validation by rejecting a non-string replacement before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/sets_extension_contains_rejects_static_non_list_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "sets_ext"]
+reason = "Exercises checker-owned sets extension contains overload validation by rejecting a non-list argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/base64_extension_encode_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "encoders_ext"]
+reason = "Exercises checker-owned base64 extension encode overload validation by rejecting a non-bytes argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/base64_extension_decode_rejects_static_bytes_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "encoders_ext"]
+reason = "Exercises checker-owned base64 extension decode overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/strings_quote_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "string_ext"]
+reason = "Exercises checker-owned strings.quote overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/lists_range_rejects_static_string_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "lists"]
+reason = "Exercises checker-owned lists.range overload validation by rejecting a non-int argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/ip_is_canonical_rejects_static_int_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "network_ext"]
+reason = "Exercises checker-owned ip.isCanonical overload validation by rejecting a non-string argument before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/optional_of_rejects_static_zero_arity"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "optionals"]
+reason = "Exercises checker-owned optional.of overload validation by rejecting a zero-argument call before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/optional_of_rejects_static_two_args"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "optionals"]
+reason = "Exercises checker-owned optional.of overload validation by rejecting a two-argument call before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/optional_none_rejects_static_argument"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "optionals"]
+reason = "Exercises checker-owned optional.none overload validation by rejecting a one-argument call before evaluation."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_size_bytes"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the bytes overload ID for the standard size function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_receiver_string_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by distinguishing receiver-style string_size from global size_string for the standard size function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_operator_equals"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard equality operator."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_add_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing a single named overload ID for the standard addition operator."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_string_keeps_int_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions metadata by excluding one named overload ID while preserving another overload on the same standard operator."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_macro_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.include_macros metadata by allowing a second named standard macro."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_macro_exists_allows_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.exclude_macros metadata by rejecting one named standard macro while preserving another."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "conversions"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the named standard string conversion function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_string_allows_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "lists"]
+reason = "Exercises env_config.proto stdlib.exclude_functions metadata by rejecting one named standard function while preserving another."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_add_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions metadata by allowing the string overload ID for the standard addition operator."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_overload_add_int_allows_string_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.exclude_functions metadata by rejecting the int addition overload while preserving string addition."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_macro_rejects_unlisted_all"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.include_macros rejection semantics for a standard macro outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_macro_rejects_exists"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "macros"]
+reason = "Exercises env_config.proto stdlib.exclude_macros rejection semantics for a named standard macro."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_rejects_add"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions rejection semantics for a standard function outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions rejection semantics for a named standard function."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_size_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the global string size overload when only bytes size is allowed."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_receiver_string_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for receiver-style string size when only global string size is allowed."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_add_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "string"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for a standard operator overload outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_overload_rejects_add_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions overload rejection semantics for a named standard operator overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto result_expr expected-output semantics with a deterministic expression that depends on a literal binding."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_expr_exposes_message_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto context_expr input-context semantics by evaluating a deterministic message expression and exposing its fields as top-level activation bindings."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_exposes_message_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises suite.proto context_message input-context semantics by decoding a deterministic Any message and exposing its fields as top-level activation bindings."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_declares_message_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto context_variable semantics by declaring deterministic TestAllTypes fields as top-level checker variables for a suite-format context input."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_rejects_declarations"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto fail-closed behavior when mutually exclusive context_variable and declarations metadata are both present."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_uses_message_type_extension"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises env_config.proto message_type_extension descriptors by deriving context_variable checker fields from an inline FileDescriptorSet."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_message_type_extension_map_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed context_variable map fields by translating protobuf map_entry descriptors into CEL map types."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_message_type_extension_nested_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed context_variable nested message fields by retaining message_type_extension field metadata for nested message selections."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_novel_proto_unqualified_type_name"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises the descriptor-derived context_variable activation path for a novel message type (app.Request) defined via an inline message_type_extension FileDescriptorSet, with an unqualified type_name."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_variable_novel_proto_dot_prefixed_type_name"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises the leading-dot trim path in descriptor-derived context_variable activation: a .app.Request type_name strips the leading dot before matching message_fields populated by message_type_extension."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_declares_message_field_types"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed field typing for env.declarations message variables using message_type_extension FileDescriptorSet metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_declares_nested_message_field_types"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed nested field typing for env.declarations message variables using message_type_extension FileDescriptorSet metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_uses_message_type_extension_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed suite context_message value decoding with scalar, map, and nested message fields from message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_declared_message_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed suite input value decoding for env.declarations message variables using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_message_type_extension"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed binary Any decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_declared_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed binary Any decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_has_proto3_default_scalars"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed proto3 scalar presence semantics for explicit default values decoded from suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_has_empty_repeated_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated-field presence semantics for empty packed repeated values decoded from suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed proto3 default value selection for unset scalar, repeated, map, and message fields."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2"]
+reason = "Exercises descriptor-backed explicit proto2 scalar default selection while preserving absent-field has() semantics for suite message_type_extension inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2", "enums"]
+reason = "Exercises descriptor-backed explicit proto2 enum default selection by label while preserving absent-field has() semantics for suite message_type_extension inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed field-presence rejection for fields absent from message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed message literal construction for declared scalar and nested message fields."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed message literal rejection for fields absent from message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_well_known_time_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed well-known Duration and Timestamp field decoding for suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_well_known_time_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed well-known Duration and Timestamp field decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_well_known_json_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed well-known Struct, ListValue, and Value field decoding for suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_well_known_json_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed well-known Struct, ListValue, and Value field decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_wrapper_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "wrappers"]
+reason = "Exercises descriptor-backed protobuf wrapper payload and default field decoding for suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_wrapper_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "wrappers"]
+reason = "Exercises descriptor-backed protobuf wrapper payload and default field decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_any_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Any field decoding for suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Any field decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_well_known_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded well-known fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_wrapper_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic", "wrappers"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded protobuf wrapper fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_field_mask_empty_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded FieldMask and Empty fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_json_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload decoding for embedded Struct, ListValue, and Value fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_packed_scalars"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload encoding for proto3 packed repeated scalar fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_map_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload encoding for map fields in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_any_extension_map_message_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed bracketed google.protobuf.Any payload encoding for map fields whose values are nested descriptor-backed messages in suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_field_mask_and_empty_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.FieldMask and Empty field decoding for suite binary Any message inputs."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_field_mask_and_empty_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.FieldMask and Empty field decoding for suite textproto Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_packed_repeated_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed packed repeated varint scalar decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_packed_repeated_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed packed repeated varint scalar decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_unpacked_repeated_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unpacked repeated varint scalar decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_unpacked_repeated_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unpacked repeated varint scalar decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_fixed_width_packed_repeated_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed fixed-width packed repeated scalar decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_fixed_width_packed_repeated_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed fixed-width packed repeated scalar decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_resolves_message_type_extension_enum_constants"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum constant resolution with enum-field decoding for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_resolves_enum_constant_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum constant resolution with enum-field decoding for env.declarations message input values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum type construction from int values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_constructs_enum_from_label"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum type construction from string labels using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_enum_label"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum label decoding for suite textproto context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_textproto_enum_label_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum label decoding for env.declarations message input values encoded as suite textproto Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_repeated_scalar_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated scalar and enum-label decoding for suite textproto context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_textproto_repeated_scalar_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated scalar and enum-label decoding for env.declarations message input values encoded as suite textproto Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_map_enum_labels"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum-label decoding inside textproto map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_textproto_map_enum_label_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum-label decoding inside textproto map-entry values for env.declarations message input values encoded as suite textproto Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_fixed_width_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed fixed-width scalar decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_fixed_width_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed fixed-width scalar decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_zigzag_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed zig-zag signed scalar decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_zigzag_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed zig-zag signed scalar decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_signed_fixed_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed signed fixed-width scalar decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_signed_fixed_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed signed fixed-width scalar decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_bytes_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed length-delimited bytes decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_bytes_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed length-delimited bytes decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_double_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed double decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_double_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed double decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_float_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed float decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_float_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed float decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_int_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed signed varint decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_int_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed signed varint decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_binary_map_uint_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unsigned varint decoding inside binary map-entry values for suite context_message values using message_type_extension descriptors."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_binary_map_uint_input"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed unsigned varint decoding inside binary map-entry values for env.declarations message input values encoded as suite binary Any messages."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_literal_rejects_duplicate_field_names"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "protobuf"]
+reason = "Exercises CEL aggregate literal rejection for duplicate message field names."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_validator_unknown_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "validators"]
+reason = "Exercises env_config.proto validator fail-closed behavior for unsupported validator names."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_json_field_names"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags", "checker", "protobuf"]
+reason = "Exercises env_config.proto feature metadata for protobuf JSON-name field lookup over declared messages and message literals."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_feature_backtick_escape_syntax"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "feature_flags"]
+reason = "Exercises env_config.proto feature metadata for escaped field identifiers."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_import_rejects_bare_type_name"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto import fail-closed behavior for non-qualified bare type names."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_import_abbreviates_descriptor_message_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises env_config.proto imports with descriptor-backed message types supplied by message_type_extension."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_extension_latest_version_metadata"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "math_ext"]
+reason = "Exercises env_config.proto extension version metadata for the conventional latest marker on a supported extension library."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_extension_invalid_version_rejects"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto extension fail-closed behavior for invalid version strings on known extension libraries."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_macro_subset"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib validation by rejecting conflicting include_macros and exclude_macros metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_rejects_conflicting_function_subset"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib validation by rejecting conflicting include_functions and exclude_functions metadata."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_rejects_non_function_decl"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions validation by rejecting non-function declarations in the function subset."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_non_function_decl"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions validation by rejecting non-function declarations in the function subset."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_function_rejects_empty_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions validation by rejecting overload declarations that omit the overload ID."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_exclude_function_rejects_empty_overload_id"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.exclude_functions validation by rejecting overload declarations that omit the overload ID."
+
+[[case]]
+id = "mined_reference/suite_semantics/descriptor_extension_field_decodes_textproto_bracketed_scalar"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed decoding of FileDescriptorProto.extension fields referenced with bracket syntax [pkg.ext_name] in textproto Any values."
+
+[[case]]
+id = "mined_reference/suite_semantics/descriptor_extension_field_decodes_textproto_message_scoped_extension"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed decoding of DescriptorProto.extension (message-scoped) fields referenced with bracket syntax [pkg.Message.ext_name] in textproto Any values."
+
+[[case]]
+id = "mined_reference/suite_semantics/descriptor_extension_field_decodes_binary_wire_scalar"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed binary-wire decoding of extension fields encoded by field number (not name) in binary Any context_message values."

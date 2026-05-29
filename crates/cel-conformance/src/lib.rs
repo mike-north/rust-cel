@@ -8,7 +8,11 @@ pub mod audit;
 pub mod corpus;
 pub mod manifest;
 pub mod matcher;
+pub mod performance;
+pub mod progress;
 pub mod runner;
+pub mod service;
+pub mod support;
 
 /// Generated Rust protobuf bindings for the CEL conformance protos.
 pub mod pb {
@@ -16,5 +20,19 @@ pub mod pb {
 }
 
 pub use audit::{audit_workspace, AuditReport};
-pub use corpus::{load_corpus, workspace_root, Corpus, SimpleTestCase, SimpleTestFile};
+pub use corpus::{
+    load_corpus, load_test_suite_file, workspace_root, Corpus, SimpleTestCase, SimpleTestFile,
+};
 pub use manifest::{load_manifest, CaseStatus, Manifest, ManifestEntry};
+pub use performance::{
+    check_performance_thresholds, criterion_summary_from_directory,
+    format_performance_threshold_report, PerformanceRegression, PerformanceThresholdError,
+    PerformanceThresholdReport,
+};
+pub use progress::{conformance_progress, format_conformance_progress, ConformanceProgress};
+pub use service::NativeConformanceService;
+pub use support::{
+    checked_metadata_support_rows, env_config_support_rows, full_conformance_milestone_rows,
+    full_conformance_slice_rows, CheckedMetadataSupportRow, FullConformanceMilestoneRow,
+    FullConformanceSliceRow, SupportRow, SupportStatus,
+};

@@ -5,93 +5,183 @@
 
 use crate::Value;
 
+/// Rust-native CEL expression tree produced by the parser.
+///
+/// This representation mirrors CEL syntax closely enough for evaluation and
+/// conformance-service protobuf conversion. It is not yet a stable replacement
+/// for `cel.expr.Expr`; compatibility code should translate it explicitly.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) enum Expr {
+pub enum Expr {
+    /// Primitive CEL literal.
     Literal(Value),
+    /// Unqualified identifier.
     Ident(String),
+    /// Identifier rooted at the absolute namespace, spelled with a leading dot
+    /// in CEL source.
     AbsoluteIdent(String),
+    /// List literal elements.
     List(Vec<Expr>),
-    // Internal marker for CEL's optional list element syntax, `?expr`.
-    // The evaluator unwraps present optionals and omits absent ones while
-    // evaluating list literals.
+    /// Marker for CEL's optional list element syntax, `?expr`.
+    ///
+    /// The evaluator unwraps present optionals and omits absent ones while
+    /// evaluating list literals.
     OptionalListElement(Box<Expr>),
+    /// Map literal entries.
     Map(Vec<(Expr, Expr)>),
-    // Internal marker for CEL's optional map entry syntax, `{?key: value}`.
-    // The marker belongs to the whole entry; the evaluator uses it to omit
-    // entries whose value expression evaluates to optional.none().
+    /// Marker for CEL's optional map entry syntax, `{?key: value}`.
+    ///
+    /// The marker belongs to the whole entry; the evaluator uses it to omit
+    /// entries whose value expression evaluates to optional.none().
     OptionalMapEntryKey(Box<Expr>),
-    // Message literals are currently descriptor-free: they preserve the type
-    // name and explicit field initializers so evaluator slices can prove CEL
-    // grammar and field-selection behavior before protobuf descriptors land.
+    /// Descriptor-free CEL message literal.
+    ///
+    /// Message literals preserve the type name and explicit field initializers
+    /// so evaluator slices can prove CEL grammar and field-selection behavior
+    /// before protobuf descriptors land.
     Message {
+        /// CEL type name as spelled after parser qualification.
         type_name: String,
+        /// Explicit field initializers in source order.
         fields: Vec<(String, Expr)>,
     },
-    // Internal marker for CEL's optional message field syntax,
-    // `Type{?field: value}`. Present optionals initialize the field with their
-    // unwrapped value; absent optionals omit the field.
+    /// Marker for CEL's optional message field syntax, `Type{?field: value}`.
+    ///
+    /// Present optionals initialize the field with their unwrapped value;
+    /// absent optionals omit the field.
     OptionalMessageField(Box<Expr>),
+    /// Unary operator expression.
     Unary {
+        /// Operator applied to `expr`.
         op: UnaryOp,
+        /// Operand expression.
         expr: Box<Expr>,
     },
+    /// Binary operator expression.
     Binary {
+        /// Operator applied to `left` and `right`.
         op: BinaryOp,
+        /// Left-hand operand.
         left: Box<Expr>,
+        /// Right-hand operand.
         right: Box<Expr>,
     },
+    /// Ternary conditional expression.
     Conditional {
+        /// Condition expression.
         condition: Box<Expr>,
+        /// Expression evaluated when the condition is true.
         then_expr: Box<Expr>,
+        /// Expression evaluated when the condition is false.
         else_expr: Box<Expr>,
     },
+    /// Index operation, including optional-index markers in `index`.
     Index {
+        /// Indexed value.
         target: Box<Expr>,
+        /// Index value or `OptionalIndexSelector`.
         index: Box<Expr>,
     },
-    // Internal marker for CEL's optional index syntax, `target[?index]`.
+    /// Marker for CEL's optional index syntax, `target[?index]`.
     OptionalIndexSelector(Box<Expr>),
+    /// Field selection.
     Select {
+        /// Selected value.
         target: Box<Expr>,
+        /// Field name.
         field: String,
     },
-    // CEL optional field selection syntax, `target.?field`, returns an
-    // optional value instead of failing when the field is absent.
+    /// CEL optional field selection syntax, `target.?field`.
+    ///
+    /// Optional selection returns an optional value instead of failing when the
+    /// field is absent.
     OptionalSelect {
+        /// Selected value.
         target: Box<Expr>,
+        /// Field name.
         field: String,
     },
+    /// Function call.
     Call {
+        /// Function name.
         name: String,
+        /// Positional call arguments.
         args: Vec<Expr>,
     },
+    /// Receiver-style function call.
     ReceiverCall {
+        /// Receiver target.
         target: Box<Expr>,
+        /// Function name.
         name: String,
+        /// Positional call arguments after the receiver.
         args: Vec<Expr>,
+    },
+    /// Canonical CEL comprehension loop produced by macro expansion.
+    ///
+    /// This mirrors `cel.expr.Expr.Comprehension` so compatibility layers can
+    /// execute inbound protobuf ASTs even before the native parser starts
+    /// emitting canonical comprehension nodes itself.
+    Comprehension {
+        /// First iteration variable. For single-variable comprehensions this
+        /// is the list element or map key.
+        iter_var: String,
+        /// Optional second iteration variable used by v2 comprehensions. For
+        /// lists this is paired with the element index; for maps it is paired
+        /// with the map value.
+        iter_var2: Option<String>,
+        /// Range expression producing the list or map being iterated.
+        iter_range: Box<Expr>,
+        /// Accumulator variable name.
+        accu_var: String,
+        /// Initial accumulator value.
+        accu_init: Box<Expr>,
+        /// Loop condition checked before each step.
+        loop_condition: Box<Expr>,
+        /// Expression producing the next accumulator value.
+        loop_step: Box<Expr>,
+        /// Final result expression evaluated after iteration.
+        result: Box<Expr>,
     },
 }
 
+/// Unary operators supported by the native parser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum UnaryOp {
+pub enum UnaryOp {
+    /// Logical negation, `!expr`.
     Not,
+    /// Numeric negation, `-expr`.
     Neg,
 }
 
+/// Binary operators supported by the native parser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum BinaryOp {
+pub enum BinaryOp {
+    /// Logical or, `left || right`.
     Or,
+    /// Logical and, `left && right`.
     And,
+    /// Equality, `left == right`.
     Eq,
+    /// Inequality, `left != right`.
     Ne,
+    /// Less-than comparison, `left < right`.
     Lt,
+    /// Less-than-or-equal comparison, `left <= right`.
     Le,
+    /// Greater-than comparison, `left > right`.
     Gt,
+    /// Greater-than-or-equal comparison, `left >= right`.
     Ge,
+    /// CEL membership, `left in right`.
     In,
+    /// Addition, `left + right`.
     Add,
+    /// Subtraction, `left - right`.
     Sub,
+    /// Multiplication, `left * right`.
     Mul,
+    /// Division, `left / right`.
     Div,
+    /// Remainder, `left % right`.
     Rem,
 }
