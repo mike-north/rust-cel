@@ -6022,6 +6022,153 @@ fn standard_builtin_overloads_expose_comparison_family() {
     }
 }
 
+#[test]
+fn standard_builtin_overloads_expose_conversion_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // bool: concrete Bool and String sources resolve through the registry.
+    let bool_decl = registry.get("bool").expect("bool is registered");
+    assert_eq!(
+        bool_decl.matching_overload_ids_for_call(&[Type::Bool], false),
+        vec!["bool_to_bool"],
+    );
+    assert_eq!(
+        bool_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_bool"],
+    );
+
+    // bytes: concrete Bytes and String sources.
+    let bytes_decl = registry.get("bytes").expect("bytes is registered");
+    assert_eq!(
+        bytes_decl.matching_overload_ids_for_call(&[Type::Bytes], false),
+        vec!["bytes_to_bytes"],
+    );
+    assert_eq!(
+        bytes_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_bytes"],
+    );
+
+    // double: concrete Double, Int, Uint, String sources.
+    let double_decl = registry.get("double").expect("double is registered");
+    for (src, id) in [
+        (Type::Double, "double_to_double"),
+        (Type::Int, "int64_to_double"),
+        (Type::Uint, "uint64_to_double"),
+        (Type::String, "string_to_double"),
+    ] {
+        assert_eq!(
+            double_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "double({id})",
+        );
+    }
+
+    // duration: only String → duration in the registry; well-known duration
+    // stays in the table fallback.
+    let duration_decl = registry.get("duration").expect("duration is registered");
+    assert_eq!(
+        duration_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_duration"],
+    );
+    assert!(
+        duration_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
+            .is_empty(),
+        "duration(duration) stays in the table fallback",
+    );
+
+    // int: concrete Int, Uint, Double, String sources; timestamp/duration well-known
+    // sources stay in the table fallback.
+    let int_decl = registry.get("int").expect("int is registered");
+    for (src, id) in [
+        (Type::Int, "int64_to_int64"),
+        (Type::Uint, "uint64_to_int64"),
+        (Type::Double, "double_to_int64"),
+        (Type::String, "string_to_int64"),
+    ] {
+        assert_eq!(
+            int_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "int({id})",
+        );
+    }
+    assert!(
+        int_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
+            .is_empty(),
+        "int(timestamp) stays in the table fallback",
+    );
+    assert!(
+        int_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
+            .is_empty(),
+        "int(duration) stays in the table fallback",
+    );
+
+    // string: concrete String, Bool, Bytes, Double, Int, Uint sources;
+    // timestamp/duration well-known sources stay in the table fallback.
+    let string_decl = registry.get("string").expect("string is registered");
+    for (src, id) in [
+        (Type::String, "string_to_string"),
+        (Type::Bool, "bool_to_string"),
+        (Type::Bytes, "bytes_to_string"),
+        (Type::Double, "double_to_string"),
+        (Type::Int, "int64_to_string"),
+        (Type::Uint, "uint64_to_string"),
+    ] {
+        assert_eq!(
+            string_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "string({id})",
+        );
+    }
+    assert!(
+        string_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
+            .is_empty(),
+        "string(timestamp) stays in the table fallback",
+    );
+    assert!(
+        string_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("duration".to_owned())], false)
+            .is_empty(),
+        "string(duration) stays in the table fallback",
+    );
+
+    // timestamp: concrete Int and String sources; well-known timestamp stays in
+    // the table fallback.
+    let timestamp_decl = registry.get("timestamp").expect("timestamp is registered");
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[Type::Int], false),
+        vec!["int64_to_timestamp"],
+    );
+    assert_eq!(
+        timestamp_decl.matching_overload_ids_for_call(&[Type::String], false),
+        vec!["string_to_timestamp"],
+    );
+    assert!(
+        timestamp_decl
+            .matching_overload_ids_for_call(&[Type::WellKnown("timestamp".to_owned())], false)
+            .is_empty(),
+        "timestamp(timestamp) stays in the table fallback",
+    );
+
+    // uint: concrete Uint, Int, Double, String sources.
+    let uint_decl = registry.get("uint").expect("uint is registered");
+    for (src, id) in [
+        (Type::Uint, "uint64_to_uint64"),
+        (Type::Int, "int64_to_uint64"),
+        (Type::Double, "double_to_uint64"),
+        (Type::String, "string_to_uint64"),
+    ] {
+        assert_eq!(
+            uint_decl.matching_overload_ids_for_call(&[src], false),
+            vec![id],
+            "uint({id})",
+        );
+    }
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

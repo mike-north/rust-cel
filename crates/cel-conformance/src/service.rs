@@ -1697,43 +1697,22 @@ fn size_overload_id(value: &Type, receiver: bool) -> Option<&'static str> {
     }
 }
 
+// Concrete conversion overloads resolve through the typed builtin registry;
+// only the well-known-type sources (timestamp, duration) — which depend on
+// well-known-type matching the registry does not model yet — remain here as a
+// table fallback.
 fn conversion_overload_id(function: &str, value: &Type) -> Option<&'static str> {
     match (function, value) {
-        ("bool", Type::Bool) => Some("bool_to_bool"),
-        ("bool", Type::String) => Some("string_to_bool"),
-        ("bytes", Type::Bytes) => Some("bytes_to_bytes"),
-        ("bytes", Type::String) => Some("string_to_bytes"),
-        ("double", Type::Double) => Some("double_to_double"),
-        ("double", Type::Int) => Some("int64_to_double"),
-        ("double", Type::Uint) => Some("uint64_to_double"),
-        ("double", Type::String) => Some("string_to_double"),
         ("duration", value) if is_well_known_type(value, "duration") => {
             Some("duration_to_duration")
         }
-        ("duration", Type::String) => Some("string_to_duration"),
-        ("int", Type::Int) => Some("int64_to_int64"),
-        ("int", Type::Uint) => Some("uint64_to_int64"),
-        ("int", Type::Double) => Some("double_to_int64"),
-        ("int", Type::String) => Some("string_to_int64"),
         ("int", value) if is_well_known_type(value, "timestamp") => Some("timestamp_to_int64"),
         ("int", value) if is_well_known_type(value, "duration") => Some("duration_to_int64"),
-        ("string", Type::String) => Some("string_to_string"),
-        ("string", Type::Bool) => Some("bool_to_string"),
-        ("string", Type::Bytes) => Some("bytes_to_string"),
-        ("string", Type::Double) => Some("double_to_string"),
-        ("string", Type::Int) => Some("int64_to_string"),
-        ("string", Type::Uint) => Some("uint64_to_string"),
         ("string", value) if is_well_known_type(value, "timestamp") => Some("timestamp_to_string"),
         ("string", value) if is_well_known_type(value, "duration") => Some("duration_to_string"),
         ("timestamp", value) if is_well_known_type(value, "timestamp") => {
             Some("timestamp_to_timestamp")
         }
-        ("timestamp", Type::Int) => Some("int64_to_timestamp"),
-        ("timestamp", Type::String) => Some("string_to_timestamp"),
-        ("uint", Type::Uint) => Some("uint64_to_uint64"),
-        ("uint", Type::Int) => Some("int64_to_uint64"),
-        ("uint", Type::Double) => Some("double_to_uint64"),
-        ("uint", Type::String) => Some("string_to_uint64"),
         _ => None,
     }
 }

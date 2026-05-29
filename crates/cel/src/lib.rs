@@ -320,6 +320,89 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
             .collect();
         registry.insert(function.to_owned(), FunctionDecl::new(overloads));
     }
+
+    // Type-conversion functions. Each entry covers only the concrete source
+    // types whose overload ids are stable and fully enumerated. Well-known-type
+    // sources (timestamp, duration) cannot be expressed in this registry without
+    // well-known-type matching support, so those arms stay in the conformance
+    // service's hard-coded table and are reached via the registry-first/table-
+    // fallback path.
+    registry.insert(
+        "bool".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Bool], Type::Bool, "bool_to_bool"),
+            overload(vec![Type::String], Type::Bool, "string_to_bool"),
+        ]),
+    );
+    registry.insert(
+        "bytes".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Bytes], Type::Bytes, "bytes_to_bytes"),
+            overload(vec![Type::String], Type::Bytes, "string_to_bytes"),
+        ]),
+    );
+    registry.insert(
+        "double".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Double], Type::Double, "double_to_double"),
+            overload(vec![Type::Int], Type::Double, "int64_to_double"),
+            overload(vec![Type::Uint], Type::Double, "uint64_to_double"),
+            overload(vec![Type::String], Type::Double, "string_to_double"),
+        ]),
+    );
+    registry.insert(
+        "duration".to_owned(),
+        FunctionDecl::new(vec![overload(
+            vec![Type::String],
+            Type::WellKnown("duration".to_owned()),
+            "string_to_duration",
+        )]),
+    );
+    registry.insert(
+        "int".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Int], Type::Int, "int64_to_int64"),
+            overload(vec![Type::Uint], Type::Int, "uint64_to_int64"),
+            overload(vec![Type::Double], Type::Int, "double_to_int64"),
+            overload(vec![Type::String], Type::Int, "string_to_int64"),
+        ]),
+    );
+    registry.insert(
+        "string".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::String], Type::String, "string_to_string"),
+            overload(vec![Type::Bool], Type::String, "bool_to_string"),
+            overload(vec![Type::Bytes], Type::String, "bytes_to_string"),
+            overload(vec![Type::Double], Type::String, "double_to_string"),
+            overload(vec![Type::Int], Type::String, "int64_to_string"),
+            overload(vec![Type::Uint], Type::String, "uint64_to_string"),
+        ]),
+    );
+    registry.insert(
+        "timestamp".to_owned(),
+        FunctionDecl::new(vec![
+            overload(
+                vec![Type::Int],
+                Type::WellKnown("timestamp".to_owned()),
+                "int64_to_timestamp",
+            ),
+            overload(
+                vec![Type::String],
+                Type::WellKnown("timestamp".to_owned()),
+                "string_to_timestamp",
+            ),
+        ]),
+    );
+    registry.insert(
+        "uint".to_owned(),
+        FunctionDecl::new(vec![
+            overload(vec![Type::Uint], Type::Uint, "uint64_to_uint64"),
+            overload(vec![Type::Int], Type::Uint, "int64_to_uint64"),
+            overload(vec![Type::Double], Type::Uint, "double_to_uint64"),
+            overload(vec![Type::String], Type::Uint, "string_to_uint64"),
+        ]),
+    );
+
     registry
 }
 
