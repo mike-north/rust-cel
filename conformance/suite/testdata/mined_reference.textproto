@@ -8134,4 +8134,294 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "cross_file_descriptor_field_type_reference"
+    description: "message_type_extension FileDescriptorSet with two file blocks: file A (catalog.proto) imports file B (currency.proto) via dependency and holds a field typed as currency.Money; a CEL expression selects a scalar field on that cross-file message type."
+    expr: "product.price.cents == 499"
+    env {
+      declarations {
+        name: "product"
+        ident { type { message_type: "catalog.Product" } }
+      }
+      message_type_extension {
+        file {
+          name: "currency/money.proto"
+          package: "currency"
+          syntax: "proto3"
+          message_type {
+            name: "Money"
+            field {
+              name: "cents"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "currency_code"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+        file {
+          name: "catalog/product.proto"
+          package: "catalog"
+          syntax: "proto3"
+          dependency: "currency/money.proto"
+          message_type {
+            name: "Product"
+            field {
+              name: "sku"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "price"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".currency.Money"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "product"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/catalog.Product] {
+              sku: "SKU-001"
+              price { cents: 499 currency_code: "USD" }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "cross_file_descriptor_field_string_select"
+    description: "message_type_extension FileDescriptorSet with two file blocks: a string field on the cross-file-referenced currency.Money type is selected and compared."
+    expr: "product.price.currency_code == 'EUR'"
+    env {
+      declarations {
+        name: "product"
+        ident { type { message_type: "catalog.Product" } }
+      }
+      message_type_extension {
+        file {
+          name: "currency/money.proto"
+          package: "currency"
+          syntax: "proto3"
+          message_type {
+            name: "Money"
+            field {
+              name: "cents"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "currency_code"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+        file {
+          name: "catalog/product.proto"
+          package: "catalog"
+          syntax: "proto3"
+          dependency: "currency/money.proto"
+          message_type {
+            name: "Product"
+            field {
+              name: "sku"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "price"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".currency.Money"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "product"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/catalog.Product] {
+              sku: "SKU-002"
+              price { cents: 1000 currency_code: "EUR" }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_set_member_selection_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: selecting the set string member of a oneof returns the set value."
+    expr: "event.payload == 'click'"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_unset_member_returns_default_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: selecting the unset int32 member when the string member is set returns the proto3 default (0)."
+    expr: "event.count == 0"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_set_member_has_presence_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: has() on the set string member returns true."
+    expr: "has(event.payload)"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

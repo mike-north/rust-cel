@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, and imports.",
-        next_measurement: "Extend non-TestAllTypes descriptor cases to cover imports between files and oneof field metadata.",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), and oneof_decl field grouping.",
+        next_measurement: "Add DescriptorField.in_oneof tracking so descriptor_backed_object_field_presence grants explicit presence to zero-value oneof scalars (the latent proto3 oneof has() bug).",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -498,8 +498,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages.",
-        next_measurement: "Replace the descriptor-field metadata bridge with a real runtime type/value provider that preserves descriptor-backed presence and defaults across protobuf versions.",
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references and oneof member selection and proto3 default fallback.",
+        next_measurement: "Fix proto3 oneof scalar has() presence: thread message_fields_by_number into presence_for_field so descriptor_backed_object_field_presence can read DescriptorField.in_oneof and grant explicit presence to zero-value oneof members.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -964,8 +964,8 @@ mod tests {
         assert!(
             descriptor_provider
                 .next_measurement
-                .contains("real runtime type/value provider"),
-            "descriptor-provider slice should describe the runtime provider gap"
+                .contains("descriptor_backed_object_field_presence"),
+            "descriptor-provider slice should describe the oneof presence gap"
         );
 
         let enum_provider = rows
