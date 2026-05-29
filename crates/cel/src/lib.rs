@@ -205,15 +205,18 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
         ]),
     );
 
-    // Scalar arithmetic operators. The timestamp/duration overloads of `_+_`
-    // and `_-_` remain in the conformance service's hard-coded table because
-    // they hinge on well-known-type matching that this registry does not model
-    // yet. The list-concatenation overload uses `dyn` element types, which
-    // `match_declared_type` treats as a wildcard that recurses into the list
-    // element, reproducing the prior `[List(_), List(_)]` behavior.
+    // Scalar arithmetic operators. The list-concatenation overload uses `dyn`
+    // element types, which `match_declared_type` treats as a wildcard that
+    // recurses into the list element, reproducing the prior `[List(_), List(_)]`
+    // behavior. Timestamp/duration arithmetic overloads use `WellKnown` forms;
+    // `match_declared_type` treats `WellKnown("timestamp")` and
+    // `Message("google.protobuf.Timestamp")` as equivalent (likewise duration),
+    // so they match regardless of which proto-encoding the checker produced.
     let overload = |params: Vec<Type>, result: Type, id: &str| {
         FunctionOverload::new(params, result).with_overload_id(id)
     };
+    let ts = || Type::WellKnown("timestamp".to_owned());
+    let dur = || Type::WellKnown("duration".to_owned());
     registry.insert(
         "_+_".to_owned(),
         FunctionDecl::new(vec![
@@ -230,6 +233,10 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
                 Type::List(Box::new(Type::Dyn)),
                 "add_list",
             ),
+            // Timestamp/duration addition — ids from the CEL standard:
+            overload(vec![ts(), dur()], ts(), "add_timestamp_duration"),
+            overload(vec![dur(), ts()], ts(), "add_duration_timestamp"),
+            overload(vec![dur(), dur()], dur(), "add_duration_duration"),
         ]),
     );
     registry.insert(
@@ -242,6 +249,10 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
                 Type::Double,
                 "subtract_double",
             ),
+            // Timestamp/duration subtraction — ids from the CEL standard:
+            overload(vec![ts(), ts()], dur(), "subtract_timestamp_timestamp"),
+            overload(vec![ts(), dur()], ts(), "subtract_timestamp_duration"),
+            overload(vec![dur(), dur()], dur(), "subtract_duration_duration"),
         ]),
     );
     registry.insert(
@@ -2587,8 +2598,26 @@ fn match_declared_type(
                 .zip(actual_params)
                 .all(|(expected, actual)| match_declared_type(expected, actual, substitutions))
         }
+        // Well-known types appear in two forms depending on whether the checker
+        // resolved them from a WellKnownType proto enum (`WellKnown("timestamp")`)
+        // or from a fully-qualified message name (`Message("google.protobuf.Timestamp")`).
+        // Treat both forms as equivalent so that registry overloads declared with
+        // the `WellKnown` form also match `Message`-form actuals (and vice versa).
+        (expected, actual) if are_equivalent_wkt_forms(expected, actual) => true,
         _ => false,
     }
+}
+
+/// Returns `true` when `a` and `b` are the two syntactic forms of the same
+/// well-known timestamp or duration type:
+/// - `WellKnown("timestamp")` ≡ `Message("google.protobuf.Timestamp")`
+/// - `WellKnown("duration")`  ≡ `Message("google.protobuf.Duration")`
+///
+/// The check is symmetric: either argument may be the `WellKnown` or the
+/// `Message` form, and the comparison holds in both directions.
+fn are_equivalent_wkt_forms(a: &Type, b: &Type) -> bool {
+    (is_timestamp_like_type(a) && is_timestamp_like_type(b))
+        || (is_duration_like_type(a) && is_duration_like_type(b))
 }
 
 fn instantiate_type(value: &Type, substitutions: &BTreeMap<String, Type>) -> Type {

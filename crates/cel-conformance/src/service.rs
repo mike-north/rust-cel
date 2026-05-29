@@ -1217,36 +1217,8 @@ pub(crate) fn builtin_call_overload_id(
         ("_?_:_", [Type::Bool, _, _]) => Some("conditional"),
         ("_==_", [_, _]) => Some("equals"),
         ("_!=_", [_, _]) => Some("not_equals"),
-        ("_+_", [left, right])
-            if is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration") =>
-        {
-            Some("add_timestamp_duration")
-        }
-        ("_+_", [left, right])
-            if is_well_known_type(left, "duration") && is_well_known_type(right, "timestamp") =>
-        {
-            Some("add_duration_timestamp")
-        }
-        ("_+_", [left, right])
-            if is_well_known_type(left, "duration") && is_well_known_type(right, "duration") =>
-        {
-            Some("add_duration_duration")
-        }
-        ("_-_", [left, right])
-            if is_well_known_type(left, "timestamp") && is_well_known_type(right, "timestamp") =>
-        {
-            Some("subtract_timestamp_timestamp")
-        }
-        ("_-_", [left, right])
-            if is_well_known_type(left, "timestamp") && is_well_known_type(right, "duration") =>
-        {
-            Some("subtract_timestamp_duration")
-        }
-        ("_-_", [left, right])
-            if is_well_known_type(left, "duration") && is_well_known_type(right, "duration") =>
-        {
-            Some("subtract_duration_duration")
-        }
+        // NOTE: timestamp/duration arithmetic arms were here before being
+        // migrated into the typed registry via WKT-aware `match_declared_type`.
         ("_<_", [left, right]) => relation_overload_id("less", left, right),
         ("_<=_", [left, right]) => relation_overload_id("less_equals", left, right),
         ("_>_", [left, right]) => relation_overload_id("greater", left, right),

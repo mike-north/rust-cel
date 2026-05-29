@@ -6012,6 +6012,98 @@ fn standard_builtin_overloads_expose_scalar_arithmetic_family() {
 }
 
 #[test]
+fn standard_builtin_overloads_expose_time_arithmetic_family() {
+    // Well-known types appear in two forms in the checker: `WellKnown("timestamp")`
+    // (from the WellKnownType proto enum) and `Message("google.protobuf.Timestamp")`
+    // (from a fully-qualified message name). Both forms must resolve to the correct
+    // overload id via `match_declared_type`'s WKT dual-form equivalence.
+    let registry = cel::standard_builtin_function_overloads();
+
+    let ts_wkt = || cel::Type::WellKnown("timestamp".to_owned());
+    let dur_wkt = || cel::Type::WellKnown("duration".to_owned());
+    let ts_msg = || cel::Type::Message("google.protobuf.Timestamp".to_owned());
+    let dur_msg = || cel::Type::Message("google.protobuf.Duration".to_owned());
+
+    let add = registry.get("_+_").expect("addition is registered");
+    let subtract = registry.get("_-_").expect("subtraction is registered");
+
+    // --- WellKnown form (canonical registry form) ---
+    for (params, expected_id) in [
+        (vec![ts_wkt(), dur_wkt()], "add_timestamp_duration"),
+        (vec![dur_wkt(), ts_wkt()], "add_duration_timestamp"),
+        (vec![dur_wkt(), dur_wkt()], "add_duration_duration"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_+_ WellKnown form for {expected_id}",
+        );
+    }
+    for (params, expected_id) in [
+        (vec![ts_wkt(), ts_wkt()], "subtract_timestamp_timestamp"),
+        (vec![ts_wkt(), dur_wkt()], "subtract_timestamp_duration"),
+        (vec![dur_wkt(), dur_wkt()], "subtract_duration_duration"),
+    ] {
+        assert_eq!(
+            subtract.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_-_ WellKnown form for {expected_id}",
+        );
+    }
+
+    // --- Message form (dual form — proves WKT-aware matching) ---
+    // `match_declared_type` must treat `Message("google.protobuf.Timestamp")`
+    // as equivalent to `WellKnown("timestamp")`, and similarly for duration.
+    for (params, expected_id) in [
+        (vec![ts_msg(), dur_msg()], "add_timestamp_duration"),
+        (vec![dur_msg(), ts_msg()], "add_duration_timestamp"),
+        (vec![dur_msg(), dur_msg()], "add_duration_duration"),
+    ] {
+        assert_eq!(
+            add.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_+_ Message form for {expected_id}",
+        );
+    }
+    for (params, expected_id) in [
+        (vec![ts_msg(), ts_msg()], "subtract_timestamp_timestamp"),
+        (vec![ts_msg(), dur_msg()], "subtract_timestamp_duration"),
+        (vec![dur_msg(), dur_msg()], "subtract_duration_duration"),
+    ] {
+        assert_eq!(
+            subtract.matching_overload_ids_for_call(&params, false),
+            vec![expected_id],
+            "_-_ Message form for {expected_id}",
+        );
+    }
+
+    // --- Cross-form (WellKnown × Message) — also equivalent ---
+    assert_eq!(
+        add.matching_overload_ids_for_call(&[ts_wkt(), dur_msg()], false),
+        vec!["add_timestamp_duration"],
+        "_+_ cross-form ts_wkt + dur_msg",
+    );
+    assert_eq!(
+        subtract.matching_overload_ids_for_call(&[ts_msg(), dur_wkt()], false),
+        vec!["subtract_timestamp_duration"],
+        "_-_ cross-form ts_msg - dur_wkt",
+    );
+
+    // --- Negative: no overload for unrelated pairings ---
+    assert!(
+        add.matching_overload_ids_for_call(&[ts_wkt(), ts_wkt()], false)
+            .is_empty(),
+        "_+_ has no timestamp+timestamp overload",
+    );
+    assert!(
+        subtract
+            .matching_overload_ids_for_call(&[dur_wkt(), ts_wkt()], false)
+            .is_empty(),
+        "_-_ has no duration-timestamp overload",
+    );
+}
+
+#[test]
 fn standard_builtin_overloads_expose_comparison_family() {
     let registry = cel::standard_builtin_function_overloads();
 
