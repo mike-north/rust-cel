@@ -512,8 +512,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "typed_overload_dispatch",
         slice: "standard_builtin_overload_registry",
         status: SupportStatus::Partial,
-        completion_signal: "The logical operator family (_&&_, _||_, !_), scalar arithmetic family (_+_, _-_, _*_, _/_, _%_, -_), comparison family (_<_, _<=_, _>_, _>=_), concrete-type conversion family (bool, bytes, double, duration, int, string, timestamp, uint), membership operator (@in), and index operator (_[_]) resolve through a typed standard_builtin_function_overloads registry shared by runner and service metadata; timestamp/duration arithmetic and comparison, well-known-type conversions, and equality (_==_, _!=_) still use the ad-hoc overload-id table.",
-        next_measurement: "Move the timestamp/duration arithmetic and comparison pairs, then equality (_==_, _!=_), from the hard-coded overload-id table into the typed registry.",
+        completion_signal: "Every type-discriminated standard builtin family resolves through the typed standard_builtin_function_overloads registry shared by runner and service metadata: logical (_&&_, _||_, !_), scalar arithmetic (_+_, _-_, _*_, _/_, _%_, -_), comparison (_<_, _<=_, _>_, _>=_), concrete-type conversion (bool, bytes, double, duration, int, string, timestamp, uint), membership (@in), and index (_[_]). The only table residents are equality (_==_, _!=_), which intentionally has a single non-discriminated overload id (equals/not_equals) for all types, and the well-known timestamp/duration-guarded arithmetic, comparison, and conversion arms.",
+        next_measurement: "Model well-known timestamp/duration type matching in match_declared_type so the WKT-guarded arithmetic, comparison, and conversion arms can move into the registry; equality is intentionally left in the table (one overload id for all types, validated separately in standard_equality_operator_accepts_call).",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
