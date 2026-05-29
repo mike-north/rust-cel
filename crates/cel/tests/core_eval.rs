@@ -6422,6 +6422,49 @@ fn standard_builtin_overloads_expose_membership_and_index_families() {
     );
 }
 
+#[test]
+fn standard_builtin_overloads_expose_equality_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // _==_: CEL uses a single overload id (`equals`) for all type pairs.
+    // The overload is declared with [Dyn, Dyn] parameters, making it a wildcard
+    // that matches any two arguments — homogeneous or heterogeneous.
+    let eq_decl = registry.get("_==_").expect("_==_ is registered");
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["equals"],
+        "_==_ homogeneous int pair",
+    );
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Int, Type::String], false),
+        vec!["equals"],
+        "_==_ heterogeneous pair still resolves (wildcard overload)",
+    );
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["equals"],
+        "_==_ bool pair",
+    );
+
+    // _!=_: same pattern, overload id is `not_equals`.
+    let ne_decl = registry.get("_!=_").expect("_!=_ is registered");
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["not_equals"],
+        "_!=_ homogeneous int pair",
+    );
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::Int, Type::String], false),
+        vec!["not_equals"],
+        "_!=_ heterogeneous pair still resolves (wildcard overload)",
+    );
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::String, Type::String], false),
+        vec!["not_equals"],
+        "_!=_ string pair",
+    );
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

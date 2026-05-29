@@ -472,6 +472,30 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
         ]),
     );
 
+    // Equality operators. CEL uses a single overload id for all type pairs
+    // (`equals`/`not_equals`), so these are registered as wildcard overloads
+    // using `Type::Dyn` parameters. `match_declared_type` treats `Dyn` as a
+    // wildcard that matches any concrete type, reproducing the prior
+    // `[_, _]` table arm behaviour. Type-pair acceptance/rejection is
+    // validated separately by `standard_equality_operator_accepts_call`, which
+    // is not affected by this registry entry.
+    registry.insert(
+        "_==_".to_owned(),
+        FunctionDecl::new(vec![overload(
+            vec![Type::Dyn, Type::Dyn],
+            Type::Bool,
+            "equals",
+        )]),
+    );
+    registry.insert(
+        "_!=_".to_owned(),
+        FunctionDecl::new(vec![overload(
+            vec![Type::Dyn, Type::Dyn],
+            Type::Bool,
+            "not_equals",
+        )]),
+    );
+
     registry
 }
 

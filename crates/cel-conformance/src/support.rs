@@ -511,9 +511,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
         slice: "standard_builtin_overload_registry",
-        status: SupportStatus::Partial,
-        completion_signal: "Every type-discriminated standard builtin family resolves through the typed standard_builtin_function_overloads registry shared by runner and service metadata: logical (_&&_, _||_, !_), scalar arithmetic (_+_, _-_, _*_, _/_, _%_, -_), comparison (_<_, _<=_, _>_, _>=_), concrete-type conversion (bool, bytes, double, duration, int, string, timestamp, uint), membership (@in), and index (_[_]). All timestamp/duration type-discriminated families (arithmetic, comparison, and conversion) are migrated via WKT-aware matching in match_declared_type (WellKnown and Message forms treated as equivalent). The only remaining table resident is equality (_==_, _!=_), which intentionally has a single non-discriminated overload id (equals/not_equals) for all types.",
-        next_measurement: "Equality (_==_, _!=_) is the sole intentional table resident (one overload id for all types, validated in standard_equality_operator_accepts_call). Promote to Supported once the equality table residency is accepted as the final design.",
+        status: SupportStatus::Supported,
+        completion_signal: "Every standard builtin family resolves through the typed standard_builtin_function_overloads registry: logical (_&&_, _||_, !_), scalar arithmetic (_+_, _-_, _*_, _/_, _%_, -_), comparison (_<_, _<=_, _>_, _>=_), concrete-type conversion (bool, bytes, double, duration, int, string, timestamp, uint), membership (@in), index (_[_]), well-known timestamp/duration arithmetic, comparison, and conversion, and equality (_==_, _!=_). All timestamp/duration families use WKT-aware matching in match_declared_type. Equality uses a single [Dyn, Dyn] wildcard overload per operator (one overload id for all types) since CEL defines equals/not_equals as non-type-discriminated; type-pair acceptance is validated separately by standard_equality_operator_accepts_call.",
+        next_measurement: "Registry is complete for all standard builtin families. Keep stable; revisit only if new CEL standard families are added or the equality wildcard design changes.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -952,8 +952,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 14);
-        assert_eq!(partial, 16);
+        assert_eq!(supported, 15);
+        assert_eq!(partial, 15);
         assert_eq!(missing, 2);
 
         let descriptor_provider = rows

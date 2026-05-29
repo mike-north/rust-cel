@@ -1215,8 +1215,9 @@ pub(crate) fn builtin_call_overload_id(
     // service regression tests, pending migration into the registry above.
     match (function, actual_types) {
         ("_?_:_", [Type::Bool, _, _]) => Some("conditional"),
-        ("_==_", [_, _]) => Some("equals"),
-        ("_!=_", [_, _]) => Some("not_equals"),
+        // NOTE: equality (_==_, _!=_) was here before being migrated into
+        // the typed registry as a single wildcard overload ([Dyn, Dyn]) that
+        // matches all type pairs — identical in behaviour to the prior [_,_] arm.
         // NOTE: timestamp/duration arithmetic arms were here before being
         // migrated into the typed registry via WKT-aware `match_declared_type`.
         // NOTE: timestamp/duration comparison arms (_<_, _<=_, _>_, _>=_) were
