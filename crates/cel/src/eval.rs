@@ -498,6 +498,19 @@ impl Activation {
     }
 }
 
+/// A partially-evaluated CEL expression produced by [`Program::eval_residual`].
+///
+/// The inner [`Expr`] has all fully-known scalar sub-expressions replaced by
+/// their computed literal values.  Unknown or error sub-trees are preserved
+/// unchanged so the residual can be re-evaluated once more bindings become
+/// available.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResidualExpr {
+    /// The residual expression tree after constant folding under the partial
+    /// activation.
+    pub expr: Expr,
+}
+
 /// Public CEL evaluation outcome.
 ///
 /// CEL distinguishes successful values, evaluation errors, and unknown values.
@@ -7411,4 +7424,213 @@ fn no_overload(message: impl Into<String>) -> ErrorSet {
         "no_such_overload: no_matching_overload: no such overload: no matching overload: {}",
         message.into()
     ))
+}
+
+/// Returns true for scalar [`Value`] variants that are safe to fold directly
+/// into an [`Expr::Literal`] node without losing unknown information.
+///
+/// Aggregate values (List, Map, Object) may have been produced from
+/// fully-known sub-expressions, but folding them as literals in this increment
+/// would prevent future passes from seeing the internal structure.
+/// Scalar folding is conservative and correct: it only replaces nodes whose
+/// entire result is a single indivisible value.
+fn is_scalar_value(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Uint(_)
+            | Value::Double(_)
+            | Value::String(_)
+            | Value::Bytes(_)
+            | Value::Timestamp { .. }
+            | Value::Duration { .. }
+            | Value::Enum { .. }
+            | Value::Ip(_)
+            | Value::Cidr(_)
+            | Value::Type(_)
+    )
+}
+
+/// Rebuilds an [`Expr`] node with its sub-expressions replaced by their pruned
+/// counterparts.
+///
+/// This is the recursive descent companion of [`prune_expr`]. It handles every
+/// [`Expr`] variant so that unknown-containing sub-trees are simplified as deep
+/// as possible while preserving structural fidelity for the parent.
+fn prune_node(expr: &Expr, activation: &Activation, deps: EvalDeps<'_>) -> Expr {
+    match expr {
+        // Leaves — already in final form.
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr.clone(),
+
+        Expr::List(elems) => Expr::List(
+            elems
+                .iter()
+                .map(|e| prune_expr(e, activation, deps))
+                .collect(),
+        ),
+
+        Expr::OptionalListElement(inner) => {
+            Expr::OptionalListElement(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Map(entries) => Expr::Map(
+            entries
+                .iter()
+                .map(|(k, v)| {
+                    (
+                        prune_expr(k, activation, deps),
+                        prune_expr(v, activation, deps),
+                    )
+                })
+                .collect(),
+        ),
+
+        Expr::OptionalMapEntryKey(inner) => {
+            Expr::OptionalMapEntryKey(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Message { type_name, fields } => Expr::Message {
+            type_name: type_name.clone(),
+            fields: fields
+                .iter()
+                .map(|(name, expr)| (name.clone(), prune_expr(expr, activation, deps)))
+                .collect(),
+        },
+
+        Expr::OptionalMessageField(inner) => {
+            Expr::OptionalMessageField(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Unary { op, expr } => Expr::Unary {
+            op: *op,
+            expr: Box::new(prune_expr(expr, activation, deps)),
+        },
+
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op: *op,
+            left: Box::new(prune_expr(left, activation, deps)),
+            right: Box::new(prune_expr(right, activation, deps)),
+        },
+
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            // If the condition itself folds to a known boolean, select the
+            // appropriate branch and prune it.  This is valid because CEL
+            // short-circuit semantics make the discarded branch irrelevant.
+            let pruned_cond = prune_expr(condition, activation, deps);
+            if let Expr::Literal(Value::Bool(b)) = &pruned_cond {
+                if *b {
+                    prune_expr(then_expr, activation, deps)
+                } else {
+                    prune_expr(else_expr, activation, deps)
+                }
+            } else {
+                Expr::Conditional {
+                    condition: Box::new(pruned_cond),
+                    then_expr: Box::new(prune_expr(then_expr, activation, deps)),
+                    else_expr: Box::new(prune_expr(else_expr, activation, deps)),
+                }
+            }
+        }
+
+        Expr::Index { target, index } => Expr::Index {
+            target: Box::new(prune_expr(target, activation, deps)),
+            index: Box::new(prune_expr(index, activation, deps)),
+        },
+
+        Expr::OptionalIndexSelector(inner) => {
+            Expr::OptionalIndexSelector(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Select { target, field } => Expr::Select {
+            target: Box::new(prune_expr(target, activation, deps)),
+            field: field.clone(),
+        },
+
+        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
+            target: Box::new(prune_expr(target, activation, deps)),
+            field: field.clone(),
+        },
+
+        Expr::Call { name, args } => Expr::Call {
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|a| prune_expr(a, activation, deps))
+                .collect(),
+        },
+
+        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
+            target: Box::new(prune_expr(target, activation, deps)),
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|a| prune_expr(a, activation, deps))
+                .collect(),
+        },
+
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => Expr::Comprehension {
+            iter_var: iter_var.clone(),
+            iter_var2: iter_var2.clone(),
+            iter_range: Box::new(prune_expr(iter_range, activation, deps)),
+            accu_var: accu_var.clone(),
+            accu_init: Box::new(prune_expr(accu_init, activation, deps)),
+            loop_condition: Box::new(prune_expr(loop_condition, activation, deps)),
+            loop_step: Box::new(prune_expr(loop_step, activation, deps)),
+            result: Box::new(prune_expr(result, activation, deps)),
+        },
+    }
+}
+
+/// Partially evaluates `expr` under a partial `activation`, returning a
+/// residual expression with all fully-known scalar sub-expressions replaced by
+/// their computed [`Value`] literals.
+///
+/// # Algorithm
+///
+/// The function evaluates each node with the existing [`eval_outcome`] kernel.
+/// The result determines how that node is treated:
+///
+/// - **`EvalResult::Value(v)` where `v` is scalar**: replace the entire
+///   sub-tree with `Expr::Literal(v)` (constant folding).
+/// - **`EvalResult::Value(v)` where `v` is an aggregate**: recurse into the
+///   node's children instead of folding.  Aggregate folding is deferred to a
+///   future increment once evaluation traces over stable expression IDs land.
+/// - **`EvalResult::Error(_)`**: preserve the original sub-tree unchanged.
+///   Errors must not be folded away because the error may become reachable once
+///   unknowns are resolved.
+/// - **`EvalResult::Unknown(_)`**: recurse into the node's children and
+///   rebuild the node with pruned children.
+///
+/// The function never modifies `eval_outcome` or any other existing evaluator
+/// function.
+pub(crate) fn prune_expr(expr: &Expr, activation: &Activation, deps: EvalDeps<'_>) -> Expr {
+    let runtime = Rc::new(EvalRuntime::new(EvalOptions::default()));
+    let context = EvalContext::new(activation, deps, &runtime);
+    let outcome = eval_outcome(expr, context);
+
+    match outcome {
+        EvalResult::Value(value) if is_scalar_value(&value) => Expr::Literal(value),
+        // Aggregate value: the node evaluated fully but we recurse so the
+        // internal structure remains accessible in future increments.
+        EvalResult::Value(_) => prune_node(expr, activation, deps),
+        // Error: preserve the original sub-tree; do not fold errors away.
+        EvalResult::Error(_) => expr.clone(),
+        // Unknown: recurse into children and rebuild the node.
+        EvalResult::Unknown(_) => prune_node(expr, activation, deps),
+    }
 }

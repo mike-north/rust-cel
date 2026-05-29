@@ -16,7 +16,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
-pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult};
+pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult, ResidualExpr};
 pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.
@@ -4918,6 +4918,26 @@ impl Program {
     /// outcomes distinctly.
     pub fn eval_result(&self, activation: &Activation) -> EvalResult {
         eval::eval_expr_result_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
+    }
+
+    /// Returns a residual expression with all fully-known scalar
+    /// sub-expressions replaced by their computed [`Value`] literals.
+    ///
+    /// Partial activations leave some variables unknown.  `eval_residual`
+    /// constant-folds the sub-expressions that can be evaluated immediately and
+    /// preserves the rest so the residual can be re-evaluated or inspected once
+    /// additional bindings are supplied.
+    ///
+    /// # Scope for this increment
+    ///
+    /// Scalar values (`null`, `bool`, `int`, `uint`, `double`, `string`,
+    /// `bytes`, timestamps, durations, enums, and extension types) are folded
+    /// to `Expr::Literal` nodes.  Aggregate values (`list`, `map`, `object`)
+    /// are recursed-into rather than folded; aggregate folding and evaluation
+    /// traces over stable expression IDs are deferred to a future increment.
+    pub fn eval_residual(&self, activation: &Activation) -> ResidualExpr {
+        let expr = eval::prune_expr(&self.ast.parsed.expr, activation, self.eval_deps());
+        ResidualExpr { expr }
     }
 }
 

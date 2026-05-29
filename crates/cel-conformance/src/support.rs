@@ -581,9 +581,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "residual_prune_and_trace_outputs",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Define residual and trace result APIs, then add service and public API assertions.",
+        next_measurement: "Evaluation traces over stable expression IDs + aggregate folding + service wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
@@ -953,8 +953,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 15);
-        assert_eq!(partial, 15);
-        assert_eq!(missing, 2);
+        assert_eq!(partial, 16);
+        assert_eq!(missing, 1);
 
         let descriptor_provider = rows
             .iter()
@@ -1020,7 +1020,7 @@ mod tests {
             .iter()
             .find(|row| row.slice == "residual_prune_and_trace_outputs")
             .expect("residual and trace slice");
-        assert_eq!(residuals.status, SupportStatus::Missing);
+        assert_eq!(residuals.status, SupportStatus::Partial);
         assert!(
             residuals
                 .completion_signal

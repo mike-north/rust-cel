@@ -54,8 +54,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
     assert_eq!(progress.completion_slices.supported, 15);
-    assert_eq!(progress.completion_slices.partial, 15);
-    assert_eq!(progress.completion_slices.missing, 2);
+    assert_eq!(progress.completion_slices.partial, 16);
+    assert_eq!(progress.completion_slices.missing, 1);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t15\t15\t0\t2\t32"),
+        report.contains("completion_slices\t15\t16\t0\t1\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(
@@ -145,9 +145,9 @@ fn progress_report_format_is_stable_for_project_room_updates() {
     );
     assert!(
         report.contains(
-            "partial_eval_residual_tracing\tresidual_prune_and_trace_outputs\tmissing\tPartial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs"
+            "partial_eval_residual_tracing\tresidual_prune_and_trace_outputs\tpartial\tPartial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs"
         ),
-        "report should expose residual and tracing work as a missing completion slice"
+        "report should expose residual and tracing work as a partial completion slice"
     );
     assert!(
         report.contains(

@@ -2,7 +2,7 @@ use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
     Activation, AttributePattern, CancellationToken, Env, EnvBuilder, ErrorKind, EvalOptions,
     EvalResult, FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
-    ProtoEnumSemantics, Type, UnknownSet, Value,
+    ProtoEnumSemantics, ResidualExpr, Type, UnknownSet, Value,
 };
 use std::time::{Duration, Instant};
 
@@ -6463,6 +6463,117 @@ fn standard_builtin_overloads_expose_equality_family() {
         vec!["not_equals"],
         "_!=_ string pair",
     );
+}
+
+#[test]
+fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
+    // Spec intent: constant-folding under a partial activation.
+    //
+    // When all variables in an expression are known, `eval_residual` should
+    // produce a single literal.  When some variables are unknown the residual
+    // keeps the unknown sub-trees and folds the rest.
+    let env = Env::default();
+
+    // Case 1: `x + 2` with x=2 (fully known) → residual is Literal(Int(4)).
+    {
+        let mut activation = Activation::new();
+        activation.insert("x", Value::Int(2));
+        let residual = env.compile("x + 2").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Int(4))
+            },
+            "fully-known x + 2 should fold to the literal 4"
+        );
+    }
+
+    // Case 2: `x` with x unknown → residual is unchanged (Ident("x")).
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Ident("x".to_owned())
+            },
+            "unknown x should remain as Ident(x)"
+        );
+    }
+
+    // Case 3: `(1 + 1) + x` with x unknown.
+    //
+    // CEL parses `1 + 1 + x` left-associatively as `(1+1) + x`, so the AST
+    // is Binary{Add, Binary{Add, Literal(1), Literal(1)}, Ident("x")}.
+    // The left sub-expression `1+1` folds to Literal(Int(2)); the outer
+    // Binary is preserved with the folded left and the original Ident right.
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::Add,
+                    left: Box::new(Expr::Literal(Value::Int(2))),
+                    right: Box::new(Expr::Ident("x".to_owned())),
+                }
+            },
+            "left sub-expression 1+1 should fold to 2; outer add is preserved"
+        );
+    }
+
+    // Case 4: `cond ? x : 0` with cond=true, x unknown.
+    //
+    // The condition folds to Literal(Bool(true)), so the prune pass selects
+    // and returns the then-branch `x`.  This is the spec-correct behavior:
+    // CEL short-circuit semantics allow discarding the false branch when the
+    // condition is known.
+    {
+        let mut activation = Activation::new();
+        activation.insert("cond", Value::Bool(true));
+        activation.insert_unknown("x", UnknownSet::new(vec![2]));
+        let residual = env
+            .compile("cond ? x : 0")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Ident("x".to_owned())
+            },
+            "known-true condition should prune to the then-branch (x)"
+        );
+    }
+
+    // Case 5 (negative): unknown variable remains even when other constants
+    // are in the expression.  The residual is NOT fully folded.
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("y", UnknownSet::new(vec![3]));
+        let residual = env.compile("y * 3").unwrap().eval_residual(&activation);
+        assert_ne!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Int(0))
+            },
+            "unknown y should prevent complete folding"
+        );
+        // The residual must contain the Ident("y") leaf.
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::Mul,
+                    left: Box::new(Expr::Ident("y".to_owned())),
+                    right: Box::new(Expr::Literal(Value::Int(3))),
+                }
+            },
+            "unknown y preserved; constant 3 stays as literal on right"
+        );
+    }
 }
 
 fn eval(env: &Env, source: &str) -> Value {
