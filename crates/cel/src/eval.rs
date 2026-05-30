@@ -7540,10 +7540,50 @@ fn prune_node(expr: &Expr, activation: &Activation, deps: EvalDeps<'_>) -> Expr 
             expr: Box::new(prune_expr(expr, activation, deps)),
         },
 
-        Expr::Binary { op, left, right } => Expr::Binary {
-            op: *op,
-            left: Box::new(prune_expr(left, activation, deps)),
-            right: Box::new(prune_expr(right, activation, deps)),
+        Expr::Binary { op, left, right } => match op {
+            BinaryOp::And => {
+                // CEL spec partial-eval pruning: the absorbing element (false)
+                // short-circuits && regardless of position.  The identity
+                // element (true) does NOT simplify because the other arm may
+                // still be unknown, making the result unknown.
+                let pruned_left = prune_expr(left, activation, deps);
+                let pruned_right = prune_expr(right, activation, deps);
+                if matches!(&pruned_left, Expr::Literal(Value::Bool(false)))
+                    || matches!(&pruned_right, Expr::Literal(Value::Bool(false)))
+                {
+                    Expr::Literal(Value::Bool(false))
+                } else {
+                    Expr::Binary {
+                        op: *op,
+                        left: Box::new(pruned_left),
+                        right: Box::new(pruned_right),
+                    }
+                }
+            }
+            BinaryOp::Or => {
+                // CEL spec partial-eval pruning: the absorbing element (true)
+                // short-circuits || regardless of position.  The identity
+                // element (false) does NOT simplify because the other arm may
+                // still be unknown, making the result unknown.
+                let pruned_left = prune_expr(left, activation, deps);
+                let pruned_right = prune_expr(right, activation, deps);
+                if matches!(&pruned_left, Expr::Literal(Value::Bool(true)))
+                    || matches!(&pruned_right, Expr::Literal(Value::Bool(true)))
+                {
+                    Expr::Literal(Value::Bool(true))
+                } else {
+                    Expr::Binary {
+                        op: *op,
+                        left: Box::new(pruned_left),
+                        right: Box::new(pruned_right),
+                    }
+                }
+            }
+            _ => Expr::Binary {
+                op: *op,
+                left: Box::new(prune_expr(left, activation, deps)),
+                right: Box::new(prune_expr(right, activation, deps)),
+            },
         },
 
         Expr::Conditional {

@@ -6654,6 +6654,119 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     }
 }
 
+#[test]
+fn residual_prune_short_circuits_logical_operators() {
+    // Verifies that prune_node applies CEL short-circuit semantics to && and
+    // || during residual partial evaluation (eval_residual / prune_node path),
+    // not only in the full evaluator (eval_result path).
+    //
+    // CEL spec: false && <unknown> → false, true || <unknown> → true,
+    // and the symmetric right-operand cases.  The remaining cases (true &&
+    // unknown, false || unknown) cannot be determined and must be preserved.
+    let env = Env::default();
+
+    // false && x (x unknown) → Literal(Bool(false))
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env
+            .compile("false && x")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Bool(false))
+            },
+            "false && unknown x should short-circuit to Literal(Bool(false))"
+        );
+    }
+
+    // x && false (x unknown) → Literal(Bool(false))
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env
+            .compile("x && false")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Bool(false))
+            },
+            "unknown x && false should short-circuit to Literal(Bool(false))"
+        );
+    }
+
+    // true || x (x unknown) → Literal(Bool(true))
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("true || x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Bool(true))
+            },
+            "true || unknown x should short-circuit to Literal(Bool(true))"
+        );
+    }
+
+    // x || true (x unknown) → Literal(Bool(true))
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("x || true").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Bool(true))
+            },
+            "unknown x || true should short-circuit to Literal(Bool(true))"
+        );
+    }
+
+    // true && x (x unknown) → preserved as Binary (result is unknown)
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("true && x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::And,
+                    left: Box::new(Expr::Literal(Value::Bool(true))),
+                    right: Box::new(Expr::Ident("x".to_owned())),
+                }
+            },
+            "true && unknown x cannot be determined; must preserve binary node"
+        );
+    }
+
+    // false || x (x unknown) → preserved as Binary (result is unknown)
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env
+            .compile("false || x")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::Or,
+                    left: Box::new(Expr::Literal(Value::Bool(false))),
+                    right: Box::new(Expr::Ident("x".to_owned())),
+                }
+            },
+            "false || unknown x cannot be determined; must preserve binary node"
+        );
+    }
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

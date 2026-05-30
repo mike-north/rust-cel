@@ -583,7 +583,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "residual_prune_and_trace_outputs",
         status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Evaluation traces over stable expression IDs + aggregate folding + service wiring.",
+        next_measurement: "Short-circuit pruning (false && unknown, true || unknown) now works in prune_node. Remaining: evaluation traces over stable expression IDs + aggregate folding + service wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
