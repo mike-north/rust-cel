@@ -7458,31 +7458,45 @@ fn no_overload(message: impl Into<String>) -> ErrorSet {
     ))
 }
 
-/// Returns true for scalar [`Value`] variants that are safe to fold directly
-/// into an [`Expr::Literal`] node without losing unknown information.
+/// Returns true when every [`Value`] in `items` is itself scalar, recursively.
 ///
-/// Aggregate values (List, Map, Object) may have been produced from
-/// fully-known sub-expressions, but folding them as literals in this increment
-/// would prevent future passes from seeing the internal structure.
-/// Scalar folding is conservative and correct: it only replaces nodes whose
-/// entire result is a single indivisible value.
+/// Used by [`is_scalar_value`] to decide whether a `List` or `Map` aggregate
+/// can be safely collapsed into an `Expr::Literal` by the prune pass.
+fn all_scalar(items: impl IntoIterator<Item = impl std::borrow::Borrow<Value>>) -> bool {
+    items.into_iter().all(|v| is_scalar_value(v.borrow()))
+}
+
+/// Returns true for [`Value`] variants that are safe to fold directly into an
+/// [`Expr::Literal`] node without losing unknown information.
+///
+/// Primitives are always scalar. A `List` is scalar when all its elements are
+/// scalar (recursively), and a `Map` is scalar when all its keys and values are
+/// scalar. This allows the prune pass to collapse fully-known aggregates just
+/// as it does for primitive values, so that a list like `[1+1, 2+2]` becomes
+/// `Literal(List([Int(2), Int(4)]))` in one pass rather than remaining as a
+/// `List([Literal(Int(2)), Literal(Int(4))])` structure.
 fn is_scalar_value(value: &Value) -> bool {
-    matches!(
-        value,
+    match value {
         Value::Null
-            | Value::Bool(_)
-            | Value::Int(_)
-            | Value::Uint(_)
-            | Value::Double(_)
-            | Value::String(_)
-            | Value::Bytes(_)
-            | Value::Timestamp { .. }
-            | Value::Duration { .. }
-            | Value::Enum { .. }
-            | Value::Ip(_)
-            | Value::Cidr(_)
-            | Value::Type(_)
-    )
+        | Value::Bool(_)
+        | Value::Int(_)
+        | Value::Uint(_)
+        | Value::Double(_)
+        | Value::String(_)
+        | Value::Bytes(_)
+        | Value::Timestamp { .. }
+        | Value::Duration { .. }
+        | Value::Enum { .. }
+        | Value::Ip(_)
+        | Value::Cidr(_)
+        | Value::Type(_) => true,
+        Value::List(items) => all_scalar(items.iter()),
+        Value::Map(entries) => {
+            all_scalar(entries.iter().map(|(k, _)| k)) && all_scalar(entries.iter().map(|(_, v)| v))
+        }
+        // Object, Optional, and other non-aggregate types are not foldable.
+        _ => false,
+    }
 }
 
 /// Rebuilds an [`Expr`] node with its sub-expressions replaced by their pruned
