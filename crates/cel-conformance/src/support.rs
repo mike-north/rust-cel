@@ -520,7 +520,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "host_function_overload_dispatch",
         status: SupportStatus::Partial,
         completion_signal: "Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins.",
-        next_measurement: "Add service-level declared host-function cases, ambiguity diagnostics, and upstream ConformanceService host-function invocation.",
+        next_measurement: "NativeConformanceService can now declare and invoke host functions with overload-id resolution; next: ambiguity diagnostics and upstream ConformanceService protocol host-function invocation.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",

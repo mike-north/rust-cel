@@ -1,11 +1,11 @@
-use std::collections::HashMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Mutex;
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
-    Activation, Env, EvalResult, ParsedAst, ProtoEnumConstant, ProtoEnumSemantics, Type,
-    UnknownSet, Value,
+    Activation, Env, EvalResult, HostFunctionDecl, ParsedAst, ProtoEnumConstant,
+    ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 use protobuf::well_known_types::any::Any;
 use protobuf::well_known_types::duration::Duration;
@@ -53,6 +53,7 @@ pub struct NativeConformanceService {
     next_expr_id: AtomicI64,
     expressions: Mutex<HashMap<i64, CachedExpression>>,
     eval_options: cel::EvalOptions,
+    host_functions: BTreeMap<String, HostFunctionDecl>,
 }
 
 #[derive(Debug, Clone)]
@@ -84,7 +85,19 @@ impl NativeConformanceService {
             next_expr_id: AtomicI64::new(1),
             expressions: Mutex::new(HashMap::new()),
             eval_options: cel::EvalOptions::default(),
+            host_functions: BTreeMap::new(),
         }
+    }
+
+    /// Registers a host function that is visible to all Parse→Check→Eval flows
+    /// issued against this service instance.
+    ///
+    /// Mirrors `Env::with_host_function`. When `host_functions` is empty the
+    /// behaviour is identical to the pre-existing service (all existing tests
+    /// still pass unchanged).
+    pub fn with_host_function(mut self, name: impl Into<String>, decl: HostFunctionDecl) -> Self {
+        self.host_functions.insert(name.into(), decl);
+        self
     }
 
     /// Returns a new service that applies `options` to every Eval request.
@@ -207,7 +220,11 @@ impl NativeConformanceService {
                 cached.container = request.container.clone();
                 cached.type_env = type_env;
 
-                let env = env_from_cached_expression(&cached, cached.container.clone());
+                let env = env_from_cached_expression(
+                    &cached,
+                    cached.container.clone(),
+                    &self.host_functions,
+                );
                 let checked = match env
                     .parse(cached.source.clone())
                     .and_then(|parsed| env.check(parsed))
@@ -238,6 +255,7 @@ impl NativeConformanceService {
                     &type_env,
                     request.container.clone(),
                     proto_enum_semantics_for_source_location(source_location),
+                    &self.host_functions,
                 );
                 let checked = match env.check(ParsedAst::from_expr("", expr)) {
                     Ok(checked) => checked,
@@ -261,6 +279,7 @@ impl NativeConformanceService {
                 &metadata_type_env,
                 metadata_container.clone(),
                 metadata_proto_enum_semantics,
+                &self.host_functions,
             );
             if let Err(message) = populate_checked_metadata(
                 &mut checked_expr,
@@ -269,6 +288,7 @@ impl NativeConformanceService {
                 &metadata_type_env,
                 &metadata_container,
                 checked.output_type(),
+                &self.host_functions,
             ) {
                 return check_issue(UNIMPLEMENTED, message);
             }
@@ -298,7 +318,12 @@ impl NativeConformanceService {
                 };
                 let type_env =
                     type_env_with_runtime_descriptor_metadata(&cached.type_env, &request.bindings);
-                let env = env_from_type_env(&type_env, container, cached.proto_enum_semantics);
+                let env = env_from_type_env(
+                    &type_env,
+                    container,
+                    cached.proto_enum_semantics,
+                    &self.host_functions,
+                );
                 if unchecked {
                     let expr = match eval_request_expr(&request)
                         .ok_or_else(|| "EvalRequest expression is required".to_owned())
@@ -364,8 +389,17 @@ impl NativeConformanceService {
     }
 }
 
-fn env_from_cached_expression(cached: &CachedExpression, container: String) -> Env {
-    env_from_type_env(&cached.type_env, container, cached.proto_enum_semantics)
+fn env_from_cached_expression(
+    cached: &CachedExpression,
+    container: String,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
+) -> Env {
+    env_from_type_env(
+        &cached.type_env,
+        container,
+        cached.proto_enum_semantics,
+        host_functions,
+    )
 }
 
 fn type_env_with_runtime_descriptor_metadata(
@@ -462,6 +496,7 @@ fn env_from_type_env(
     type_env: &TypeEnv,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Env {
     let mut builder = Env::builder()
         .with_container(container)
@@ -472,6 +507,9 @@ fn env_from_type_env(
     }
     for (name, decl) in &type_env.functions {
         builder = builder.with_function(name.clone(), decl.clone());
+    }
+    for (name, decl) in host_functions {
+        builder = builder.with_host_function(name.clone(), decl.clone());
     }
     for (type_name, fields) in &type_env.message_fields {
         builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
@@ -501,6 +539,7 @@ fn populate_checked_metadata(
     type_env: &TypeEnv,
     container: &str,
     root_type: &Type,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<(), String> {
     // ConformanceService consumers expect checked protobufs to carry CEL
     // metadata, not just the expression tree. The native checker still only
@@ -514,9 +553,14 @@ fn populate_checked_metadata(
         container,
         &[],
         Some(root_type),
+        host_functions,
     )
 }
 
+// This private adapter carries all context needed to populate every node type
+// in the checked-expression tree. The argument count exceeds the clippy default
+// but splitting it would add allocation or indirection for a non-public path.
+#[allow(clippy::too_many_arguments)]
 fn populate_expr_metadata(
     checked_expr: &mut pb::checked::CheckedExpr,
     expr: &pb::syntax::Expr,
@@ -525,6 +569,7 @@ fn populate_expr_metadata(
     container: &str,
     locals: &[String],
     root_type: Option<&Type>,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<(), String> {
     use pb::syntax::expr::Expr_kind;
 
@@ -582,6 +627,7 @@ fn populate_expr_metadata(
                     container,
                     locals,
                     None,
+                    host_functions,
                 )?;
             } else if let Some((absolute, path)) = proto_select_path(expr) {
                 if path_starts_with_local(&path, absolute, locals) {
@@ -593,6 +639,7 @@ fn populate_expr_metadata(
                         container,
                         locals,
                         None,
+                        host_functions,
                     )?;
                 } else if let Some(resolved_name) =
                     resolve_declared_reference_name(&path, absolute, container, type_env)
@@ -617,12 +664,13 @@ fn populate_expr_metadata(
                         container,
                         locals,
                         None,
+                        host_functions,
                     )?;
                 }
             }
         }
         Expr_kind::CallExpr(call) => {
-            let overload_ids = call_reference_overload_ids(call, env, type_env)?;
+            let overload_ids = call_reference_overload_ids(call, env, type_env, host_functions)?;
             insert_reference_with_overloads(checked_expr, expr.id, &call.function, overload_ids);
             if let Some(target) = call.target.as_ref() {
                 populate_expr_metadata(
@@ -633,10 +681,20 @@ fn populate_expr_metadata(
                     container,
                     locals,
                     None,
+                    host_functions,
                 )?;
             }
             for arg in &call.args {
-                populate_expr_metadata(checked_expr, arg, env, type_env, container, locals, None)?;
+                populate_expr_metadata(
+                    checked_expr,
+                    arg,
+                    env,
+                    type_env,
+                    container,
+                    locals,
+                    None,
+                    host_functions,
+                )?;
             }
         }
         Expr_kind::ListExpr(list) => {
@@ -649,6 +707,7 @@ fn populate_expr_metadata(
                     container,
                     locals,
                     None,
+                    host_functions,
                 )?;
             }
         }
@@ -660,7 +719,15 @@ fn populate_expr_metadata(
                     qualify_message_reference_name(&value.message_name, container),
                 );
             }
-            populate_struct_entry_metadata(checked_expr, value, env, type_env, container, locals)?;
+            populate_struct_entry_metadata(
+                checked_expr,
+                value,
+                env,
+                type_env,
+                container,
+                locals,
+                host_functions,
+            )?;
         }
         Expr_kind::ComprehensionExpr(comprehension) => {
             populate_comprehension_metadata(
@@ -670,6 +737,7 @@ fn populate_expr_metadata(
                 type_env,
                 container,
                 locals,
+                host_functions,
             )?;
         }
     }
@@ -698,6 +766,7 @@ fn populate_comprehension_metadata(
     type_env: &TypeEnv,
     container: &str,
     locals: &[String],
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<(), String> {
     let iter_range = required_expr(&comprehension.iter_range, "comprehension iter_range")?;
     populate_expr_metadata(
@@ -708,6 +777,7 @@ fn populate_comprehension_metadata(
         container,
         locals,
         None,
+        host_functions,
     )?;
     let iter_range_type = checked_type_for_proto_expr(env, iter_range)?;
 
@@ -720,6 +790,7 @@ fn populate_comprehension_metadata(
         container,
         locals,
         None,
+        host_functions,
     )?;
     let accu_init_type = checked_type_for_proto_expr(env, accu_init)?;
 
@@ -752,6 +823,7 @@ fn populate_comprehension_metadata(
             container,
             &loop_locals,
             None,
+            host_functions,
         )?;
     }
 
@@ -771,6 +843,7 @@ fn populate_comprehension_metadata(
         container,
         &loop_locals,
         None,
+        host_functions,
     )?;
     Ok(())
 }
@@ -782,12 +855,22 @@ fn populate_struct_entry_metadata(
     type_env: &TypeEnv,
     container: &str,
     locals: &[String],
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<(), String> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
 
     for entry in &value.entries {
         if let Some(Key_kind::MapKey(key)) = entry.key_kind.as_ref() {
-            populate_expr_metadata(checked_expr, key, env, type_env, container, locals, None)?;
+            populate_expr_metadata(
+                checked_expr,
+                key,
+                env,
+                type_env,
+                container,
+                locals,
+                None,
+                host_functions,
+            )?;
         }
         populate_expr_metadata(
             checked_expr,
@@ -797,6 +880,7 @@ fn populate_struct_entry_metadata(
             container,
             locals,
             None,
+            host_functions,
         )?;
     }
     Ok(())
@@ -1105,22 +1189,42 @@ fn call_reference_overload_ids(
     call: &pb::syntax::expr::Call,
     env: &Env,
     type_env: &TypeEnv,
+    host_functions: &BTreeMap<String, HostFunctionDecl>,
 ) -> Result<Vec<String>, String> {
     let qualified_function = qualified_extension_call_name(call);
     let function = qualified_function.as_deref().unwrap_or(&call.function);
     let receiver = qualified_function.is_none() && call.target.is_some();
     let actual_types = checked_call_arg_types(call, env, receiver)?;
-    let Some(decl) = type_env.functions.get(function) else {
-        // The service adapter does not yet expose the full standard library
-        // declaration set, so proven built-in reference IDs are supplied here
-        // until checker-owned overload resolution is available.
-        return Ok(builtin_call_overload_id(function, &actual_types, receiver)
+
+    // Declared functions (from CheckRequest type_env) take priority.
+    if let Some(decl) = type_env.functions.get(function) {
+        return Ok(decl
+            .matching_overload_ids_for_call(&actual_types, receiver)
             .into_iter()
             .map(str::to_owned)
             .collect());
-    };
-    Ok(decl
-        .matching_overload_ids_for_call(&actual_types, receiver)
+    }
+
+    // Host functions registered on the service are resolved next, before
+    // falling through to the builtin table. This ensures overload ids supplied
+    // via `with_host_function` appear in the checked reference map.
+    if let Some(host_decl) = host_functions.get(function) {
+        let ids: Vec<String> = host_decl
+            .overloads()
+            .iter()
+            .filter(|ov| ov.signature().is_instance_function() == receiver)
+            .filter(|ov| ov.signature().params().len() == actual_types.len())
+            .filter_map(|ov| ov.signature().overload_id().map(str::to_owned))
+            .collect();
+        if !ids.is_empty() {
+            return Ok(ids);
+        }
+    }
+
+    // The service adapter does not yet expose the full standard library
+    // declaration set, so proven built-in reference IDs are supplied here
+    // until checker-owned overload resolution is available.
+    Ok(builtin_call_overload_id(function, &actual_types, receiver)
         .into_iter()
         .map(str::to_owned)
         .collect())
