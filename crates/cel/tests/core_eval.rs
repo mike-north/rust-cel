@@ -521,6 +521,109 @@ fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
 }
 
 #[test]
+fn descriptor_backed_attribute_path_unknown_propagates_through_field_select() {
+    // A descriptor-backed message binding uses Value::Object (the CEL object
+    // value backed by a registered message descriptor). Attribute patterns
+    // must match field-select paths on Object values the same way they match
+    // field-select paths on plain Map values. This test verifies that an
+    // AttributePattern on `msg.status` causes `msg.status == "ok"` to return
+    // EvalResult::Unknown rather than evaluating against the concrete binding.
+    let env = Env::builder()
+        .with_variable("msg", Type::Message("example.Status".to_owned()))
+        .with_message_type_fields(
+            "example.Status",
+            [("status".to_owned(), Type::String)].into(),
+        )
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "example.Status".to_owned(),
+            fields: vec![("status".to_owned(), Value::String("ok".to_owned()))],
+        },
+    );
+
+    // Without the pattern the concrete value is returned.
+    assert_eq!(
+        env.compile("msg.status == 'ok'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    // Inserting an unknown pattern on msg.status shadows the concrete value.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("msg").qual_string("status"),
+        UnknownSet::new(vec![42]),
+    );
+    assert_eq!(
+        env.compile("msg.status == 'ok'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![42]))
+    );
+}
+
+#[test]
+fn descriptor_backed_attribute_path_unknown_propagates_through_nested_select() {
+    // A two-level select chain on a descriptor-backed message — `msg.nested.value` —
+    // must propagate the unknown when the pattern covers the inner field. This
+    // mirrors the multi-hop Map case already tested in
+    // `eval_result_reports_attribute_pattern_unknowns_for_selects_and_indexes`.
+    let env = Env::builder()
+        .with_variable("msg", Type::Message("example.Outer".to_owned()))
+        .with_message_type_fields(
+            "example.Outer",
+            [(
+                "nested".to_owned(),
+                Type::Message("example.Inner".to_owned()),
+            )]
+            .into(),
+        )
+        .with_message_type_fields("example.Inner", [("value".to_owned(), Type::String)].into())
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "example.Outer".to_owned(),
+            fields: vec![(
+                "nested".to_owned(),
+                Value::Object {
+                    type_name: "example.Inner".to_owned(),
+                    fields: vec![("value".to_owned(), Value::String("hello".to_owned()))],
+                },
+            )],
+        },
+    );
+
+    // Without the pattern the nested concrete value is accessible.
+    assert_eq!(
+        env.compile("msg.nested.value == 'hello'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    // Pattern on the two-hop path causes the full select chain to be unknown.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("msg")
+            .qual_string("nested")
+            .qual_string("value"),
+        UnknownSet::new(vec![77]),
+    );
+    assert_eq!(
+        env.compile("msg.nested.value == 'hello'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![77]))
+    );
+}
+
+#[test]
 fn logical_operators_follow_cel_unknown_precedence_rules() {
     let env = Env::default();
     let mut activation = Activation::new();

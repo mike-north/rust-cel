@@ -583,14 +583,14 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "residual_prune_and_trace_outputs",
         status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Evaluation traces (EvalTrace) now returned alongside ResidualExpr from eval_residual; trace records each sub-expression EvalResult in traversal order. Remaining: aggregate folding into stable expression IDs + service wiring.",
+        next_measurement: "Evaluation traces (EvalTrace) now returned alongside ResidualExpr from eval_residual; trace records each sub-expression EvalResult keyed by Debug representation. Aggregate folding and short-circuit pruning also work. Remaining: service wiring for the trace output.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "function_result_unknowns_and_stable_ids",
         status: SupportStatus::Partial,
         completion_signal: "Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs.",
-        next_measurement: "Service-level unknown-binding propagation and host-function service-level stable-ID assertions now exist (conformance_service_propagates_unknown_binding_through_eval, conformance_service_host_function_unknown_stable_ids_through_service). Remaining: descriptor-backed attribute paths over stable expression IDs.",
+        next_measurement: "Descriptor-backed attribute path unknown tests added (descriptor_backed_attribute_path_unknown_propagates_through_field_select, descriptor_backed_attribute_path_unknown_propagates_through_nested_select). Remaining: service-level stable-ID assertions for attribute-path unknowns.",
     },
 ];
 
