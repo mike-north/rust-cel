@@ -18870,3 +18870,73 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed binary-wire decoding of extension fields encoded by field number (not name) in binary Any context_message values."
+
+[[case]]
+id = "mined_reference/suite_semantics/cross_file_descriptor_field_type_reference"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises cross-file descriptor import: a FileDescriptorSet with two file blocks where catalog.proto depends on currency.proto and holds a field typed as currency.Money. Verifies that the runner resolves the cross-file type reference and decodes the nested int64 field."
+
+[[case]]
+id = "mined_reference/suite_semantics/cross_file_descriptor_field_string_select"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises cross-file descriptor import: selecting a string field on the cross-file-referenced currency.Money type, confirming that both scalar int64 and string fields on the imported type are accessible."
+
+[[case]]
+id = "mined_reference/suite_semantics/oneof_set_member_selection_proto3"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises oneof_decl metadata: a proto3 message with a oneof containing string and int32 members; selecting the set string member returns the encoded value."
+
+[[case]]
+id = "mined_reference/suite_semantics/oneof_unset_member_returns_default_proto3"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises oneof_decl field fallback: when the string member of a proto3 oneof is set, selecting the unset int32 member returns the proto3 default value (0)."
+
+[[case]]
+id = "mined_reference/suite_semantics/oneof_set_member_has_presence_proto3"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises oneof_decl presence: has() on the set non-empty string member of a proto3 oneof returns true. Note: has() on a zero-value oneof scalar required threading descriptor_oneof_fields through the evaluator; the unit-level regression test in core_eval.rs covers that shape."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_scalar_arithmetic_checker"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed field typing for a wholly user-defined shop.Order message: scalar int64 field used in arithmetic and comparison, not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_enum_field_comparison"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum field decoding and package-qualified enum constant comparison for a user-defined shop.Order / shop.OrderStatus pair not present in TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_nested_message_field_select"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed nested message field selection (order.customer.name) for a user-defined shop.Order.Customer nested type not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_map_field_access"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed map<string,int32> field decoding and CEL map key-lookup for a user-defined shop.Order.ItemCountsEntry map not present in TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/shop_order_repeated_field_size"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated string field decoding and CEL size() for a user-defined shop.Order.tags field not derived from TestAllTypes."

@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, and imports.",
-        next_measurement: "Add descriptor-backed cases that are not tied to TestAllTypes or mined fixture shapes.",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, and DescriptorField.in_oneof presence tracking for zero-value oneof scalars.",
+        next_measurement: "Broaden descriptor metadata extraction to cover remaining field presence edge cases and full descriptor-pool provider semantics.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -498,8 +498,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages.",
-        next_measurement: "Replace the descriptor-field metadata bridge with a real runtime type/value provider that preserves descriptor-backed presence and defaults across protobuf versions.",
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, and explicit presence for zero-value oneof scalar members via descriptor_backed_object_field_presence.",
+        next_measurement: "Extend the general runtime descriptor provider to full descriptor-pool semantics, covering remaining WKT/provider edge cases and runtime provider activation paths.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -511,16 +511,16 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
         slice: "standard_builtin_overload_registry",
-        status: SupportStatus::Partial,
-        completion_signal: "Every type-discriminated standard builtin family resolves through the typed standard_builtin_function_overloads registry shared by runner and service metadata: logical (_&&_, _||_, !_), scalar arithmetic (_+_, _-_, _*_, _/_, _%_, -_), comparison (_<_, _<=_, _>_, _>=_), concrete-type conversion (bool, bytes, double, duration, int, string, timestamp, uint), membership (@in), and index (_[_]). All timestamp/duration type-discriminated families (arithmetic, comparison, and conversion) are migrated via WKT-aware matching in match_declared_type (WellKnown and Message forms treated as equivalent). The only remaining table resident is equality (_==_, _!=_), which intentionally has a single non-discriminated overload id (equals/not_equals) for all types.",
-        next_measurement: "Equality (_==_, _!=_) is the sole intentional table resident (one overload id for all types, validated in standard_equality_operator_accepts_call). Promote to Supported once the equality table residency is accepted as the final design.",
+        status: SupportStatus::Supported,
+        completion_signal: "Every standard builtin family resolves through the typed standard_builtin_function_overloads registry: logical (_&&_, _||_, !_), scalar arithmetic (_+_, _-_, _*_, _/_, _%_, -_), comparison (_<_, _<=_, _>_, _>=_), concrete-type conversion (bool, bytes, double, duration, int, string, timestamp, uint), membership (@in), index (_[_]), well-known timestamp/duration arithmetic, comparison, and conversion, and equality (_==_, _!=_). All timestamp/duration families use WKT-aware matching in match_declared_type. Equality uses a single [Dyn, Dyn] wildcard overload per operator (one overload id for all types) since CEL defines equals/not_equals as non-type-discriminated; type-pair acceptance is validated separately by standard_equality_operator_accepts_call.",
+        next_measurement: "Registry is complete for all standard builtin families. Keep stable; revisit only if new CEL standard families are added or the equality wildcard design changes.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
         slice: "host_function_overload_dispatch",
         status: SupportStatus::Partial,
         completion_signal: "Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins.",
-        next_measurement: "Add service-level declared host-function cases, ambiguity diagnostics, and upstream ConformanceService host-function invocation.",
+        next_measurement: "NativeConformanceService can now declare and invoke host functions with overload-id resolution; next: ambiguity diagnostics and upstream ConformanceService protocol host-function invocation.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -581,9 +581,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "residual_prune_and_trace_outputs",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Define residual and trace result APIs, then add service and public API assertions.",
+        next_measurement: "Evaluation traces over stable expression IDs + aggregate folding + service wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
@@ -952,9 +952,9 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 14);
+        assert_eq!(supported, 15);
         assert_eq!(partial, 16);
-        assert_eq!(missing, 2);
+        assert_eq!(missing, 1);
 
         let descriptor_provider = rows
             .iter()
@@ -964,8 +964,8 @@ mod tests {
         assert!(
             descriptor_provider
                 .next_measurement
-                .contains("real runtime type/value provider"),
-            "descriptor-provider slice should describe the runtime provider gap"
+                .contains("descriptor-pool semantics"),
+            "descriptor-provider slice should describe the remaining provider gap"
         );
 
         let enum_provider = rows
@@ -1020,7 +1020,7 @@ mod tests {
             .iter()
             .find(|row| row.slice == "residual_prune_and_trace_outputs")
             .expect("residual and trace slice");
-        assert_eq!(residuals.status, SupportStatus::Missing);
+        assert_eq!(residuals.status, SupportStatus::Partial);
         assert!(
             residuals
                 .completion_signal

@@ -290,6 +290,15 @@ pub struct DescriptorField {
     /// metadata remains comparable and independent from CEL's floating-point
     /// `Value` equality limitations.
     pub default_value: Option<String>,
+    /// Whether this field is a member of a `oneof` declaration.
+    ///
+    /// Proto3 `oneof` members have explicit presence even when their value
+    /// is zero/default: `has(msg.field)` must return `true` when `field` is
+    /// the active oneof member, regardless of its value. This mirrors the
+    /// CEL specification's rule that any field with explicit presence
+    /// (proto2 optional, proto3 oneof, message-typed field) uses
+    /// existence-based rather than zero-value-based presence semantics.
+    pub in_oneof: bool,
 }
 
 pub(crate) fn descriptor_field_defaults_for_type_env(
@@ -983,6 +992,10 @@ fn collect_descriptor_extension_field(
         enum_type,
         packed,
         default_value: field.default_value.clone(),
+        // Extension fields are not part of any oneof declaration; the
+        // FieldDescriptorProto.oneof_index field is only meaningful for
+        // regular message fields, not extensions.
+        in_oneof: false,
     };
 
     extension_fields
@@ -1053,6 +1066,7 @@ fn descriptor_message_fields_by_number(
                     enum_type,
                     packed,
                     default_value: field.default_value.clone(),
+                    in_oneof: field.oneof_index.is_some(),
                 },
             ))
         })

@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
@@ -320,6 +320,7 @@ struct BlockLazyScope {
     container: String,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
@@ -343,6 +344,7 @@ impl BlockLazyScope {
             container: context.container.to_owned(),
             message_fields: context.message_fields.clone(),
             message_field_defaults: context.message_field_defaults.clone(),
+            descriptor_oneof_fields: context.descriptor_oneof_fields.clone(),
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
             host_functions: context.host_functions.clone(),
@@ -400,6 +402,7 @@ impl BlockLazyScope {
                         &self.container,
                         &self.message_fields,
                         &self.message_field_defaults,
+                        &self.descriptor_oneof_fields,
                         self.proto_enum_semantics,
                         &self.proto_enum_constants,
                         &self.host_functions,
@@ -498,6 +501,19 @@ impl Activation {
     }
 }
 
+/// A partially-evaluated CEL expression produced by [`Program::eval_residual`].
+///
+/// The inner [`Expr`] has all fully-known scalar sub-expressions replaced by
+/// their computed literal values.  Unknown or error sub-trees are preserved
+/// unchanged so the residual can be re-evaluated once more bindings become
+/// available.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ResidualExpr {
+    /// The residual expression tree after constant folding under the partial
+    /// activation.
+    pub expr: Expr,
+}
+
 /// Public CEL evaluation outcome.
 ///
 /// CEL distinguishes successful values, evaluation errors, and unknown values.
@@ -593,6 +609,11 @@ pub(crate) struct EvalDeps<'a> {
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    /// Fields that belong to a `oneof` declaration, keyed by message type.
+    ///
+    /// This is read by `descriptor_backed_object_field_presence` to grant
+    /// explicit presence to zero-value oneof scalars in proto3 messages.
+    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -603,6 +624,7 @@ impl<'a> EvalDeps<'a> {
         container: &'a str,
         message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
         message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+        descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
         host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -615,6 +637,7 @@ impl<'a> EvalDeps<'a> {
             container,
             message_fields,
             message_field_defaults,
+            descriptor_oneof_fields,
             proto_enum_semantics,
             proto_enum_constants,
             host_functions,
@@ -628,6 +651,7 @@ struct EvalContext<'a> {
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -646,6 +670,7 @@ impl<'a> EvalContext<'a> {
             container: deps.container,
             message_fields: deps.message_fields,
             message_field_defaults: deps.message_field_defaults,
+            descriptor_oneof_fields: deps.descriptor_oneof_fields,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -666,6 +691,7 @@ impl<'a> EvalContext<'a> {
             container: deps.container,
             message_fields: deps.message_fields,
             message_field_defaults: deps.message_field_defaults,
+            descriptor_oneof_fields: deps.descriptor_oneof_fields,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -680,6 +706,7 @@ impl<'a> EvalContext<'a> {
             container: self.container,
             message_fields: self.message_fields,
             message_field_defaults: self.message_field_defaults,
+            descriptor_oneof_fields: self.descriptor_oneof_fields,
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants,
             host_functions: self.host_functions,
@@ -3033,6 +3060,7 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             target,
             &field,
             context.message_fields,
+            context.descriptor_oneof_fields,
             context.proto_enum_semantics,
         ),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -3760,6 +3788,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     target,
                     field,
                     context.message_fields,
+                    context.descriptor_oneof_fields,
                     context.proto_enum_semantics,
                 ),
                 EvalResult::Error(error) => EvalResult::Error(error),
@@ -3791,6 +3820,7 @@ fn presence_for_field(
     target: Value,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -3807,6 +3837,7 @@ fn presence_for_field(
                     &fields,
                     field,
                     message_fields,
+                    descriptor_oneof_fields,
                 ) {
                     Ok(present) => EvalResult::Value(Value::Bool(present)),
                     Err(error) => EvalResult::Error(error),
@@ -3868,24 +3899,38 @@ fn descriptor_backed_object_field_presence(
     fields: &[(String, Value)],
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<bool> {
     if descriptor_backed_field_type(type_name, field, message_fields).is_none()
         && message_fields.contains_key(type_name)
     {
         return Err(ErrorSet::eval(format!("no_such_field: {field}")));
     }
-    Ok(fields
+    let field_value = fields
         .iter()
-        .find_map(|(name, value)| (name == field).then_some(value))
-        .is_some_and(descriptor_backed_value_has_presence))
+        .find_map(|(name, value)| (name == field).then_some(value));
+    // Proto3 `oneof` members have explicit field presence: `has(msg.field)` is
+    // true whenever `field` is the active oneof member, even if its value is
+    // zero. Non-oneof proto3 scalars use zero-value-absence semantics instead.
+    let in_oneof = descriptor_oneof_fields
+        .get(type_name)
+        .is_some_and(|oneof_set| oneof_set.contains(field));
+    if in_oneof {
+        Ok(field_value.is_some())
+    } else {
+        Ok(field_value.is_some_and(descriptor_backed_value_has_presence))
+    }
 }
 
 fn descriptor_backed_value_has_presence(value: &Value) -> bool {
     // Descriptor-backed suite messages are currently proto3-shaped. In CEL,
-    // proto3 scalar fields have presence only when their value is non-default,
-    // while repeated and map fields have presence only when non-empty. Message
-    // and WKT-shaped values still have explicit presence even when their
-    // payload is empty, so this deliberately does not reuse `is_zero_value`.
+    // proto3 non-oneof scalar fields have presence only when their value is
+    // non-default, while repeated and map fields have presence only when
+    // non-empty. Message and WKT-shaped values still have explicit presence
+    // even when their payload is empty, so this deliberately does not reuse
+    // `is_zero_value`. Proto3 `oneof` member fields bypass this function
+    // entirely — their caller (`descriptor_backed_object_field_presence`)
+    // uses existence-based presence directly.
     match value {
         Value::Bool(false) => false,
         Value::Int(0) => false,
@@ -7411,4 +7456,213 @@ fn no_overload(message: impl Into<String>) -> ErrorSet {
         "no_such_overload: no_matching_overload: no such overload: no matching overload: {}",
         message.into()
     ))
+}
+
+/// Returns true for scalar [`Value`] variants that are safe to fold directly
+/// into an [`Expr::Literal`] node without losing unknown information.
+///
+/// Aggregate values (List, Map, Object) may have been produced from
+/// fully-known sub-expressions, but folding them as literals in this increment
+/// would prevent future passes from seeing the internal structure.
+/// Scalar folding is conservative and correct: it only replaces nodes whose
+/// entire result is a single indivisible value.
+fn is_scalar_value(value: &Value) -> bool {
+    matches!(
+        value,
+        Value::Null
+            | Value::Bool(_)
+            | Value::Int(_)
+            | Value::Uint(_)
+            | Value::Double(_)
+            | Value::String(_)
+            | Value::Bytes(_)
+            | Value::Timestamp { .. }
+            | Value::Duration { .. }
+            | Value::Enum { .. }
+            | Value::Ip(_)
+            | Value::Cidr(_)
+            | Value::Type(_)
+    )
+}
+
+/// Rebuilds an [`Expr`] node with its sub-expressions replaced by their pruned
+/// counterparts.
+///
+/// This is the recursive descent companion of [`prune_expr`]. It handles every
+/// [`Expr`] variant so that unknown-containing sub-trees are simplified as deep
+/// as possible while preserving structural fidelity for the parent.
+fn prune_node(expr: &Expr, activation: &Activation, deps: EvalDeps<'_>) -> Expr {
+    match expr {
+        // Leaves — already in final form.
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr.clone(),
+
+        Expr::List(elems) => Expr::List(
+            elems
+                .iter()
+                .map(|e| prune_expr(e, activation, deps))
+                .collect(),
+        ),
+
+        Expr::OptionalListElement(inner) => {
+            Expr::OptionalListElement(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Map(entries) => Expr::Map(
+            entries
+                .iter()
+                .map(|(k, v)| {
+                    (
+                        prune_expr(k, activation, deps),
+                        prune_expr(v, activation, deps),
+                    )
+                })
+                .collect(),
+        ),
+
+        Expr::OptionalMapEntryKey(inner) => {
+            Expr::OptionalMapEntryKey(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Message { type_name, fields } => Expr::Message {
+            type_name: type_name.clone(),
+            fields: fields
+                .iter()
+                .map(|(name, expr)| (name.clone(), prune_expr(expr, activation, deps)))
+                .collect(),
+        },
+
+        Expr::OptionalMessageField(inner) => {
+            Expr::OptionalMessageField(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Unary { op, expr } => Expr::Unary {
+            op: *op,
+            expr: Box::new(prune_expr(expr, activation, deps)),
+        },
+
+        Expr::Binary { op, left, right } => Expr::Binary {
+            op: *op,
+            left: Box::new(prune_expr(left, activation, deps)),
+            right: Box::new(prune_expr(right, activation, deps)),
+        },
+
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            // If the condition itself folds to a known boolean, select the
+            // appropriate branch and prune it.  This is valid because CEL
+            // short-circuit semantics make the discarded branch irrelevant.
+            let pruned_cond = prune_expr(condition, activation, deps);
+            if let Expr::Literal(Value::Bool(b)) = &pruned_cond {
+                if *b {
+                    prune_expr(then_expr, activation, deps)
+                } else {
+                    prune_expr(else_expr, activation, deps)
+                }
+            } else {
+                Expr::Conditional {
+                    condition: Box::new(pruned_cond),
+                    then_expr: Box::new(prune_expr(then_expr, activation, deps)),
+                    else_expr: Box::new(prune_expr(else_expr, activation, deps)),
+                }
+            }
+        }
+
+        Expr::Index { target, index } => Expr::Index {
+            target: Box::new(prune_expr(target, activation, deps)),
+            index: Box::new(prune_expr(index, activation, deps)),
+        },
+
+        Expr::OptionalIndexSelector(inner) => {
+            Expr::OptionalIndexSelector(Box::new(prune_expr(inner, activation, deps)))
+        }
+
+        Expr::Select { target, field } => Expr::Select {
+            target: Box::new(prune_expr(target, activation, deps)),
+            field: field.clone(),
+        },
+
+        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
+            target: Box::new(prune_expr(target, activation, deps)),
+            field: field.clone(),
+        },
+
+        Expr::Call { name, args } => Expr::Call {
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|a| prune_expr(a, activation, deps))
+                .collect(),
+        },
+
+        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
+            target: Box::new(prune_expr(target, activation, deps)),
+            name: name.clone(),
+            args: args
+                .iter()
+                .map(|a| prune_expr(a, activation, deps))
+                .collect(),
+        },
+
+        Expr::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => Expr::Comprehension {
+            iter_var: iter_var.clone(),
+            iter_var2: iter_var2.clone(),
+            iter_range: Box::new(prune_expr(iter_range, activation, deps)),
+            accu_var: accu_var.clone(),
+            accu_init: Box::new(prune_expr(accu_init, activation, deps)),
+            loop_condition: Box::new(prune_expr(loop_condition, activation, deps)),
+            loop_step: Box::new(prune_expr(loop_step, activation, deps)),
+            result: Box::new(prune_expr(result, activation, deps)),
+        },
+    }
+}
+
+/// Partially evaluates `expr` under a partial `activation`, returning a
+/// residual expression with all fully-known scalar sub-expressions replaced by
+/// their computed [`Value`] literals.
+///
+/// # Algorithm
+///
+/// The function evaluates each node with the existing [`eval_outcome`] kernel.
+/// The result determines how that node is treated:
+///
+/// - **`EvalResult::Value(v)` where `v` is scalar**: replace the entire
+///   sub-tree with `Expr::Literal(v)` (constant folding).
+/// - **`EvalResult::Value(v)` where `v` is an aggregate**: recurse into the
+///   node's children instead of folding.  Aggregate folding is deferred to a
+///   future increment once evaluation traces over stable expression IDs land.
+/// - **`EvalResult::Error(_)`**: preserve the original sub-tree unchanged.
+///   Errors must not be folded away because the error may become reachable once
+///   unknowns are resolved.
+/// - **`EvalResult::Unknown(_)`**: recurse into the node's children and
+///   rebuild the node with pruned children.
+///
+/// The function never modifies `eval_outcome` or any other existing evaluator
+/// function.
+pub(crate) fn prune_expr(expr: &Expr, activation: &Activation, deps: EvalDeps<'_>) -> Expr {
+    let runtime = Rc::new(EvalRuntime::new(EvalOptions::default()));
+    let context = EvalContext::new(activation, deps, &runtime);
+    let outcome = eval_outcome(expr, context);
+
+    match outcome {
+        EvalResult::Value(value) if is_scalar_value(&value) => Expr::Literal(value),
+        // Aggregate value: the node evaluated fully but we recurse so the
+        // internal structure remains accessible in future increments.
+        EvalResult::Value(_) => prune_node(expr, activation, deps),
+        // Error: preserve the original sub-tree; do not fold errors away.
+        EvalResult::Error(_) => expr.clone(),
+        // Unknown: recurse into children and rebuild the node.
+        EvalResult::Unknown(_) => prune_node(expr, activation, deps),
+    }
 }

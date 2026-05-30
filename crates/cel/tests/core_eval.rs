@@ -2,7 +2,7 @@ use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
     Activation, AttributePattern, CancellationToken, Env, EnvBuilder, ErrorKind, EvalOptions,
     EvalResult, FunctionDecl, FunctionOverload, HostFunctionDecl, HostFunctionOverload, ParsedAst,
-    ProtoEnumSemantics, Type, UnknownSet, Value,
+    ProtoEnumSemantics, ResidualExpr, Type, UnknownSet, Value,
 };
 use std::time::{Duration, Instant};
 
@@ -2701,6 +2701,84 @@ fn descriptor_backed_objects_apply_proto3_presence_edges() {
         .eval(&activation)
         .unwrap(),
         Value::Bool(true)
+    );
+}
+
+/// Regression test for proto3 oneof has() presence with zero-value scalar member.
+///
+/// Before the fix: `descriptor_backed_value_has_presence` applied zero-value-absence
+/// to ALL descriptor-backed scalar fields, so `has(event.count)` returned `false`
+/// when `count = 0` even though `count` is an active oneof member with explicit
+/// presence. The fix threads `descriptor_oneof_fields` through the evaluator so
+/// `descriptor_backed_object_field_presence` can distinguish oneof members (which
+/// use existence-based presence) from ordinary proto3 scalars (zero-value-absence).
+#[test]
+fn descriptor_backed_objects_proto3_oneof_member_at_zero_has_explicit_presence() {
+    // `analytics.Event` is a proto3 message with a oneof `kind` containing two
+    // members: `payload: string` (field 1) and `count: int32` (field 2).
+    // When `count` is the active oneof member at value 0, `has(event.count)`
+    // must return `true`.
+    let mut oneof_fields = std::collections::BTreeSet::new();
+    oneof_fields.insert("payload".to_owned());
+    oneof_fields.insert("count".to_owned());
+
+    let env = Env::builder()
+        .with_variable("event", Type::Message("analytics.Event".to_owned()))
+        .with_message_type_fields(
+            "analytics.Event",
+            [
+                ("payload".to_owned(), Type::String),
+                ("count".to_owned(), Type::Int),
+            ]
+            .into(),
+        )
+        .with_message_type_oneof_fields("analytics.Event", oneof_fields)
+        .build();
+
+    // `count` is set to 0 — a zero-value oneof member; has() must return true.
+    let mut activation = Activation::new();
+    activation.insert(
+        "event",
+        Value::Object {
+            type_name: "analytics.Event".to_owned(),
+            fields: vec![("count".to_owned(), Value::Int(0))],
+        },
+    );
+
+    // The regression: before the fix, this returned Bool(false) because
+    // descriptor_backed_value_has_presence(Int(0)) => false.
+    assert_eq!(
+        env.compile("has(event.count)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true),
+        "zero-value oneof member must have explicit presence"
+    );
+
+    // Verify that a non-oneof proto3 scalar at zero value is still absent.
+    // (This exercises that the oneof fix doesn't break non-oneof zero-value absence.)
+    let env_no_oneof = Env::builder()
+        .with_variable("holder", Type::Message("example.Scalar".to_owned()))
+        .with_message_type_fields("example.Scalar", [("score".to_owned(), Type::Int)].into())
+        // No with_message_type_oneof_fields call → score is not in a oneof
+        .build();
+    let mut activation2 = Activation::new();
+    activation2.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Scalar".to_owned(),
+            fields: vec![("score".to_owned(), Value::Int(0))],
+        },
+    );
+    assert_eq!(
+        env_no_oneof
+            .compile("has(holder.score)")
+            .unwrap()
+            .eval(&activation2)
+            .unwrap(),
+        Value::Bool(false),
+        "non-oneof proto3 scalar at zero must be absent"
     );
 }
 
@@ -6420,6 +6498,160 @@ fn standard_builtin_overloads_expose_membership_and_index_families() {
         vec!["index_map"],
         "_[_] map",
     );
+}
+
+#[test]
+fn standard_builtin_overloads_expose_equality_family() {
+    let registry = cel::standard_builtin_function_overloads();
+
+    // _==_: CEL uses a single overload id (`equals`) for all type pairs.
+    // The overload is declared with [Dyn, Dyn] parameters, making it a wildcard
+    // that matches any two arguments — homogeneous or heterogeneous.
+    let eq_decl = registry.get("_==_").expect("_==_ is registered");
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["equals"],
+        "_==_ homogeneous int pair",
+    );
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Int, Type::String], false),
+        vec!["equals"],
+        "_==_ heterogeneous pair still resolves (wildcard overload)",
+    );
+    assert_eq!(
+        eq_decl.matching_overload_ids_for_call(&[Type::Bool, Type::Bool], false),
+        vec!["equals"],
+        "_==_ bool pair",
+    );
+
+    // _!=_: same pattern, overload id is `not_equals`.
+    let ne_decl = registry.get("_!=_").expect("_!=_ is registered");
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::Int, Type::Int], false),
+        vec!["not_equals"],
+        "_!=_ homogeneous int pair",
+    );
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::Int, Type::String], false),
+        vec!["not_equals"],
+        "_!=_ heterogeneous pair still resolves (wildcard overload)",
+    );
+    assert_eq!(
+        ne_decl.matching_overload_ids_for_call(&[Type::String, Type::String], false),
+        vec!["not_equals"],
+        "_!=_ string pair",
+    );
+}
+
+#[test]
+fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
+    // Spec intent: constant-folding under a partial activation.
+    //
+    // When all variables in an expression are known, `eval_residual` should
+    // produce a single literal.  When some variables are unknown the residual
+    // keeps the unknown sub-trees and folds the rest.
+    let env = Env::default();
+
+    // Case 1: `x + 2` with x=2 (fully known) → residual is Literal(Int(4)).
+    {
+        let mut activation = Activation::new();
+        activation.insert("x", Value::Int(2));
+        let residual = env.compile("x + 2").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Int(4))
+            },
+            "fully-known x + 2 should fold to the literal 4"
+        );
+    }
+
+    // Case 2: `x` with x unknown → residual is unchanged (Ident("x")).
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Ident("x".to_owned())
+            },
+            "unknown x should remain as Ident(x)"
+        );
+    }
+
+    // Case 3: `(1 + 1) + x` with x unknown.
+    //
+    // CEL parses `1 + 1 + x` left-associatively as `(1+1) + x`, so the AST
+    // is Binary{Add, Binary{Add, Literal(1), Literal(1)}, Ident("x")}.
+    // The left sub-expression `1+1` folds to Literal(Int(2)); the outer
+    // Binary is preserved with the folded left and the original Ident right.
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::Add,
+                    left: Box::new(Expr::Literal(Value::Int(2))),
+                    right: Box::new(Expr::Ident("x".to_owned())),
+                }
+            },
+            "left sub-expression 1+1 should fold to 2; outer add is preserved"
+        );
+    }
+
+    // Case 4: `cond ? x : 0` with cond=true, x unknown.
+    //
+    // The condition folds to Literal(Bool(true)), so the prune pass selects
+    // and returns the then-branch `x`.  This is the spec-correct behavior:
+    // CEL short-circuit semantics allow discarding the false branch when the
+    // condition is known.
+    {
+        let mut activation = Activation::new();
+        activation.insert("cond", Value::Bool(true));
+        activation.insert_unknown("x", UnknownSet::new(vec![2]));
+        let residual = env
+            .compile("cond ? x : 0")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Ident("x".to_owned())
+            },
+            "known-true condition should prune to the then-branch (x)"
+        );
+    }
+
+    // Case 5 (negative): unknown variable remains even when other constants
+    // are in the expression.  The residual is NOT fully folded.
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("y", UnknownSet::new(vec![3]));
+        let residual = env.compile("y * 3").unwrap().eval_residual(&activation);
+        assert_ne!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::Int(0))
+            },
+            "unknown y should prevent complete folding"
+        );
+        // The residual must contain the Ident("y") leaf.
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Binary {
+                    op: BinaryOp::Mul,
+                    left: Box::new(Expr::Ident("y".to_owned())),
+                    right: Box::new(Expr::Literal(Value::Int(3))),
+                }
+            },
+            "unknown y preserved; constant 3 stays as literal on right"
+        );
+    }
 }
 
 fn eval(env: &Env, source: &str) -> Value {

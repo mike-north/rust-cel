@@ -7872,4 +7872,556 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "shop_order_scalar_arithmetic_checker"
+    description: "message_type_extension descriptors for a user-defined shop.Order message should type a scalar int64 field used in arithmetic and comparison, producing BOOL."
+    expr: "order.order_id * 2 > 100"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "shop.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "shop/order.proto"
+          package: "shop"
+          syntax: "proto3"
+          enum_type {
+            name: "OrderStatus"
+            value { name: "ORDER_STATUS_UNSPECIFIED" number: 0 }
+            value { name: "CONFIRMED" number: 1 }
+            value { name: "SHIPPED" number: 2 }
+          }
+          message_type {
+            name: "Order"
+            field {
+              name: "order_id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "status"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".shop.OrderStatus"
+            }
+          }
+        }
+      }
+    }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "shop_order_enum_field_comparison"
+    description: "message_type_extension descriptors for a user-defined shop.Order message should decode an enum field and compare it against a package-qualified enum constant."
+    expr: "order.status == shop.OrderStatus.CONFIRMED"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "shop.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "shop/order.proto"
+          package: "shop"
+          syntax: "proto3"
+          enum_type {
+            name: "OrderStatus"
+            value { name: "ORDER_STATUS_UNSPECIFIED" number: 0 }
+            value { name: "CONFIRMED" number: 1 }
+            value { name: "SHIPPED" number: 2 }
+          }
+          message_type {
+            name: "Order"
+            field {
+              name: "order_id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "status"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".shop.OrderStatus"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/shop.Order] {
+              order_id: 42
+              status: CONFIRMED
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "shop_order_nested_message_field_select"
+    description: "message_type_extension descriptors for a user-defined shop.Order message should support multi-level field selection through a nested Customer message."
+    expr: "order.customer.name == 'Alice'"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "shop.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "shop/order.proto"
+          package: "shop"
+          syntax: "proto3"
+          message_type {
+            name: "Order"
+            nested_type {
+              name: "Customer"
+              field {
+                name: "name"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+            }
+            field {
+              name: "order_id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "customer"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".shop.Order.Customer"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/shop.Order] {
+              order_id: 7
+              customer { name: "Alice" }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "shop_order_map_field_access"
+    description: "message_type_extension descriptors for a user-defined shop.Order message should expose a map<string, int32> field as a CEL map and support key-based lookup."
+    expr: "order.item_counts['widget'] == 3"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "shop.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "shop/order.proto"
+          package: "shop"
+          syntax: "proto3"
+          message_type {
+            name: "Order"
+            nested_type {
+              name: "ItemCountsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "item_counts"
+              number: 4
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".shop.Order.ItemCountsEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/shop.Order] {
+              item_counts { key: "widget" value: 3 }
+              item_counts { key: "gadget" value: 1 }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "shop_order_repeated_field_size"
+    description: "message_type_extension descriptors for a user-defined shop.Order message should expose a repeated string field as a CEL list and support size() calls."
+    expr: "order.tags.size() == 2"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "shop.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "shop/order.proto"
+          package: "shop"
+          syntax: "proto3"
+          message_type {
+            name: "Order"
+            field {
+              name: "order_id"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "tags"
+              number: 5
+              label: LABEL_REPEATED
+              type: TYPE_STRING
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/shop.Order] {
+              order_id: 99
+              tags: "express"
+              tags: "fragile"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "cross_file_descriptor_field_type_reference"
+    description: "message_type_extension FileDescriptorSet with two file blocks: file A (catalog.proto) imports file B (currency.proto) via dependency and holds a field typed as currency.Money; a CEL expression selects a scalar field on that cross-file message type."
+    expr: "product.price.cents == 499"
+    env {
+      declarations {
+        name: "product"
+        ident { type { message_type: "catalog.Product" } }
+      }
+      message_type_extension {
+        file {
+          name: "currency/money.proto"
+          package: "currency"
+          syntax: "proto3"
+          message_type {
+            name: "Money"
+            field {
+              name: "cents"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "currency_code"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+        file {
+          name: "catalog/product.proto"
+          package: "catalog"
+          syntax: "proto3"
+          dependency: "currency/money.proto"
+          message_type {
+            name: "Product"
+            field {
+              name: "sku"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "price"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".currency.Money"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "product"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/catalog.Product] {
+              sku: "SKU-001"
+              price { cents: 499 currency_code: "USD" }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "cross_file_descriptor_field_string_select"
+    description: "message_type_extension FileDescriptorSet with two file blocks: a string field on the cross-file-referenced currency.Money type is selected and compared."
+    expr: "product.price.currency_code == 'EUR'"
+    env {
+      declarations {
+        name: "product"
+        ident { type { message_type: "catalog.Product" } }
+      }
+      message_type_extension {
+        file {
+          name: "currency/money.proto"
+          package: "currency"
+          syntax: "proto3"
+          message_type {
+            name: "Money"
+            field {
+              name: "cents"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT64
+            }
+            field {
+              name: "currency_code"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+          }
+        }
+        file {
+          name: "catalog/product.proto"
+          package: "catalog"
+          syntax: "proto3"
+          dependency: "currency/money.proto"
+          message_type {
+            name: "Product"
+            field {
+              name: "sku"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "price"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".currency.Money"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "product"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/catalog.Product] {
+              sku: "SKU-002"
+              price { cents: 1000 currency_code: "EUR" }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_set_member_selection_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: selecting the set string member of a oneof returns the set value."
+    expr: "event.payload == 'click'"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_unset_member_returns_default_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: selecting the unset int32 member when the string member is set returns the proto3 default (0)."
+    expr: "event.count == 0"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "oneof_set_member_has_presence_proto3"
+    description: "message_type_extension descriptor with a proto3 oneof_decl: has() on the set string member returns true."
+    expr: "has(event.payload)"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              payload: "click"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

@@ -6908,5 +6908,82 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2802);
+    assert_eq!(passed, 2812);
+}
+
+/// Regression test: NativeConformanceService can declare and invoke a host
+/// function through the Parse → Check → Eval protocol flow, with the overload
+/// id surfaced in the checked expression reference map.
+///
+/// Uses the name `timesTwo` to avoid shadowing the standard CEL `double()`
+/// type-conversion builtin, which is matched before the host-function dispatch
+/// arm in the evaluator.
+#[test]
+fn host_function_invoked_through_conformance_eval() {
+    // `timesTwo(int) -> int` host function that multiplies its argument by 2.
+    let times_two_impl: cel::HostFunction = |args| match args {
+        [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(n * 2)),
+        _ => cel::EvalResult::Error(cel::ErrorSet::eval("timesTwo: unexpected argument type")),
+    };
+    let decl = cel::HostFunctionDecl::new(vec![cel::HostFunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::Int,
+        times_two_impl,
+    )
+    .with_overload_id("timesTwo_int")]);
+
+    let service = NativeConformanceService::new().with_host_function("timesTwo", decl);
+
+    // Parse
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "timesTwo(3)".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse issues: {:?}",
+        parse_response.issues
+    );
+
+    // Check — verify the reference map carries `timesTwo_int` as the overload id.
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    let check_response = service.check(check_request);
+    assert!(
+        check_response.issues.as_ref().is_none(),
+        "check issues: {:?}",
+        check_response.issues
+    );
+    let checked_expr = check_response.checked_expr.as_ref().expect("checked expr");
+    let root_id = checked_expr.expr.as_ref().expect("root expr").id;
+    let reference = checked_expr
+        .reference_map
+        .get(&root_id)
+        .expect("call reference entry for timesTwo(3)");
+    assert_eq!(
+        reference.overload_id,
+        vec!["timesTwo_int".to_owned()],
+        "expected overload id 'timesTwo_int' in checked reference map"
+    );
+
+    // Eval — assert the result is Int(6).
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+    let eval_response = service.eval(eval_request);
+    assert!(
+        eval_response.issues.as_ref().is_none(),
+        "eval issues: {:?}",
+        eval_response.issues
+    );
+    let result = eval_response.result.as_ref().expect("eval result");
+    assert!(
+        result.has_value(),
+        "expected value result, got {:?}",
+        result
+    );
+    assert_eq!(
+        result.value().int64_value(),
+        6,
+        "expected timesTwo(3) == 6, got {:?}",
+        result.value()
+    );
 }
