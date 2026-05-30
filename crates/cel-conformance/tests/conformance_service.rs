@@ -6932,7 +6932,9 @@ fn host_function_invoked_through_conformance_eval() {
     )
     .with_overload_id("timesTwo_int")]);
 
-    let service = NativeConformanceService::new().with_host_function("timesTwo", decl);
+    let service = NativeConformanceService::new()
+        .with_host_function("timesTwo", decl)
+        .expect("single non-overlapping overload must be accepted");
 
     // Parse
     let mut parse_request = pb::conformance_service::ParseRequest::new();
@@ -6985,5 +6987,149 @@ fn host_function_invoked_through_conformance_eval() {
         6,
         "expected timesTwo(3) == 6, got {:?}",
         result.value()
+    );
+}
+
+/// Integration test: NativeConformanceService correctly executes a host
+/// function through all three service operations (Parse → Check → Eval) in
+/// sequence, using the checked expression in the Eval step and confirming the
+/// overload id appears in the reference map.
+///
+/// This is a regression guard that ensures all three protocol operations remain
+/// wired correctly when a host function is registered with the service.
+#[test]
+fn host_function_parse_check_eval_integration() {
+    // `timesTwo(int) -> int` host function that doubles its argument.
+    let times_two_impl: cel::HostFunction = |args| match args {
+        [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(n * 2)),
+        _ => cel::EvalResult::Error(cel::ErrorSet::eval("timesTwo: unexpected argument type")),
+    };
+    let decl = cel::HostFunctionDecl::new(vec![cel::HostFunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::Int,
+        times_two_impl,
+    )
+    .with_overload_id("timesTwo_int")]);
+
+    let service = NativeConformanceService::new()
+        .with_host_function("timesTwo", decl)
+        .expect("no overlapping overloads");
+
+    // Step 1 — Parse: `timesTwo(3)` must parse without errors.
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "timesTwo(3)".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse step produced unexpected issues: {:?}",
+        parse_response.issues
+    );
+    let parsed_expr = parse_response
+        .parsed_expr
+        .as_ref()
+        .expect("parse step must return a parsed_expr");
+
+    // Step 2 — Check: must succeed and surface `timesTwo_int` in the
+    // reference map for the root call expression.
+    let mut check_request = pb::conformance_service::CheckRequest::new();
+    check_request.parsed_expr = parse_response.parsed_expr.clone();
+    let check_response = service.check(check_request);
+    assert!(
+        check_response.issues.as_ref().is_none(),
+        "check step produced unexpected issues: {:?}",
+        check_response.issues
+    );
+    let checked_expr = check_response
+        .checked_expr
+        .as_ref()
+        .expect("check step must return a checked_expr");
+    let root_id = checked_expr
+        .expr
+        .as_ref()
+        .expect("checked expr must have a root expression")
+        .id;
+    let reference = checked_expr
+        .reference_map
+        .get(&root_id)
+        .expect("reference map must contain an entry for the root call");
+    assert_eq!(
+        reference.overload_id,
+        vec!["timesTwo_int".to_owned()],
+        "check step must resolve the timesTwo_int overload id"
+    );
+
+    // Step 3 — Eval: pass the *checked* expression (not the parsed one) to
+    // confirm the full checked-eval path works; expect Int(6).
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_checked_expr(checked_expr.clone());
+    let eval_response = service.eval(eval_request);
+    assert!(
+        eval_response.issues.as_ref().is_none(),
+        "eval step produced unexpected issues: {:?}",
+        eval_response.issues
+    );
+    let result = eval_response.result.as_ref().expect("eval result");
+    assert!(
+        result.has_value(),
+        "expected a concrete value from eval, got {:?}",
+        result
+    );
+    assert_eq!(
+        result.value().int64_value(),
+        6_i64,
+        "timesTwo(3) should evaluate to Int(6)"
+    );
+
+    // Sanity-check: the parsed_expr eval path also returns the same result
+    // (guards against regressions where only one eval variant is wired).
+    let mut eval_request2 = pb::conformance_service::EvalRequest::new();
+    eval_request2.set_parsed_expr(parsed_expr.clone());
+    let eval_response2 = service.eval(eval_request2);
+    assert_eq!(
+        eval_response2
+            .result
+            .as_ref()
+            .expect("eval2 result")
+            .value()
+            .int64_value(),
+        6_i64,
+        "timesTwo(3) via parsed_expr eval path should also return Int(6)"
+    );
+}
+
+/// Overlap test: registering a host function whose overloads have identical
+/// type-erased parameter lists must be rejected with an error.
+///
+/// This test is written before the ambiguity-detection implementation and is
+/// expected to FAIL until `with_host_function` returns `Result` and performs
+/// the overlap check.
+#[test]
+fn host_function_overlapping_overloads_rejected() {
+    // Two overloads with identical arity and parameter types after type-parameter
+    // erasure: both accept a single `int` argument and return `int`.
+    let impl_a: cel::HostFunction = |args| match args {
+        [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(*n)),
+        _ => cel::EvalResult::Error(cel::ErrorSet::eval("impl_a: unexpected")),
+    };
+    let impl_b: cel::HostFunction = |args| match args {
+        [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(*n + 1)),
+        _ => cel::EvalResult::Error(cel::ErrorSet::eval("impl_b: unexpected")),
+    };
+    let decl = cel::HostFunctionDecl::new(vec![
+        cel::HostFunctionOverload::new(vec![cel::Type::Int], cel::Type::Int, impl_a)
+            .with_overload_id("overlap_int_a"),
+        cel::HostFunctionOverload::new(vec![cel::Type::Int], cel::Type::Int, impl_b)
+            .with_overload_id("overlap_int_b"),
+    ]);
+
+    let result = NativeConformanceService::new().with_host_function("overlap", decl);
+    assert!(
+        result.is_err(),
+        "registering overlapping overloads must return an error, but got Ok"
+    );
+    let msg = result.unwrap_err();
+    assert!(
+        msg.contains("overlap"),
+        "error message should mention the function name 'overlap', got: {msg}"
     );
 }
