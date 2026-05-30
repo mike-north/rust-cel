@@ -583,14 +583,14 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "residual_prune_and_trace_outputs",
         status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Short-circuit pruning (false && unknown, true || unknown) now works in prune_node. Remaining: evaluation traces over stable expression IDs + aggregate folding + service wiring.",
+        next_measurement: "Aggregate folding (fully-known List/Map) and short-circuit pruning (false && unknown, true || unknown) now work in prune_expr/prune_node. Remaining: evaluation traces over stable expression IDs + service wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "function_result_unknowns_and_stable_ids",
         status: SupportStatus::Partial,
         completion_signal: "Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs.",
-        next_measurement: "Add descriptor-backed attribute paths and service-level stable-ID assertions.",
+        next_measurement: "Service-level unknown-binding propagation and host-function service-level stable-ID assertions now exist (conformance_service_propagates_unknown_binding_through_eval, conformance_service_host_function_unknown_stable_ids_through_service). Remaining: descriptor-backed attribute paths over stable expression IDs.",
     },
 ];
 

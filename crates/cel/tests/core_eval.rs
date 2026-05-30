@@ -6767,6 +6767,56 @@ fn residual_prune_short_circuits_logical_operators() {
     }
 }
 
+#[test]
+fn residual_prune_folds_fully_known_list() {
+    // Verifies that prune_expr folds a list expression whose elements are all
+    // fully-known scalars into a single Expr::Literal(Value::List([...])) node,
+    // rather than leaving a List([Literal(2), Literal(4)]) structure.
+    //
+    // Pre-fix: is_scalar_value returned false for Value::List, so the result
+    // fell through to prune_node and was returned as Expr::List([...]).
+    // Post-fix: is_scalar_value returns true for lists of scalars, so
+    // prune_expr collapses them to Expr::Literal(Value::List([...])).
+    let env = Env::default();
+
+    // [1+1, 2+2] with a full activation (no unknowns) — all elements known.
+    {
+        let activation = Activation::new();
+        let residual = env
+            .compile("[1+1, 2+2]")
+            .unwrap()
+            .eval_residual(&activation);
+        assert_eq!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::List(vec![Value::Int(2), Value::Int(4)]))
+            },
+            "fully-known list [1+1, 2+2] must fold to Literal(List([Int(2), Int(4)]))"
+        );
+    }
+
+    // Negative case: [x, 2+2] with x unknown stays as a List node.
+    {
+        let mut activation = Activation::new();
+        activation.insert_unknown("x", UnknownSet::new(vec![1]));
+        let residual = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
+        // Must NOT be a folded Literal — x is unknown so the list can't fold.
+        assert_ne!(
+            residual,
+            ResidualExpr {
+                expr: Expr::Literal(Value::List(vec![Value::Int(0), Value::Int(4)]))
+            },
+            "list with unknown element must not be fully folded"
+        );
+        // The residual must still be a List node, not a Literal.
+        assert!(
+            matches!(residual.expr, Expr::List(_)),
+            "list with unknown element must remain as Expr::List, got {:?}",
+            residual.expr
+        );
+    }
+}
+
 fn eval(env: &Env, source: &str) -> Value {
     env.compile(source)
         .unwrap()

@@ -7133,3 +7133,116 @@ fn host_function_overlapping_overloads_rejected() {
         "error message should mention the function name 'overlap', got: {msg}"
     );
 }
+
+/// Regression guard: an unknown binding propagated through a parsed-expression
+/// eval returns an Unknown result whose expr-ID set matches the IDs declared in
+/// the binding proto.
+///
+/// The wiring under test is `activation_from_bindings` (which converts an
+/// `ExprValue::Unknown` proto to a native `UnknownSet` activation entry) and
+/// `expr_value_from_eval_result` (which converts the resulting `EvalResult::Unknown`
+/// back to an `ExprValue::Unknown` proto in the service response).
+#[test]
+fn conformance_service_propagates_unknown_binding_through_eval() {
+    let service = NativeConformanceService::new();
+
+    // Parse `x + 1` — the ident `x` will be resolved from an unknown binding.
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "x + 1".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse issues: {:?}",
+        parse_response.issues
+    );
+
+    // Bind `x` as an unknown with expr-id 42 in the eval request.
+    let mut pb_unknown = pb::eval::UnknownSet::new();
+    pb_unknown.exprs = vec![42];
+    let mut x_binding = pb::eval::ExprValue::new();
+    x_binding.set_unknown(pb_unknown);
+
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+    eval_request.bindings.insert("x".to_owned(), x_binding);
+
+    let eval_response = service.eval(eval_request);
+    assert!(
+        eval_response.issues.as_ref().is_none(),
+        "eval issues: {:?}",
+        eval_response.issues
+    );
+
+    let result = eval_response.result.as_ref().expect("eval result");
+    assert!(
+        result.has_unknown(),
+        "expected Unknown result because binding `x` is unknown, got: {:?}",
+        result
+    );
+    assert_eq!(
+        result.unknown().exprs,
+        vec![42_i64],
+        "unknown expr-id 42 must survive the service round-trip"
+    );
+}
+
+/// Regression guard: a host function that returns `EvalResult::Unknown` with
+/// stable expr-IDs produces an Unknown response through the conformance service.
+///
+/// The wiring under test is `expr_value_from_eval_result`, which must convert
+/// `EvalResult::Unknown(UnknownSet { exprs: [77, 99] })` from the host function
+/// into a proto `ExprValue::Unknown` with the same sorted ID set.
+#[test]
+fn conformance_service_host_function_unknown_stable_ids_through_service() {
+    // Host function that unconditionally defers work by returning an unknown
+    // result with two stable expr-IDs (duplicates must be deduplicated by
+    // `UnknownSet::new`, mirroring the unit-level test in core_eval.rs).
+    let unknown_impl: cel::HostFunction =
+        |_args| cel::EvalResult::Unknown(cel::UnknownSet::new(vec![77, 99, 77]));
+    let decl = cel::HostFunctionDecl::new(vec![cel::HostFunctionOverload::new(
+        vec![cel::Type::Int],
+        cel::Type::Int,
+        unknown_impl,
+    )
+    .with_overload_id("myFn_int")]);
+
+    let service = NativeConformanceService::new()
+        .with_host_function("myFn", decl)
+        .expect("single non-overlapping overload must be accepted");
+
+    // Parse `myFn(0)` — the host function will return an unknown result.
+    let mut parse_request = pb::conformance_service::ParseRequest::new();
+    parse_request.cel_source = "myFn(0)".to_owned();
+    let parse_response = service.parse(parse_request);
+    assert!(
+        parse_response.issues.as_ref().is_none(),
+        "parse issues: {:?}",
+        parse_response.issues
+    );
+
+    let mut eval_request = pb::conformance_service::EvalRequest::new();
+    eval_request.set_parsed_expr(parse_response.parsed_expr.as_ref().unwrap().clone());
+
+    let eval_response = service.eval(eval_request);
+    assert!(
+        eval_response.issues.as_ref().is_none(),
+        "eval issues: {:?}",
+        eval_response.issues
+    );
+
+    let result = eval_response.result.as_ref().expect("eval result");
+    assert!(
+        result.has_unknown(),
+        "expected Unknown result from host function returning EvalResult::Unknown, got: {:?}",
+        result
+    );
+
+    let mut actual_ids = result.unknown().exprs.clone();
+    actual_ids.sort_unstable();
+    assert_eq!(
+        actual_ids,
+        vec![77_i64, 99],
+        "stable expr-IDs [77, 99] must survive the host-function → service round-trip \
+         (duplicates deduplicated by UnknownSet)"
+    );
+}
