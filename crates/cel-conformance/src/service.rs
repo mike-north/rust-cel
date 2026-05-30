@@ -92,12 +92,38 @@ impl NativeConformanceService {
     /// Registers a host function that is visible to all Parse→Check→Eval flows
     /// issued against this service instance.
     ///
+    /// Returns an error when `decl` contains two overloads whose parameter
+    /// types are identical after CEL type-parameter erasure (i.e. `TypeParam`
+    /// variants treated as `Dyn`). Such overloads cannot be resolved to a
+    /// unique overload id at check time, so the service rejects them eagerly.
+    ///
     /// Mirrors `Env::with_host_function`. When `host_functions` is empty the
     /// behaviour is identical to the pre-existing service (all existing tests
     /// still pass unchanged).
-    pub fn with_host_function(mut self, name: impl Into<String>, decl: HostFunctionDecl) -> Self {
-        self.host_functions.insert(name.into(), decl);
-        self
+    pub fn with_host_function(
+        mut self,
+        name: impl Into<String>,
+        decl: HostFunctionDecl,
+    ) -> Result<Self, String> {
+        let name = name.into();
+        // Detect overload pairs that overlap after type-parameter erasure so
+        // the checker cannot assign a unique overload id to every call site.
+        let overloads = decl.overloads();
+        for (i, a) in overloads.iter().enumerate() {
+            for b in overloads[..i].iter() {
+                if a.signature().is_instance_function() == b.signature().is_instance_function()
+                    && host_overload_params_overlap(a.signature().params(), b.signature().params())
+                {
+                    return Err(format!(
+                        "{name}: overload {i} overlaps an earlier overload after \
+                         type-parameter erasure; ambiguous overloads cannot be resolved \
+                         to a unique overload id"
+                    ));
+                }
+            }
+        }
+        self.host_functions.insert(name, decl);
+        Ok(self)
     }
 
     /// Returns a new service that applies `options` to every Eval request.
@@ -4871,4 +4897,42 @@ fn eval_issue(code: i32, message: impl Into<String>) -> pb::conformance_service:
     let mut response = pb::conformance_service::EvalResponse::new();
     response.issues = MessageField::some(issue_set(code, message));
     response
+}
+
+/// Returns `true` when two overload parameter lists overlap after CEL
+/// type-parameter erasure (i.e. `TypeParam` variants are treated as `Dyn`).
+///
+/// Two parameter lists overlap when they have the same length and every
+/// positional pair of types is mutually compatible after erasure. This mirrors
+/// the `erased_decl_types_overlap` / `erased_type_overlaps` logic in
+/// `corpus.rs` for host-function declarations in the conformance service.
+fn host_overload_params_overlap(left: &[Type], right: &[Type]) -> bool {
+    left.len() == right.len()
+        && left
+            .iter()
+            .zip(right)
+            .all(|(l, r)| host_erased_types_overlap(l, r))
+}
+
+fn host_erased_types_overlap(left: &Type, right: &Type) -> bool {
+    // TypeParam and Dyn are wildcards that match anything.
+    if matches!(left, Type::Dyn | Type::TypeParam(_))
+        || matches!(right, Type::Dyn | Type::TypeParam(_))
+    {
+        return true;
+    }
+    if left == right {
+        return true;
+    }
+    match (left, right) {
+        (Type::List(l), Type::List(r)) => host_erased_types_overlap(l, r),
+        (Type::Map(lk, lv), Type::Map(rk, rv)) => {
+            host_erased_types_overlap(lk, rk) && host_erased_types_overlap(lv, rv)
+        }
+        (Type::Wrapper(l), Type::Wrapper(r)) => host_erased_types_overlap(l, r),
+        (Type::Wrapper(inner), other) | (other, Type::Wrapper(inner)) => {
+            host_erased_types_overlap(inner, other)
+        }
+        _ => false,
+    }
 }

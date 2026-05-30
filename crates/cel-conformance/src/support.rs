@@ -520,7 +520,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "host_function_overload_dispatch",
         status: SupportStatus::Partial,
         completion_signal: "Host functions are resolved and dispatched through the same checker-owned overload registry as CEL builtins.",
-        next_measurement: "NativeConformanceService can now declare and invoke host functions with overload-id resolution; next: ambiguity diagnostics and upstream ConformanceService protocol host-function invocation.",
+        next_measurement: "Ambiguity diagnostics added (overlapping overloads rejected via with_host_function returning Result) and parse→check→eval integration test added; next: upstream ConformanceService protocol host-function invocation.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -583,7 +583,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "residual_prune_and_trace_outputs",
         status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Evaluation traces over stable expression IDs + aggregate folding + service wiring.",
+        next_measurement: "Short-circuit pruning (false && unknown, true || unknown) now works in prune_node. Remaining: evaluation traces over stable expression IDs + aggregate folding + service wiring.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
