@@ -457,7 +457,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "type_map_selects_and_calls",
         status: SupportStatus::Partial,
         completion_signal: "Select and call type_map entries are produced from general descriptor-backed field typing and checker-owned overload resolution.",
-        next_measurement: "Promote descriptor-backed select typing and one call family at a time with service assertions.",
+        next_measurement: "Extend service-level call type_map assertions to cover one call family (e.g. arithmetic overloads) with overload-ID verification.",
     },
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
