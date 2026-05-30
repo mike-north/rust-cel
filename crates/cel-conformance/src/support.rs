@@ -476,9 +476,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
         slice: "reference_map_overload_ids",
-        status: SupportStatus::Partial,
-        completion_signal: "Builtin, extension, and declared-function overload IDs are selected by complete checker-owned overload resolution.",
-        next_measurement: "Replace one hard-coded overload family with registry-backed typed resolution.",
+        status: SupportStatus::Supported,
+        completion_signal: "All seven standard builtin families, all promoted extension libraries (strings, lists, math, optional, encoder, regex, block, comprehension, network), and declared host-function overloads are resolved through the typed registry and their overload IDs are verified end-to-end in service tests.",
+        next_measurement: "Regression: any new builtin or extension family that bypasses the typed registry and hard-codes an overload ID outside of it.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -952,8 +952,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 15);
-        assert_eq!(partial, 16);
+        assert_eq!(supported, 16);
+        assert_eq!(partial, 15);
         assert_eq!(missing, 1);
 
         let descriptor_provider = rows
