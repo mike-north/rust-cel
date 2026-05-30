@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), and oneof_decl field grouping.",
-        next_measurement: "Add DescriptorField.in_oneof tracking so descriptor_backed_object_field_presence grants explicit presence to zero-value oneof scalars (the latent proto3 oneof has() bug).",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, and DescriptorField.in_oneof presence tracking for zero-value oneof scalars.",
+        next_measurement: "Broaden descriptor metadata extraction to cover remaining field presence edge cases and full descriptor-pool provider semantics.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -498,8 +498,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references and oneof member selection and proto3 default fallback.",
-        next_measurement: "Fix proto3 oneof scalar has() presence: thread message_fields_by_number into presence_for_field so descriptor_backed_object_field_presence can read DescriptorField.in_oneof and grant explicit presence to zero-value oneof members.",
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, and explicit presence for zero-value oneof scalar members via descriptor_backed_object_field_presence.",
+        next_measurement: "Extend the general runtime descriptor provider to full descriptor-pool semantics, covering remaining WKT/provider edge cases and runtime provider activation paths.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -964,8 +964,8 @@ mod tests {
         assert!(
             descriptor_provider
                 .next_measurement
-                .contains("descriptor_backed_object_field_presence"),
-            "descriptor-provider slice should describe the oneof presence gap"
+                .contains("descriptor-pool semantics"),
+            "descriptor-provider slice should describe the remaining provider gap"
         );
 
         let enum_provider = rows

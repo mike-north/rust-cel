@@ -18904,7 +18904,7 @@ id = "mined_reference/suite_semantics/oneof_set_member_has_presence_proto3"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
-reason = "Exercises oneof_decl presence: has() on the set non-empty string member of a proto3 oneof returns true. Note: has() on a zero-value oneof scalar has a latent presence bug (descriptor_backed_value_has_presence does not read oneof_index from DescriptorField, so it cannot grant explicit presence to zero-value oneof scalars); that shape is excluded from this case."
+reason = "Exercises oneof_decl presence: has() on the set non-empty string member of a proto3 oneof returns true. Note: has() on a zero-value oneof scalar required threading descriptor_oneof_fields through the evaluator; the unit-level regression test in core_eval.rs covers that shape."
 
 [[case]]
 id = "mined_reference/suite_semantics/shop_order_scalar_arithmetic_checker"

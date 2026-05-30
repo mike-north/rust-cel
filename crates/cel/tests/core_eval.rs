@@ -2704,6 +2704,84 @@ fn descriptor_backed_objects_apply_proto3_presence_edges() {
     );
 }
 
+/// Regression test for proto3 oneof has() presence with zero-value scalar member.
+///
+/// Before the fix: `descriptor_backed_value_has_presence` applied zero-value-absence
+/// to ALL descriptor-backed scalar fields, so `has(event.count)` returned `false`
+/// when `count = 0` even though `count` is an active oneof member with explicit
+/// presence. The fix threads `descriptor_oneof_fields` through the evaluator so
+/// `descriptor_backed_object_field_presence` can distinguish oneof members (which
+/// use existence-based presence) from ordinary proto3 scalars (zero-value-absence).
+#[test]
+fn descriptor_backed_objects_proto3_oneof_member_at_zero_has_explicit_presence() {
+    // `analytics.Event` is a proto3 message with a oneof `kind` containing two
+    // members: `payload: string` (field 1) and `count: int32` (field 2).
+    // When `count` is the active oneof member at value 0, `has(event.count)`
+    // must return `true`.
+    let mut oneof_fields = std::collections::BTreeSet::new();
+    oneof_fields.insert("payload".to_owned());
+    oneof_fields.insert("count".to_owned());
+
+    let env = Env::builder()
+        .with_variable("event", Type::Message("analytics.Event".to_owned()))
+        .with_message_type_fields(
+            "analytics.Event",
+            [
+                ("payload".to_owned(), Type::String),
+                ("count".to_owned(), Type::Int),
+            ]
+            .into(),
+        )
+        .with_message_type_oneof_fields("analytics.Event", oneof_fields)
+        .build();
+
+    // `count` is set to 0 — a zero-value oneof member; has() must return true.
+    let mut activation = Activation::new();
+    activation.insert(
+        "event",
+        Value::Object {
+            type_name: "analytics.Event".to_owned(),
+            fields: vec![("count".to_owned(), Value::Int(0))],
+        },
+    );
+
+    // The regression: before the fix, this returned Bool(false) because
+    // descriptor_backed_value_has_presence(Int(0)) => false.
+    assert_eq!(
+        env.compile("has(event.count)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true),
+        "zero-value oneof member must have explicit presence"
+    );
+
+    // Verify that a non-oneof proto3 scalar at zero value is still absent.
+    // (This exercises that the oneof fix doesn't break non-oneof zero-value absence.)
+    let env_no_oneof = Env::builder()
+        .with_variable("holder", Type::Message("example.Scalar".to_owned()))
+        .with_message_type_fields("example.Scalar", [("score".to_owned(), Type::Int)].into())
+        // No with_message_type_oneof_fields call → score is not in a oneof
+        .build();
+    let mut activation2 = Activation::new();
+    activation2.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Scalar".to_owned(),
+            fields: vec![("score".to_owned(), Value::Int(0))],
+        },
+    );
+    assert_eq!(
+        env_no_oneof
+            .compile("has(holder.score)")
+            .unwrap()
+            .eval(&activation2)
+            .unwrap(),
+        Value::Bool(false),
+        "non-oneof proto3 scalar at zero must be absent"
+    );
+}
+
 #[test]
 fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
     let env = Env::builder()

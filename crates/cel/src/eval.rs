@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
@@ -320,6 +320,7 @@ struct BlockLazyScope {
     container: String,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
@@ -343,6 +344,7 @@ impl BlockLazyScope {
             container: context.container.to_owned(),
             message_fields: context.message_fields.clone(),
             message_field_defaults: context.message_field_defaults.clone(),
+            descriptor_oneof_fields: context.descriptor_oneof_fields.clone(),
             proto_enum_semantics: context.proto_enum_semantics,
             proto_enum_constants: context.proto_enum_constants.clone(),
             host_functions: context.host_functions.clone(),
@@ -400,6 +402,7 @@ impl BlockLazyScope {
                         &self.container,
                         &self.message_fields,
                         &self.message_field_defaults,
+                        &self.descriptor_oneof_fields,
                         self.proto_enum_semantics,
                         &self.proto_enum_constants,
                         &self.host_functions,
@@ -606,6 +609,11 @@ pub(crate) struct EvalDeps<'a> {
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    /// Fields that belong to a `oneof` declaration, keyed by message type.
+    ///
+    /// This is read by `descriptor_backed_object_field_presence` to grant
+    /// explicit presence to zero-value oneof scalars in proto3 messages.
+    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -616,6 +624,7 @@ impl<'a> EvalDeps<'a> {
         container: &'a str,
         message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
         message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+        descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
         proto_enum_semantics: ProtoEnumSemantics,
         proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
         host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -628,6 +637,7 @@ impl<'a> EvalDeps<'a> {
             container,
             message_fields,
             message_field_defaults,
+            descriptor_oneof_fields,
             proto_enum_semantics,
             proto_enum_constants,
             host_functions,
@@ -641,6 +651,7 @@ struct EvalContext<'a> {
     container: &'a str,
     message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
@@ -659,6 +670,7 @@ impl<'a> EvalContext<'a> {
             container: deps.container,
             message_fields: deps.message_fields,
             message_field_defaults: deps.message_field_defaults,
+            descriptor_oneof_fields: deps.descriptor_oneof_fields,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -679,6 +691,7 @@ impl<'a> EvalContext<'a> {
             container: deps.container,
             message_fields: deps.message_fields,
             message_field_defaults: deps.message_field_defaults,
+            descriptor_oneof_fields: deps.descriptor_oneof_fields,
             proto_enum_semantics: deps.proto_enum_semantics,
             proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
@@ -693,6 +706,7 @@ impl<'a> EvalContext<'a> {
             container: self.container,
             message_fields: self.message_fields,
             message_field_defaults: self.message_field_defaults,
+            descriptor_oneof_fields: self.descriptor_oneof_fields,
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants,
             host_functions: self.host_functions,
@@ -3046,6 +3060,7 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             target,
             &field,
             context.message_fields,
+            context.descriptor_oneof_fields,
             context.proto_enum_semantics,
         ),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -3773,6 +3788,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     target,
                     field,
                     context.message_fields,
+                    context.descriptor_oneof_fields,
                     context.proto_enum_semantics,
                 ),
                 EvalResult::Error(error) => EvalResult::Error(error),
@@ -3804,6 +3820,7 @@ fn presence_for_field(
     target: Value,
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -3820,6 +3837,7 @@ fn presence_for_field(
                     &fields,
                     field,
                     message_fields,
+                    descriptor_oneof_fields,
                 ) {
                     Ok(present) => EvalResult::Value(Value::Bool(present)),
                     Err(error) => EvalResult::Error(error),
@@ -3881,24 +3899,38 @@ fn descriptor_backed_object_field_presence(
     fields: &[(String, Value)],
     field: &str,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
 ) -> Result<bool> {
     if descriptor_backed_field_type(type_name, field, message_fields).is_none()
         && message_fields.contains_key(type_name)
     {
         return Err(ErrorSet::eval(format!("no_such_field: {field}")));
     }
-    Ok(fields
+    let field_value = fields
         .iter()
-        .find_map(|(name, value)| (name == field).then_some(value))
-        .is_some_and(descriptor_backed_value_has_presence))
+        .find_map(|(name, value)| (name == field).then_some(value));
+    // Proto3 `oneof` members have explicit field presence: `has(msg.field)` is
+    // true whenever `field` is the active oneof member, even if its value is
+    // zero. Non-oneof proto3 scalars use zero-value-absence semantics instead.
+    let in_oneof = descriptor_oneof_fields
+        .get(type_name)
+        .is_some_and(|oneof_set| oneof_set.contains(field));
+    if in_oneof {
+        Ok(field_value.is_some())
+    } else {
+        Ok(field_value.is_some_and(descriptor_backed_value_has_presence))
+    }
 }
 
 fn descriptor_backed_value_has_presence(value: &Value) -> bool {
     // Descriptor-backed suite messages are currently proto3-shaped. In CEL,
-    // proto3 scalar fields have presence only when their value is non-default,
-    // while repeated and map fields have presence only when non-empty. Message
-    // and WKT-shaped values still have explicit presence even when their
-    // payload is empty, so this deliberately does not reuse `is_zero_value`.
+    // proto3 non-oneof scalar fields have presence only when their value is
+    // non-default, while repeated and map fields have presence only when
+    // non-empty. Message and WKT-shaped values still have explicit presence
+    // even when their payload is empty, so this deliberately does not reuse
+    // `is_zero_value`. Proto3 `oneof` member fields bypass this function
+    // entirely — their caller (`descriptor_backed_object_field_presence`)
+    // uses existence-based presence directly.
     match value {
         Value::Bool(false) => false,
         Value::Int(0) => false,

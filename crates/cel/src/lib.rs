@@ -5,7 +5,7 @@
 //! downstream experiments compile while parser, checker, and evaluator behavior
 //! is added behind tests.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
 pub mod ast;
@@ -673,6 +673,14 @@ pub struct EnvBuilder {
     host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Fields that belong to a `oneof` declaration, keyed by message type name.
+    ///
+    /// Proto3 `oneof` members have explicit presence even at zero value;
+    /// `has(msg.field)` returns `true` when `field` is the active oneof
+    /// member regardless of whether the value is default. This map records
+    /// which field names carry that explicit-presence contract so the
+    /// evaluator can distinguish them from ordinary proto3 scalar fields.
+    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -745,6 +753,25 @@ impl EnvBuilder {
     ) -> Self {
         self.message_field_defaults
             .insert(type_name.into(), defaults);
+        self
+    }
+
+    /// Records the set of field names that belong to a `oneof` declaration for
+    /// one protobuf message type.
+    ///
+    /// Proto3 `oneof` members have explicit field presence even when their
+    /// value is zero or default.  `has(msg.field)` must return `true` when
+    /// `field` is the active oneof member regardless of its value.  Passing
+    /// the oneof field set here lets the evaluator grant explicit presence to
+    /// zero-value oneof scalars while keeping the zero-value-absence rule for
+    /// ordinary proto3 scalars.
+    pub fn with_message_type_oneof_fields(
+        mut self,
+        type_name: impl Into<String>,
+        oneof_fields: BTreeSet<String>,
+    ) -> Self {
+        self.descriptor_oneof_fields
+            .insert(type_name.into(), oneof_fields);
         self
     }
 
@@ -835,6 +862,7 @@ impl EnvBuilder {
             host_functions: self.host_functions,
             message_fields: self.message_fields,
             message_field_defaults: self.message_field_defaults,
+            descriptor_oneof_fields: self.descriptor_oneof_fields,
             proto_enum_constants: self.proto_enum_constants,
             type_imports: self.type_imports,
             container: self.container,
@@ -872,6 +900,11 @@ pub struct Env {
     host_functions: BTreeMap<String, HostFunctionDecl>,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Fields that belong to a `oneof` declaration, keyed by message type name.
+    ///
+    /// See `EnvBuilder::with_message_type_oneof_fields` for the CEL presence
+    /// semantics that motivate this map.
+    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -968,6 +1001,7 @@ impl Env {
             container: self.container.clone(),
             message_fields: self.message_fields.clone(),
             message_field_defaults: self.message_field_defaults.clone(),
+            descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants.clone(),
         })
@@ -1028,6 +1062,7 @@ impl Env {
                 container: self.container.clone(),
                 message_fields: self.message_fields.clone(),
                 message_field_defaults: self.message_field_defaults.clone(),
+                descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
                 proto_enum_semantics: self.proto_enum_semantics,
                 proto_enum_constants: self.proto_enum_constants.clone(),
             },
@@ -1128,6 +1163,20 @@ impl Env {
     ) -> Self {
         self.message_field_defaults
             .insert(type_name.into(), defaults);
+        self
+    }
+
+    /// Returns a copy of this environment with the set of `oneof` member
+    /// field names for one protobuf message type.
+    ///
+    /// See `EnvBuilder::with_message_type_oneof_fields` for semantics.
+    pub fn with_message_type_oneof_fields(
+        mut self,
+        type_name: impl Into<String>,
+        oneof_fields: BTreeSet<String>,
+    ) -> Self {
+        self.descriptor_oneof_fields
+            .insert(type_name.into(), oneof_fields);
         self
     }
 
@@ -4812,6 +4861,8 @@ pub struct CheckedAst {
     container: String,
     message_fields: BTreeMap<String, BTreeMap<String, Type>>,
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    /// Fields that belong to a `oneof` declaration; see `Env::descriptor_oneof_fields`.
+    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
@@ -4853,6 +4904,12 @@ impl CheckedAst {
     pub fn proto_enum_constants(&self) -> &BTreeMap<String, ProtoEnumConstant> {
         &self.proto_enum_constants
     }
+
+    /// Returns the set of field names that belong to a `oneof` declaration,
+    /// keyed by message type name, captured at check time.
+    pub fn descriptor_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.descriptor_oneof_fields
+    }
 }
 
 /// Executable CEL program.
@@ -4868,6 +4925,7 @@ impl Program {
             self.ast.container(),
             self.ast.message_fields(),
             self.ast.message_field_defaults(),
+            self.ast.descriptor_oneof_fields(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
             &self.host_functions,

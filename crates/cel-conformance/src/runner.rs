@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type, Value};
@@ -91,6 +91,18 @@ impl CaseExecutor for NativeCelExecutor {
         }
         for (type_name, fields) in &case.type_env.message_fields {
             env = env.with_message_type_fields(type_name.clone(), fields.clone());
+        }
+        // Thread proto3 oneof membership so `descriptor_backed_object_field_presence`
+        // can grant explicit presence to zero-value oneof scalar members.
+        for (type_name, fields_by_number) in &case.type_env.message_fields_by_number {
+            let oneof_set: BTreeSet<String> = fields_by_number
+                .values()
+                .filter(|f| f.in_oneof)
+                .map(|f| f.name.clone())
+                .collect();
+            if !oneof_set.is_empty() {
+                env = env.with_message_type_oneof_fields(type_name.clone(), oneof_set);
+            }
         }
         for (type_name, defaults) in
             descriptor_field_defaults_for_type_env(&case.type_env, proto_enum_semantics)
