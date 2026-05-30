@@ -7525,9 +7525,9 @@ fn is_scalar_value(value: &Value) -> bool {
         | Value::Cidr(_)
         | Value::Type(_) => true,
         Value::List(items) => all_scalar(items.iter()),
-        Value::Map(entries) => {
-            all_scalar(entries.iter().map(|(k, _)| k)) && all_scalar(entries.iter().map(|(_, v)| v))
-        }
+        Value::Map(entries) => entries
+            .iter()
+            .all(|(k, v)| is_scalar_value(k) && is_scalar_value(v)),
         // Object, Optional, and other non-aggregate types are not foldable.
         _ => false,
     }

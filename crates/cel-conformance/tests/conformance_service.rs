@@ -7237,12 +7237,13 @@ fn conformance_service_host_function_unknown_stable_ids_through_service() {
         result
     );
 
-    let mut actual_ids = result.unknown().exprs.clone();
-    actual_ids.sort_unstable();
+    // UnknownSet::new sorts and deduplicates IDs; expr_value_from_eval_result returns
+    // unknown.expr_ids() verbatim, so the response order is already deterministic.
+    // Comparing without sorting makes this a stronger regression gate.
     assert_eq!(
-        actual_ids,
+        result.unknown().exprs,
         vec![77_i64, 99],
         "stable expr-IDs [77, 99] must survive the host-function → service round-trip \
-         (duplicates deduplicated by UnknownSet)"
+         (duplicates deduplicated and sorted by UnknownSet)"
     );
 }

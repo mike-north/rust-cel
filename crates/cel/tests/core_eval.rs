@@ -6800,15 +6800,8 @@ fn residual_prune_folds_fully_known_list() {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
         let (residual, _trace) = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
-        // Must NOT be a folded Literal — x is unknown so the list can't fold.
-        assert_ne!(
-            residual,
-            ResidualExpr {
-                expr: Expr::Literal(Value::List(vec![Value::Int(0), Value::Int(4)]))
-            },
-            "list with unknown element must not be fully folded"
-        );
-        // The residual must still be a List node, not a Literal.
+        // The residual must be a List node, not a Literal — x is unknown so the
+        // list cannot fully fold.
         assert!(
             matches!(residual.expr, Expr::List(_)),
             "list with unknown element must remain as Expr::List, got {:?}",
