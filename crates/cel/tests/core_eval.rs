@@ -6556,7 +6556,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert("x", Value::Int(2));
-        let residual = env.compile("x + 2").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x + 2").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6570,7 +6570,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6589,7 +6589,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6613,7 +6613,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let mut activation = Activation::new();
         activation.insert("cond", Value::Bool(true));
         activation.insert_unknown("x", UnknownSet::new(vec![2]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("cond ? x : 0")
             .unwrap()
             .eval_residual(&activation);
@@ -6631,7 +6631,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("y", UnknownSet::new(vec![3]));
-        let residual = env.compile("y * 3").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("y * 3").unwrap().eval_residual(&activation);
         assert_ne!(
             residual,
             ResidualExpr {
@@ -6669,7 +6669,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("false && x")
             .unwrap()
             .eval_residual(&activation);
@@ -6686,7 +6686,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("x && false")
             .unwrap()
             .eval_residual(&activation);
@@ -6703,7 +6703,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("true || x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("true || x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6717,7 +6717,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("x || true").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x || true").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6731,7 +6731,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("true && x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("true && x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6749,7 +6749,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("false || x")
             .unwrap()
             .eval_residual(&activation);
@@ -6782,7 +6782,7 @@ fn residual_prune_folds_fully_known_list() {
     // [1+1, 2+2] with a full activation (no unknowns) — all elements known.
     {
         let activation = Activation::new();
-        let residual = env
+        let (residual, _trace) = env
             .compile("[1+1, 2+2]")
             .unwrap()
             .eval_residual(&activation);
@@ -6799,7 +6799,7 @@ fn residual_prune_folds_fully_known_list() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
         // Must NOT be a folded Literal — x is unknown so the list can't fold.
         assert_ne!(
             residual,
@@ -6815,6 +6815,63 @@ fn residual_prune_folds_fully_known_list() {
             residual.expr
         );
     }
+}
+
+#[test]
+fn residual_eval_trace_records_intermediate_results() {
+    // Regression guard for the EvalTrace feature added to eval_residual.
+    //
+    // eval_residual now returns (ResidualExpr, EvalTrace). The trace records
+    // each sub-expression's EvalResult keyed by the Debug representation of
+    // the sub-expression, collected during the prune_expr traversal.
+    //
+    // Expression: `1 + 1 + x` with x unknown.
+    // AST (left-associative): Binary{Add, Binary{Add, Lit(1), Lit(1)}, Ident("x")}
+    //
+    // The inner `1 + 1` sub-expression fully evaluates to Int(2); the outer
+    // binary is unknown because x is unbound.  The trace must contain an entry
+    // for the inner sub-expression with value EvalResult::Value(Value::Int(2)).
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+
+    let (residual, trace) = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+
+    // The residual must still be `2 + x` (left sub-expression folded).
+    assert_eq!(
+        residual,
+        ResidualExpr {
+            expr: Expr::Binary {
+                op: BinaryOp::Add,
+                left: Box::new(Expr::Literal(Value::Int(2))),
+                right: Box::new(Expr::Ident("x".to_owned())),
+            }
+        },
+        "residual of `1 + 1 + x` with x unknown should be `2 + x`"
+    );
+
+    // The trace must contain an entry for the `1 + 1` sub-expression
+    // with value Int(2).  The key is the Debug representation of the
+    // Binary{Add, Literal(Int(1)), Literal(Int(1))} node.
+    let inner_key = format!(
+        "{:?}",
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left: Box::new(Expr::Literal(Value::Int(1))),
+            right: Box::new(Expr::Literal(Value::Int(1))),
+        }
+    );
+    let traced_result = trace
+        .entries()
+        .iter()
+        .find(|(k, _)| k == &inner_key)
+        .map(|(_, v)| v.clone());
+    assert_eq!(
+        traced_result,
+        Some(EvalResult::Value(Value::Int(2))),
+        "trace must record the `1 + 1` sub-expression as Int(2); trace keys: {:?}",
+        trace.entries().iter().map(|(k, _)| k).collect::<Vec<_>>()
+    );
 }
 
 fn eval(env: &Env, source: &str) -> Value {
