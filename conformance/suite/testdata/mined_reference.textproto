@@ -9015,4 +9015,48 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "proto3_optional_field_zero_has_presence"
+    description: "Proto3 optional-keyword fields declared with proto3_optional=true have explicit presence: has(msg.value) is true even when the field value is 0 (the int32 zero/default). The field is encoded in the FileDescriptorProto as a member of a synthetic oneof (_value), so oneof_index is set — presence is existence-based, not zero-value-based."
+    expr: "has(item.value) && item.value == 0"
+    env {
+      declarations {
+        name: "item"
+        ident { type { message_type: "optional_demo.Item" } }
+      }
+      message_type_extension {
+        file {
+          name: "optional_demo/item.proto"
+          package: "optional_demo"
+          syntax: "proto3"
+          message_type {
+            name: "Item"
+            oneof_decl { name: "_value" }
+            field {
+              name: "value"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+              proto3_optional: true
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "item"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/optional_demo.Item] {
+              value: 0
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

@@ -19024,3 +19024,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises proto3 oneof member-switch presence: when the int32 'count' member is set to 7, has(event.payload) is false and has(event.count) is true. Confirms that activating one oneof member simultaneously makes all other members absent in CEL presence semantics."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto3_optional_field_zero_has_presence"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto3_optional"]
+reason = "Exercises proto3 optional-keyword field presence: a proto3 field declared optional (proto3_optional=true, oneof_index=0 pointing to synthetic oneof _value) set to zero must have explicit presence — has(item.value) is true even though item.value == 0. Proto3 optional fields are wire-encoded as synthetic-oneof members, so in_oneof=true grants existence-based presence via the same path as real oneof members."

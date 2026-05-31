@@ -1421,6 +1421,19 @@ fn type_env_decls(case: &SimpleTestCase) -> Vec<pb::checked::Decl> {
             decls.push(ident_decl(&marker_name, &cel::Type::Bool));
         }
     }
+    // Encode oneof member field membership as marker declarations so the
+    // service can reconstruct oneof presence semantics at eval time. Each
+    // marker uses the sentinel prefix `__oneof_member__` followed by the
+    // fully-qualified type name and field name separated by dots, declared
+    // with type bool. `type_env_from_proto` in corpus.rs recognises this
+    // prefix and populates `TypeEnv::oneof_fields`. This covers both real
+    // oneof members and proto3 optional-keyword fields (synthetic oneofs).
+    for (type_name, field_names) in &case.type_env.oneof_fields {
+        for field_name in field_names {
+            let marker_name = format!("__oneof_member__{type_name}.{field_name}");
+            decls.push(ident_decl(&marker_name, &cel::Type::Bool));
+        }
+    }
     decls
 }
 
@@ -7111,7 +7124,7 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2824);
+    assert_eq!(passed, 2825);
 }
 
 /// Regression test: NativeConformanceService can declare and invoke a host

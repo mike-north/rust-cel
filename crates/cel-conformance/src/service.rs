@@ -550,6 +550,13 @@ fn env_from_type_env(
     for (type_name, proto2_fields) in &type_env.proto2_singular_fields {
         builder = builder.with_message_type_proto2_fields(type_name.clone(), proto2_fields.clone());
     }
+    // Thread oneof member field sets so `descriptor_backed_object_field_presence`
+    // grants explicit presence to zero-value oneof scalar members in proto3
+    // messages, including proto3 optional-keyword fields (which the compiler
+    // encodes as synthetic oneof members with proto3_optional=true).
+    for (type_name, oneof_fields) in &type_env.oneof_fields {
+        builder = builder.with_message_type_oneof_fields(type_name.clone(), oneof_fields.clone());
+    }
     for (name, constant) in &type_env.enum_constants {
         builder = builder.with_proto_enum_constant(
             name.clone(),
