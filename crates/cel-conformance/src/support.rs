@@ -492,7 +492,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "descriptor_textproto_binary_decoding",
         status: SupportStatus::Partial,
         completion_signal: "Descriptor-guided textproto and binary decoding covers protobuf scalar, enum, repeated, map, WKT, Any, textproto extension, binary-wire extension, and nested values. WKT edges newly covered: Value(bool_value), repeated Timestamp (size/index), map<string, Duration> (key index), DoubleValue wrapper arithmetic, UInt64Value wrapper arithmetic, textproto repeated WKT message fields (repeated google.protobuf.Timestamp via context_message).",
-        next_measurement: "Cover remaining WKT/provider edges: Value(null_value, string_value, nested struct/list), repeated non-Timestamp WKT message fields via textproto, map<string, WKT> with all key types.",
+        next_measurement: "Cover remaining WKT/provider edges: Value(null_value, string_value, nested struct/list), repeated non-Timestamp WKT message fields via textproto, and maps with WKT values across the supported protobuf map key types (int/uint/bool/string).",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
