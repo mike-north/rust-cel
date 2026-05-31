@@ -18940,3 +18940,31 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed repeated string field decoding and CEL size() for a user-defined shop.Order.tags field not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/priority_task_enum_field_comparison"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum field decoding and package-qualified constant comparison for a wholly novel priority.Task / priority.Level pair, not derived from TestAllTypes or shop.*."
+
+[[case]]
+id = "mined_reference/suite_semantics/priority_task_enum_field_default_zero"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto3 enum field default: an unset enum field on a descriptor-backed priority.Task message must evaluate to the zero-valued constant (UNKNOWN == 0)."
+
+[[case]]
+id = "mined_reference/suite_semantics/priority_task_enum_value_arithmetic"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises integer arithmetic on a descriptor-backed enum field value (priority.Level.HIGH=2 + priority.Level.LOW=1 == 3), confirming enum values are numeric in CEL expressions."
+
+[[case]]
+id = "mined_reference/suite_semantics/priority_task_nested_enum_field_comparison"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed enum field selection through a nested sub-message (Task.Config.urgency) and comparison against a package-qualified constant (priority.Severity.CRITICAL == 3)."

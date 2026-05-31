@@ -6215,6 +6215,70 @@ fn conformance_service_type_map_includes_nested_select_type() {
 }
 
 #[test]
+fn conformance_service_type_map_includes_builtin_call_result_type() {
+    // Verify that call expressions receive type_map entries just as select
+    // expressions do. `size(msg.items)` where `msg.items` is a repeated int64
+    // field (list<int>) should yield:
+    //   - a type_map entry for the `msg.items` select: "list<int>"
+    //   - a type_map entry for the `size(...)` call expression: "int"
+    let checked_expr = checked_expr_with_type_env(
+        "size(msg.items)",
+        vec![
+            ident_decl("msg", &cel::Type::Message("acme.Batch".to_owned())),
+            ident_decl("msg.items", &cel::Type::List(Box::new(cel::Type::Int))),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    // The root expression is the `size(...)` call; its type_map entry must be "int".
+    assert_eq!(checked_expr_type_key(&checked_expr), "int");
+
+    // Cross-check via the call-expr helper: the node annotated is the size call.
+    let size_id = call_expr_id_by_function(root, "size").expect("size call expression id");
+    assert_eq!(checked_expr_type_key_for_id(&checked_expr, size_id), "int");
+
+    // The argument `msg.items` must carry the list<int> type in the type_map.
+    let items_id = select_expr_id_by_path(root, "msg.items").expect("msg.items select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, items_id),
+        "list<int>"
+    );
+}
+
+#[test]
+fn conformance_service_type_map_includes_string_receiver_call_type() {
+    // Verify that a method-style call on a string field (`msg.name.contains("foo")`)
+    // receives a boolean type_map entry for the call expression, and that the
+    // receiver select `msg.name` carries the string type.
+    let checked_expr = checked_expr_with_type_env(
+        r#"msg.name.contains("foo")"#,
+        vec![
+            ident_decl("msg", &cel::Type::Message("acme.Item".to_owned())),
+            ident_decl("msg.name", &cel::Type::String),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    // The root expression is the `contains(...)` call; its type_map entry must be "bool".
+    assert_eq!(checked_expr_type_key(&checked_expr), "bool");
+
+    // Cross-check via the call-expr helper.
+    let contains_id =
+        call_expr_id_by_function(root, "contains").expect("contains call expression id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, contains_id),
+        "bool"
+    );
+
+    // The receiver `msg.name` must carry the string type in the type_map.
+    let name_id = select_expr_id_by_path(root, "msg.name").expect("msg.name select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, name_id),
+        "string"
+    );
+}
+
+#[test]
 fn conformance_service_qualifies_message_creation_references() {
     let service = NativeConformanceService::new();
 
@@ -6973,7 +7037,7 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2812);
+    assert_eq!(passed, 2816);
 }
 
 /// Regression test: NativeConformanceService can declare and invoke a host

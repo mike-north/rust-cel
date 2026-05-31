@@ -457,7 +457,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "type_map_selects_and_calls",
         status: SupportStatus::Partial,
         completion_signal: "Select and call type_map entries are produced from general descriptor-backed field typing and checker-owned overload resolution.",
-        next_measurement: "Extend service-level call type_map assertions to cover one call family (e.g. arithmetic overloads) with overload-ID verification.",
+        next_measurement: "Call type_map assertions added for size() and string-receiver contains() builtins; extend coverage to arithmetic overloads and overload-ID verification.",
     },
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
@@ -506,7 +506,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "arbitrary_enum_type_value_provider",
         status: SupportStatus::Partial,
         completion_signal: "Enum type names and numeric/string constants are resolved through the general descriptor provider.",
-        next_measurement: "Move enum type names, field values, and constants behind the general descriptor provider instead of explicit constant registration.",
+        next_measurement: "Cover remaining provider activation paths: enum-typed map values, repeated enum fields, and runtime provider vs. checker-only paths for non-TestAllTypes enums.",
     },
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
@@ -976,8 +976,8 @@ mod tests {
         assert!(
             enum_provider
                 .next_measurement
-                .contains("general descriptor provider"),
-            "enum provider slice should keep the full provider gap visible"
+                .contains("non-TestAllTypes enums"),
+            "enum provider slice should narrow the next measurement to remaining non-TestAllTypes paths"
         );
 
         let overload_dispatch = rows
