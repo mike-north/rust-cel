@@ -6707,6 +6707,42 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "context_message_decodes_textproto_repeated_timestamp_field"
+    description: "message_type_extension descriptors should decode repeated google.protobuf.Timestamp message fields from textproto Any context_message values."
+    expr: "timestamps.size() == 2 && timestamps[0] == timestamp('1970-01-01T00:16:40Z') && timestamps[1] == timestamp('1970-01-12T13:46:40Z')"
+    env {
+      context_variable { type_name: "example.Schedule" }
+      message_type_extension {
+        file {
+          name: "example/schedule.proto"
+          package: "example"
+          syntax: "proto3"
+          dependency: "google/protobuf/timestamp.proto"
+          message_type {
+            name: "Schedule"
+            field {
+              name: "timestamps"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Timestamp"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Schedule] {
+          timestamps { seconds: 1000 }
+          timestamps { seconds: 1000000 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "context_message_decodes_binary_map_fixed_width_values"
     description: "message_type_extension descriptors should decode fixed-width scalar values inside binary Any map entries for context_message values."
     expr: "values[1u] == 7u && values[2u] == 9u"

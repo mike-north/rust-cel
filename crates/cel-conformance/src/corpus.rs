@@ -4517,6 +4517,8 @@ fn descriptor_backed_repeated_element_from_braced_block(
             type_name: type_name.clone(),
             fields: parse_descriptor_backed_object_fields(type_name, body, context)?,
         }),
+        Type::WellKnown(name) => descriptor_well_known_text_value(name, body, context),
+        Type::Wrapper(inner) => descriptor_wrapper_text_value(inner, None, body),
         Type::Map(key_type, value_type) => {
             parse_descriptor_backed_map_entry(body, key_type, value_type, None, context)
         }
@@ -7485,6 +7487,40 @@ sections {
     output { result_value { bool_value: true } }
   }
   tests {
+    name: "context_message_decodes_textproto_repeated_timestamp_field"
+    expr: "timestamps.size() == 2 && timestamps[0] == timestamp('1970-01-01T00:16:40Z') && timestamps[1] == timestamp('1970-01-12T13:46:40Z')"
+    env {
+      context_variable { type_name: "example.Schedule" }
+      message_type_extension {
+        file {
+          name: "example/schedule.proto"
+          package: "example"
+          syntax: "proto3"
+          dependency: "google/protobuf/timestamp.proto"
+          message_type {
+            name: "Schedule"
+            field {
+              name: "timestamps"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Timestamp"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/example.Schedule] {
+          timestamps { seconds: 1000 }
+          timestamps { seconds: 1000000 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+  }
+  tests {
     name: "env_import_rejects_bare_type_name"
     expr: "true"
     env {
@@ -7640,7 +7676,7 @@ sections {
         assert_eq!(file.source, PathBuf::from("suite_inputs/common.textproto"));
         assert_eq!(file.sections.len(), 1);
         assert_eq!(file.sections[0].name, "common");
-        assert_eq!(file.sections[0].tests.len(), 60);
+        assert_eq!(file.sections[0].tests.len(), 61);
 
         let typed_value = &file.sections[0].tests[0];
         assert_eq!(typed_value.id, "suite/common/typed_value");
@@ -8401,6 +8437,28 @@ sections {
                 .unsupported_bindings
                 .is_empty(),
             "message_type_extension should decode fixed-width scalar values inside binary map entries"
+        );
+
+        // Regression: repeated google.protobuf.Timestamp fields via textproto context_message
+        // previously returned unsupported_bindings because
+        // descriptor_backed_repeated_element_from_braced_block did not handle Type::WellKnown.
+        let textproto_repeated_timestamp = &file.sections[0].tests[50];
+        assert_eq!(
+            textproto_repeated_timestamp.bindings["timestamps"],
+            Value::List(vec![
+                Value::Timestamp {
+                    seconds: 1000,
+                    nanos: 0,
+                },
+                Value::Timestamp {
+                    seconds: 1_000_000,
+                    nanos: 0,
+                },
+            ])
+        );
+        assert!(
+            textproto_repeated_timestamp.unsupported_bindings.is_empty(),
+            "textproto context_message should decode repeated google.protobuf.Timestamp fields"
         );
 
         let _ = std::fs::remove_dir_all(root);
