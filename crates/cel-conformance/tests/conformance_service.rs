@@ -5793,6 +5793,63 @@ fn conformance_service_checked_expr_includes_extension_comprehension_overload_id
 }
 
 #[test]
+fn conformance_service_checked_expr_includes_extension_sets_overload_ids() {
+    // sets.contains / sets.equivalent / sets.intersects resolve through the
+    // extension overload registry; these are the three list-typed overload IDs
+    // defined in builtin_call_overload_id.
+    let cases = [
+        ("sets.contains([1, 2], [2])", "list_sets_contains_list"),
+        (
+            "sets.equivalent([1, 2], [2, 1])",
+            "list_sets_equivalent_list",
+        ),
+        (
+            "sets.intersects([1, 2], [2, 3])",
+            "list_sets_intersects_list",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn conformance_service_checked_expr_includes_extension_lists_sort_type_overload_ids() {
+    // sort() and sortBy() are polymorphic over element type; each element type
+    // resolves to a distinct overload ID in the extension registry.  The int
+    // variants are covered by the main lists test; this test asserts the
+    // remaining concrete element-type variants.
+    let cases = [
+        ("[1u, 2u, 3u].sort()", "list_uint_sort"),
+        ("[1.0, 2.0, 3.0].sort()", "list_double_sort"),
+        ("[true, false].sort()", "list_bool_sort"),
+        ("['b', 'a', 'c'].sort()", "list_string_sort"),
+        ("[1u, 2u].sortBy(e, e)", "list_uint_sortByAssociatedKeys"),
+        (
+            "[1.0, 2.0].sortBy(e, e)",
+            "list_double_sortByAssociatedKeys",
+        ),
+        (
+            "['b', 'a'].sortBy(e, e)",
+            "list_string_sortByAssociatedKeys",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_extension_network_metadata() {
     for (source, expected_type) in [
         ("ip('192.168.0.1')", "abstract<net.IP:>"),

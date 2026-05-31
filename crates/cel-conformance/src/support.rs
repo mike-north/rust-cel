@@ -527,7 +527,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "extension_overload_registry",
         status: SupportStatus::Partial,
         completion_signal: "Promoted extension overloads use a complete version-gated typed registry for metadata and runtime dispatch.",
-        next_measurement: "Fill gaps in extension function families after each version gate is admitted.",
+        next_measurement: "Service-level overload-id assertions now cover: strings (charAt, indexOf, lastIndexOf, lowerAscii, upperAscii, replace, split, substring, trim, reverse, format, join, strings.quote), lists (slice, flatten, distinct, sort-int, sortBy-int, reverse, lists.range), sort type variants (uint, double, bool, string for sort and sortBy), sets (sets.contains, sets.equivalent, sets.intersects), math (ceil, floor, round, trunc, isInf, isNaN, isFinite, abs, sign, sqrt, bitAnd/Or/Xor/Not/ShiftLeft/ShiftRight, greatest/least), optional (none, of, ofNonZeroValue, hasValue, value, or, orValue, unwrap, first, last, unwrapOpt, optindex, optional-index), encoder (base64.decode, base64.encode), regex (extract, extractAll, replace), network (ip, cidr, isIP, ip.isCanonical, family, isUnspecified, isLoopback, isGlobalUnicast, isLinkLocalMulticast, isLinkLocalUnicast, containsIP, containsCIDR, masked, prefixLength), block (cel.block), comprehension (@mapInsert key-value and map-map). Gaps remaining: duration/timestamp/bytes sort variants; cel.index overload id; any new extension families added after this measurement.",
     },
     FullConformanceSliceRow {
         axis: "upstream_driver_conformance_service",
