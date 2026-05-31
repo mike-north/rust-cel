@@ -5847,6 +5847,10 @@ fn conformance_service_checked_expr_includes_extension_lists_sort_type_overload_
             "list_double_sortByAssociatedKeys",
         ),
         (
+            "[true, false].sortBy(e, e)",
+            "list_bool_sortByAssociatedKeys",
+        ),
+        (
             "['b', 'a'].sortBy(e, e)",
             "list_string_sortByAssociatedKeys",
         ),
