@@ -9059,4 +9059,213 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "message_type_extension_decodes_value_bool_field"
+    description: "message_type_extension descriptors should decode a google.protobuf.Value field holding a bool_value from a binary Any message input."
+    expr: "holder.flag == true"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "valbool.Carrier" } }
+      }
+      message_type_extension {
+        file {
+          name: "valbool/carrier.proto"
+          package: "valbool"
+          syntax: "proto3"
+          message_type {
+            name: "Carrier"
+            field {
+              name: "flag"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/valbool.Carrier"
+            value: "\012\002\040\001"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_repeated_timestamp_field"
+    description: "message_type_extension descriptors should decode a repeated google.protobuf.Timestamp field from a binary Any message input, size() and index."
+    expr: "size(holder.stamps) == 2 && holder.stamps[0] == timestamp(1672531200) && holder.stamps[1] == timestamp(1704067200)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "tsrepeated.EventLog" } }
+      }
+      message_type_extension {
+        file {
+          name: "tsrepeated/event_log.proto"
+          package: "tsrepeated"
+          syntax: "proto3"
+          message_type {
+            name: "EventLog"
+            field {
+              name: "stamps"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Timestamp"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/tsrepeated.EventLog"
+            value: "\012\006\010\200\232\303\235\006\012\006\010\200\201\310\254\006"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_map_duration_values"
+    description: "message_type_extension descriptors should decode a map<string, google.protobuf.Duration> field from a textproto context_message input, indexed by key."
+    expr: "slots['hour'] == duration('3600s') && slots['half'] == duration('1800s')"
+    env {
+      context_variable { type_name: "durmap.Schedule" }
+      message_type_extension {
+        file {
+          name: "durmap/schedule.proto"
+          package: "durmap"
+          syntax: "proto3"
+          message_type {
+            name: "Schedule"
+            nested_type {
+              name: "SlotsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".google.protobuf.Duration"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "slots"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".durmap.Schedule.SlotsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/durmap.Schedule] {
+          slots { key: "hour" value { seconds: 3600 } }
+          slots { key: "half" value { seconds: 1800 } }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_double_value_wrapper"
+    description: "message_type_extension descriptors should decode a google.protobuf.DoubleValue field from a binary Any input, unwrapping to a CEL double for arithmetic."
+    expr: "holder.rate * 4.0 == 10.0"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "doublewrap.Metrics" } }
+      }
+      message_type_extension {
+        file {
+          name: "doublewrap/metrics.proto"
+          package: "doublewrap"
+          syntax: "proto3"
+          message_type {
+            name: "Metrics"
+            field {
+              name: "rate"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.DoubleValue"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/doublewrap.Metrics"
+            value: "\012\011\011\000\000\000\000\000\000\004\100"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_uint64_value_wrapper"
+    description: "message_type_extension descriptors should decode a google.protobuf.UInt64Value field from a textproto context_message input, unwrapping to a CEL uint."
+    expr: "count == 999u && count + 1u == 1000u"
+    env {
+      context_variable { type_name: "u64wrap.Counter" }
+      message_type_extension {
+        file {
+          name: "u64wrap/counter.proto"
+          package: "u64wrap"
+          syntax: "proto3"
+          message_type {
+            name: "Counter"
+            field {
+              name: "count"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.UInt64Value"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/u64wrap.Counter] {
+          count { value: 999 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
