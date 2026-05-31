@@ -2886,6 +2886,119 @@ fn descriptor_backed_objects_proto3_oneof_member_at_zero_has_explicit_presence()
 }
 
 #[test]
+fn descriptor_backed_objects_proto2_singular_scalar_at_zero_has_explicit_presence() {
+    // `example.Proto2Counter` is a proto2 message with a single int32 field
+    // `score`.  In proto2 all singular fields have explicit presence, so
+    // `has(holder.score)` must return `true` even when `score` is set to 0.
+    //
+    // Regression: before the fix, `descriptor_backed_value_has_presence`
+    // returned `false` for `Value::Int(0)` without consulting the file
+    // syntax, causing proto2 zero-valued fields to be treated as absent.
+    let mut proto2_fields = std::collections::BTreeSet::new();
+    proto2_fields.insert("score".to_owned());
+    proto2_fields.insert("enabled".to_owned());
+
+    let env = Env::builder()
+        .with_variable("holder", Type::Message("example.Proto2Counter".to_owned()))
+        .with_message_type_fields(
+            "example.Proto2Counter",
+            [
+                ("score".to_owned(), Type::Int),
+                ("enabled".to_owned(), Type::Bool),
+            ]
+            .into(),
+        )
+        .with_message_type_proto2_fields("example.Proto2Counter", proto2_fields)
+        .build();
+
+    // `score` is set to 0 — a zero-value proto2 singular field; has() must return true.
+    let mut activation = Activation::new();
+    activation.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Proto2Counter".to_owned(),
+            fields: vec![("score".to_owned(), Value::Int(0))],
+        },
+    );
+
+    // The regression: before the fix, this returned Bool(false) because
+    // descriptor_backed_value_has_presence(Int(0)) => false for proto2 fields.
+    assert_eq!(
+        env.compile("has(holder.score)")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true),
+        "proto2 zero-value singular field must have explicit presence"
+    );
+
+    // Verify that a bool field set to false also has presence in proto2.
+    let mut activation_bool = Activation::new();
+    activation_bool.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Proto2Counter".to_owned(),
+            fields: vec![("enabled".to_owned(), Value::Bool(false))],
+        },
+    );
+    assert_eq!(
+        env.compile("has(holder.enabled)")
+            .unwrap()
+            .eval(&activation_bool)
+            .unwrap(),
+        Value::Bool(true),
+        "proto2 false bool singular field must have explicit presence"
+    );
+
+    // Verify that an ABSENT proto2 field is still absent (not set at all
+    // means has() == false even in proto2).
+    let mut activation_absent = Activation::new();
+    activation_absent.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Proto2Counter".to_owned(),
+            fields: vec![],
+        },
+    );
+    assert_eq!(
+        env.compile("has(holder.score)")
+            .unwrap()
+            .eval(&activation_absent)
+            .unwrap(),
+        Value::Bool(false),
+        "absent proto2 field must not have presence"
+    );
+
+    // Verify that a proto3 (non-oneof) scalar at zero is still absent.
+    // (Ensures the proto2 fix doesn't accidentally affect proto3 behavior.)
+    let env_proto3 = Env::builder()
+        .with_variable("holder", Type::Message("example.Proto3Counter".to_owned()))
+        .with_message_type_fields(
+            "example.Proto3Counter",
+            [("score".to_owned(), Type::Int)].into(),
+        )
+        // No with_message_type_proto2_fields → uses proto3 zero-value-absence
+        .build();
+    let mut activation_proto3 = Activation::new();
+    activation_proto3.insert(
+        "holder",
+        Value::Object {
+            type_name: "example.Proto3Counter".to_owned(),
+            fields: vec![("score".to_owned(), Value::Int(0))],
+        },
+    );
+    assert_eq!(
+        env_proto3
+            .compile("has(holder.score)")
+            .unwrap()
+            .eval(&activation_proto3)
+            .unwrap(),
+        Value::Bool(false),
+        "proto3 non-oneof scalar at zero must remain absent"
+    );
+}
+
+#[test]
 fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
     let env = Env::builder()
         .with_variable("holder", Type::Message("example.Presence".to_owned()))

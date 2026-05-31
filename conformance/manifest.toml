@@ -18375,6 +18375,13 @@ features = ["suite_format", "checker", "protobuf", "proto2"]
 reason = "Exercises descriptor-backed explicit proto2 scalar default selection while preserving absent-field has() semantics for suite message_type_extension inputs."
 
 [[case]]
+id = "mined_reference/suite_semantics/proto2_singular_scalar_zero_has_presence"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2"]
+reason = "Regression: proto2 singular scalar field set to zero must have explicit presence (has() == true); before the fix descriptor_backed_value_has_presence returned false for Int(0) without checking proto2 syntax."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

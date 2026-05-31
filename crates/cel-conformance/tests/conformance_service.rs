@@ -1409,6 +1409,18 @@ fn type_env_decls(case: &SimpleTestCase) -> Vec<pb::checked::Decl> {
             .keys()
             .map(|name| ident_decl(name, &cel::Type::Int)),
     );
+    // Encode proto2 singular field membership as marker declarations so the
+    // service can reconstruct proto2 presence semantics at eval time. Each
+    // marker uses the sentinel prefix `__proto2_singular__` followed by the
+    // fully-qualified type name and field name separated by dots, declared
+    // with type bool. `type_env_from_proto` in corpus.rs recognises this
+    // prefix and populates `TypeEnv::proto2_singular_fields`.
+    for (type_name, field_names) in &case.type_env.proto2_singular_fields {
+        for field_name in field_names {
+            let marker_name = format!("__proto2_singular__{type_name}.{field_name}");
+            decls.push(ident_decl(&marker_name, &cel::Type::Bool));
+        }
+    }
     decls
 }
 
@@ -6941,6 +6953,7 @@ fn conformance_service_preserves_descriptor_backed_presence_and_defaults_for_sui
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default",
+        "mined_reference/suite_semantics/proto2_singular_scalar_zero_has_presence",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence",
         "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field",
@@ -7094,7 +7107,7 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2819);
+    assert_eq!(passed, 2820);
 }
 
 /// Regression test: NativeConformanceService can declare and invoke a host

@@ -250,6 +250,16 @@ pub struct TypeEnv {
     /// Declaration names and reasons that remain unsupported by the native
     /// checker. The runner fails closed when this list is non-empty.
     pub unsupported: Vec<String>,
+    /// Singular fields from proto2 files, keyed by message type name.
+    ///
+    /// Proto2 singular (non-repeated) fields have explicit field presence even
+    /// when their value is zero or default.  `has(msg.field)` must return
+    /// `true` whenever the field has been explicitly set, even when its value
+    /// equals the type's zero/default value.  This map is derived from
+    /// `message_fields_by_number` where `DescriptorField.is_proto2` is true and
+    /// is threaded into the native `Env` so the evaluator can apply
+    /// existence-based presence semantics to proto2 singulars.
+    pub proto2_singular_fields: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Descriptor-backed protobuf field metadata for suite-format fixtures.
@@ -299,6 +309,15 @@ pub struct DescriptorField {
     /// (proto2 optional, proto3 oneof, message-typed field) uses
     /// existence-based rather than zero-value-based presence semantics.
     pub in_oneof: bool,
+    /// Whether this field comes from a proto2 file and is singular (non-repeated).
+    ///
+    /// In proto2 ALL singular fields have explicit field presence: `has(msg.field)`
+    /// must return `true` whenever the field has been explicitly set, even when its
+    /// value equals the type's zero/default value. Proto3 non-oneof scalar fields
+    /// use zero-value-absence semantics instead. This flag lets the evaluator
+    /// apply existence-based presence to proto2 singulars without affecting
+    /// proto3 scalars or repeated/map fields.
+    pub is_proto2: bool,
 }
 
 pub(crate) fn descriptor_field_defaults_for_type_env(
@@ -793,6 +812,21 @@ fn add_suite_message_type_extension_metadata(
             }
         }
         type_env.message_fields.extend(message_fields);
+        // Derive proto2_singular_fields alongside message_fields_by_number:
+        // collect the names of proto2 singular fields so the evaluator can
+        // give them existence-based presence instead of zero-value-absence.
+        for (type_name, fields_by_number) in &message_fields_by_number {
+            let proto2_set: BTreeSet<String> = fields_by_number
+                .values()
+                .filter(|f| f.is_proto2)
+                .map(|f| f.name.clone())
+                .collect();
+            if !proto2_set.is_empty() {
+                type_env
+                    .proto2_singular_fields
+                    .insert(type_name.clone(), proto2_set);
+            }
+        }
         type_env
             .message_fields_by_number
             .extend(message_fields_by_number);
@@ -996,6 +1030,7 @@ fn collect_descriptor_extension_field(
         // FieldDescriptorProto.oneof_index field is only meaningful for
         // regular message fields, not extensions.
         in_oneof: false,
+        is_proto2: descriptor_field_is_proto2_singular(field, syntax),
     };
 
     extension_fields
@@ -1067,6 +1102,7 @@ fn descriptor_message_fields_by_number(
                     packed,
                     default_value: field.default_value.clone(),
                     in_oneof: field.oneof_index.is_some(),
+                    is_proto2: descriptor_field_is_proto2_singular(field, syntax),
                 },
             ))
         })
@@ -1116,6 +1152,31 @@ fn descriptor_field_is_packed(
     }
 
     syntax == "proto3"
+}
+
+/// Returns `true` when `field` comes from a proto2 file and is a singular
+/// (non-repeated) field, meaning it has explicit field presence.
+///
+/// Per the protobuf language spec, `syntax = "proto2"` (or no syntax field,
+/// which defaults to proto2) gives ALL singular fields explicit presence:
+/// `has(msg.field)` must return `true` whenever the field has been explicitly
+/// set, even if its value equals the type's zero/default value.
+///
+/// Proto3 non-oneof scalars use zero-value-absence semantics instead.
+/// LABEL_REPEATED fields (including maps) use non-empty-collection semantics
+/// regardless of syntax.
+fn descriptor_field_is_proto2_singular(field: &FieldDescriptorProto, syntax: &str) -> bool {
+    if syntax == "proto3" {
+        return false;
+    }
+    // Only singular (non-repeated) fields have explicit presence in proto2.
+    !matches!(
+        field
+            .label
+            .as_ref()
+            .map(|label| label.enum_value_or_default()),
+        Some(field_descriptor_proto::Label::LABEL_REPEATED)
+    )
 }
 
 fn descriptor_proto_type_is_packable(proto_type: field_descriptor_proto::Type) -> bool {
@@ -2252,10 +2313,35 @@ fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'stat
     }
 }
 
+/// Sentinel prefix for proto2 singular-field marker declarations.
+///
+/// The conformance service test adapter encodes proto2 singular field
+/// membership as ident declarations whose names start with this prefix,
+/// followed by the fully-qualified message type name and field name separated
+/// by a dot.  `type_env_from_proto` recognises this prefix and populates
+/// `TypeEnv::proto2_singular_fields` so `env_from_type_env` in service.rs can
+/// grant explicit presence to zero-value scalars in proto2 messages.
+const PROTO2_SINGULAR_MARKER_PREFIX: &str = "__proto2_singular__";
+
 pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
     let mut type_env = TypeEnv::default();
     let mut overload_ids = BTreeSet::new();
     for decl in decls {
+        // Decode proto2 singular-field marker declarations before the regular
+        // merge path, which would otherwise record them as unsupported variables.
+        if let Some(rest) = decl.name.strip_prefix(PROTO2_SINGULAR_MARKER_PREFIX) {
+            // The remainder is `{type_name}.{field_name}`. Split on the LAST
+            // dot so that type names with dots (e.g. `example.Proto2Counter`)
+            // are handled correctly.
+            if let Some((type_name, field_name)) = rest.rsplit_once('.') {
+                type_env
+                    .proto2_singular_fields
+                    .entry(type_name.to_owned())
+                    .or_default()
+                    .insert(field_name.to_owned());
+            }
+            continue;
+        }
         merge_type_env_decl(&mut type_env, decl, &mut overload_ids);
     }
     type_env.unsupported.sort();

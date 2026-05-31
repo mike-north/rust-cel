@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, and DescriptorField.in_oneof presence tracking for zero-value oneof scalars. Field presence edge cases covered: proto3 message-typed field explicit presence (present/absent), repeated field non-empty presence.",
-        next_measurement: "Cover proto2 singular scalar explicit presence for zero-valued fields (has(field)=true even when set to 0); requires threading proto2 syntax through descriptor_backed_object_field_presence.",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, DescriptorField.in_oneof presence tracking for zero-value proto3 oneof scalars, and DescriptorField.is_proto2 presence tracking for zero-value proto2 singular scalars. Field presence edge cases covered: proto3 message-typed field explicit presence (present/absent), repeated field non-empty presence, proto3 oneof member at zero (explicit presence), proto2 singular scalar at zero (explicit presence).",
+        next_measurement: "Cover remaining descriptor-backed presence edge cases: proto2 required fields, proto3 explicit optional (field_presence feature), and dynamic map field presence.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -498,7 +498,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, and explicit presence for zero-value oneof scalar members via descriptor_backed_object_field_presence.",
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, explicit presence for zero-value proto3 oneof scalar members, and explicit presence for zero-value proto2 singular scalar fields via descriptor_backed_object_field_presence.",
         next_measurement: "Extend the general runtime descriptor provider to full descriptor-pool semantics, covering remaining WKT/provider edge cases and runtime provider activation paths.",
     },
     FullConformanceSliceRow {

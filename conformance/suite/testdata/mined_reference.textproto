@@ -4649,6 +4649,47 @@ sections {
     deduced_type { primitive: BOOL }
   }
   tests {
+    name: "proto2_singular_scalar_zero_has_presence"
+    description: "Proto2 singular scalar fields set to zero must have explicit presence: has(msg.field) == true even when the field value is the type's zero value."
+    expr: "has(holder.score) && holder.score == 0"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "example.Proto2Counter" } }
+      }
+      message_type_extension {
+        file {
+          name: "example/proto2_counter.proto"
+          package: "example"
+          syntax: "proto2"
+          message_type {
+            name: "Proto2Counter"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/example.Proto2Counter] {
+              score: 0
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
     name: "message_type_extension_selects_unset_proto2_enum_default"
     description: "message_type_extension descriptors should resolve explicit proto2 enum defaults by label while preserving absence for has()."
     expr: "holder.status == example.DefaultStatus.RUNNING && !has(holder.status)"

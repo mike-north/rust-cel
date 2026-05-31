@@ -545,6 +545,11 @@ fn env_from_type_env(
     {
         builder = builder.with_message_type_field_defaults(type_name, defaults);
     }
+    // Thread proto2 singular field sets so `descriptor_backed_object_field_presence`
+    // grants explicit presence to zero-value scalars in proto2 messages.
+    for (type_name, proto2_fields) in &type_env.proto2_singular_fields {
+        builder = builder.with_message_type_proto2_fields(type_name.clone(), proto2_fields.clone());
+    }
     for (name, constant) in &type_env.enum_constants {
         builder = builder.with_proto_enum_constant(
             name.clone(),

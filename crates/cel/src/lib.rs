@@ -681,6 +681,15 @@ pub struct EnvBuilder {
     /// which field names carry that explicit-presence contract so the
     /// evaluator can distinguish them from ordinary proto3 scalar fields.
     descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Singular fields from proto2 files, keyed by message type name.
+    ///
+    /// In proto2 ALL singular (non-repeated) fields have explicit field presence:
+    /// `has(msg.field)` must return `true` whenever the field has been explicitly
+    /// set, even when its value equals the type's zero/default value.  This map
+    /// records which field names carry that proto2 explicit-presence contract so
+    /// the evaluator can apply existence-based presence to them instead of the
+    /// proto3 zero-value-absence rule.
+    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -775,6 +784,24 @@ impl EnvBuilder {
         self
     }
 
+    /// Records the set of field names that are proto2 singular fields for one
+    /// protobuf message type.
+    ///
+    /// Proto2 singular (non-repeated) fields have explicit field presence even
+    /// when their value is zero or default.  `has(msg.field)` must return `true`
+    /// whenever the field has been explicitly set.  Passing the proto2 field set
+    /// here lets the evaluator apply existence-based presence to those fields
+    /// while keeping the zero-value-absence rule for proto3 non-oneof scalars.
+    pub fn with_message_type_proto2_fields(
+        mut self,
+        type_name: impl Into<String>,
+        proto2_fields: BTreeSet<String>,
+    ) -> Self {
+        self.descriptor_proto2_fields
+            .insert(type_name.into(), proto2_fields);
+        self
+    }
+
     /// Adds a descriptor-derived protobuf enum constant.
     ///
     /// CEL resolves enum constants through the namespace provider. Until the
@@ -863,6 +890,7 @@ impl EnvBuilder {
             message_fields: self.message_fields,
             message_field_defaults: self.message_field_defaults,
             descriptor_oneof_fields: self.descriptor_oneof_fields,
+            descriptor_proto2_fields: self.descriptor_proto2_fields,
             proto_enum_constants: self.proto_enum_constants,
             type_imports: self.type_imports,
             container: self.container,
@@ -905,6 +933,11 @@ pub struct Env {
     /// See `EnvBuilder::with_message_type_oneof_fields` for the CEL presence
     /// semantics that motivate this map.
     descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Singular fields from proto2 files, keyed by message type name.
+    ///
+    /// See `EnvBuilder::with_message_type_proto2_fields` for the CEL presence
+    /// semantics that motivate this map.
+    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     type_imports: BTreeMap<String, String>,
     container: String,
@@ -1002,6 +1035,7 @@ impl Env {
             message_fields: self.message_fields.clone(),
             message_field_defaults: self.message_field_defaults.clone(),
             descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
+            descriptor_proto2_fields: self.descriptor_proto2_fields.clone(),
             proto_enum_semantics: self.proto_enum_semantics,
             proto_enum_constants: self.proto_enum_constants.clone(),
         })
@@ -1063,6 +1097,7 @@ impl Env {
                 message_fields: self.message_fields.clone(),
                 message_field_defaults: self.message_field_defaults.clone(),
                 descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
+                descriptor_proto2_fields: self.descriptor_proto2_fields.clone(),
                 proto_enum_semantics: self.proto_enum_semantics,
                 proto_enum_constants: self.proto_enum_constants.clone(),
             },
@@ -1177,6 +1212,20 @@ impl Env {
     ) -> Self {
         self.descriptor_oneof_fields
             .insert(type_name.into(), oneof_fields);
+        self
+    }
+
+    /// Returns a copy of this environment with the set of proto2 singular field
+    /// names for one protobuf message type.
+    ///
+    /// See `EnvBuilder::with_message_type_proto2_fields` for semantics.
+    pub fn with_message_type_proto2_fields(
+        mut self,
+        type_name: impl Into<String>,
+        proto2_fields: BTreeSet<String>,
+    ) -> Self {
+        self.descriptor_proto2_fields
+            .insert(type_name.into(), proto2_fields);
         self
     }
 
@@ -4863,6 +4912,8 @@ pub struct CheckedAst {
     message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
     /// Fields that belong to a `oneof` declaration; see `Env::descriptor_oneof_fields`.
     descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Singular fields from proto2 files; see `Env::descriptor_proto2_fields`.
+    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
     proto_enum_semantics: ProtoEnumSemantics,
     proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
@@ -4910,6 +4961,12 @@ impl CheckedAst {
     pub fn descriptor_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
         &self.descriptor_oneof_fields
     }
+
+    /// Returns the set of singular field names from proto2 files, keyed by
+    /// message type name, captured at check time.
+    pub fn descriptor_proto2_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.descriptor_proto2_fields
+    }
 }
 
 /// Executable CEL program.
@@ -4926,6 +4983,7 @@ impl Program {
             self.ast.message_fields(),
             self.ast.message_field_defaults(),
             self.ast.descriptor_oneof_fields(),
+            self.ast.descriptor_proto2_fields(),
             self.ast.proto_enum_semantics(),
             self.ast.proto_enum_constants(),
             &self.host_functions,
