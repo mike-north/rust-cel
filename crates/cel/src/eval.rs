@@ -516,10 +516,13 @@ pub struct ResidualExpr {
 
 /// Evaluation trace produced alongside a residual expression.
 ///
-/// During [`Program::eval_residual`] each sub-expression that can be fully
-/// evaluated records its [`EvalResult`] here, keyed by the `Debug`
-/// representation of the original [`Expr`] node.  This lets callers observe
-/// which parts of the expression were constant-folded and with what result.
+/// During [`Program::eval_residual`] each [`Expr`] node visited by the prune
+/// pass records its [`EvalResult`] here, keyed by the `Debug` representation
+/// of that node.  A node is visited once; the prune pass stops descending into
+/// a node's children if the node itself folds to a scalar, so not every
+/// leaf-level sub-expression is necessarily recorded.  This lets callers
+/// observe which parts of the expression were evaluated during partial
+/// evaluation and with what result.
 ///
 /// # Stability
 ///
@@ -528,16 +531,17 @@ pub struct ResidualExpr {
 /// known [`EvalResult`] variants rather than parsing the string key.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct EvalTrace {
-    /// Entries in traversal order (pre-order, innermost sub-expressions first).
+    /// Entries in traversal order; each entry corresponds to one visited Expr
+    /// node in the prune pass.
     entries: Vec<(String, EvalResult)>,
 }
 
 impl EvalTrace {
-    /// Returns all recorded (key, result) pairs in traversal order.
+    /// Returns all (key, result) pairs recorded during the prune pass, in
+    /// the order the nodes were visited.
     ///
-    /// Keys are `Debug` representations of the source [`Expr`] node; results
-    /// are the [`EvalResult`] produced for that node before folding or
-    /// recursion.
+    /// Keys are `Debug` representations of the visited [`Expr`] node; results
+    /// are the [`EvalResult`] produced when that node was evaluated.
     pub fn entries(&self) -> &[(String, EvalResult)] {
         &self.entries
     }
@@ -7571,9 +7575,6 @@ pub(crate) fn prune_expr_traced(
 /// This is the recursive descent companion of [`prune_expr_traced`]. It handles
 /// every [`Expr`] variant so that unknown-containing sub-trees are simplified as
 /// deep as possible while the trace accumulates all intermediate results.
-///
-/// Rebuilds an [`Expr`] node with sub-expressions replaced by their
-/// prune-traced counterparts, threading `trace` through each child.
 fn prune_node_traced(
     expr: &Expr,
     activation: &Activation,

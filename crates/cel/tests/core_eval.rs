@@ -6918,8 +6918,9 @@ fn residual_eval_trace_records_intermediate_results() {
     // Regression guard for the EvalTrace feature added to eval_residual.
     //
     // eval_residual now returns (ResidualExpr, EvalTrace). The trace records
-    // each sub-expression's EvalResult keyed by the Debug representation of
-    // the sub-expression, collected during the prune_expr traversal.
+    // each Expr node visited by the prune pass, keyed by its Debug
+    // representation. The prune pass stops descending once a node folds to a
+    // scalar, so not every leaf-level sub-expression is necessarily recorded.
     //
     // Expression: `1 + 1 + x` with x unknown.
     // AST (left-associative): Binary{Add, Binary{Add, Lit(1), Lit(1)}, Ident("x")}

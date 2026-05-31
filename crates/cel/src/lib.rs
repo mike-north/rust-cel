@@ -4985,19 +4985,21 @@ impl Program {
     /// preserves the rest so the residual can be re-evaluated or inspected once
     /// additional bindings are supplied.
     ///
-    /// The returned [`EvalTrace`] records every sub-expression's [`EvalResult`]
-    /// in traversal order (outer node first, then children), keyed by the
-    /// `Debug` representation of the original [`Expr`] node.  Callers can use
-    /// this to observe which parts of the expression were fully evaluated and
-    /// with what result.
+    /// The returned [`EvalTrace`] records each [`Expr`] node visited by the
+    /// prune pass, keyed by the `Debug` representation of that node.  Because
+    /// the prune pass stops descending into a node's children when the node
+    /// folds to a scalar, not every leaf-level sub-expression is necessarily
+    /// recorded.  Use [`EvalTrace::entries`] to inspect what was visited.
     ///
-    /// # Scope for this increment
+    /// # Folding behaviour
     ///
     /// Scalar values (`null`, `bool`, `int`, `uint`, `double`, `string`,
     /// `bytes`, timestamps, durations, enums, and extension types) are folded
-    /// to `Expr::Literal` nodes.  Aggregate values (`list`, `map`, `object`)
-    /// are recursed-into rather than folded; aggregate folding over stable
-    /// expression IDs is deferred to a future increment.
+    /// to `Expr::Literal` nodes.  Fully-known lists and maps whose elements are
+    /// all scalar are also folded.  Partially-known aggregates and objects are
+    /// recursed-into so that any fully-known sub-expressions within them are
+    /// still folded.  Short-circuit logical operators (`&&`, `||`) are pruned
+    /// to their absorbing element when one operand is a known boolean.
     pub fn eval_residual(&self, activation: &Activation) -> (ResidualExpr, EvalTrace) {
         let mut trace = EvalTrace::default();
         let expr = eval::prune_expr_traced(
