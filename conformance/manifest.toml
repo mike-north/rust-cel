@@ -19047,6 +19047,41 @@ features = ["suite_format", "checker", "protobuf", "dynamic"]
 reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a bool_value (true) from a binary Any message input. Value→dyn mapping: bool_value maps to a CEL bool."
 
 [[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_value_null_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a null_value from a binary Any message input. Value→dyn mapping: null_value maps to CEL null."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_value_string_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a string_value from a binary Any message input. Value→dyn mapping: string_value maps to CEL string."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_value_struct_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a struct_value from a binary Any message input. Value→dyn mapping: struct_value maps to CEL map; key access verified."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_value_list_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a list_value from a binary Any message input. Value→dyn mapping: list_value maps to CEL list; element indexing verified."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_standalone_struct_and_listvalue_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed standalone google.protobuf.Struct and google.protobuf.ListValue field decoding from a binary Any message input. Struct→map with key access; ListValue→list with indexed bool elements."
+
+[[case]]
 id = "mined_reference/suite_semantics/message_type_extension_decodes_repeated_timestamp_field"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
