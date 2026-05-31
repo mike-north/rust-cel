@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, and DescriptorField.in_oneof presence tracking for zero-value oneof scalars.",
-        next_measurement: "Broaden descriptor metadata extraction to cover remaining field presence edge cases and full descriptor-pool provider semantics.",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, and DescriptorField.in_oneof presence tracking for zero-value oneof scalars. Field presence edge cases covered: proto3 message-typed field explicit presence (present/absent), repeated field non-empty presence.",
+        next_measurement: "Cover proto2 singular scalar explicit presence for zero-valued fields (has(field)=true even when set to 0); requires threading proto2 syntax through descriptor_backed_object_field_presence.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",

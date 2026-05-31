@@ -8652,4 +8652,143 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "presence3_message_field_has_present"
+    description: "message_type_extension descriptor: proto3 message-typed field has explicit presence — has() is true when the nested message is encoded (even with all-default content)."
+    expr: "has(container.child)"
+    env {
+      declarations {
+        name: "container"
+        ident { type { message_type: "presence3.Container" } }
+      }
+      message_type_extension {
+        file {
+          name: "presence3/container.proto"
+          package: "presence3"
+          syntax: "proto3"
+          message_type {
+            name: "Item"
+            field {
+              name: "value"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+          message_type {
+            name: "Container"
+            field {
+              name: "child"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".presence3.Item"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "container"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/presence3.Container"
+            value: "\012\000"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "presence3_message_field_absent_has_false"
+    description: "message_type_extension descriptor: proto3 message-typed field has explicit presence — has() is false when the nested message is not present in the encoded bytes."
+    expr: "!has(container.child)"
+    env {
+      declarations {
+        name: "container"
+        ident { type { message_type: "presence3.Container" } }
+      }
+      message_type_extension {
+        file {
+          name: "presence3/container.proto"
+          package: "presence3"
+          syntax: "proto3"
+          message_type {
+            name: "Item"
+            field {
+              name: "value"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+          message_type {
+            name: "Container"
+            field {
+              name: "child"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".presence3.Item"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "container"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/presence3.Container] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "inventory_repeated_field_nonempty_has_true"
+    description: "message_type_extension descriptor: repeated field has() returns true when the field contains at least one element (CEL repeated presence semantics)."
+    expr: "has(catalog.tags)"
+    env {
+      declarations {
+        name: "catalog"
+        ident { type { message_type: "inventory.Catalog" } }
+      }
+      message_type_extension {
+        file {
+          name: "inventory/catalog.proto"
+          package: "inventory"
+          syntax: "proto3"
+          message_type {
+            name: "Catalog"
+            field {
+              name: "tags"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_STRING
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "catalog"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/inventory.Catalog"
+            value: "\012\003foo"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

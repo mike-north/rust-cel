@@ -18968,3 +18968,24 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed enum field selection through a nested sub-message (Task.Config.urgency) and comparison against a package-qualified constant (priority.Severity.CRITICAL == 3)."
+
+[[case]]
+id = "mined_reference/suite_semantics/presence3_message_field_has_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto3 message-typed field explicit presence: has() is true when the nested message is encoded in binary wire format, even when its content is all-default. Message fields use existence-based presence in CEL, not zero-value-absence semantics."
+
+[[case]]
+id = "mined_reference/suite_semantics/presence3_message_field_absent_has_false"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto3 message-typed field explicit presence: has() is false when the nested message field is absent from the encoded binary (textproto empty message with no child bytes). Complements presence3_message_field_has_present."
+
+[[case]]
+id = "mined_reference/suite_semantics/inventory_repeated_field_nonempty_has_true"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated field presence: has() returns true when the repeated field contains at least one element. Uses a novel inventory.Catalog type with a tags repeated string field not derived from TestAllTypes."
