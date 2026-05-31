@@ -260,6 +260,18 @@ pub struct TypeEnv {
     /// is threaded into the native `Env` so the evaluator can apply
     /// existence-based presence semantics to proto2 singulars.
     pub proto2_singular_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Fields that are members of a `oneof` declaration, keyed by message type name.
+    ///
+    /// Proto3 `oneof` members (and proto3 optional-keyword fields, which the
+    /// compiler encodes as synthetic oneof members with `proto3_optional = true`
+    /// and an `oneof_index` pointing to a synthetic `_<fieldname>` oneof) have
+    /// explicit field presence: `has(msg.field)` returns `true` whenever the
+    /// field is the active oneof member, even when its value is zero or default.
+    /// This map is derived from `message_fields_by_number` where
+    /// `DescriptorField.in_oneof` is true and is threaded into the native `Env`
+    /// so the evaluator can apply existence-based presence semantics to all oneof
+    /// members including synthetic-oneof proto3 optional fields.
+    pub oneof_fields: BTreeMap<String, BTreeSet<String>>,
 }
 
 /// Descriptor-backed protobuf field metadata for suite-format fixtures.
@@ -812,9 +824,10 @@ fn add_suite_message_type_extension_metadata(
             }
         }
         type_env.message_fields.extend(message_fields);
-        // Derive proto2_singular_fields alongside message_fields_by_number:
-        // collect the names of proto2 singular fields so the evaluator can
-        // give them existence-based presence instead of zero-value-absence.
+        // Derive proto2_singular_fields and oneof_fields alongside
+        // message_fields_by_number so the evaluator can apply existence-based
+        // presence semantics: proto2 singular fields and oneof members (including
+        // proto3 optional-keyword fields encoded as synthetic oneof members).
         for (type_name, fields_by_number) in &message_fields_by_number {
             let proto2_set: BTreeSet<String> = fields_by_number
                 .values()
@@ -825,6 +838,14 @@ fn add_suite_message_type_extension_metadata(
                 type_env
                     .proto2_singular_fields
                     .insert(type_name.clone(), proto2_set);
+            }
+            let oneof_set: BTreeSet<String> = fields_by_number
+                .values()
+                .filter(|f| f.in_oneof)
+                .map(|f| f.name.clone())
+                .collect();
+            if !oneof_set.is_empty() {
+                type_env.oneof_fields.insert(type_name.clone(), oneof_set);
             }
         }
         type_env
@@ -2323,6 +2344,16 @@ fn primitive_type_key(value: pb::checked::type_::PrimitiveType) -> Option<&'stat
 /// grant explicit presence to zero-value scalars in proto2 messages.
 const PROTO2_SINGULAR_MARKER_PREFIX: &str = "__proto2_singular__";
 
+/// The conformance service test adapter encodes oneof field membership as ident
+/// declarations whose names start with this prefix, followed by the
+/// fully-qualified message type name and field name separated by a dot.
+/// `type_env_from_proto` recognises this prefix and populates
+/// `TypeEnv::oneof_fields` so `env_from_type_env` in service.rs can grant
+/// explicit presence to zero-value oneof scalar members in proto3 messages (and
+/// proto3 optional-keyword fields, which the compiler encodes as synthetic oneof
+/// members).
+pub(crate) const ONEOF_MEMBER_MARKER_PREFIX: &str = "__oneof_member__";
+
 pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
     let mut type_env = TypeEnv::default();
     let mut overload_ids = BTreeSet::new();
@@ -2336,6 +2367,17 @@ pub(crate) fn type_env_from_proto(decls: &[pb::checked::Decl]) -> TypeEnv {
             if let Some((type_name, field_name)) = rest.rsplit_once('.') {
                 type_env
                     .proto2_singular_fields
+                    .entry(type_name.to_owned())
+                    .or_default()
+                    .insert(field_name.to_owned());
+            }
+            continue;
+        }
+        // Decode oneof-member marker declarations before the regular merge path.
+        if let Some(rest) = decl.name.strip_prefix(ONEOF_MEMBER_MARKER_PREFIX) {
+            if let Some((type_name, field_name)) = rest.rsplit_once('.') {
+                type_env
+                    .oneof_fields
                     .entry(type_name.to_owned())
                     .or_default()
                     .insert(field_name.to_owned());
