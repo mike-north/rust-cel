@@ -92,8 +92,10 @@ impl CaseExecutor for NativeCelExecutor {
         for (type_name, fields) in &case.type_env.message_fields {
             env = env.with_message_type_fields(type_name.clone(), fields.clone());
         }
-        // Thread proto3 oneof membership so `descriptor_backed_object_field_presence`
-        // can grant explicit presence to zero-value oneof scalar members.
+        // Thread proto3 oneof membership and proto2 singular-field membership so
+        // `descriptor_backed_object_field_presence` can grant explicit presence to
+        // zero-value oneof scalar members (proto3) and to all zero-value singular
+        // fields in proto2 messages.
         for (type_name, fields_by_number) in &case.type_env.message_fields_by_number {
             let oneof_set: BTreeSet<String> = fields_by_number
                 .values()
@@ -102,6 +104,14 @@ impl CaseExecutor for NativeCelExecutor {
                 .collect();
             if !oneof_set.is_empty() {
                 env = env.with_message_type_oneof_fields(type_name.clone(), oneof_set);
+            }
+            let proto2_set: BTreeSet<String> = fields_by_number
+                .values()
+                .filter(|f| f.is_proto2)
+                .map(|f| f.name.clone())
+                .collect();
+            if !proto2_set.is_empty() {
+                env = env.with_message_type_proto2_fields(type_name.clone(), proto2_set);
             }
         }
         for (type_name, defaults) in

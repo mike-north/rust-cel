@@ -1409,6 +1409,18 @@ fn type_env_decls(case: &SimpleTestCase) -> Vec<pb::checked::Decl> {
             .keys()
             .map(|name| ident_decl(name, &cel::Type::Int)),
     );
+    // Encode proto2 singular field membership as marker declarations so the
+    // service can reconstruct proto2 presence semantics at eval time. Each
+    // marker uses the sentinel prefix `__proto2_singular__` followed by the
+    // fully-qualified type name and field name separated by dots, declared
+    // with type bool. `type_env_from_proto` in corpus.rs recognises this
+    // prefix and populates `TypeEnv::proto2_singular_fields`.
+    for (type_name, field_names) in &case.type_env.proto2_singular_fields {
+        for field_name in field_names {
+            let marker_name = format!("__proto2_singular__{type_name}.{field_name}");
+            decls.push(ident_decl(&marker_name, &cel::Type::Bool));
+        }
+    }
     decls
 }
 
@@ -5793,6 +5805,67 @@ fn conformance_service_checked_expr_includes_extension_comprehension_overload_id
 }
 
 #[test]
+fn conformance_service_checked_expr_includes_extension_sets_overload_ids() {
+    // sets.contains / sets.equivalent / sets.intersects resolve through the
+    // extension overload registry; these are the three list-typed overload IDs
+    // defined in builtin_call_overload_id.
+    let cases = [
+        ("sets.contains([1, 2], [2])", "list_sets_contains_list"),
+        (
+            "sets.equivalent([1, 2], [2, 1])",
+            "list_sets_equivalent_list",
+        ),
+        (
+            "sets.intersects([1, 2], [2, 3])",
+            "list_sets_intersects_list",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
+fn conformance_service_checked_expr_includes_extension_lists_sort_type_overload_ids() {
+    // sort() and sortBy() are polymorphic over element type; each element type
+    // resolves to a distinct overload ID in the extension registry.  The int
+    // variants are covered by the main lists test; this test asserts the
+    // remaining concrete element-type variants.
+    let cases = [
+        ("[1u, 2u, 3u].sort()", "list_uint_sort"),
+        ("[1.0, 2.0, 3.0].sort()", "list_double_sort"),
+        ("[true, false].sort()", "list_bool_sort"),
+        ("['b', 'a', 'c'].sort()", "list_string_sort"),
+        ("[1u, 2u].sortBy(e, e)", "list_uint_sortByAssociatedKeys"),
+        (
+            "[1.0, 2.0].sortBy(e, e)",
+            "list_double_sortByAssociatedKeys",
+        ),
+        (
+            "[true, false].sortBy(e, e)",
+            "list_bool_sortByAssociatedKeys",
+        ),
+        (
+            "['b', 'a'].sortBy(e, e)",
+            "list_string_sortByAssociatedKeys",
+        ),
+    ];
+
+    for (source, overload_id) in cases {
+        assert_eq!(
+            checked_root_overload_ids(source),
+            vec![overload_id.to_owned()],
+            "{source}"
+        );
+    }
+}
+
+#[test]
 fn conformance_service_checked_expr_includes_extension_network_metadata() {
     for (source, expected_type) in [
         ("ip('192.168.0.1')", "abstract<net.IP:>"),
@@ -6884,6 +6957,7 @@ fn conformance_service_preserves_descriptor_backed_presence_and_defaults_for_sui
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto3_defaults",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_explicit_defaults",
         "mined_reference/suite_semantics/message_type_extension_selects_unset_proto2_enum_default",
+        "mined_reference/suite_semantics/proto2_singular_scalar_zero_has_presence",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_field_presence",
         "mined_reference/suite_semantics/message_type_extension_constructs_message_literal_fields",
         "mined_reference/suite_semantics/message_type_extension_rejects_unknown_message_literal_field",
@@ -7037,7 +7111,7 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2816);
+    assert_eq!(passed, 2820);
 }
 
 /// Regression test: NativeConformanceService can declare and invoke a host
