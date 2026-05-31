@@ -8424,4 +8424,232 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "priority_task_enum_field_comparison"
+    description: "message_type_extension descriptors for a novel priority.Task message should decode a priority.Level enum field and compare it against a package-qualified enum constant (Level.HIGH == 2)."
+    expr: "task.priority == priority.Level.HIGH"
+    env {
+      declarations {
+        name: "task"
+        ident { type { message_type: "priority.Task" } }
+      }
+      message_type_extension {
+        file {
+          name: "priority/task.proto"
+          package: "priority"
+          syntax: "proto3"
+          enum_type {
+            name: "Level"
+            value { name: "UNKNOWN" number: 0 }
+            value { name: "LOW" number: 1 }
+            value { name: "HIGH" number: 2 }
+          }
+          message_type {
+            name: "Task"
+            field {
+              name: "title"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "priority"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".priority.Level"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "task"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/priority.Task] {
+              title: "deploy"
+              priority: HIGH
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "priority_task_enum_field_default_zero"
+    description: "message_type_extension descriptors for a novel priority.Task message: an unset proto3 enum field returns the zero-valued enum constant (UNKNOWN == 0)."
+    expr: "task.priority == priority.Level.UNKNOWN"
+    env {
+      declarations {
+        name: "task"
+        ident { type { message_type: "priority.Task" } }
+      }
+      message_type_extension {
+        file {
+          name: "priority/task.proto"
+          package: "priority"
+          syntax: "proto3"
+          enum_type {
+            name: "Level"
+            value { name: "UNKNOWN" number: 0 }
+            value { name: "LOW" number: 1 }
+            value { name: "HIGH" number: 2 }
+          }
+          message_type {
+            name: "Task"
+            field {
+              name: "title"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "priority"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".priority.Level"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "task"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/priority.Task] {
+              title: "background"
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "priority_task_enum_value_arithmetic"
+    description: "message_type_extension descriptors for a novel priority.Task message: an enum field value can participate in integer arithmetic via its numeric representation (HIGH=2 + LOW=1 == 3)."
+    expr: "task.priority + priority.Level.LOW == 3"
+    env {
+      declarations {
+        name: "task"
+        ident { type { message_type: "priority.Task" } }
+      }
+      message_type_extension {
+        file {
+          name: "priority/task.proto"
+          package: "priority"
+          syntax: "proto3"
+          enum_type {
+            name: "Level"
+            value { name: "UNKNOWN" number: 0 }
+            value { name: "LOW" number: 1 }
+            value { name: "HIGH" number: 2 }
+          }
+          message_type {
+            name: "Task"
+            field {
+              name: "title"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "priority"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".priority.Level"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "task"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/priority.Task] {
+              title: "critical-path"
+              priority: HIGH
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "priority_task_nested_enum_field_comparison"
+    description: "message_type_extension descriptors for a novel priority.Task message with a nested Config sub-message: an enum field on the nested type is decoded and compared against a package-qualified constant."
+    expr: "task.config.urgency == priority.Severity.CRITICAL"
+    env {
+      declarations {
+        name: "task"
+        ident { type { message_type: "priority.Task" } }
+      }
+      message_type_extension {
+        file {
+          name: "priority/task.proto"
+          package: "priority"
+          syntax: "proto3"
+          enum_type {
+            name: "Severity"
+            value { name: "NORMAL" number: 0 }
+            value { name: "CRITICAL" number: 3 }
+          }
+          message_type {
+            name: "Task"
+            nested_type {
+              name: "Config"
+              field {
+                name: "urgency"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_ENUM
+                type_name: ".priority.Severity"
+              }
+            }
+            field {
+              name: "title"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+            }
+            field {
+              name: "config"
+              number: 3
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".priority.Task.Config"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "task"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/priority.Task] {
+              title: "fix-outage"
+              config { urgency: CRITICAL }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
