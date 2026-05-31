@@ -498,8 +498,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "general_runtime_descriptor_provider",
         status: SupportStatus::Partial,
-        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, explicit presence for zero-value proto3 oneof scalar members, explicit presence for zero-value proto2 singular scalar fields via descriptor_backed_object_field_presence, and explicit presence for proto3 optional-keyword fields (synthetic-oneof path: in_oneof=true from oneof_index covers proto3_optional fields automatically).",
-        next_measurement: "Extend the general runtime descriptor provider to full descriptor-pool semantics, covering remaining WKT/provider edge cases and runtime provider activation paths.",
+        completion_signal: "Descriptor-backed activation and value access work for arbitrary protobuf messages, including cross-file type references, oneof member selection, proto3 default fallback, explicit presence for zero-value proto3 oneof scalar members, explicit presence for zero-value proto2 singular scalar fields via descriptor_backed_object_field_presence, and explicit presence for proto3 optional-keyword fields (synthetic-oneof path: in_oneof=true from oneof_index covers proto3_optional fields automatically). Step 1 of the DescriptorProvider refactor is complete: the five parallel flat maps are consolidated into a single Arc<FlatMapDescriptorProvider> through EnvBuilder, Env, CheckedAst, EvalDeps, EvalContext, and BlockLazyScope; the DescriptorProvider trait and FieldPresenceRule enum are public.",
+        next_measurement: "Step 2: add FileDescriptorSet-backed ProtobufDescriptorProvider in cel-conformance; wire via EnvBuilder::with_descriptor_provider to replace the flat-map encoding path. Advance to descriptor-pool semantics by covering remaining WKT/provider edge cases and runtime provider activation paths.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",

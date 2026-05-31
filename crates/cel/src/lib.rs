@@ -6,9 +6,10 @@
 //! is added behind tests.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::OnceLock;
+use std::sync::{Arc, OnceLock};
 
 pub mod ast;
+mod descriptor;
 mod eval;
 mod macro_expand;
 mod parser;
@@ -16,6 +17,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
+pub use descriptor::{DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider};
 pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr};
 pub use value::{Cidr, Value};
 
@@ -671,26 +673,9 @@ pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
-    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
-    /// Fields that belong to a `oneof` declaration, keyed by message type name.
-    ///
-    /// Proto3 `oneof` members have explicit presence even at zero value;
-    /// `has(msg.field)` returns `true` when `field` is the active oneof
-    /// member regardless of whether the value is default. This map records
-    /// which field names carry that explicit-presence contract so the
-    /// evaluator can distinguish them from ordinary proto3 scalar fields.
-    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
-    /// Singular fields from proto2 files, keyed by message type name.
-    ///
-    /// In proto2 ALL singular (non-repeated) fields have explicit field presence:
-    /// `has(msg.field)` must return `true` whenever the field has been explicitly
-    /// set, even when its value equals the type's zero/default value.  This map
-    /// records which field names carry that proto2 explicit-presence contract so
-    /// the evaluator can apply existence-based presence to them instead of the
-    /// proto3 zero-value-absence rule.
-    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
-    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
+    /// Accumulates descriptor metadata during building; finalized into an
+    /// `Arc<FlatMapDescriptorProvider>` by [`EnvBuilder::build`].
+    descriptor: FlatMapDescriptorProvider,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -745,7 +730,9 @@ impl EnvBuilder {
         type_name: impl Into<String>,
         fields: BTreeMap<String, Type>,
     ) -> Self {
-        self.message_fields.insert(type_name.into(), fields);
+        self.descriptor
+            .message_fields
+            .insert(type_name.into(), fields);
         self
     }
 
@@ -760,7 +747,8 @@ impl EnvBuilder {
         type_name: impl Into<String>,
         defaults: BTreeMap<String, Value>,
     ) -> Self {
-        self.message_field_defaults
+        self.descriptor
+            .message_field_defaults
             .insert(type_name.into(), defaults);
         self
     }
@@ -779,7 +767,8 @@ impl EnvBuilder {
         type_name: impl Into<String>,
         oneof_fields: BTreeSet<String>,
     ) -> Self {
-        self.descriptor_oneof_fields
+        self.descriptor
+            .descriptor_oneof_fields
             .insert(type_name.into(), oneof_fields);
         self
     }
@@ -797,7 +786,8 @@ impl EnvBuilder {
         type_name: impl Into<String>,
         proto2_fields: BTreeSet<String>,
     ) -> Self {
-        self.descriptor_proto2_fields
+        self.descriptor
+            .descriptor_proto2_fields
             .insert(type_name.into(), proto2_fields);
         self
     }
@@ -816,7 +806,7 @@ impl EnvBuilder {
     ) -> Self {
         let name = name.into();
         self.variables.entry(name.clone()).or_insert(Type::Int);
-        self.proto_enum_constants.insert(
+        self.descriptor.proto_enum_constants.insert(
             name,
             ProtoEnumConstant {
                 enum_type: enum_type.into(),
@@ -887,11 +877,7 @@ impl EnvBuilder {
             variables: self.variables,
             functions: self.functions,
             host_functions: self.host_functions,
-            message_fields: self.message_fields,
-            message_field_defaults: self.message_field_defaults,
-            descriptor_oneof_fields: self.descriptor_oneof_fields,
-            descriptor_proto2_fields: self.descriptor_proto2_fields,
-            proto_enum_constants: self.proto_enum_constants,
+            descriptor: Arc::new(self.descriptor),
             type_imports: self.type_imports,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
@@ -926,19 +912,10 @@ pub struct Env {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
-    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
-    /// Fields that belong to a `oneof` declaration, keyed by message type name.
-    ///
-    /// See `EnvBuilder::with_message_type_oneof_fields` for the CEL presence
-    /// semantics that motivate this map.
-    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
-    /// Singular fields from proto2 files, keyed by message type name.
-    ///
-    /// See `EnvBuilder::with_message_type_proto2_fields` for the CEL presence
-    /// semantics that motivate this map.
-    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
-    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
+    /// Consolidated descriptor metadata for protobuf message types and enum
+    /// constants.  Cloning an `Env` is cheap because `Arc` only bumps the
+    /// reference count.
+    descriptor: Arc<FlatMapDescriptorProvider>,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -993,7 +970,7 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                &self.message_fields,
+                self.descriptor.all_message_fields(),
             );
         }
         let parsed = ParsedAst { source, expr };
@@ -1003,14 +980,18 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                &self.message_fields,
+                self.descriptor.all_message_fields(),
             )?;
         }
         // Descriptor-backed message literals should fail during checking when
         // a constructor names a field that does not exist on the descriptor.
         // Unknown arbitrary object types remain permissive until the full type
         // provider can distinguish them from protobuf messages.
-        validate_message_literal_fields(&parsed.expr, &self.container, &self.message_fields)?;
+        validate_message_literal_fields(
+            &parsed.expr,
+            &self.container,
+            self.descriptor.all_message_fields(),
+        )?;
         // Declared functions are checker-visible contracts; reject concrete
         // calls that cannot match any declared overload before producing a
         // CheckedAst that would otherwise carry a misleading dyn output type.
@@ -1019,25 +1000,21 @@ impl Env {
             &self.container,
             &self.variables,
             &self.functions,
-            &self.message_fields,
+            self.descriptor.all_message_fields(),
         )?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
             &self.variables,
             &self.functions,
-            &self.message_fields,
+            self.descriptor.all_message_fields(),
         ));
         Ok(CheckedAst {
             parsed,
             output_type,
             container: self.container.clone(),
-            message_fields: self.message_fields.clone(),
-            message_field_defaults: self.message_field_defaults.clone(),
-            descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
-            descriptor_proto2_fields: self.descriptor_proto2_fields.clone(),
+            descriptor: Arc::clone(&self.descriptor),
             proto_enum_semantics: self.proto_enum_semantics,
-            proto_enum_constants: self.proto_enum_constants.clone(),
         })
     }
 
@@ -1078,7 +1055,7 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                &self.message_fields,
+                self.descriptor.all_message_fields(),
             );
         }
         let parsed = ParsedAst { source, expr };
@@ -1087,19 +1064,15 @@ impl Env {
             &self.container,
             &self.variables,
             &self.functions,
-            &self.message_fields,
+            self.descriptor.all_message_fields(),
         ));
         Program {
             ast: CheckedAst {
                 parsed,
                 output_type,
                 container: self.container.clone(),
-                message_fields: self.message_fields.clone(),
-                message_field_defaults: self.message_field_defaults.clone(),
-                descriptor_oneof_fields: self.descriptor_oneof_fields.clone(),
-                descriptor_proto2_fields: self.descriptor_proto2_fields.clone(),
+                descriptor: Arc::clone(&self.descriptor),
                 proto_enum_semantics: self.proto_enum_semantics,
-                proto_enum_constants: self.proto_enum_constants.clone(),
             },
             host_functions: self.host_functions.clone(),
         }
@@ -1143,13 +1116,15 @@ impl Env {
     ) -> Self {
         let name = name.into();
         self.variables.entry(name.clone()).or_insert(Type::Int);
-        self.proto_enum_constants.insert(
-            name,
-            ProtoEnumConstant {
-                enum_type: enum_type.into(),
-                value,
-            },
-        );
+        Arc::make_mut(&mut self.descriptor)
+            .proto_enum_constants
+            .insert(
+                name,
+                ProtoEnumConstant {
+                    enum_type: enum_type.into(),
+                    value,
+                },
+            );
         self
     }
 
@@ -1185,7 +1160,9 @@ impl Env {
         type_name: impl Into<String>,
         fields: BTreeMap<String, Type>,
     ) -> Self {
-        self.message_fields.insert(type_name.into(), fields);
+        Arc::make_mut(&mut self.descriptor)
+            .message_fields
+            .insert(type_name.into(), fields);
         self
     }
 
@@ -1196,7 +1173,8 @@ impl Env {
         type_name: impl Into<String>,
         defaults: BTreeMap<String, Value>,
     ) -> Self {
-        self.message_field_defaults
+        Arc::make_mut(&mut self.descriptor)
+            .message_field_defaults
             .insert(type_name.into(), defaults);
         self
     }
@@ -1210,7 +1188,8 @@ impl Env {
         type_name: impl Into<String>,
         oneof_fields: BTreeSet<String>,
     ) -> Self {
-        self.descriptor_oneof_fields
+        Arc::make_mut(&mut self.descriptor)
+            .descriptor_oneof_fields
             .insert(type_name.into(), oneof_fields);
         self
     }
@@ -1224,7 +1203,8 @@ impl Env {
         type_name: impl Into<String>,
         proto2_fields: BTreeSet<String>,
     ) -> Self {
-        self.descriptor_proto2_fields
+        Arc::make_mut(&mut self.descriptor)
+            .descriptor_proto2_fields
             .insert(type_name.into(), proto2_fields);
         self
     }
@@ -4908,14 +4888,10 @@ pub struct CheckedAst {
     parsed: ParsedAst,
     output_type: Type,
     container: String,
-    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
-    /// Fields that belong to a `oneof` declaration; see `Env::descriptor_oneof_fields`.
-    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
-    /// Singular fields from proto2 files; see `Env::descriptor_proto2_fields`.
-    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Consolidated descriptor metadata shared from the `Env` that produced
+    /// this checked AST.  `Arc` makes cloning cheap.
+    descriptor: Arc<FlatMapDescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
 }
 
 impl CheckedAst {
@@ -4937,12 +4913,12 @@ impl CheckedAst {
     /// Returns descriptor-derived protobuf message field metadata captured at
     /// check time.
     pub fn message_fields(&self) -> &BTreeMap<String, BTreeMap<String, Type>> {
-        &self.message_fields
+        self.descriptor.all_message_fields()
     }
 
     /// Returns explicit descriptor defaults captured at check time.
     pub fn message_field_defaults(&self) -> &BTreeMap<String, BTreeMap<String, Value>> {
-        &self.message_field_defaults
+        self.descriptor.all_field_defaults()
     }
 
     /// Returns the protobuf enum runtime representation captured at check time.
@@ -4953,19 +4929,27 @@ impl CheckedAst {
     /// Returns descriptor-derived protobuf enum constants captured at check
     /// time.
     pub fn proto_enum_constants(&self) -> &BTreeMap<String, ProtoEnumConstant> {
-        &self.proto_enum_constants
+        self.descriptor.proto_enum_constants()
     }
 
     /// Returns the set of field names that belong to a `oneof` declaration,
     /// keyed by message type name, captured at check time.
     pub fn descriptor_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
-        &self.descriptor_oneof_fields
+        self.descriptor.all_oneof_fields()
     }
 
     /// Returns the set of singular field names from proto2 files, keyed by
     /// message type name, captured at check time.
     pub fn descriptor_proto2_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
-        &self.descriptor_proto2_fields
+        self.descriptor.all_proto2_fields()
+    }
+
+    /// Returns the consolidated descriptor provider captured at check time.
+    ///
+    /// This provides access to all descriptor metadata through the
+    /// `DescriptorProvider` trait.
+    pub fn descriptor(&self) -> &Arc<FlatMapDescriptorProvider> {
+        &self.descriptor
     }
 }
 
@@ -4980,12 +4964,8 @@ impl Program {
     fn eval_deps(&self) -> eval::EvalDeps<'_> {
         eval::EvalDeps::new(
             self.ast.container(),
-            self.ast.message_fields(),
-            self.ast.message_field_defaults(),
-            self.ast.descriptor_oneof_fields(),
-            self.ast.descriptor_proto2_fields(),
+            self.ast.descriptor(),
             self.ast.proto_enum_semantics(),
-            self.ast.proto_enum_constants(),
             &self.host_functions,
         )
     }
