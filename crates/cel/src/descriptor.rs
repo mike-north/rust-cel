@@ -112,13 +112,17 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
 
     /// Returns all registered oneof-field sets keyed by message type name.
     ///
-    /// Used by `EvalDeps::new` to pass the oneof map to the evaluator.
+    /// Backs `CheckedAst::descriptor_oneof_fields` (the provider is now threaded
+    /// as a single `Arc`; the evaluator queries presence via
+    /// [`DescriptorProvider::field_presence_rule`] rather than a separate map).
     fn all_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>>;
 
     /// Returns all registered proto2-singular-field sets keyed by message type
     /// name.
     ///
-    /// Used by `EvalDeps::new` to pass the proto2 map to the evaluator.
+    /// Backs `CheckedAst::descriptor_proto2_fields` (the provider is now threaded
+    /// as a single `Arc`; the evaluator queries presence via
+    /// [`DescriptorProvider::field_presence_rule`] rather than a separate map).
     fn all_proto2_fields(&self) -> &BTreeMap<String, BTreeSet<String>>;
 }
 
