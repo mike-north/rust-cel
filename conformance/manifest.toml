@@ -18996,3 +18996,31 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed repeated field presence: has() returns true when the repeated field contains at least one element. Uses a novel inventory.Catalog type with a tags repeated string field not derived from TestAllTypes."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto2_singular_scalar_nonzero_has_true"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto2 singular scalar explicit presence (non-zero case): has(holder.score) is true when a proto2 int32 field is explicitly set to a non-zero value (42). Complements proto2_singular_scalar_zero_has_presence which covers the zero case."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto2_singular_scalar_absent_has_false"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto2 singular scalar explicit absence: has(holder.score) is false when the proto2 int32 field is omitted from the wire encoding entirely (empty textproto object). Complements proto2_singular_scalar_zero_has_presence which covers the explicitly-set-to-zero case."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto2_enum_zero_has_true"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto2 singular enum explicit presence at zero: has(item.status) is true when a proto2 enum field is explicitly set to its zero-valued constant (STATUS_PENDING=0). Proto2 enum fields have existence-based presence regardless of value, so zero does not mean absent."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto3_oneof_member_switch_absent_has_false"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises proto3 oneof member-switch presence: when the int32 'count' member is set to 7, has(event.payload) is false and has(event.count) is true. Confirms that activating one oneof member simultaneously makes all other members absent in CEL presence semantics."

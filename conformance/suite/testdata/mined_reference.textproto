@@ -8832,4 +8832,187 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "proto2_singular_scalar_nonzero_has_true"
+    description: "Proto2 singular scalar field set to a non-zero value has explicit presence: has(msg.field) == true when field value is non-zero."
+    expr: "has(holder.score) && holder.score == 42"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "p2presence.Gauge" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2presence/gauge.proto"
+          package: "p2presence"
+          syntax: "proto2"
+          message_type {
+            name: "Gauge"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2presence.Gauge] {
+              score: 42
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "proto2_singular_scalar_absent_has_false"
+    description: "Proto2 singular scalar field that is absent (not encoded) has explicit absence: has(msg.field) == false when field is omitted from the wire encoding."
+    expr: "!has(holder.score)"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "p2presence.Gauge" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2presence/gauge.proto"
+          package: "p2presence"
+          syntax: "proto2"
+          message_type {
+            name: "Gauge"
+            field {
+              name: "score"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2presence.Gauge] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "proto2_enum_zero_has_true"
+    description: "Proto2 singular enum field set to its zero-valued constant has explicit presence: has(msg.field) == true even when the encoded enum value is 0."
+    expr: "has(item.status) && item.status == 0"
+    env {
+      declarations {
+        name: "item"
+        ident { type { message_type: "p2enum.WorkItem" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2enum/work_item.proto"
+          package: "p2enum"
+          syntax: "proto2"
+          enum_type {
+            name: "StatusCode"
+            value {
+              name: "STATUS_PENDING"
+              number: 0
+            }
+            value {
+              name: "STATUS_ACTIVE"
+              number: 1
+            }
+          }
+          message_type {
+            name: "WorkItem"
+            field {
+              name: "status"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_ENUM
+              type_name: ".p2enum.StatusCode"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "item"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2enum.WorkItem] {
+              status: STATUS_PENDING
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "proto3_oneof_member_switch_absent_has_false"
+    description: "Proto3 oneof: when member B (count) is the active oneof member, has(msg.memberA) is false and has(msg.memberB) is true — switching the active member changes presence for both."
+    expr: "!has(event.payload) && has(event.count)"
+    env {
+      declarations {
+        name: "event"
+        ident { type { message_type: "analytics.Event" } }
+      }
+      message_type_extension {
+        file {
+          name: "analytics/event.proto"
+          package: "analytics"
+          syntax: "proto3"
+          message_type {
+            name: "Event"
+            oneof_decl { name: "kind" }
+            field {
+              name: "payload"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_STRING
+              oneof_index: 0
+            }
+            field {
+              name: "count"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_INT32
+              oneof_index: 0
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "event"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/analytics.Event] {
+              count: 7
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

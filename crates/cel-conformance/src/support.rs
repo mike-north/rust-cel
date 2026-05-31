@@ -484,8 +484,8 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         axis: "descriptor_backed_protobuf_provider",
         slice: "descriptor_metadata_extraction",
         status: SupportStatus::Partial,
-        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, DescriptorField.in_oneof presence tracking for zero-value proto3 oneof scalars, and DescriptorField.is_proto2 presence tracking for zero-value proto2 singular scalars. Field presence edge cases covered: proto3 message-typed field explicit presence (present/absent), repeated field non-empty presence, proto3 oneof member at zero (explicit presence), proto2 singular scalar at zero (explicit presence).",
-        next_measurement: "Cover remaining descriptor-backed presence edge cases: proto2 required fields, proto3 explicit optional (field_presence feature), and dynamic map field presence.",
+        completion_signal: "FileDescriptorSet metadata supports arbitrary protobuf message fields, enum constants, map entries, nested messages, cross-file imports (dependency: field), oneof_decl field grouping, DescriptorField.in_oneof presence tracking for zero-value proto3 oneof scalars, and DescriptorField.is_proto2 presence tracking for zero-value proto2 singular scalars. Field presence edge cases covered: proto3 message-typed field explicit presence (present/absent), repeated field non-empty presence, proto3 oneof member at zero (explicit presence), proto2 singular scalar at zero (explicit presence), proto2 singular scalar at non-zero (explicit presence), proto2 singular scalar absent (explicit absence), proto2 singular enum at zero (explicit presence), proto3 oneof member-switch (absent member has() false, active member has() true).",
+        next_measurement: "Cover remaining descriptor-backed presence edge cases: proto2 required fields, proto3 explicit optional (field_presence feature / synthetic oneof), and dynamic map field presence.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
