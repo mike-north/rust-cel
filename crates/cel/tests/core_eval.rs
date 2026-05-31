@@ -2752,6 +2752,45 @@ fn checks_descriptor_backed_message_field_types() {
 }
 
 #[test]
+fn checks_size_on_json_wkt_field_types() {
+    // Regression: size() was rejected by the checker when applied to fields
+    // typed as WellKnown("value"), WellKnown("list_value"), or WellKnown("struct").
+    // These WellKnown names are kept by the runtime decoder for dispatch, but
+    // size() must accept them with their CEL semantic equivalents:
+    //   WellKnown("value")      ≡ Dyn   → size() accepted (gradual typing)
+    //   WellKnown("list_value") ≡ List  → size() accepted, overload size_list
+    //   WellKnown("struct")     ≡ Map   → size() accepted, overload size_map
+    let env = Env::builder()
+        .with_variable("msg", Type::Message("example.JsonWkt".to_owned()))
+        .with_message_type_fields(
+            "example.JsonWkt",
+            [
+                ("v".to_owned(), Type::WellKnown("value".to_owned())),
+                ("lv".to_owned(), Type::WellKnown("list_value".to_owned())),
+                ("st".to_owned(), Type::WellKnown("struct".to_owned())),
+            ]
+            .into(),
+        )
+        .build();
+
+    let check_passes = |source: &str| {
+        env.check(env.parse(source).unwrap())
+            .unwrap_or_else(|err| panic!("checker rejected '{source}': {:?}", err.errors()))
+            .output_type()
+            .clone()
+    };
+
+    // All three WKT field types must pass the size() checker gate.
+    assert_eq!(check_passes("size(msg.v)"), Type::Int);
+    assert_eq!(check_passes("size(msg.lv)"), Type::Int);
+    assert_eq!(check_passes("size(msg.st)"), Type::Int);
+
+    // Receiver-style is also supported.
+    assert_eq!(check_passes("msg.lv.size()"), Type::Int);
+    assert_eq!(check_passes("msg.st.size()"), Type::Int);
+}
+
+#[test]
 fn descriptor_backed_objects_apply_proto3_presence_edges() {
     let env = Env::builder()
         .with_variable("holder", Type::Message("example.Presence".to_owned()))

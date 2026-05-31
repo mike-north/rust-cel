@@ -19108,3 +19108,10 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf", "wrappers"]
 reason = "Exercises descriptor-backed google.protobuf.UInt64Value field decoding from a textproto context_message input: wrapper unwraps to a CEL uint and participates in arithmetic (count + 1u == 1000u)."
+
+[[case]]
+id = "mined_reference/suite_semantics/size_on_value_listvalue_fields"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Regression: size() must type-check on google.protobuf.ListValue fields (WellKnown(list_value)) and google.protobuf.Value fields holding a list (WellKnown(value)). Previously rejected with no matching overload for size."

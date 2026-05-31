@@ -9516,4 +9516,52 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "size_on_value_listvalue_fields"
+    description: "size() must type-check and evaluate on google.protobuf.ListValue fields (checker type WellKnown(list_value)) and google.protobuf.Value fields holding a list (checker type WellKnown(value)). Previously the checker rejected both with no matching overload for size."
+    expr: "size(holder.flags) == 2 && size(holder.v) == 2"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "sizewkt.Container" } }
+      }
+      message_type_extension {
+        file {
+          name: "sizewkt/container.proto"
+          package: "sizewkt"
+          syntax: "proto3"
+          message_type {
+            name: "Container"
+            field {
+              name: "flags"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.ListValue"
+            }
+            field {
+              name: "v"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/sizewkt.Container"
+            value: "\012\010\012\002\040\001\012\002\040\000\022\026\062\024\012\007\032\005\141\154\160\150\141\012\011\021\000\000\000\000\000\000\004\100"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
