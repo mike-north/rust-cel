@@ -521,6 +521,109 @@ fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
 }
 
 #[test]
+fn descriptor_backed_attribute_path_unknown_propagates_through_field_select() {
+    // A descriptor-backed message binding uses Value::Object (the CEL object
+    // value backed by a registered message descriptor). Attribute patterns
+    // must match field-select paths on Object values the same way they match
+    // field-select paths on plain Map values. This test verifies that an
+    // AttributePattern on `msg.status` causes `msg.status == "ok"` to return
+    // EvalResult::Unknown rather than evaluating against the concrete binding.
+    let env = Env::builder()
+        .with_variable("msg", Type::Message("example.Status".to_owned()))
+        .with_message_type_fields(
+            "example.Status",
+            [("status".to_owned(), Type::String)].into(),
+        )
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "example.Status".to_owned(),
+            fields: vec![("status".to_owned(), Value::String("ok".to_owned()))],
+        },
+    );
+
+    // Without the pattern the concrete value is returned.
+    assert_eq!(
+        env.compile("msg.status == 'ok'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    // Inserting an unknown pattern on msg.status shadows the concrete value.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("msg").qual_string("status"),
+        UnknownSet::new(vec![42]),
+    );
+    assert_eq!(
+        env.compile("msg.status == 'ok'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![42]))
+    );
+}
+
+#[test]
+fn descriptor_backed_attribute_path_unknown_propagates_through_nested_select() {
+    // A two-level select chain on a descriptor-backed message — `msg.nested.value` —
+    // must propagate the unknown when the pattern covers the inner field. This
+    // mirrors the multi-hop Map case already tested in
+    // `eval_result_reports_attribute_pattern_unknowns_for_selects_and_indexes`.
+    let env = Env::builder()
+        .with_variable("msg", Type::Message("example.Outer".to_owned()))
+        .with_message_type_fields(
+            "example.Outer",
+            [(
+                "nested".to_owned(),
+                Type::Message("example.Inner".to_owned()),
+            )]
+            .into(),
+        )
+        .with_message_type_fields("example.Inner", [("value".to_owned(), Type::String)].into())
+        .build();
+    let mut activation = Activation::new();
+    activation.insert(
+        "msg",
+        Value::Object {
+            type_name: "example.Outer".to_owned(),
+            fields: vec![(
+                "nested".to_owned(),
+                Value::Object {
+                    type_name: "example.Inner".to_owned(),
+                    fields: vec![("value".to_owned(), Value::String("hello".to_owned()))],
+                },
+            )],
+        },
+    );
+
+    // Without the pattern the nested concrete value is accessible.
+    assert_eq!(
+        env.compile("msg.nested.value == 'hello'")
+            .unwrap()
+            .eval(&activation)
+            .unwrap(),
+        Value::Bool(true)
+    );
+
+    // Pattern on the two-hop path causes the full select chain to be unknown.
+    activation.insert_unknown_attribute(
+        AttributePattern::new("msg")
+            .qual_string("nested")
+            .qual_string("value"),
+        UnknownSet::new(vec![77]),
+    );
+    assert_eq!(
+        env.compile("msg.nested.value == 'hello'")
+            .unwrap()
+            .eval_result(&activation),
+        EvalResult::Unknown(UnknownSet::new(vec![77]))
+    );
+}
+
+#[test]
 fn logical_operators_follow_cel_unknown_precedence_rules() {
     let env = Env::default();
     let mut activation = Activation::new();
@@ -6556,7 +6659,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert("x", Value::Int(2));
-        let residual = env.compile("x + 2").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x + 2").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6570,7 +6673,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6589,7 +6692,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6613,7 +6716,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let mut activation = Activation::new();
         activation.insert("cond", Value::Bool(true));
         activation.insert_unknown("x", UnknownSet::new(vec![2]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("cond ? x : 0")
             .unwrap()
             .eval_residual(&activation);
@@ -6631,7 +6734,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("y", UnknownSet::new(vec![3]));
-        let residual = env.compile("y * 3").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("y * 3").unwrap().eval_residual(&activation);
         assert_ne!(
             residual,
             ResidualExpr {
@@ -6669,7 +6772,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("false && x")
             .unwrap()
             .eval_residual(&activation);
@@ -6686,7 +6789,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("x && false")
             .unwrap()
             .eval_residual(&activation);
@@ -6703,7 +6806,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("true || x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("true || x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6717,7 +6820,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("x || true").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("x || true").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6731,7 +6834,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("true && x").unwrap().eval_residual(&activation);
+        let (residual, _trace) = env.compile("true && x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual,
             ResidualExpr {
@@ -6749,7 +6852,7 @@ fn residual_prune_short_circuits_logical_operators() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env
+        let (residual, _trace) = env
             .compile("false || x")
             .unwrap()
             .eval_residual(&activation);
@@ -6782,7 +6885,7 @@ fn residual_prune_folds_fully_known_list() {
     // [1+1, 2+2] with a full activation (no unknowns) — all elements known.
     {
         let activation = Activation::new();
-        let residual = env
+        let (residual, _trace) = env
             .compile("[1+1, 2+2]")
             .unwrap()
             .eval_residual(&activation);
@@ -6799,22 +6902,73 @@ fn residual_prune_folds_fully_known_list() {
     {
         let mut activation = Activation::new();
         activation.insert_unknown("x", UnknownSet::new(vec![1]));
-        let residual = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
-        // Must NOT be a folded Literal — x is unknown so the list can't fold.
-        assert_ne!(
-            residual,
-            ResidualExpr {
-                expr: Expr::Literal(Value::List(vec![Value::Int(0), Value::Int(4)]))
-            },
-            "list with unknown element must not be fully folded"
-        );
-        // The residual must still be a List node, not a Literal.
+        let (residual, _trace) = env.compile("[x, 2+2]").unwrap().eval_residual(&activation);
+        // The residual must be a List node, not a Literal — x is unknown so the
+        // list cannot fully fold.
         assert!(
             matches!(residual.expr, Expr::List(_)),
             "list with unknown element must remain as Expr::List, got {:?}",
             residual.expr
         );
     }
+}
+
+#[test]
+fn residual_eval_trace_records_intermediate_results() {
+    // Regression guard for the EvalTrace feature added to eval_residual.
+    //
+    // eval_residual now returns (ResidualExpr, EvalTrace). The trace records
+    // each Expr node visited by the prune pass, keyed by its Debug
+    // representation. The prune pass stops descending once a node folds to a
+    // scalar, so not every leaf-level sub-expression is necessarily recorded.
+    //
+    // Expression: `1 + 1 + x` with x unknown.
+    // AST (left-associative): Binary{Add, Binary{Add, Lit(1), Lit(1)}, Ident("x")}
+    //
+    // The inner `1 + 1` sub-expression fully evaluates to Int(2); the outer
+    // binary is unknown because x is unbound.  The trace must contain an entry
+    // for the inner sub-expression with value EvalResult::Value(Value::Int(2)).
+    let env = Env::default();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![1]));
+
+    let (residual, trace) = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
+
+    // The residual must still be `2 + x` (left sub-expression folded).
+    assert_eq!(
+        residual,
+        ResidualExpr {
+            expr: Expr::Binary {
+                op: BinaryOp::Add,
+                left: Box::new(Expr::Literal(Value::Int(2))),
+                right: Box::new(Expr::Ident("x".to_owned())),
+            }
+        },
+        "residual of `1 + 1 + x` with x unknown should be `2 + x`"
+    );
+
+    // The trace must contain an entry for the `1 + 1` sub-expression
+    // with value Int(2).  The key is the Debug representation of the
+    // Binary{Add, Literal(Int(1)), Literal(Int(1))} node.
+    let inner_key = format!(
+        "{:?}",
+        Expr::Binary {
+            op: BinaryOp::Add,
+            left: Box::new(Expr::Literal(Value::Int(1))),
+            right: Box::new(Expr::Literal(Value::Int(1))),
+        }
+    );
+    let traced_result = trace
+        .entries()
+        .iter()
+        .find(|(k, _)| k == &inner_key)
+        .map(|(_, v)| v.clone());
+    assert_eq!(
+        traced_result,
+        Some(EvalResult::Value(Value::Int(2))),
+        "trace must record the `1 + 1` sub-expression as Int(2); trace keys: {:?}",
+        trace.entries().iter().map(|(k, _)| k).collect::<Vec<_>>()
+    );
 }
 
 fn eval(env: &Env, source: &str) -> Value {

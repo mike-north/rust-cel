@@ -6150,6 +6150,71 @@ fn conformance_service_references_descriptor_backed_base_for_dotted_field_decls(
 }
 
 #[test]
+fn conformance_service_type_map_includes_descriptor_field_select_type() {
+    // CheckRequest has no descriptor-set field; the corpus adapter lowers
+    // descriptor field metadata to dotted declarations so the checker can
+    // still resolve field types and emit type_map entries for each select.
+    // This test confirms that a simple `msg.int_field` select on a
+    // user-declared message type receives an INT64 (rendered "int") entry
+    // in the CheckedExpr type_map.
+    let checked_expr = checked_expr_with_type_env(
+        "msg.int_field",
+        vec![
+            ident_decl("msg", &cel::Type::Message("acme.Widget".to_owned())),
+            ident_decl("msg.int_field", &cel::Type::Int),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    // The root expression is the select `msg.int_field`; its type_map entry
+    // must be "int" (INT64 in the protobuf representation).
+    assert_eq!(checked_expr_type_key(&checked_expr), "int");
+
+    // Confirm via the select path helper as well, verifying the correct
+    // expression node is annotated (not a parent or sibling).
+    let select_id = select_expr_id_by_path(root, "msg.int_field").expect("msg.int_field select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, select_id),
+        "int"
+    );
+}
+
+#[test]
+fn conformance_service_type_map_includes_nested_select_type() {
+    // Verify that each select in a dotted chain `msg.child.value` receives
+    // its own correctly-typed type_map entry: the intermediate select
+    // `msg.child` gets the nested message type, and the leaf `msg.child.value`
+    // gets the field type (string in this case).
+    let checked_expr = checked_expr_with_type_env(
+        "msg.child.value",
+        vec![
+            ident_decl("msg", &cel::Type::Message("acme.Container".to_owned())),
+            ident_decl(
+                "msg.child",
+                &cel::Type::Message("acme.Container.Inner".to_owned()),
+            ),
+            ident_decl("msg.child.value", &cel::Type::String),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    // Intermediate select: msg.child must be typed as the nested message.
+    let child_id = select_expr_id_by_path(root, "msg.child").expect("msg.child select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, child_id),
+        "message<acme.Container.Inner>"
+    );
+
+    // Leaf select: msg.child.value must be typed as string.
+    let value_id =
+        select_expr_id_by_path(root, "msg.child.value").expect("msg.child.value select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, value_id),
+        "string"
+    );
+}
+
+#[test]
 fn conformance_service_qualifies_message_creation_references() {
     let service = NativeConformanceService::new();
 
@@ -7237,12 +7302,13 @@ fn conformance_service_host_function_unknown_stable_ids_through_service() {
         result
     );
 
-    let mut actual_ids = result.unknown().exprs.clone();
-    actual_ids.sort_unstable();
+    // UnknownSet::new sorts and deduplicates IDs; expr_value_from_eval_result returns
+    // unknown.expr_ids() verbatim, so the response order is already deterministic.
+    // Comparing without sorting makes this a stronger regression gate.
     assert_eq!(
-        actual_ids,
+        result.unknown().exprs,
         vec![77_i64, 99],
         "stable expr-IDs [77, 99] must survive the host-function → service round-trip \
-         (duplicates deduplicated by UnknownSet)"
+         (duplicates deduplicated and sorted by UnknownSet)"
     );
 }

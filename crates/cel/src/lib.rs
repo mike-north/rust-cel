@@ -16,7 +16,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
-pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult, ResidualExpr};
+pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr};
 pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.
@@ -4978,24 +4978,37 @@ impl Program {
         eval::eval_expr_result_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
     }
 
-    /// Returns a residual expression with all fully-known scalar
-    /// sub-expressions replaced by their computed [`Value`] literals.
+    /// Returns a residual expression together with an evaluation trace.
     ///
     /// Partial activations leave some variables unknown.  `eval_residual`
     /// constant-folds the sub-expressions that can be evaluated immediately and
     /// preserves the rest so the residual can be re-evaluated or inspected once
     /// additional bindings are supplied.
     ///
-    /// # Scope for this increment
+    /// The returned [`EvalTrace`] records each [`Expr`] node visited by the
+    /// prune pass, keyed by the `Debug` representation of that node.  Because
+    /// the prune pass stops descending into a node's children when the node
+    /// folds to a scalar, not every leaf-level sub-expression is necessarily
+    /// recorded.  Use [`EvalTrace::entries`] to inspect what was visited.
+    ///
+    /// # Folding behaviour
     ///
     /// Scalar values (`null`, `bool`, `int`, `uint`, `double`, `string`,
     /// `bytes`, timestamps, durations, enums, and extension types) are folded
-    /// to `Expr::Literal` nodes.  Aggregate values (`list`, `map`, `object`)
-    /// are recursed-into rather than folded; aggregate folding and evaluation
-    /// traces over stable expression IDs are deferred to a future increment.
-    pub fn eval_residual(&self, activation: &Activation) -> ResidualExpr {
-        let expr = eval::prune_expr(&self.ast.parsed.expr, activation, self.eval_deps());
-        ResidualExpr { expr }
+    /// to `Expr::Literal` nodes.  Fully-known lists and maps whose elements are
+    /// all scalar are also folded.  Partially-known aggregates and objects are
+    /// recursed-into so that any fully-known sub-expressions within them are
+    /// still folded.  Short-circuit logical operators (`&&`, `||`) are pruned
+    /// to their absorbing element when one operand is a known boolean.
+    pub fn eval_residual(&self, activation: &Activation) -> (ResidualExpr, EvalTrace) {
+        let mut trace = EvalTrace::default();
+        let expr = eval::prune_expr_traced(
+            &self.ast.parsed.expr,
+            activation,
+            self.eval_deps(),
+            &mut trace,
+        );
+        (ResidualExpr { expr }, trace)
     }
 }
 

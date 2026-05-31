@@ -23,7 +23,7 @@ green while the implementation still has major architecture gaps.
 | Checked metadata supported categories | 12 / 18 (66.7%) | `cargo run -p xtask -- conformance-progress` |
 | Measured performance baselines | 2 archived baseline runs | Accepted local Criterion baselines and review threshold policy are archived in `crates/cel/benches/baselines/` |
 | Broad full-conformance roadmap milestones closed | 2 / 9 (22.2%) | `cargo run -p xtask -- conformance-progress` `roadmap_milestones_closed` |
-| Incremental completion slices closed | 15 / 32 (46.9%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
+| Incremental completion slices closed | 16 / 32 (50.0%) | `cargo run -p xtask -- conformance-progress` `completion_slices_closed` and `cargo run -p xtask -- full-conformance-slices` |
 
 ## Machine-Readable Full-Conformance Axes
 
@@ -71,15 +71,15 @@ are:
 ## Incremental Completion Slice Denominator
 
 `completion_slices_closed` is the finer-grained progress denominator for plan
-mode. It is intentionally not a claim that the project is 46.9% semantically
-conformant; it says that 15 of the 32 tracked implementation slices are closed
-well enough to become regression gates, with 16 more slices now partially
+mode. It is intentionally not a claim that the project is 50.0% semantically
+conformant; it says that 16 of the 32 tracked implementation slices are closed
+well enough to become regression gates, with 15 more slices now partially
 implemented and 1 still missing.
 
 | Status | Count |
 |---|---:|
-| `supported` | 15 |
-| `partial` | 16 |
+| `supported` | 16 |
+| `partial` | 15 |
 | `missing` | 1 |
 | Total | 32 |
 

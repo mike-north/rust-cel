@@ -457,7 +457,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "type_map_selects_and_calls",
         status: SupportStatus::Partial,
         completion_signal: "Select and call type_map entries are produced from general descriptor-backed field typing and checker-owned overload resolution.",
-        next_measurement: "Promote descriptor-backed select typing and one call family at a time with service assertions.",
+        next_measurement: "Extend service-level call type_map assertions to cover one call family (e.g. arithmetic overloads) with overload-ID verification.",
     },
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
@@ -476,9 +476,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
         slice: "reference_map_overload_ids",
-        status: SupportStatus::Partial,
-        completion_signal: "Builtin, extension, and declared-function overload IDs are selected by complete checker-owned overload resolution.",
-        next_measurement: "Replace one hard-coded overload family with registry-backed typed resolution.",
+        status: SupportStatus::Supported,
+        completion_signal: "All seven standard builtin families, all promoted extension libraries (strings, lists, math, optional, encoder, regex, block, comprehension, network), and declared host-function overloads are resolved through the typed registry and their overload IDs are verified end-to-end in service tests.",
+        next_measurement: "Regression: any new builtin or extension family that bypasses the typed registry and hard-codes an overload ID outside of it.",
     },
     FullConformanceSliceRow {
         axis: "descriptor_backed_protobuf_provider",
@@ -583,14 +583,14 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "residual_prune_and_trace_outputs",
         status: SupportStatus::Partial,
         completion_signal: "Partial evaluation can return residual/pruned expressions and evaluation traces over stable expression IDs.",
-        next_measurement: "Aggregate folding (fully-known List/Map) and short-circuit pruning (false && unknown, true || unknown) now work in prune_expr/prune_node. Remaining: evaluation traces over stable expression IDs + service wiring.",
+        next_measurement: "Evaluation traces (EvalTrace) now returned alongside ResidualExpr from eval_residual; trace records each visited Expr node's EvalResult keyed by Debug representation (the prune pass stops descending once a node folds, so not every leaf is recorded). Aggregate folding and short-circuit pruning also work. Remaining: service wiring for the trace output.",
     },
     FullConformanceSliceRow {
         axis: "partial_eval_residual_tracing",
         slice: "function_result_unknowns_and_stable_ids",
         status: SupportStatus::Partial,
         completion_signal: "Function-result unknowns and descriptor-backed attribute paths propagate over stable expression IDs.",
-        next_measurement: "Service-level unknown-binding propagation and host-function service-level stable-ID assertions now exist (conformance_service_propagates_unknown_binding_through_eval, conformance_service_host_function_unknown_stable_ids_through_service). Remaining: descriptor-backed attribute paths over stable expression IDs.",
+        next_measurement: "Descriptor-backed attribute path unknown tests added (descriptor_backed_attribute_path_unknown_propagates_through_field_select, descriptor_backed_attribute_path_unknown_propagates_through_nested_select). Remaining: service-level stable-ID assertions for attribute-path unknowns.",
     },
 ];
 
@@ -952,8 +952,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 15);
-        assert_eq!(partial, 16);
+        assert_eq!(supported, 16);
+        assert_eq!(partial, 15);
         assert_eq!(missing, 1);
 
         let descriptor_provider = rows
