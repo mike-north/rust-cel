@@ -9304,4 +9304,216 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "message_type_extension_decodes_value_null_field"
+    description: "message_type_extension descriptors should decode a google.protobuf.Value field holding a null_value from a binary Any message input. Value->dyn mapping: null_value maps to CEL null."
+    expr: "holder.v == null"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "valnull.Payload" } }
+      }
+      message_type_extension {
+        file {
+          name: "valnull/payload.proto"
+          package: "valnull"
+          syntax: "proto3"
+          message_type {
+            name: "Payload"
+            field {
+              name: "v"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/valnull.Payload"
+            value: "\012\002\010\000"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_value_string_field"
+    description: "message_type_extension descriptors should decode a google.protobuf.Value field holding a string_value from a binary Any message input. Value->dyn mapping: string_value maps to CEL string."
+    expr: "holder.v == 'greet'"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "valstr.Envelope" } }
+      }
+      message_type_extension {
+        file {
+          name: "valstr/envelope.proto"
+          package: "valstr"
+          syntax: "proto3"
+          message_type {
+            name: "Envelope"
+            field {
+              name: "v"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/valstr.Envelope"
+            value: "\012\007\032\005\147\162\145\145\164"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_value_struct_field"
+    description: "message_type_extension descriptors should decode a google.protobuf.Value holding a struct_value from a binary Any message input. Value->dyn mapping: struct_value maps to CEL map; key access works."
+    expr: "holder.v['color'] == 'blue'"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "valstruct.Container" } }
+      }
+      message_type_extension {
+        file {
+          name: "valstruct/container.proto"
+          package: "valstruct"
+          syntax: "proto3"
+          message_type {
+            name: "Container"
+            field {
+              name: "v"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/valstruct.Container"
+            value: "\012\023\052\021\012\017\012\005\143\157\154\157\162\022\006\032\004\142\154\165\145"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_value_list_field"
+    description: "message_type_extension descriptors should decode a google.protobuf.Value holding a list_value from a binary Any message input. Value->dyn mapping: list_value maps to CEL list; element indexing works."
+    expr: "holder.v[0] == 'alpha' && holder.v[1] == 2.5"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "vallist.Box" } }
+      }
+      message_type_extension {
+        file {
+          name: "vallist/box.proto"
+          package: "vallist"
+          syntax: "proto3"
+          message_type {
+            name: "Box"
+            field {
+              name: "v"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Value"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/vallist.Box"
+            value: "\012\026\062\024\012\007\032\005\141\154\160\150\141\012\011\021\000\000\000\000\000\000\004\100"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "message_type_extension_decodes_standalone_struct_and_listvalue_fields"
+    description: "message_type_extension descriptors should decode standalone google.protobuf.Struct and google.protobuf.ListValue fields from a binary Any message input. Struct maps to CEL map; ListValue maps to CEL list."
+    expr: "holder.tags['score'] == 42.0 && holder.flags[0] == true && holder.flags[1] == false"
+    env {
+      declarations {
+        name: "holder"
+        ident { type { message_type: "wktfields.Record" } }
+      }
+      message_type_extension {
+        file {
+          name: "wktfields/record.proto"
+          package: "wktfields"
+          syntax: "proto3"
+          message_type {
+            name: "Record"
+            field {
+              name: "tags"
+              number: 1
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Struct"
+            }
+            field {
+              name: "flags"
+              number: 2
+              label: LABEL_OPTIONAL
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.ListValue"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "holder"
+      value {
+        value {
+          object_value {
+            type_url: "type.googleapis.com/wktfields.Record"
+            value: "\012\024\012\022\012\005\163\143\157\162\145\022\011\021\000\000\000\000\000\000\105\100\022\010\012\002\040\001\012\002\040\000"
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
