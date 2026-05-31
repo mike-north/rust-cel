@@ -19031,3 +19031,38 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf", "proto3_optional"]
 reason = "Exercises proto3 optional-keyword field presence: a proto3 field declared optional (proto3_optional=true, oneof_index=0 pointing to synthetic oneof _value) set to zero must have explicit presence — has(item.value) is true even though item.value == 0. Proto3 optional fields are wire-encoded as synthetic-oneof members, so in_oneof=true grants existence-based presence via the same path as real oneof members."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_value_bool_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "dynamic"]
+reason = "Exercises descriptor-backed google.protobuf.Value field decoding for a bool_value (true) from a binary Any message input. Value→dyn mapping: bool_value maps to a CEL bool."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_repeated_timestamp_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed repeated google.protobuf.Timestamp field decoding from a binary Any message input: size() and index into a two-element list of CEL timestamps."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_map_duration_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed map<string, google.protobuf.Duration> field decoding from a textproto context_message input: string-key indexing into a map of CEL durations."
+
+[[case]]
+id = "mined_reference/suite_semantics/message_type_extension_decodes_double_value_wrapper"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "wrappers"]
+reason = "Exercises descriptor-backed google.protobuf.DoubleValue field decoding from a binary Any input: wrapper unwraps to a CEL double and participates in arithmetic (rate * 4.0 == 10.0)."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_uint64_value_wrapper"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "wrappers"]
+reason = "Exercises descriptor-backed google.protobuf.UInt64Value field decoding from a textproto context_message input: wrapper unwraps to a CEL uint and participates in arithmetic (count + 1u == 1000u)."
