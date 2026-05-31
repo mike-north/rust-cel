@@ -7111,7 +7111,7 @@ fn conformance_service_runs_full_loaded_corpus() {
         }
     }
 
-    assert_eq!(passed, 2820);
+    assert_eq!(passed, 2824);
 }
 
 /// Regression test: NativeConformanceService can declare and invoke a host
