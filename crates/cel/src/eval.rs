@@ -7,7 +7,7 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
@@ -23,6 +23,7 @@ use chrono_tz::Tz as ChronoTz;
 use regex::Regex;
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
+use crate::descriptor::{DescriptorProvider, FlatMapDescriptorProvider};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
     AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
@@ -318,12 +319,10 @@ struct BlockLazyScope {
     states: RefCell<Vec<BlockSlotState>>,
     activation: Activation,
     container: String,
-    message_fields: BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: BTreeMap<String, BTreeMap<String, Value>>,
-    descriptor_oneof_fields: BTreeMap<String, BTreeSet<String>>,
-    descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
+    /// Consolidated descriptor metadata.  `Arc` makes the clone from
+    /// `EvalContext` cheap (single refcount bump vs. five map deep-clones).
+    descriptor: Arc<FlatMapDescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     locals: RefCell<BTreeMap<String, ActivationBinding>>,
     runtime: Rc<EvalRuntime>,
@@ -343,12 +342,8 @@ impl BlockLazyScope {
             states: RefCell::new(vec![BlockSlotState::Unevaluated; slot_exprs.len()]),
             activation: context.activation.clone(),
             container: context.container.to_owned(),
-            message_fields: context.message_fields.clone(),
-            message_field_defaults: context.message_field_defaults.clone(),
-            descriptor_oneof_fields: context.descriptor_oneof_fields.clone(),
-            descriptor_proto2_fields: context.descriptor_proto2_fields.clone(),
+            descriptor: Arc::clone(context.descriptor),
             proto_enum_semantics: context.proto_enum_semantics,
-            proto_enum_constants: context.proto_enum_constants.clone(),
             host_functions: context.host_functions.clone(),
             locals: RefCell::new(context.locals.cloned().unwrap_or_default()),
             runtime: Rc::clone(context.runtime),
@@ -402,12 +397,8 @@ impl BlockLazyScope {
                     &self.activation,
                     EvalDeps::new(
                         &self.container,
-                        &self.message_fields,
-                        &self.message_field_defaults,
-                        &self.descriptor_oneof_fields,
-                        &self.descriptor_proto2_fields,
+                        &self.descriptor,
                         self.proto_enum_semantics,
-                        &self.proto_enum_constants,
                         &self.host_functions,
                     ),
                     &self.runtime,
@@ -648,39 +639,21 @@ pub(crate) fn eval_expr_result_with_options(
 #[derive(Clone, Copy)]
 pub(crate) struct EvalDeps<'a> {
     container: &'a str,
-    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
-    /// Fields that belong to a `oneof` declaration, keyed by message type.
-    ///
-    /// This is read by `descriptor_backed_object_field_presence` to grant
-    /// explicit presence to zero-value oneof scalars in proto3 messages.
-    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
-    /// Singular fields from proto2 files, keyed by message type.
-    ///
-    /// This is read by `descriptor_backed_object_field_presence` to grant
-    /// explicit presence to zero-value scalars in proto2 messages. Proto2
-    /// singular fields have explicit presence regardless of value.
-    descriptor_proto2_fields: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Consolidated descriptor metadata.  Stored as a reference to the `Arc`
+    /// so that `EvalDeps` and `EvalContext` remain `Copy`.
+    descriptor: &'a Arc<FlatMapDescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
 }
 
 impl<'a> EvalDeps<'a> {
     // EvalDeps bundles all immutable evaluation dependencies together so they
     // can be threaded through the recursive evaluator as a single lightweight
-    // struct (Clone, Copy).  The argument count exceeds the clippy default but
-    // splitting it would add indirection for a non-public, performance-sensitive
-    // constructor.
-    #[allow(clippy::too_many_arguments)]
+    // struct (Clone, Copy).
     pub(crate) fn new(
         container: &'a str,
-        message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
-        message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
-        descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
-        descriptor_proto2_fields: &'a BTreeMap<String, BTreeSet<String>>,
+        descriptor: &'a Arc<FlatMapDescriptorProvider>,
         proto_enum_semantics: ProtoEnumSemantics,
-        proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
         host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     ) -> Self {
         // These dependencies are immutable for a compiled Program evaluation,
@@ -689,12 +662,8 @@ impl<'a> EvalDeps<'a> {
         // observe the same environment metadata.
         Self {
             container,
-            message_fields,
-            message_field_defaults,
-            descriptor_oneof_fields,
-            descriptor_proto2_fields,
+            descriptor,
             proto_enum_semantics,
-            proto_enum_constants,
             host_functions,
         }
     }
@@ -704,12 +673,10 @@ impl<'a> EvalDeps<'a> {
 struct EvalContext<'a> {
     activation: &'a Activation,
     container: &'a str,
-    message_fields: &'a BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &'a BTreeMap<String, BTreeMap<String, Value>>,
-    descriptor_oneof_fields: &'a BTreeMap<String, BTreeSet<String>>,
-    descriptor_proto2_fields: &'a BTreeMap<String, BTreeSet<String>>,
+    /// Reference to the consolidated descriptor provider.  Storing a reference
+    /// (not a cloned `Arc`) preserves the `Copy` impl on `EvalContext`.
+    descriptor: &'a Arc<FlatMapDescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &'a BTreeMap<String, ProtoEnumConstant>,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     runtime: &'a Rc<EvalRuntime>,
     locals: Option<&'a BTreeMap<String, ActivationBinding>>,
@@ -724,12 +691,8 @@ impl<'a> EvalContext<'a> {
         Self {
             activation,
             container: deps.container,
-            message_fields: deps.message_fields,
-            message_field_defaults: deps.message_field_defaults,
-            descriptor_oneof_fields: deps.descriptor_oneof_fields,
-            descriptor_proto2_fields: deps.descriptor_proto2_fields,
+            descriptor: deps.descriptor,
             proto_enum_semantics: deps.proto_enum_semantics,
-            proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
             runtime,
             locals: None,
@@ -746,12 +709,8 @@ impl<'a> EvalContext<'a> {
         Self {
             activation,
             container: deps.container,
-            message_fields: deps.message_fields,
-            message_field_defaults: deps.message_field_defaults,
-            descriptor_oneof_fields: deps.descriptor_oneof_fields,
-            descriptor_proto2_fields: deps.descriptor_proto2_fields,
+            descriptor: deps.descriptor,
             proto_enum_semantics: deps.proto_enum_semantics,
-            proto_enum_constants: deps.proto_enum_constants,
             host_functions: deps.host_functions,
             runtime,
             locals: Some(locals),
@@ -762,12 +721,8 @@ impl<'a> EvalContext<'a> {
     fn deps(&self) -> EvalDeps<'a> {
         EvalDeps {
             container: self.container,
-            message_fields: self.message_fields,
-            message_field_defaults: self.message_field_defaults,
-            descriptor_oneof_fields: self.descriptor_oneof_fields,
-            descriptor_proto2_fields: self.descriptor_proto2_fields,
+            descriptor: self.descriptor,
             proto_enum_semantics: self.proto_enum_semantics,
-            proto_enum_constants: self.proto_enum_constants,
             host_functions: self.host_functions,
         }
     }
@@ -861,8 +816,8 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     eval_select_outcome(
                         eval_outcome(target, target_context),
                         field,
-                        context.message_fields,
-                        context.message_field_defaults,
+                        context.descriptor.all_message_fields(),
+                        context.descriptor.all_field_defaults(),
                         context.proto_enum_semantics,
                     )
                 })
@@ -875,7 +830,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             eval_optional_select_outcome(
                 eval_outcome(target, target_context),
                 field,
-                context.message_fields,
+                context.descriptor.all_message_fields(),
                 context.proto_enum_semantics,
             )
         }
@@ -2839,8 +2794,8 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
                 outcome = eval_select_outcome(
                     outcome,
                     field,
-                    context.message_fields,
-                    context.message_field_defaults,
+                    context.descriptor.all_message_fields(),
+                    context.descriptor.all_field_defaults(),
                     context.proto_enum_semantics,
                 );
             }
@@ -2859,8 +2814,8 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
             outcome = eval_select_outcome(
                 outcome,
                 field,
-                context.message_fields,
-                context.message_field_defaults,
+                context.descriptor.all_message_fields(),
+                context.descriptor.all_field_defaults(),
                 context.proto_enum_semantics,
             );
         }
@@ -2878,7 +2833,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         &path.join("."),
         container,
         context.proto_enum_semantics,
-        context.proto_enum_constants,
+        context.descriptor.proto_enum_constants(),
     ) {
         return Some(EvalResult::Value(value));
     }
@@ -2945,7 +2900,7 @@ fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult 
         name if descriptor_enum_type_name(
             name,
             context.container,
-            context.proto_enum_constants,
+            context.descriptor.proto_enum_constants(),
         )
         .is_some() =>
         {
@@ -3093,7 +3048,12 @@ fn eval_qualified_extension_call(
     if conformance_enum_type_name(&qualified_name, container).is_some() {
         return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
-    if descriptor_enum_type_name(&qualified_name, container, context.proto_enum_constants).is_some()
+    if descriptor_enum_type_name(
+        &qualified_name,
+        container,
+        context.descriptor.proto_enum_constants(),
+    )
+    .is_some()
     {
         return eval_descriptor_enum_constructor(&qualified_name, args, context);
     }
@@ -3118,9 +3078,7 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         EvalResult::Value(target) => presence_for_field(
             target,
             &field,
-            context.message_fields,
-            context.descriptor_oneof_fields,
-            context.descriptor_proto2_fields,
+            context.descriptor,
             context.proto_enum_semantics,
         ),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -3139,8 +3097,8 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     eval_select_outcome(
         eval_outcome(target, context),
         &field,
-        context.message_fields,
-        context.message_field_defaults,
+        context.descriptor.all_message_fields(),
+        context.descriptor.all_field_defaults(),
         context.proto_enum_semantics,
     )
 }
@@ -3222,15 +3180,18 @@ fn eval_descriptor_enum_constructor(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> Option<EvalResult> {
-    let enum_type =
-        descriptor_enum_type_name(name, context.container, context.proto_enum_constants)?;
+    let enum_type = descriptor_enum_type_name(
+        name,
+        context.container,
+        context.descriptor.proto_enum_constants(),
+    )?;
     Some(
         eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
             construct_descriptor_enum_value(
                 &enum_type,
                 value,
                 context.proto_enum_semantics,
-                context.proto_enum_constants,
+                context.descriptor.proto_enum_constants(),
             )
         }),
     )
@@ -3847,9 +3808,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 EvalResult::Value(target) => presence_for_field(
                     target,
                     field,
-                    context.message_fields,
-                    context.descriptor_oneof_fields,
-                    context.descriptor_proto2_fields,
+                    context.descriptor,
                     context.proto_enum_semantics,
                 ),
                 EvalResult::Error(error) => EvalResult::Error(error),
@@ -3860,7 +3819,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             match eval_optional_select_outcome(
                 eval_outcome(target, attribute_target_context(target, context)),
                 field,
-                context.message_fields,
+                context.descriptor.all_message_fields(),
                 context.proto_enum_semantics,
             ) {
                 EvalResult::Value(Value::Optional(value)) => {
@@ -3880,9 +3839,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 fn presence_for_field(
     target: Value,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
-    descriptor_proto2_fields: &BTreeMap<String, BTreeSet<String>>,
+    descriptor: &FlatMapDescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -3895,12 +3852,7 @@ fn presence_for_field(
             match conformance_object_field_presence(&type_name, &fields, field) {
                 Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
                 Ok(None) => match descriptor_backed_object_field_presence(
-                    &type_name,
-                    &fields,
-                    field,
-                    message_fields,
-                    descriptor_oneof_fields,
-                    descriptor_proto2_fields,
+                    &type_name, &fields, field, descriptor,
                 ) {
                     Ok(present) => EvalResult::Value(Value::Bool(present)),
                     Err(error) => EvalResult::Error(error),
@@ -3910,7 +3862,12 @@ fn presence_for_field(
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => {
-            match eval_optional_select_value(*target, field, message_fields, proto_enum_semantics) {
+            match eval_optional_select_value(
+                *target,
+                field,
+                descriptor.all_message_fields(),
+                proto_enum_semantics,
+            ) {
                 Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
                 Ok(value) => EvalResult::Error(no_overload(format!(
                     "optional field selection produced non-optional value {value:?}"
@@ -3961,37 +3918,26 @@ fn descriptor_backed_object_field_presence(
     type_name: &str,
     fields: &[(String, Value)],
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    descriptor_oneof_fields: &BTreeMap<String, BTreeSet<String>>,
-    descriptor_proto2_fields: &BTreeMap<String, BTreeSet<String>>,
+    descriptor: &FlatMapDescriptorProvider,
 ) -> Result<bool> {
-    if descriptor_backed_field_type(type_name, field, message_fields).is_none()
-        && message_fields.contains_key(type_name)
-    {
+    if descriptor.field_type(type_name, field).is_none() && descriptor.has_message_type(type_name) {
         return Err(ErrorSet::eval(format!("no_such_field: {field}")));
     }
     let field_value = fields
         .iter()
         .find_map(|(name, value)| (name == field).then_some(value));
-    // Proto3 `oneof` members have explicit field presence: `has(msg.field)` is
-    // true whenever `field` is the active oneof member, even if its value is
-    // zero. Non-oneof proto3 scalars use zero-value-absence semantics instead.
-    let in_oneof = descriptor_oneof_fields
-        .get(type_name)
-        .is_some_and(|oneof_set| oneof_set.contains(field));
-    if in_oneof {
-        return Ok(field_value.is_some());
+    // Delegate presence rule to the provider.  The rule captures the same
+    // `in_oneof` / `is_proto2` / zero-value-absence branch logic that was
+    // previously computed inline; behavior is identical.
+    match descriptor.field_presence_rule(type_name, field) {
+        crate::descriptor::FieldPresenceRule::Explicit => Ok(field_value.is_some()),
+        crate::descriptor::FieldPresenceRule::ZeroValueAbsence => {
+            Ok(field_value.is_some_and(descriptor_backed_value_has_presence))
+        }
+        crate::descriptor::FieldPresenceRule::Unknown => {
+            Ok(field_value.is_some_and(descriptor_backed_value_has_presence))
+        }
     }
-    // Proto2 singular fields have explicit field presence: `has(msg.field)` is
-    // true whenever the field has been explicitly set, even if its value is the
-    // type's zero/default. Existence-based presence applies here too.
-    let is_proto2 = descriptor_proto2_fields
-        .get(type_name)
-        .is_some_and(|proto2_set| proto2_set.contains(field));
-    if is_proto2 {
-        return Ok(field_value.is_some());
-    }
-    Ok(field_value.is_some_and(descriptor_backed_value_has_presence))
 }
 
 fn descriptor_backed_value_has_presence(value: &Value) -> bool {
