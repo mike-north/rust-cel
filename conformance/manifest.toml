@@ -18319,6 +18319,34 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard less-than operator when the string overload is outside the explicit allow-list."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_subtract_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard subtract operator with a single allowed integer overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_subtract_double"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard subtract operator when the double overload is outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_modulo_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard modulo operator with a single allowed integer overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_modulo_uint"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard modulo operator when the uint overload is outside the explicit allow-list."
+
+[[case]]
 id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

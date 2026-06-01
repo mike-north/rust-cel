@@ -3971,6 +3971,84 @@ sections {
     }
   }
   tests {
+    name: "env_stdlib_include_overload_subtract_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard subtract operator while leaving other overloads unavailable."
+    expr: "5 - 2"
+    env {
+      stdlib {
+        include_functions {
+          name: "_-_"
+          function {
+            overloads { overload_id: "subtract_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 3 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_subtract_double"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard subtract operator and reject another overload on the same operator."
+    expr: "5.0 - 2.0"
+    env {
+      stdlib {
+        include_functions {
+          name: "_-_"
+          function {
+            overloads { overload_id: "subtract_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"subtract_double\" for function \"_-_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_modulo_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard modulo operator while leaving other overloads unavailable."
+    expr: "7 % 3"
+    env {
+      stdlib {
+        include_functions {
+          name: "_%_"
+          function {
+            overloads { overload_id: "modulo_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 1 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_modulo_uint"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard modulo operator and reject another overload on the same operator."
+    expr: "7u % 3u"
+    env {
+      stdlib {
+        include_functions {
+          name: "_%_"
+          function {
+            overloads { overload_id: "modulo_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"modulo_uint64\" for function \"_%_\""
+        }
+      }
+    }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
