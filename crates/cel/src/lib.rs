@@ -2176,6 +2176,17 @@ fn infer_receiver_call_type(
         {
             Type::Int
         }
+        // JSON WKT field types keep their WellKnown names in the checker so
+        // the runtime decoder can dispatch correctly.  Accept size() on their
+        // semantic container equivalents:
+        //   WellKnown("list_value") ≡ list(dyn)
+        //   WellKnown("struct")     ≡ map(string, dyn)
+        //   WellKnown("value")      ≡ dyn (any JSON value)
+        (Type::WellKnown(wkt), "size")
+            if args.is_empty() && matches!(wkt.as_str(), "list_value" | "struct" | "value") =>
+        {
+            Type::Int
+        }
         (Type::String, "startsWith" | "endsWith" | "contains" | "matches") => Type::Bool,
         (
             Type::String,
@@ -3676,6 +3687,15 @@ fn standard_logical_operator_accepts_call(name: &str, actual_types: &[Type]) -> 
 }
 
 fn standard_size_accepts_call(actual_types: &[Type]) -> bool {
+    // The three JSON WKT types carry WellKnown names rather than their
+    // semantic CEL equivalents because the runtime decoder dispatches on
+    // those names.  Accept them here with their semantic counterparts:
+    //   WellKnown("value")      ≡ Dyn   (any JSON value)
+    //   WellKnown("list_value") ≡ List  (JSON array)
+    //   WellKnown("struct")     ≡ Map   (JSON object)
+    if let [Type::WellKnown(name)] = actual_types {
+        return matches!(name.as_str(), "value" | "list_value" | "struct");
+    }
     matches!(
         actual_types,
         [Type::Dyn

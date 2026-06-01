@@ -1798,6 +1798,15 @@ fn size_overload_id(value: &Type, receiver: bool) -> Option<&'static str> {
         (Type::Bytes, true) => Some("bytes_size"),
         (Type::List(_), true) => Some("list_size"),
         (Type::Map(_, _), true) => Some("map_size"),
+        // JSON WKT field types keep their WellKnown names so the runtime
+        // decoder can dispatch correctly.  Map them to the semantic overload
+        // IDs that correspond to their CEL container equivalents.
+        (Type::WellKnown(name), false) if name == "list_value" => Some("size_list"),
+        (Type::WellKnown(name), false) if name == "struct" => Some("size_map"),
+        (Type::WellKnown(name), true) if name == "list_value" => Some("list_size"),
+        (Type::WellKnown(name), true) if name == "struct" => Some("map_size"),
+        // WellKnown("value") is semantically Dyn — no concrete overload ID,
+        // consistent with how size(dyn) is handled.
         _ => None,
     }
 }
