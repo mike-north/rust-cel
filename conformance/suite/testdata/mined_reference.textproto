@@ -9772,4 +9772,112 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_textproto_repeated_duration_field"
+    description: "message_type_extension descriptors should decode repeated google.protobuf.Duration message fields from textproto Any context_message values."
+    expr: "spans.size() == 2 && spans[0] == duration('60s') && spans[1] == duration('1h')"
+    env {
+      context_variable { type_name: "spanlog.SpanHolder" }
+      message_type_extension {
+        file {
+          name: "spanlog/span_holder.proto"
+          package: "spanlog"
+          syntax: "proto3"
+          dependency: "google/protobuf/duration.proto"
+          message_type {
+            name: "SpanHolder"
+            field {
+              name: "spans"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Duration"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/spanlog.SpanHolder] {
+          spans { seconds: 60 }
+          spans { seconds: 3600 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_repeated_int64value_field"
+    description: "message_type_extension descriptors should decode repeated google.protobuf.Int64Value wrapper fields from textproto Any context_message values, unwrapping each to a CEL int."
+    expr: "samples.size() == 2 && samples[0] == 42 && samples[1] == -7"
+    env {
+      context_variable { type_name: "metrics.v1.Counter" }
+      message_type_extension {
+        file {
+          name: "metrics/v1/counter.proto"
+          package: "metrics.v1"
+          syntax: "proto3"
+          dependency: "google/protobuf/wrappers.proto"
+          message_type {
+            name: "Counter"
+            field {
+              name: "samples"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.Int64Value"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/metrics.v1.Counter] {
+          samples { value: 42 }
+          samples { value: -7 }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_repeated_stringvalue_field"
+    description: "message_type_extension descriptors should decode repeated google.protobuf.StringValue wrapper fields from textproto Any context_message values, unwrapping each to a CEL string."
+    expr: "tags.size() == 2 && tags[0] == \"alpha\" && tags[1] == \"beta\""
+    env {
+      context_variable { type_name: "catalog.v1.Item" }
+      message_type_extension {
+        file {
+          name: "catalog/v1/item.proto"
+          package: "catalog.v1"
+          syntax: "proto3"
+          dependency: "google/protobuf/wrappers.proto"
+          message_type {
+            name: "Item"
+            field {
+              name: "tags"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".google.protobuf.StringValue"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/catalog.v1.Item] {
+          tags { value: "alpha" }
+          tags { value: "beta" }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
