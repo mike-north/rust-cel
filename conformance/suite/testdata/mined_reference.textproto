@@ -3889,7 +3889,7 @@ sections {
   tests {
     name: "env_stdlib_include_overload_rejects_less_string"
     description: "env_config.proto stdlib.include_functions can include one overload ID for the standard less-than operator and reject another overload on the same operator."
-    expr: "\"a\" < \"b\""
+    expr: "'a' < 'b'"
     env {
       stdlib {
         include_functions {
