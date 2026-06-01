@@ -17430,6 +17430,34 @@ features = ["suite_format", "checker"]
 reason = "Exercises env_config.proto function declaration validation by rejecting checked.proto overloads whose parameter types overlap after type-parameter erasure."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_declaration_ident_rejects_function_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto ident declaration validation by failing closed when the ident type is an unsupported function type."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_ident_rejects_missing_kind"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto declaration validation by failing closed when a decl has a name but no ident or function kind."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_unsupported_param_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by failing closed when a checked.proto overload has an unsupported parameter type."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_declaration_function_rejects_unsupported_result_type"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker"]
+reason = "Exercises env_config.proto function declaration validation by failing closed when a checked.proto overload has an unsupported result type."
+
+[[case]]
 id = "mined_reference/suite_semantics/expression_input_dependency_chain"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
