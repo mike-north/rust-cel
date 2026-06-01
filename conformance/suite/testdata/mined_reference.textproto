@@ -3831,6 +3831,84 @@ sections {
     }
   }
   tests {
+    name: "env_stdlib_include_overload_multiply_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard multiply operator while leaving other overloads unavailable."
+    expr: "2 * 3"
+    env {
+      stdlib {
+        include_functions {
+          name: "_*_"
+          function {
+            overloads { overload_id: "multiply_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 6 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_multiply_double"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard multiply operator and reject another overload on the same operator."
+    expr: "2.0 * 3.0"
+    env {
+      stdlib {
+        include_functions {
+          name: "_*_"
+          function {
+            overloads { overload_id: "multiply_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"multiply_double\" for function \"_*_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_less_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard less-than operator while leaving other overloads unavailable."
+    expr: "1 < 2"
+    env {
+      stdlib {
+        include_functions {
+          name: "_<_"
+          function {
+            overloads { overload_id: "less_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_less_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard less-than operator and reject another overload on the same operator."
+    expr: "'a' < 'b'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_<_"
+          function {
+            overloads { overload_id: "less_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"less_string\" for function \"_<_\""
+        }
+      }
+    }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
