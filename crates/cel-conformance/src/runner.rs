@@ -678,6 +678,9 @@ fn optional_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)
         {
             Some((optional_v2_helper_static_name(name), 2))
         }
+        Expr::ReceiverCall { name, .. } if matches!(name.as_str(), "optFlatMap" | "optMap") => {
+            Some((optional_v1_helper_static_name(name), 1))
+        }
         _ => None,
     }
 }
@@ -688,6 +691,14 @@ fn optional_v2_helper_static_name(name: &str) -> &'static str {
         "last" => "last",
         "unwrapOpt" => "unwrapOpt",
         _ => unreachable!("optional v2 helper name is matched before conversion"),
+    }
+}
+
+fn optional_v1_helper_static_name(name: &str) -> &'static str {
+    match name {
+        "optFlatMap" => "optFlatMap",
+        "optMap" => "optMap",
+        _ => unreachable!("optional v1 helper name is matched before conversion"),
     }
 }
 
