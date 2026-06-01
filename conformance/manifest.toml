@@ -16527,6 +16527,20 @@ features = ["suite_format"]
 reason = "Exercises fail-closed env_config.proto optional-library version metadata when a v2 helper is requested under optional@1."
 
 [[case]]
+id = "mined_reference/optionals/env_extension_optional_v1_opt_map"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "optionals"]
+reason = "Exercises env_config.proto optional-library v1 metadata for optMap, which cel-go introduces alongside optFlatMap in optional-library v1."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_optional_v0_rejects_opt_map"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises fail-closed env_config.proto optional-library version metadata when the v1 optMap helper is requested under optional@0."
+
+[[case]]
 id = "mined_reference/optionals/env_extension_strings_quote"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
@@ -16812,6 +16826,20 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format"]
 reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises fail-closed version gating for cel.lib.ext.math@0."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_optional_opt_flat_map"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "optionals"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises cel.lib.ext.optional metadata with version-gated v1 helper admission."
+
+[[case]]
+id = "mined_reference/optionals/env_extension_full_name_optional_v0_rejects_opt_flat_map"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Mined from cel-go ExtensionOptionFactory canonical extension names; exercises fail-closed version gating for cel.lib.ext.optional@0."
 
 [[case]]
 id = "mined_reference/optionals/env_extension_math_v0_rejects_bit_and"
