@@ -9564,4 +9564,212 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "context_message_decodes_textproto_int32_keyed_map_duration_values"
+    description: "message_type_extension descriptors should decode a map<int32, google.protobuf.Duration> field from a textproto context_message input, indexed by CEL int key."
+    expr: "slots[10] == duration('60s') && slots[20] == duration('120s')"
+    env {
+      context_variable { type_name: "intdurmap.Schedule" }
+      message_type_extension {
+        file {
+          name: "intdurmap/schedule.proto"
+          package: "intdurmap"
+          syntax: "proto3"
+          message_type {
+            name: "Schedule"
+            nested_type {
+              name: "SlotsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".google.protobuf.Duration"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "slots"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".intdurmap.Schedule.SlotsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/intdurmap.Schedule] {
+          slots { key: 10 value { seconds: 60 } }
+          slots { key: 20 value { seconds: 120 } }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_int64_keyed_map_timestamp_values"
+    description: "message_type_extension descriptors should decode a map<int64, google.protobuf.Timestamp> field from a textproto context_message input, indexed by CEL int key."
+    expr: "events[1000] == timestamp('2001-09-09T01:46:40Z') && events[2000] == timestamp('2033-05-18T03:33:20Z')"
+    env {
+      context_variable { type_name: "int64tsmap.Log" }
+      message_type_extension {
+        file {
+          name: "int64tsmap/log.proto"
+          package: "int64tsmap"
+          syntax: "proto3"
+          message_type {
+            name: "Log"
+            nested_type {
+              name: "EventsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_INT64
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".google.protobuf.Timestamp"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "events"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".int64tsmap.Log.EventsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/int64tsmap.Log] {
+          events { key: 1000 value { seconds: 1000000000 } }
+          events { key: 2000 value { seconds: 2000000000 } }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_bool_keyed_map_duration_values"
+    description: "message_type_extension descriptors should decode a map<bool, google.protobuf.Duration> field from a textproto context_message input, indexed by CEL bool key."
+    expr: "thresholds[true] == duration('300s') && thresholds[false] == duration('60s')"
+    env {
+      context_variable { type_name: "booldurmap.Config" }
+      message_type_extension {
+        file {
+          name: "booldurmap/config.proto"
+          package: "booldurmap"
+          syntax: "proto3"
+          message_type {
+            name: "Config"
+            nested_type {
+              name: "ThresholdsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_BOOL
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".google.protobuf.Duration"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "thresholds"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".booldurmap.Config.ThresholdsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/booldurmap.Config] {
+          thresholds { key: true value { seconds: 300 } }
+          thresholds { key: false value { seconds: 60 } }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "context_message_decodes_textproto_uint32_keyed_map_duration_values"
+    description: "message_type_extension descriptors should decode a map<uint32, google.protobuf.Duration> field from a textproto context_message input, indexed by CEL uint key."
+    expr: "buckets[1u] == duration('600s') && buckets[2u] == duration('1200s')"
+    env {
+      context_variable { type_name: "uintdurmap.Histogram" }
+      message_type_extension {
+        file {
+          name: "uintdurmap/histogram.proto"
+          package: "uintdurmap"
+          syntax: "proto3"
+          message_type {
+            name: "Histogram"
+            nested_type {
+              name: "BucketsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_UINT32
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_MESSAGE
+                type_name: ".google.protobuf.Duration"
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "buckets"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".uintdurmap.Histogram.BucketsEntry"
+            }
+          }
+        }
+      }
+    }
+    input_context {
+      context_message {
+        [type.googleapis.com/uintdurmap.Histogram] {
+          buckets { key: 1 value { seconds: 600 } }
+          buckets { key: 2 value { seconds: 1200 } }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }

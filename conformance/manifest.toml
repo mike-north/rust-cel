@@ -19115,3 +19115,31 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf", "dynamic"]
 reason = "Regression: size() must type-check on google.protobuf.ListValue fields (WellKnown(list_value)) and google.protobuf.Value fields holding a list (WellKnown(value)). Previously rejected with no matching overload for size."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_int32_keyed_map_duration_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed map<int32, google.protobuf.Duration> field decoding from a textproto context_message input: int-key indexing into a map of CEL durations."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_int64_keyed_map_timestamp_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed map<int64, google.protobuf.Timestamp> field decoding from a textproto context_message input: int-key indexing into a map of CEL timestamps."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_bool_keyed_map_duration_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed map<bool, google.protobuf.Duration> field decoding from a textproto context_message input: bool-key indexing into a map of CEL durations."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_uint32_keyed_map_duration_values"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "timestamps"]
+reason = "Exercises descriptor-backed map<uint32, google.protobuf.Duration> field decoding from a textproto context_message input: uint-key indexing into a map of CEL durations."
