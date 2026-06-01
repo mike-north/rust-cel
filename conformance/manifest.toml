@@ -18655,6 +18655,27 @@ features = ["suite_format", "checker", "protobuf"]
 reason = "Exercises descriptor-backed repeated google.protobuf.Timestamp decoding from textproto Any context_message values. Regression guard for descriptor_backed_repeated_element_from_braced_block not handling Type::WellKnown."
 
 [[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_repeated_duration_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated google.protobuf.Duration decoding from textproto Any context_message values via the WellKnown arm of descriptor_backed_repeated_element_from_braced_block. Confirms the general WellKnown fix covers Duration in addition to Timestamp."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_repeated_int64value_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated google.protobuf.Int64Value wrapper decoding from textproto Any context_message values via the Wrapper arm of descriptor_backed_repeated_element_from_braced_block. Each wrapper element unwraps to a CEL int."
+
+[[case]]
+id = "mined_reference/suite_semantics/context_message_decodes_textproto_repeated_stringvalue_field"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed repeated google.protobuf.StringValue wrapper decoding from textproto Any context_message values via the Wrapper arm of descriptor_backed_repeated_element_from_braced_block. Each wrapper element unwraps to a CEL string."
+
+[[case]]
 id = "mined_reference/suite_semantics/context_message_decodes_binary_map_fixed_width_values"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
