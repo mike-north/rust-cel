@@ -92,8 +92,8 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "declarations",
         status: SupportStatus::Partial,
-        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; declared calls with no matching overload fail checking; suite and service function declarations that omit or duplicate checked.proto overload IDs, or whose parameter types overlap after type-parameter erasure, fail closed.",
-        remaining: "Unsupported Decl forms, complete overload resolution, and full checker-owned declaration metadata remain.",
+        current_support: "Supported ident, free-function, and instance-function declarations are installed in the native Env and service requests for check-only result typing and metadata; declared calls with no matching overload fail checking; suite and service function declarations that omit or duplicate checked.proto overload IDs, or whose parameter types overlap after type-parameter erasure, fail closed; ident declarations with function types, decls with missing kinds, and overloads with unsupported parameter or result types all fail closed with deterministic diagnostics.",
+        remaining: "Complete overload resolution and full checker-owned declaration metadata remain.",
     },
     SupportRow {
         proto: "cel.expr.conformance.Environment",
@@ -429,7 +429,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "type_env_declarations",
         status: SupportStatus::Partial,
         completion_signal: "All supported Decl forms are installed with complete checker metadata, validation, and overload identity.",
-        next_measurement: "Add unsupported Decl fail-closed cases and complete checker-owned declaration metadata.",
+        next_measurement: "Complete checker-owned declaration metadata.",
     },
     FullConformanceSliceRow {
         axis: "suite_environment_schema",
@@ -664,7 +664,9 @@ mod tests {
             "declarations row should describe declared-call overload checking"
         );
         assert!(
-            declarations.remaining.contains("Unsupported Decl forms"),
+            declarations
+                .remaining
+                .contains("checker-owned declaration metadata"),
             "declarations row should expose remaining checker declaration gaps"
         );
 

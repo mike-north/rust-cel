@@ -2275,6 +2275,89 @@ sections {
     }
   }
   tests {
+    name: "env_declaration_ident_rejects_function_type"
+    description: "env_config.proto ident declarations should fail closed when the ident type is a function type, which is not a supported identifier type."
+    expr: "true"
+    env {
+      declarations {
+        name: "f"
+        ident { type { function { result_type { primitive: INT64 } arg_types { primitive: INT64 } } } }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"f: unsupported identifier type\"]"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_declaration_ident_rejects_missing_kind"
+    description: "env_config.proto declarations should fail closed when a decl has a name but no ident or function kind set."
+    expr: "true"
+    env {
+      declarations {
+        name: "x"
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"x: missing declaration kind\"]"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_declaration_function_rejects_unsupported_param_type"
+    description: "env_config.proto function declarations should fail closed when a checked.proto overload params entry is an unsupported type (function type)."
+    expr: "true"
+    env {
+      declarations {
+        name: "f"
+        function {
+          overloads {
+            overload_id: "f_unsupported_param"
+            params { function { result_type { primitive: INT64 } } }
+            result_type { primitive: INT64 }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"f: overload 0 has unsupported parameter type\"]"
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_declaration_function_rejects_unsupported_result_type"
+    description: "env_config.proto function declarations should fail closed when a checked.proto overload result_type is an unsupported type (error type)."
+    expr: "true"
+    env {
+      declarations {
+        name: "f"
+        function {
+          overloads {
+            overload_id: "f_unsupported_result"
+            params { primitive: INT64 }
+            result_type { error {} }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "unsupported type_env declarations: [\"f: overload 0 has unsupported result type\"]"
+        }
+      }
+    }
+  }
+  tests {
     name: "expression_input_dependency_chain"
     description: "suite.proto expression-valued inputs are evaluated in the same test environment, so dependency chains must resolve deterministically independent of map ordering."
     expr: "a"
