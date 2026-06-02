@@ -18319,6 +18319,48 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard less-than operator when the string overload is outside the explicit allow-list."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_less_equals_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard less-than-or-equal operator with a single allowed integer overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_less_equals_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard less-than-or-equal operator when the string overload is outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_greater_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard greater-than operator with a single allowed integer overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_greater_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard greater-than operator when the string overload is outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_greater_equals_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard greater-than-or-equal operator with a single allowed integer overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_greater_equals_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard greater-than-or-equal operator when the string overload is outside the explicit allow-list."
+
+[[case]]
 id = "mined_reference/suite_semantics/env_stdlib_include_overload_subtract_int"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
