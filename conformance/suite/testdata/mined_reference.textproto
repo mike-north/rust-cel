@@ -3971,6 +3971,123 @@ sections {
     }
   }
   tests {
+    name: "env_stdlib_include_overload_less_equals_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard less-than-or-equal operator while leaving other overloads unavailable."
+    expr: "1 <= 2"
+    env {
+      stdlib {
+        include_functions {
+          name: "_<=_"
+          function {
+            overloads { overload_id: "less_equals_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_less_equals_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard less-than-or-equal operator and reject another overload on the same operator."
+    expr: "'a' <= 'b'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_<=_"
+          function {
+            overloads { overload_id: "less_equals_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"less_equals_string\" for function \"_<=_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_greater_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard greater-than operator while leaving other overloads unavailable."
+    expr: "2 > 1"
+    env {
+      stdlib {
+        include_functions {
+          name: "_>_"
+          function {
+            overloads { overload_id: "greater_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_greater_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard greater-than operator and reject another overload on the same operator."
+    expr: "'b' > 'a'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_>_"
+          function {
+            overloads { overload_id: "greater_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"greater_string\" for function \"_>_\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_greater_equals_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard greater-than-or-equal operator while leaving other overloads unavailable."
+    expr: "2 >= 1"
+    env {
+      stdlib {
+        include_functions {
+          name: "_>=_"
+          function {
+            overloads { overload_id: "greater_equals_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_greater_equals_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard greater-than-or-equal operator and reject another overload on the same operator."
+    expr: "'b' >= 'a'"
+    env {
+      stdlib {
+        include_functions {
+          name: "_>=_"
+          function {
+            overloads { overload_id: "greater_equals_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"greater_equals_string\" for function \"_>=_\""
+        }
+      }
+    }
+  }
+  tests {
     name: "env_stdlib_include_overload_subtract_int"
     description: "env_config.proto stdlib.include_functions can include one overload ID for the standard subtract operator while leaving other overloads unavailable."
     expr: "5 - 2"
