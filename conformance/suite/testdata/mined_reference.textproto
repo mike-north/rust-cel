@@ -4244,6 +4244,84 @@ sections {
     }
   }
   tests {
+    name: "env_stdlib_include_overload_int_from_int"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard int conversion function while leaving other overloads unavailable."
+    expr: "int(5)"
+    env {
+      stdlib {
+        include_functions {
+          name: "int"
+          function {
+            overloads { overload_id: "int64_to_int64" }
+          }
+        }
+      }
+    }
+    output { result_value { int64_value: 5 } }
+    deduced_type { primitive: INT64 }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_int_from_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard int conversion function and reject another overload on the same function."
+    expr: "int('5')"
+    env {
+      stdlib {
+        include_functions {
+          name: "int"
+          function {
+            overloads { overload_id: "int64_to_int64" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"string_to_int64\" for function \"int\""
+        }
+      }
+    }
+  }
+  tests {
+    name: "env_stdlib_include_overload_bool_from_bool"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard bool conversion function while leaving other overloads unavailable."
+    expr: "bool(true)"
+    env {
+      stdlib {
+        include_functions {
+          name: "bool"
+          function {
+            overloads { overload_id: "bool_to_bool" }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "env_stdlib_include_overload_rejects_bool_from_string"
+    description: "env_config.proto stdlib.include_functions can include one overload ID for the standard bool conversion function and reject another overload on the same function."
+    expr: "bool('true')"
+    env {
+      stdlib {
+        include_functions {
+          name: "bool"
+          function {
+            overloads { overload_id: "bool_to_bool" }
+          }
+        }
+      }
+    }
+    output {
+      eval_error {
+        errors {
+          message: "env.stdlib.include_functions does not include standard overload \"string_to_bool\" for function \"bool\""
+        }
+      }
+    }
+  }
+  tests {
     name: "result_expr_uses_literal_binding"
     description: "suite.proto allows expected outputs to be CEL expressions evaluated in the test environment; this covers a result expression depending on a literal input binding."
     expr: "x + 3"
