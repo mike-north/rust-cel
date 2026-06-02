@@ -6365,6 +6365,69 @@ fn conformance_service_type_map_includes_string_receiver_call_type() {
 }
 
 #[test]
+fn conformance_service_type_map_includes_arithmetic_call_result_type() {
+    // Verify that arithmetic binary-operator call expressions receive type_map
+    // entries with the correct result type.  The CEL checker lowers `1 + 2` to
+    // a call node whose function name is `_+_`; the result type must be "int".
+    // Likewise `1.0 * 2.0` must be "double" and `7 % 3` must be "int".
+
+    // `1 + 2` → call node `_+_` types as "int"
+    {
+        let checked_expr = checked_expr_with_type_env("1 + 2", Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked expr root");
+        assert_eq!(checked_expr_type_key(&checked_expr), "int");
+        let add_id = call_expr_id_by_function(root, "_+_").expect("_+_ call expression id");
+        assert_eq!(checked_expr_type_key_for_id(&checked_expr, add_id), "int");
+    }
+
+    // `1.0 * 2.0` → call node `_*_` types as "double"
+    {
+        let checked_expr = checked_expr_with_type_env("1.0 * 2.0", Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked expr root");
+        assert_eq!(checked_expr_type_key(&checked_expr), "double");
+        let mul_id = call_expr_id_by_function(root, "_*_").expect("_*_ call expression id");
+        assert_eq!(
+            checked_expr_type_key_for_id(&checked_expr, mul_id),
+            "double"
+        );
+    }
+
+    // `7 % 3` → call node `_%_` types as "int"
+    {
+        let checked_expr = checked_expr_with_type_env("7 % 3", Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked expr root");
+        assert_eq!(checked_expr_type_key(&checked_expr), "int");
+        let mod_id = call_expr_id_by_function(root, "_%_").expect("_%_ call expression id");
+        assert_eq!(checked_expr_type_key_for_id(&checked_expr, mod_id), "int");
+    }
+}
+
+#[test]
+fn conformance_service_type_map_includes_comparison_call_result_type() {
+    // Verify that comparison binary-operator call expressions receive type_map
+    // entries typed as "bool".  `1 < 2` lowers to a `_<_` call node and
+    // `'a' == 'b'` lowers to a `_==_` call node; both must be annotated "bool".
+
+    // `1 < 2` → call node `_<_` types as "bool"
+    {
+        let checked_expr = checked_expr_with_type_env("1 < 2", Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked expr root");
+        assert_eq!(checked_expr_type_key(&checked_expr), "bool");
+        let lt_id = call_expr_id_by_function(root, "_<_").expect("_<_ call expression id");
+        assert_eq!(checked_expr_type_key_for_id(&checked_expr, lt_id), "bool");
+    }
+
+    // `'a' == 'b'` → call node `_==_` types as "bool"
+    {
+        let checked_expr = checked_expr_with_type_env("'a' == 'b'", Vec::new());
+        let root = checked_expr.expr.as_ref().expect("checked expr root");
+        assert_eq!(checked_expr_type_key(&checked_expr), "bool");
+        let eq_id = call_expr_id_by_function(root, "_==_").expect("_==_ call expression id");
+        assert_eq!(checked_expr_type_key_for_id(&checked_expr, eq_id), "bool");
+    }
+}
+
+#[test]
 fn conformance_service_qualifies_message_creation_references() {
     let service = NativeConformanceService::new();
 
