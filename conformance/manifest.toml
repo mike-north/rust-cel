@@ -18417,6 +18417,34 @@ features = ["suite_format"]
 reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard unary negate operator when the double overload is outside the explicit allow-list."
 
 [[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_int_from_int"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard int conversion function with a single allowed int64_to_int64 overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_int_from_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard int conversion function when the string_to_int64 overload is outside the explicit allow-list."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_bool_from_bool"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload subset semantics for the standard bool conversion function with a single allowed bool_to_bool overload."
+
+[[case]]
+id = "mined_reference/suite_semantics/env_stdlib_include_overload_rejects_bool_from_string"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format"]
+reason = "Exercises env_config.proto stdlib.include_functions overload rejection semantics for the standard bool conversion function when the string_to_bool overload is outside the explicit allow-list."
+
+[[case]]
 id = "mined_reference/suite_semantics/result_expr_uses_literal_binding"
 source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"

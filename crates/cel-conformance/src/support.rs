@@ -71,7 +71,7 @@ const ENV_CONFIG_SUPPORT_ROWS: &[SupportRow] = &[
         proto: "cel.expr.conformance.Environment",
         field: "stdlib",
         status: SupportStatus::Partial,
-        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations and empty overload IDs in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, global/receiver size overload splits, checker-time no-match diagnostics for size, string predicates, and covered standard conversions, and overload-subset include validation for all scalar arithmetic families (multiply_int64/multiply_double, subtract_int64/subtract_double, modulo_int64/modulo_uint64, divide_int64/divide_double, negate_int64/negate_double) and all comparison families (less_int64/less_string, less_equals_int64/less_equals_string, greater_int64/greater_string, greater_equals_int64/greater_equals_string).",
+        current_support: "Default stdlib metadata, disabled stdlib, macro disabling, invalid mixed include/exclude subsets, macro subsets, non-function declarations and empty overload IDs in function subsets, and function subsets for covered overload IDs are enforced for allowed and rejected outcomes, including string conversion, string/int addition, global/receiver size overload splits, checker-time no-match diagnostics for size, string predicates, and covered standard conversions, and overload-subset include validation for all scalar arithmetic families (multiply_int64/multiply_double, subtract_int64/subtract_double, modulo_int64/modulo_uint64, divide_int64/divide_double, negate_int64/negate_double), all comparison families (less_int64/less_string, less_equals_int64/less_equals_string, greater_int64/greater_string, greater_equals_int64/greater_equals_string), and conversion families (int64_to_int64/string_to_int64, bool_to_bool/string_to_bool).",
         remaining: "Complete checker-owned overload dispatch coverage beyond the covered overload IDs is not complete.",
     },
     SupportRow {
@@ -408,7 +408,7 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
         slice: "stdlib_subsets_and_declarations",
         status: SupportStatus::Partial,
         completion_signal: "Stdlib enable/disable, macro subsets, function subsets, overload subsets, and declaration interactions are fully validated.",
-        next_measurement: "Overload-subset validation now covered for all scalar arithmetic families (multiply, subtract, modulo, divide, negate) and all comparison families (less, less_equals, greater, greater_equals); close the remaining declaration validation gaps.",
+        next_measurement: "Overload-subset validation now covered for all scalar arithmetic families (multiply, subtract, modulo, divide, negate), all comparison families (less, less_equals, greater, greater_equals), and conversion families (int, bool); close the remaining declaration validation gaps.",
     },
     FullConformanceSliceRow {
         axis: "suite_environment_schema",
