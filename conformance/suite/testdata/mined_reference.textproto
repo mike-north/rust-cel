@@ -10596,7 +10596,7 @@ sections {
   }
   tests {
     name: "map_field_empty_has_false"
-    description: "A descriptor-backed map<string, int32> field that is absent (not encoded) has no CEL presence: has(msg.m) == false. Map fields use non-empty-collection presence semantics; an empty or absent map yields Value::Map([]) which descriptor_backed_value_has_presence reports as absent."
+    description: "A descriptor-backed map<string, int32> field that is absent (not encoded) has no CEL presence: has(msg.m) == false. An absent map materializes no field entry at all, so has() is false because the field value is missing (an explicitly-empty map is not representable on the wire). The non-empty-collection presence rule in descriptor_backed_value_has_presence applies only when a map field is actually materialized with entries."
     expr: "!has(order.item_counts)"
     env {
       declarations {
