@@ -5854,6 +5854,15 @@ fn conformance_service_checked_expr_includes_extension_lists_sort_type_overload_
         ("[1.0, 2.0, 3.0].sort()", "list_double_sort"),
         ("[true, false].sort()", "list_bool_sort"),
         ("['b', 'a', 'c'].sort()", "list_string_sort"),
+        (
+            "[duration('1s'), duration('2s')].sort()",
+            "list_duration_sort",
+        ),
+        (
+            "[timestamp('2020-01-01T00:00:00Z'), timestamp('2021-01-01T00:00:00Z')].sort()",
+            "list_timestamp_sort",
+        ),
+        ("[b'a', b'b'].sort()", "list_bytes_sort"),
         ("[1u, 2u].sortBy(e, e)", "list_uint_sortByAssociatedKeys"),
         (
             "[1.0, 2.0].sortBy(e, e)",
@@ -5866,6 +5875,18 @@ fn conformance_service_checked_expr_includes_extension_lists_sort_type_overload_
         (
             "['b', 'a'].sortBy(e, e)",
             "list_string_sortByAssociatedKeys",
+        ),
+        (
+            "[duration('1s'), duration('2s')].sortBy(e, e)",
+            "list_duration_sortByAssociatedKeys",
+        ),
+        (
+            "[timestamp('2020-01-01T00:00:00Z'), timestamp('2021-01-01T00:00:00Z')].sortBy(e, e)",
+            "list_timestamp_sortByAssociatedKeys",
+        ),
+        (
+            "[b'a', b'b'].sortBy(e, e)",
+            "list_bytes_sortByAssociatedKeys",
         ),
     ];
 
