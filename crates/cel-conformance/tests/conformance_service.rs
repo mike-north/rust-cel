@@ -6428,6 +6428,57 @@ fn conformance_service_type_map_includes_comparison_call_result_type() {
 }
 
 #[test]
+fn conformance_service_select_and_call_nodes_carry_type_map_and_overload_ids() {
+    // This test localizes the type_map_selects_and_calls completion-slice claim:
+    // an expression that combines a descriptor-backed field select with an
+    // arithmetic call must receive type_map entries for BOTH the select and the
+    // call node, and the call node must have the checker-resolved overload_id in
+    // the reference_map.
+    //
+    // Expression: `msg.single_int64 + 1`
+    //   - `msg.single_int64` is a field-select of a descriptor-backed int64 field → type_map "int"
+    //   - `_+_(msg.single_int64, 1)` is an int addition call → type_map "int", overload "add_int64"
+    //
+    // CEL spec: integer addition dispatches to overload "add_int64".
+    let checked_expr = checked_expr_with_type_env(
+        "msg.single_int64 + 1",
+        vec![
+            ident_decl("msg", &cel::Type::Message("acme.Record".to_owned())),
+            ident_decl("msg.single_int64", &cel::Type::Int),
+        ],
+    );
+    let root = checked_expr.expr.as_ref().expect("checked expr root");
+
+    // The root expression is the `_+_` call; its type_map entry must be "int"
+    // (INT64 result of integer addition).
+    assert_eq!(checked_expr_type_key(&checked_expr), "int");
+
+    // Cross-check: the call node for `_+_` carries "int" in the type_map.
+    let add_id = call_expr_id_by_function(root, "_+_").expect("_+_ call expression id");
+    assert_eq!(checked_expr_type_key_for_id(&checked_expr, add_id), "int");
+
+    // The field-select `msg.single_int64` must carry "int" in the type_map,
+    // confirming descriptor-backed field typing feeds the type_map.
+    let select_id =
+        select_expr_id_by_path(root, "msg.single_int64").expect("msg.single_int64 select id");
+    assert_eq!(
+        checked_expr_type_key_for_id(&checked_expr, select_id),
+        "int"
+    );
+
+    // The call node's reference_map entry must carry the checker-resolved
+    // overload_id "add_int64" — confirming overload resolution is end-to-end.
+    assert_eq!(
+        checked_expr
+            .reference_map
+            .get(&add_id)
+            .expect("_+_ call reference_map entry")
+            .overload_id,
+        vec!["add_int64".to_owned()]
+    );
+}
+
+#[test]
 fn conformance_service_qualifies_message_creation_references() {
     let service = NativeConformanceService::new();
 
