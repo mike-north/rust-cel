@@ -525,9 +525,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "typed_overload_dispatch",
         slice: "extension_overload_registry",
-        status: SupportStatus::Partial,
-        completion_signal: "Promoted extension overloads use a complete version-gated typed registry for metadata and runtime dispatch.",
-        next_measurement: "Service-level overload-id assertions now cover: strings (charAt, indexOf, lastIndexOf, lowerAscii, upperAscii, replace, split, substring, trim, reverse, format, join, strings.quote), lists (slice, flatten, distinct, sort-int, sortBy-int, reverse, lists.range), sort type variants (uint, double, bool, string for sort and sortBy), sets (sets.contains, sets.equivalent, sets.intersects), math (ceil, floor, round, trunc, isInf, isNaN, isFinite, abs, sign, sqrt, bitAnd/Or/Xor/Not/ShiftLeft/ShiftRight, greatest/least), optional (none, of, ofNonZeroValue, hasValue, value, or, orValue, unwrap, first, last, unwrapOpt, optindex, optional-index), encoder (base64.decode, base64.encode), regex (extract, extractAll, replace), network (ip, cidr, isIP, ip.isCanonical, family, isUnspecified, isLoopback, isGlobalUnicast, isLinkLocalMulticast, isLinkLocalUnicast, containsIP, containsCIDR, masked, prefixLength), block (cel.block), comprehension (@mapInsert key-value and map-map). Gaps remaining: duration/timestamp/bytes sort variants; cel.index overload id; any new extension families added after this measurement.",
+        status: SupportStatus::Supported,
+        completion_signal: "Registry covers all promoted extension families' dispatched overloads end-to-end, including all list sort/sortBy element-type variants (int, uint, double, bool, duration, timestamp, string, bytes).",
+        next_measurement: "Regression: any new promoted extension family or overload that bypasses the typed registry. Note: cel.index is a test-only addressing macro that lowers to @indexN (cel-spec block_ext) and intentionally has no overload id; cel.block (cel_block_list) is the block extension's dispatched overload and is covered.",
     },
     FullConformanceSliceRow {
         axis: "upstream_driver_conformance_service",
@@ -954,8 +954,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 17);
-        assert_eq!(partial, 15);
+        assert_eq!(supported, 18);
+        assert_eq!(partial, 14);
         assert_eq!(missing, 0);
 
         let descriptor_provider = rows
