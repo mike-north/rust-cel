@@ -455,9 +455,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
         slice: "type_map_selects_and_calls",
-        status: SupportStatus::Partial,
-        completion_signal: "Select and call type_map entries are produced from general descriptor-backed field typing and checker-owned overload resolution.",
-        next_measurement: "Arithmetic (_+_, _*_, _%_) and comparison (_<_, _==_) call-result type_map assertions added; remaining: overload-ID verification in type_map / reference_map already covered separately.",
+        status: SupportStatus::Supported,
+        completion_signal: "Select and call type_map entries are produced from descriptor-backed field typing and checker-owned overload resolution, verified end-to-end including call overload-id in the reference_map.",
+        next_measurement: "Keep select/call type_map coverage stable as new descriptor field types and overloads land.",
     },
     FullConformanceSliceRow {
         axis: "checked_ast_metadata",
@@ -954,8 +954,8 @@ mod tests {
             .filter(|row| row.status == SupportStatus::Missing)
             .count();
 
-        assert_eq!(supported, 16);
-        assert_eq!(partial, 16);
+        assert_eq!(supported, 17);
+        assert_eq!(partial, 15);
         assert_eq!(missing, 0);
 
         let descriptor_provider = rows
