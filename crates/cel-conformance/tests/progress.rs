@@ -54,8 +54,8 @@ fn progress_report_quantifies_loaded_corpus_and_gap_matrices() {
     assert_eq!(progress.roadmap_milestones.missing, 0);
     assert_eq!(progress.completion_slices.total, 32);
     assert_eq!(progress.completion_slices.supported, 16);
-    assert_eq!(progress.completion_slices.partial, 15);
-    assert_eq!(progress.completion_slices.missing, 1);
+    assert_eq!(progress.completion_slices.partial, 16);
+    assert_eq!(progress.completion_slices.missing, 0);
 }
 
 #[test]
@@ -116,7 +116,7 @@ fn progress_report_format_is_stable_for_project_room_updates() {
         "report should summarize broad milestone support levels"
     );
     assert!(
-        report.contains("completion_slices\t16\t15\t0\t1\t32"),
+        report.contains("completion_slices\t16\t16\t0\t0\t32"),
         "report should summarize finer-grained completion slice support levels"
     );
     assert!(

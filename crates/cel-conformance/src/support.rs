@@ -539,9 +539,9 @@ const FULL_CONFORMANCE_SLICE_ROWS: &[FullConformanceSliceRow] = &[
     FullConformanceSliceRow {
         axis: "upstream_driver_conformance_service",
         slice: "upstream_driver_transport",
-        status: SupportStatus::Missing,
+        status: SupportStatus::Partial,
         completion_signal: "An upstream-style conformance driver can invoke the Rust service over a compatible transport.",
-        next_measurement: "Add a network service or adapter compatible with upstream conformance driver expectations.",
+        next_measurement: "A persistent length-prefixed stdin/stdout request-loop server (cel-conformance-server) now handles multi-request sessions over NativeConformanceService; a full gRPC or network adapter compatible with upstream driver expectations remains for supported.",
     },
     FullConformanceSliceRow {
         axis: "performance_regression_gate",
@@ -955,8 +955,8 @@ mod tests {
             .count();
 
         assert_eq!(supported, 16);
-        assert_eq!(partial, 15);
-        assert_eq!(missing, 1);
+        assert_eq!(partial, 16);
+        assert_eq!(missing, 0);
 
         let descriptor_provider = rows
             .iter()

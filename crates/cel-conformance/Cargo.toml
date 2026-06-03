@@ -10,6 +10,10 @@ build = "build.rs"
 name = "cel-conformance-stdio"
 path = "src/bin/cel_conformance_stdio.rs"
 
+[[bin]]
+name = "cel-conformance-server"
+path = "src/bin/cel_conformance_server.rs"
+
 [dependencies]
 cel = { path = "../cel" }
 chrono.workspace = true

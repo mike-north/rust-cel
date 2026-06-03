@@ -73,21 +73,15 @@ are:
 `completion_slices_closed` is the finer-grained progress denominator for plan
 mode. It is intentionally not a claim that the project is 50.0% semantically
 conformant; it says that 16 of the 32 tracked implementation slices are closed
-well enough to become regression gates, with 15 more slices now partially
-implemented and 1 still missing.
+well enough to become regression gates, with 16 more slices now partially
+implemented and 0 still missing.
 
 | Status | Count |
 |---|---:|
 | `supported` | 16 |
-| `partial` | 15 |
-| `missing` | 1 |
+| `partial` | 16 |
+| `missing` | 0 |
 | Total | 32 |
-
-The highest-leverage missing slices are:
-
-| Axis | Missing slice | Completion signal |
-|---|---|---|
-| Upstream-driver ConformanceService | `upstream_driver_transport` | An upstream-style conformance driver can invoke the Rust service over a compatible transport. |
 
 ## Progress Axes Toward Full CEL
 
