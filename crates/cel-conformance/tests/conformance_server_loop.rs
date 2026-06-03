@@ -1,8 +1,11 @@
 //! Integration test for the persistent length-prefixed stdio conformance server.
 //!
-//! Spawns `cel-conformance-server` as a child process and drives three
-//! independent method requests (Parse, Check, Eval) across a single process
-//! lifetime, proving multi-request-per-process behavior.
+//! Two scenarios are exercised:
+//!   1. Multiple requests of the same method handled by one long-lived process
+//!      (proving the multi-request-per-process loop).
+//!   2. A Parse → Check → Eval pipeline, where each phase spawns its own
+//!      single-method process (each binary instance handles exactly one method
+//!      type), threading the AST through the framed protocol.
 //!
 //! Protocol: each message is framed with a 4-byte big-endian u32 length prefix
 //! followed by that many protobuf-encoded bytes. Responses follow the same
@@ -79,10 +82,10 @@ fn server_handles_multiple_parse_requests_per_process() {
 }
 
 #[test]
-fn server_handles_parse_check_eval_sequence_in_one_process() {
-    // This test exercises three different method binaries (one parse session,
-    // one check session, one eval session) individually — each binary instance
-    // handles one method type per process, multi-request.
+fn server_threads_parse_check_eval_pipeline_across_processes() {
+    // This test exercises three different method binaries (one parse process,
+    // one check process, one eval process) in sequence — each binary instance
+    // handles exactly one method type, and the AST is threaded between them.
 
     // --- Parse phase: build parsed_expr ---
     let parsed_expr = {
@@ -98,7 +101,11 @@ fn server_handles_parse_check_eval_sequence_in_one_process() {
                 .expect("parse round-trip decodes");
         assert!(resp.issues.is_none(), "parse should succeed: {resp:?}");
         drop(session);
-        child.wait().expect("parse server exits");
+        let status = child.wait().expect("parse server exits");
+        assert!(
+            status.success(),
+            "parse server should exit 0 on stdin EOF: {status}"
+        );
         // MessageField<T> clones as-is; the check request accepts the full field.
         resp.parsed_expr
     };
@@ -116,7 +123,11 @@ fn server_handles_parse_check_eval_sequence_in_one_process() {
                 .expect("check round-trip decodes");
         assert!(resp.issues.is_none(), "check should succeed: {resp:?}");
         drop(session);
-        child.wait().expect("check server exits");
+        let status = child.wait().expect("check server exits");
+        assert!(
+            status.success(),
+            "check server should exit 0 on stdin EOF: {status}"
+        );
         resp.checked_expr
             .as_ref()
             .expect("checked_expr present")
@@ -141,8 +152,43 @@ fn server_handles_parse_check_eval_sequence_in_one_process() {
             "1 + 2 should evaluate to 3"
         );
         drop(session);
-        child.wait().expect("eval server exits");
+        let status = child.wait().expect("eval server exits");
+        assert!(
+            status.success(),
+            "eval server should exit 0 on stdin EOF: {status}"
+        );
     }
+}
+
+#[test]
+fn server_rejects_oversized_frame_without_allocating() {
+    // Regression guard: the 4-byte length prefix is untrusted. A frame length
+    // larger than MAX_FRAME_BYTES (64 MiB) must be rejected before the server
+    // allocates a buffer of that size, otherwise a single malicious prefix
+    // (e.g. 0xFFFFFFFF ≈ 4 GiB) drives an out-of-memory denial of service.
+    let mut child = spawn_server("parse");
+    let mut stdin = child.stdin.take().expect("server stdin");
+
+    // Advertise a frame far larger than the 64 MiB cap, then drop stdin. We do
+    // NOT send a body — the server must bail out at the length check, never
+    // blocking on (or allocating for) the promised payload.
+    let oversized: u32 = 0xFFFF_FFFF; // ~4 GiB
+    stdin
+        .write_all(&oversized.to_be_bytes())
+        .expect("write oversized length prefix");
+    stdin.flush().expect("flush stdin");
+    drop(stdin);
+
+    let status = child.wait().expect("server exits");
+    assert!(
+        !status.success(),
+        "server should reject an oversized frame with a nonzero exit, got: {status}"
+    );
+    assert_eq!(
+        status.code(),
+        Some(2),
+        "oversized-frame rejection should use the protocol error exit code 2: {status}"
+    );
 }
 
 // ---------------------------------------------------------------------------

@@ -19,6 +19,12 @@ use std::process::ExitCode;
 use cel_conformance::{pb, NativeConformanceService};
 use protobuf::Message;
 
+/// Upper bound on a single request frame (64 MiB). The length prefix is
+/// attacker-controlled, so we reject oversized frames before allocating to
+/// avoid an out-of-memory denial of service. Conformance requests are tiny
+/// (expressions plus small type-env/binding metadata), so this is generous.
+const MAX_FRAME_BYTES: usize = 64 * 1024 * 1024;
+
 fn main() -> ExitCode {
     match run() {
         Ok(()) => ExitCode::SUCCESS,
@@ -50,6 +56,14 @@ fn run() -> Result<(), String> {
         read_exact(&mut stdin, &mut len_buf[1..4])
             .map_err(|error| format!("failed to read length prefix bytes 1-3: {error}"))?;
         let body_len = u32::from_be_bytes(len_buf) as usize;
+
+        // Reject oversized frames before allocating: the length prefix is
+        // untrusted, so a huge value must not drive an unbounded allocation.
+        if body_len > MAX_FRAME_BYTES {
+            return Err(format!(
+                "request frame too large: {body_len} bytes exceeds maximum {MAX_FRAME_BYTES}"
+            ));
+        }
 
         // Read the request body.
         let mut request_buf = vec![0u8; body_len];
