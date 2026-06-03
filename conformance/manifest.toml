@@ -19374,3 +19374,31 @@ source = "conformance/suite/testdata/mined_reference.textproto"
 status = "pass"
 features = ["suite_format", "checker", "protobuf", "timestamps"]
 reason = "Exercises descriptor-backed map<uint32, google.protobuf.Duration> field decoding from a textproto context_message input: uint-key indexing into a map of CEL durations."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto2_required_field_has_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2"]
+reason = "Exercises proto2 LABEL_REQUIRED field explicit presence (non-zero case): has(item.count) is true when a proto2 LABEL_REQUIRED int32 field is explicitly set to 42. Required fields are singular in proto2 — descriptor_field_is_proto2_singular returns true for LABEL_REQUIRED (not LABEL_REPEATED) — so they use existence-based presence via FieldPresenceRule::Explicit."
+
+[[case]]
+id = "mined_reference/suite_semantics/proto2_required_field_zero_has_present"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf", "proto2"]
+reason = "Exercises proto2 LABEL_REQUIRED field explicit presence (zero case): has(item.count) is true when a proto2 LABEL_REQUIRED int32 field is explicitly set to 0. Required fields have the same existence-based presence as optional proto2 singular fields — zero value does not mean absent."
+
+[[case]]
+id = "mined_reference/suite_semantics/map_field_nonempty_has_true"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed map<string, int32> field presence (non-empty case): has(order.item_counts) is true when the map field contains at least one entry. Map fields are LABEL_REPEATED in the descriptor (is_proto2 is false) and use non-empty-collection presence semantics via descriptor_backed_value_has_presence returning true for a non-empty Value::Map."
+
+[[case]]
+id = "mined_reference/suite_semantics/map_field_empty_has_false"
+source = "conformance/suite/testdata/mined_reference.textproto"
+status = "pass"
+features = ["suite_format", "checker", "protobuf"]
+reason = "Exercises descriptor-backed map<string, int32> field presence (empty/absent case): has(order.item_counts) is false when the map field is absent from the encoded message. Map fields use non-empty-collection presence semantics; an absent map yields no entry in the decoded fields list, so field_value is None and descriptor_backed_value_has_presence is never reached."

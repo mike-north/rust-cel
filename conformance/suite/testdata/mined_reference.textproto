@@ -10454,4 +10454,200 @@ sections {
     output { result_value { bool_value: true } }
     deduced_type { primitive: BOOL }
   }
+  tests {
+    name: "proto2_required_field_has_present"
+    description: "Proto2 LABEL_REQUIRED int32 field set to a non-zero value has explicit presence: has(msg.field) == true. Required fields are singular in proto2 and therefore carry existence-based presence — the same path as LABEL_OPTIONAL proto2 fields."
+    expr: "has(item.count) && item.count == 42"
+    env {
+      declarations {
+        name: "item"
+        ident { type { message_type: "p2required.LineItem" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2required/line_item.proto"
+          package: "p2required"
+          syntax: "proto2"
+          message_type {
+            name: "LineItem"
+            field {
+              name: "count"
+              number: 1
+              label: LABEL_REQUIRED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "item"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2required.LineItem] {
+              count: 42
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "proto2_required_field_zero_has_present"
+    description: "Proto2 LABEL_REQUIRED int32 field explicitly set to 0 has explicit presence: has(msg.field) == true even when the value equals the int32 zero/default. Required fields are singular in proto2 — descriptor_field_is_proto2_singular returns true for LABEL_REQUIRED (not LABEL_REPEATED) — so they use existence-based presence."
+    expr: "has(item.count) && item.count == 0"
+    env {
+      declarations {
+        name: "item"
+        ident { type { message_type: "p2required.LineItem" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2required/line_item.proto"
+          package: "p2required"
+          syntax: "proto2"
+          message_type {
+            name: "LineItem"
+            field {
+              name: "count"
+              number: 1
+              label: LABEL_REQUIRED
+              type: TYPE_INT32
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "item"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2required.LineItem] {
+              count: 0
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "map_field_nonempty_has_true"
+    description: "A descriptor-backed map<string, int32> field that contains at least one entry has CEL presence: has(msg.m) == true. Map fields use non-empty-collection presence semantics — they are LABEL_REPEATED in the descriptor so is_proto2 is false, but descriptor_backed_value_has_presence returns true for a non-empty Value::Map."
+    expr: "has(order.item_counts)"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "p2map.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2map/order.proto"
+          package: "p2map"
+          syntax: "proto3"
+          message_type {
+            name: "Order"
+            nested_type {
+              name: "ItemCountsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "item_counts"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".p2map.Order.ItemCountsEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2map.Order] {
+              item_counts { key: "widget" value: 5 }
+            }
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
+  tests {
+    name: "map_field_empty_has_false"
+    description: "A descriptor-backed map<string, int32> field that is absent (not encoded) has no CEL presence: has(msg.m) == false. An absent map materializes no field entry at all, so has() is false because the field value is missing (an explicitly-empty map is not representable on the wire). The non-empty-collection presence rule in descriptor_backed_value_has_presence applies only when a map field is actually materialized with entries."
+    expr: "!has(order.item_counts)"
+    env {
+      declarations {
+        name: "order"
+        ident { type { message_type: "p2map.Order" } }
+      }
+      message_type_extension {
+        file {
+          name: "p2map/order.proto"
+          package: "p2map"
+          syntax: "proto3"
+          message_type {
+            name: "Order"
+            nested_type {
+              name: "ItemCountsEntry"
+              field {
+                name: "key"
+                number: 1
+                label: LABEL_OPTIONAL
+                type: TYPE_STRING
+              }
+              field {
+                name: "value"
+                number: 2
+                label: LABEL_OPTIONAL
+                type: TYPE_INT32
+              }
+              options { map_entry: true }
+            }
+            field {
+              name: "item_counts"
+              number: 1
+              label: LABEL_REPEATED
+              type: TYPE_MESSAGE
+              type_name: ".p2map.Order.ItemCountsEntry"
+            }
+          }
+        }
+      }
+    }
+    input {
+      key: "order"
+      value {
+        value {
+          object_value {
+            [type.googleapis.com/p2map.Order] {}
+          }
+        }
+      }
+    }
+    output { result_value { bool_value: true } }
+    deduced_type { primitive: BOOL }
+  }
 }
