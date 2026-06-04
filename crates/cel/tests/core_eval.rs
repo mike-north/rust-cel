@@ -5224,6 +5224,55 @@ fn evals_cel_spec_protobuf_has_presence_edges() {
     }
 }
 
+/// Confirming test for the `descriptor_metadata_extraction` slice's claim that proto2 map-field
+/// presence follows non-empty-collection semantics (CEL spec: a map field is present iff its
+/// collection is non-empty, regardless of proto2 singular-field presence rules).
+///
+/// The corpus exercises this via proto2/has/map_one, map_many, map_none_explicit, and
+/// map_none_implicit (`map_string_string` field). This test localizes the same claim to this slice
+/// using `map_string_int32`, confirming that both non-empty (has()=true) and absent (has()=false)
+/// cases work for proto2 map fields.
+///
+/// The conformance schema has no proto2 `required` message-typed field (the only `required` field
+/// in the schema is `required_int32: int32` in `TestRequired`), so required-field presence
+/// coverage is complete for the available proto types.
+#[test]
+fn descriptor_metadata_extraction_proto2_map_field_presence_semantics() {
+    // proto2 container: `map_string_int32` is a map<string,int32> field.
+    // CEL spec presence for map fields: has() == true iff the map is non-empty.
+    // This is non-empty-collection semantics, not proto2 explicit-presence semantics.
+    let proto2 = Env::builder()
+        .with_container("cel.expr.conformance.proto2")
+        .build();
+
+    // Non-empty map → has() returns true (CEL spec: map presence = non-empty collection).
+    assert_eq!(
+        eval(
+            &proto2,
+            r#"has(TestAllTypes{map_string_int32: {'key': 1}}.map_string_int32)"#
+        ),
+        Value::Bool(true),
+        "proto2 non-empty map field must have presence (non-empty-collection semantics)"
+    );
+
+    // Absent map (field omitted) → has() returns false (no entries = not present).
+    assert_eq!(
+        eval(&proto2, "has(TestAllTypes{}.map_string_int32)"),
+        Value::Bool(false),
+        "proto2 absent map field must not have presence (non-empty-collection semantics)"
+    );
+
+    // Explicitly empty map → has() returns false (empty collection = not present).
+    assert_eq!(
+        eval(
+            &proto2,
+            "has(TestAllTypes{map_string_int32: {}}.map_string_int32)"
+        ),
+        Value::Bool(false),
+        "proto2 explicitly empty map field must not have presence (non-empty-collection semantics)"
+    );
+}
+
 #[test]
 fn evals_qualified_identifier_resolution_from_cel_spec() {
     let env = Env::default();
