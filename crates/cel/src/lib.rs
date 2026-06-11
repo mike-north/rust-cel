@@ -649,9 +649,21 @@ impl FunctionOverload {
 /// The callback receives already evaluated CEL argument values. Receiver-style
 /// functions receive the target value as argument 0, matching checked.proto's
 /// overload parameter convention.
-pub type HostFunction = fn(&[Value]) -> EvalResult;
+///
+/// This is a reference-counted closure rather than a bare `fn` pointer, so host
+/// functions can capture state — configuration, caches, handles, counters — at
+/// the point they are bound. The closure must be `Send + Sync` because compiled
+/// programs are shared across threads. Plain `fn` items still coerce into this
+/// type, so existing callers that pass a function item keep working unchanged.
+pub type HostFunction = Arc<dyn Fn(&[Value]) -> EvalResult + Send + Sync>;
 
 /// Host function declaration visible to both checker and evaluator.
+///
+/// `Clone` is cheap: each overload's implementation is an [`Arc`], so cloning a
+/// declaration only bumps reference counts. The type intentionally does **not**
+/// implement `PartialEq` — a closure-backed [`HostFunction`] has no meaningful
+/// structural equality — and its `Debug` output renders each implementation as
+/// an opaque `<host fn>` placeholder (see [`HostFunctionOverload`]).
 #[derive(Debug, Clone)]
 pub struct HostFunctionDecl {
     overloads: Vec<HostFunctionOverload>,
@@ -714,19 +726,41 @@ impl HostFunctionDecl {
 }
 
 /// One runtime overload for a host function.
-#[derive(Debug, Clone)]
+///
+/// `Clone` only bumps the implementation's [`Arc`] reference count. `Debug`
+/// renders the implementation as the opaque placeholder `<host fn>` because a
+/// closure has no useful debug representation; the signature is shown in full.
+#[derive(Clone)]
 pub struct HostFunctionOverload {
     signature: FunctionOverload,
     implementation: HostFunction,
 }
 
+impl std::fmt::Debug for HostFunctionOverload {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("HostFunctionOverload")
+            .field("signature", &self.signature)
+            .field("implementation", &format_args!("<host fn>"))
+            .finish()
+    }
+}
+
 impl HostFunctionOverload {
     /// Builds a runtime overload from positional parameter types, result type,
     /// and implementation callback.
-    pub fn new(params: Vec<Type>, result_type: Type, implementation: HostFunction) -> Self {
+    ///
+    /// The callback may be any `Fn(&[Value]) -> EvalResult` that is `Send`,
+    /// `Sync`, and `'static`, including a closure capturing state. Plain `fn`
+    /// items coerce automatically, so existing call sites that pass a function
+    /// item continue to compile unchanged.
+    pub fn new(
+        params: Vec<Type>,
+        result_type: Type,
+        implementation: impl Fn(&[Value]) -> EvalResult + Send + Sync + 'static,
+    ) -> Self {
         Self {
             signature: FunctionOverload::new(params, result_type),
-            implementation,
+            implementation: Arc::new(implementation),
         }
     }
 
@@ -749,8 +783,8 @@ impl HostFunctionOverload {
         &self.signature
     }
 
-    pub(crate) fn implementation(&self) -> HostFunction {
-        self.implementation
+    pub(crate) fn implementation(&self) -> &HostFunction {
+        &self.implementation
     }
 }
 
@@ -760,9 +794,15 @@ pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
-    /// Accumulates descriptor metadata during building; finalized into an
-    /// `Arc<FlatMapDescriptorProvider>` by [`EnvBuilder::build`].
+    /// Accumulates flat-map descriptor metadata registered through the per-type
+    /// `with_message_type_*` / `with_proto_enum_constant` methods; finalized
+    /// into an `Arc<dyn DescriptorProvider>` by [`EnvBuilder::build`].
     descriptor: FlatMapDescriptorProvider,
+    /// An explicit custom provider installed via
+    /// [`EnvBuilder::with_descriptor_provider`].  When set it fully replaces the
+    /// flat-map accumulator; the two registration paths are mutually exclusive
+    /// (see that method's docs for the interaction rule).
+    descriptor_override: Option<Arc<dyn DescriptorProvider>>,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -778,6 +818,7 @@ impl Default for EnvBuilder {
             functions: BTreeMap::new(),
             host_functions: BTreeMap::new(),
             descriptor: FlatMapDescriptorProvider::default(),
+            descriptor_override: None,
             type_imports: BTreeMap::new(),
             container: String::new(),
             proto_enum_semantics: ProtoEnumSemantics::default(),
@@ -823,6 +864,61 @@ impl EnvBuilder {
         self
     }
 
+    /// Installs a custom [`DescriptorProvider`] for protobuf message and enum
+    /// metadata, replacing the built-in flat-map registry.
+    ///
+    /// Embedders that already hold protobuf descriptor metadata — for example a
+    /// decoded `FileDescriptorSet` or a hand-rolled table for a synthetic
+    /// message type — implement [`DescriptorProvider`] and install it here. The
+    /// checker then resolves field-selection types and the evaluator resolves
+    /// field presence and defaults entirely through the supplied provider.
+    ///
+    /// # Interaction with per-type registration (last-wins replacement)
+    ///
+    /// An explicit provider and the per-type `with_message_type_*` /
+    /// [`with_proto_enum_constant`](EnvBuilder::with_proto_enum_constant)
+    /// methods are **mutually exclusive**: the two paths describe the same
+    /// metadata in incompatible ways and layering them would make field
+    /// resolution order-dependent and surprising. The rule is *last call wins,
+    /// and mixing is a programming error*:
+    ///
+    /// - Calling this method after any per-type registration **panics** — the
+    ///   accumulated flat-map data would be silently discarded.
+    /// - Calling a per-type registration after this method **panics** — the
+    ///   explicit provider is authoritative and cannot be partially overridden.
+    ///
+    /// Panicking (rather than silently last-wins) surfaces the mistake at the
+    /// call site during environment construction instead of producing an
+    /// environment that resolves fields differently than the caller intended.
+    /// To combine descriptor sources, compose them inside a single custom
+    /// provider instead.
+    ///
+    /// # Panics
+    ///
+    /// Panics if any per-type descriptor registration method has already been
+    /// called on this builder.
+    pub fn with_descriptor_provider(mut self, provider: Arc<dyn DescriptorProvider>) -> Self {
+        assert!(
+            self.descriptor.is_empty(),
+            "with_descriptor_provider cannot be combined with per-type descriptor \
+             registration (with_message_type_fields / with_message_type_field_defaults / \
+             with_message_type_oneof_fields / with_message_type_proto2_fields / \
+             with_proto_enum_constant); install all metadata through the custom provider instead"
+        );
+        self.descriptor_override = Some(provider);
+        self
+    }
+
+    /// Asserts that no explicit custom provider has been installed before a
+    /// per-type descriptor registration mutates the flat-map accumulator.
+    fn assert_no_descriptor_override(&self, method: &str) {
+        assert!(
+            self.descriptor_override.is_none(),
+            "{method} cannot be combined with with_descriptor_provider; a custom \
+             DescriptorProvider is authoritative — register all metadata through it instead"
+        );
+    }
+
     /// Adds descriptor-derived field types for a protobuf message.
     ///
     /// CEL environments can be extended with protobuf descriptors for message
@@ -830,11 +926,17 @@ impl EnvBuilder {
     /// registry gives the current checker enough descriptor metadata to type
     /// field selections on declared message variables while the full
     /// descriptor-provider layer is still under construction.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`with_descriptor_provider`](EnvBuilder::with_descriptor_provider)
+    /// has already installed a custom provider on this builder.
     pub fn with_message_type_fields(
         mut self,
         type_name: impl Into<String>,
         fields: BTreeMap<String, Type>,
     ) -> Self {
+        self.assert_no_descriptor_override("with_message_type_fields");
         self.descriptor
             .message_fields
             .insert(type_name.into(), fields);
@@ -847,11 +949,17 @@ impl EnvBuilder {
     /// field selection even when the message payload did not contain the
     /// field. Keeping these values separate from runtime object fields lets
     /// `has()` still report absent-field presence correctly.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`with_descriptor_provider`](EnvBuilder::with_descriptor_provider)
+    /// has already installed a custom provider on this builder.
     pub fn with_message_type_field_defaults(
         mut self,
         type_name: impl Into<String>,
         defaults: BTreeMap<String, Value>,
     ) -> Self {
+        self.assert_no_descriptor_override("with_message_type_field_defaults");
         self.descriptor
             .message_field_defaults
             .insert(type_name.into(), defaults);
@@ -867,11 +975,17 @@ impl EnvBuilder {
     /// the oneof field set here lets the evaluator grant explicit presence to
     /// zero-value oneof scalars while keeping the zero-value-absence rule for
     /// ordinary proto3 scalars.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`with_descriptor_provider`](EnvBuilder::with_descriptor_provider)
+    /// has already installed a custom provider on this builder.
     pub fn with_message_type_oneof_fields(
         mut self,
         type_name: impl Into<String>,
         oneof_fields: BTreeSet<String>,
     ) -> Self {
+        self.assert_no_descriptor_override("with_message_type_oneof_fields");
         self.descriptor
             .descriptor_oneof_fields
             .insert(type_name.into(), oneof_fields);
@@ -886,11 +1000,17 @@ impl EnvBuilder {
     /// whenever the field has been explicitly set.  Passing the proto2 field set
     /// here lets the evaluator apply existence-based presence to those fields
     /// while keeping the zero-value-absence rule for proto3 non-oneof scalars.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`with_descriptor_provider`](EnvBuilder::with_descriptor_provider)
+    /// has already installed a custom provider on this builder.
     pub fn with_message_type_proto2_fields(
         mut self,
         type_name: impl Into<String>,
         proto2_fields: BTreeSet<String>,
     ) -> Self {
+        self.assert_no_descriptor_override("with_message_type_proto2_fields");
         self.descriptor
             .descriptor_proto2_fields
             .insert(type_name.into(), proto2_fields);
@@ -903,12 +1023,18 @@ impl EnvBuilder {
     /// full provider exists, this registry gives descriptor-backed conformance
     /// cases the same checked type and runtime value behavior without
     /// hard-coding their enum names.
+    ///
+    /// # Panics
+    ///
+    /// Panics if [`with_descriptor_provider`](EnvBuilder::with_descriptor_provider)
+    /// has already installed a custom provider on this builder.
     pub fn with_proto_enum_constant(
         mut self,
         name: impl Into<String>,
         enum_type: impl Into<String>,
         value: i32,
     ) -> Self {
+        self.assert_no_descriptor_override("with_proto_enum_constant");
         let name = name.into();
         self.variables.entry(name.clone()).or_insert(Type::Int);
         self.descriptor
@@ -998,11 +1124,17 @@ impl EnvBuilder {
 
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
+        let (descriptor, descriptor_is_custom): (Arc<dyn DescriptorProvider>, bool) =
+            match self.descriptor_override {
+                Some(provider) => (provider, true),
+                None => (Arc::new(self.descriptor), false),
+            };
         Env {
             variables: self.variables,
             functions: self.functions,
             host_functions: self.host_functions,
-            descriptor: Arc::new(self.descriptor),
+            descriptor,
+            descriptor_is_custom,
             type_imports: self.type_imports,
             container: self.container,
             proto_enum_semantics: self.proto_enum_semantics,
@@ -1061,9 +1193,15 @@ pub struct Env {
     functions: BTreeMap<String, FunctionDecl>,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     /// Consolidated descriptor metadata for protobuf message types and enum
-    /// constants.  Cloning an `Env` is cheap because `Arc` only bumps the
-    /// reference count.
-    descriptor: Arc<FlatMapDescriptorProvider>,
+    /// constants, behind the [`DescriptorProvider`] trait object so embedders
+    /// can supply their own implementation.  Cloning an `Env` is cheap because
+    /// `Arc` only bumps the reference count.
+    descriptor: Arc<dyn DescriptorProvider>,
+    /// `true` when [`descriptor`](Self::descriptor) is an embedder-supplied
+    /// custom provider rather than the built-in flat-map registry.  The
+    /// post-build `with_message_type_*` convenience mutators are flat-map-only
+    /// and panic when this is set (see their docs).
+    descriptor_is_custom: bool,
     type_imports: BTreeMap<String, String>,
     container: String,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -1287,8 +1425,42 @@ impl Env {
         self
     }
 
+    /// Snapshots the current descriptor into an owned flat-map provider, applies
+    /// `mutate`, and re-installs it — the shared mutation path for the
+    /// post-build `with_message_type_*` / `with_proto_enum_constant`
+    /// convenience mutators.
+    ///
+    /// These mutators are flat-map-only. For a flat-map-backed `Env` the
+    /// snapshot is a faithful deep copy. For an `Env` built from a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) they panic, because
+    /// converting the provider to a flat-map snapshot would silently discard
+    /// any dynamic resolution behavior.
+    fn mutate_flat_descriptor(
+        &mut self,
+        method: &str,
+        mutate: impl FnOnce(&mut FlatMapDescriptorProvider),
+    ) {
+        assert!(
+            !self.descriptor_is_custom,
+            "{method} is only available on environments using the built-in flat-map \
+             descriptor registry; this environment was built with a custom \
+             DescriptorProvider via EnvBuilder::with_descriptor_provider — register all \
+             metadata through that provider instead"
+        );
+        let mut snapshot = FlatMapDescriptorProvider::from_provider(self.descriptor.as_ref());
+        mutate(&mut snapshot);
+        self.descriptor = Arc::new(snapshot);
+    }
+
     /// Returns a copy of this environment with one additional descriptor-backed
     /// protobuf enum constant.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this environment was built with a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`EnvBuilder::with_descriptor_provider`]; register enum constants through
+    /// that provider instead.
     pub fn with_proto_enum_constant(
         mut self,
         name: impl Into<String>,
@@ -1297,9 +1469,11 @@ impl Env {
     ) -> Self {
         let name = name.into();
         self.variables.entry(name.clone()).or_insert(Type::Int);
-        Arc::make_mut(&mut self.descriptor)
-            .proto_enum_constants
-            .insert(name, ProtoEnumConstant::new(enum_type, value));
+        self.mutate_flat_descriptor("with_proto_enum_constant", |descriptor| {
+            descriptor
+                .proto_enum_constants
+                .insert(name, ProtoEnumConstant::new(enum_type, value));
+        });
         self
     }
 
@@ -1330,27 +1504,41 @@ impl Env {
 
     /// Returns a copy of this environment with descriptor-derived field types
     /// for one protobuf message type.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this environment was built with a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_fields(
         mut self,
         type_name: impl Into<String>,
         fields: BTreeMap<String, Type>,
     ) -> Self {
-        Arc::make_mut(&mut self.descriptor)
-            .message_fields
-            .insert(type_name.into(), fields);
+        self.mutate_flat_descriptor("with_message_type_fields", |descriptor| {
+            descriptor.message_fields.insert(type_name.into(), fields);
+        });
         self
     }
 
     /// Returns a copy of this environment with descriptor defaults for one
     /// protobuf message type.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this environment was built with a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_field_defaults(
         mut self,
         type_name: impl Into<String>,
         defaults: BTreeMap<String, Value>,
     ) -> Self {
-        Arc::make_mut(&mut self.descriptor)
-            .message_field_defaults
-            .insert(type_name.into(), defaults);
+        self.mutate_flat_descriptor("with_message_type_field_defaults", |descriptor| {
+            descriptor
+                .message_field_defaults
+                .insert(type_name.into(), defaults);
+        });
         self
     }
 
@@ -1358,14 +1546,22 @@ impl Env {
     /// field names for one protobuf message type.
     ///
     /// See `EnvBuilder::with_message_type_oneof_fields` for semantics.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this environment was built with a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_oneof_fields(
         mut self,
         type_name: impl Into<String>,
         oneof_fields: BTreeSet<String>,
     ) -> Self {
-        Arc::make_mut(&mut self.descriptor)
-            .descriptor_oneof_fields
-            .insert(type_name.into(), oneof_fields);
+        self.mutate_flat_descriptor("with_message_type_oneof_fields", |descriptor| {
+            descriptor
+                .descriptor_oneof_fields
+                .insert(type_name.into(), oneof_fields);
+        });
         self
     }
 
@@ -1373,14 +1569,22 @@ impl Env {
     /// names for one protobuf message type.
     ///
     /// See `EnvBuilder::with_message_type_proto2_fields` for semantics.
+    ///
+    /// # Panics
+    ///
+    /// Panics if this environment was built with a custom
+    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_proto2_fields(
         mut self,
         type_name: impl Into<String>,
         proto2_fields: BTreeSet<String>,
     ) -> Self {
-        Arc::make_mut(&mut self.descriptor)
-            .descriptor_proto2_fields
-            .insert(type_name.into(), proto2_fields);
+        self.mutate_flat_descriptor("with_message_type_proto2_fields", |descriptor| {
+            descriptor
+                .descriptor_proto2_fields
+                .insert(type_name.into(), proto2_fields);
+        });
         self
     }
 
@@ -5078,15 +5282,36 @@ impl ParsedAst {
 }
 
 /// Checked CEL AST placeholder.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone)]
 pub struct CheckedAst {
     parsed: ParsedAst,
     output_type: Type,
     container: String,
     /// Consolidated descriptor metadata shared from the `Env` that produced
-    /// this checked AST.  `Arc` makes cloning cheap.
-    descriptor: Arc<FlatMapDescriptorProvider>,
+    /// this checked AST, behind the [`DescriptorProvider`] trait object.  `Arc`
+    /// makes cloning cheap.
+    descriptor: Arc<dyn DescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
+}
+
+/// Equality compares the checked expression, deduced type, container, and enum
+/// semantics structurally; the descriptor provider is compared by `Arc`
+/// **identity** (`Arc::ptr_eq`).
+///
+/// A trait-object [`DescriptorProvider`] is not required to implement
+/// `PartialEq`, so the provider cannot be compared structurally. Two
+/// `CheckedAst`s produced from the same [`Env`] share one provider `Arc` and so
+/// compare equal on that field; two compiled from independently built
+/// environments do not, even if those environments registered identical
+/// descriptor metadata.
+impl PartialEq for CheckedAst {
+    fn eq(&self, other: &Self) -> bool {
+        self.parsed == other.parsed
+            && self.output_type == other.output_type
+            && self.container == other.container
+            && self.proto_enum_semantics == other.proto_enum_semantics
+            && Arc::ptr_eq(&self.descriptor, &other.descriptor)
+    }
 }
 
 impl CheckedAst {
@@ -5142,8 +5367,9 @@ impl CheckedAst {
     /// Returns the consolidated descriptor provider captured at check time.
     ///
     /// This provides access to all descriptor metadata through the
-    /// `DescriptorProvider` trait.
-    pub fn descriptor(&self) -> &Arc<FlatMapDescriptorProvider> {
+    /// [`DescriptorProvider`] trait, whether the environment used the built-in
+    /// flat-map registry or an embedder-supplied custom provider.
+    pub fn descriptor(&self) -> &Arc<dyn DescriptorProvider> {
         &self.descriptor
     }
 }

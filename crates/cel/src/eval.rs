@@ -24,7 +24,7 @@ use chrono_tz::Tz as ChronoTz;
 use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
-use crate::descriptor::{DescriptorProvider, FlatMapDescriptorProvider};
+use crate::descriptor::DescriptorProvider;
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
     AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
@@ -505,7 +505,7 @@ struct BlockLazyScope {
     container: String,
     /// Consolidated descriptor metadata.  `Arc` makes the clone from
     /// `EvalContext` cheap (single refcount bump vs. five map deep-clones).
-    descriptor: Arc<FlatMapDescriptorProvider>,
+    descriptor: Arc<dyn DescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     locals: RefCell<BTreeMap<String, LocalBinding>>,
@@ -842,7 +842,7 @@ pub(crate) struct EvalDeps<'a> {
     container: &'a str,
     /// Consolidated descriptor metadata.  Stored as a reference to the `Arc`
     /// so that `EvalDeps` and `EvalContext` remain `Copy`.
-    descriptor: &'a Arc<FlatMapDescriptorProvider>,
+    descriptor: &'a Arc<dyn DescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
 }
@@ -853,7 +853,7 @@ impl<'a> EvalDeps<'a> {
     // struct (Clone, Copy).
     pub(crate) fn new(
         container: &'a str,
-        descriptor: &'a Arc<FlatMapDescriptorProvider>,
+        descriptor: &'a Arc<dyn DescriptorProvider>,
         proto_enum_semantics: ProtoEnumSemantics,
         host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     ) -> Self {
@@ -876,7 +876,7 @@ struct EvalContext<'a> {
     container: &'a str,
     /// Reference to the consolidated descriptor provider.  Storing a reference
     /// (not a cloned `Arc`) preserves the `Copy` impl on `EvalContext`.
-    descriptor: &'a Arc<FlatMapDescriptorProvider>,
+    descriptor: &'a Arc<dyn DescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     runtime: &'a Rc<EvalRuntime>,
@@ -3300,7 +3300,7 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         EvalResult::Value(target) => presence_for_field(
             target,
             &field,
-            context.descriptor,
+            context.descriptor.as_ref(),
             context.proto_enum_semantics,
         ),
         EvalResult::Error(error) => EvalResult::Error(error),
@@ -4030,7 +4030,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 EvalResult::Value(target) => presence_for_field(
                     target,
                     field,
-                    context.descriptor,
+                    context.descriptor.as_ref(),
                     context.proto_enum_semantics,
                 ),
                 EvalResult::Error(error) => EvalResult::Error(error),
@@ -4061,7 +4061,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 fn presence_for_field(
     target: Value,
     field: &str,
-    descriptor: &FlatMapDescriptorProvider,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
@@ -4140,7 +4140,7 @@ fn descriptor_backed_object_field_presence(
     type_name: &str,
     fields: &[(String, Value)],
     field: &str,
-    descriptor: &FlatMapDescriptorProvider,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<bool> {
     if descriptor.field_type(type_name, field).is_none() && descriptor.has_message_type(type_name) {
         return Err(ErrorSet::eval(format!("no_such_field: {field}")));

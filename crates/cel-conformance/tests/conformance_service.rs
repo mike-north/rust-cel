@@ -7275,7 +7275,7 @@ fn conformance_service_runs_full_loaded_corpus() {
 #[test]
 fn host_function_invoked_through_conformance_eval() {
     // `timesTwo(int) -> int` host function that multiplies its argument by 2.
-    let times_two_impl: cel::HostFunction = |args| match args {
+    let times_two_impl = |args: &[cel::Value]| match args {
         [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(n * 2)),
         _ => cel::EvalResult::Error(cel::ErrorSet::eval("timesTwo: unexpected argument type")),
     };
@@ -7354,7 +7354,7 @@ fn host_function_invoked_through_conformance_eval() {
 #[test]
 fn host_function_parse_check_eval_integration() {
     // `timesTwo(int) -> int` host function that doubles its argument.
-    let times_two_impl: cel::HostFunction = |args| match args {
+    let times_two_impl = |args: &[cel::Value]| match args {
         [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(n * 2)),
         _ => cel::EvalResult::Error(cel::ErrorSet::eval("timesTwo: unexpected argument type")),
     };
@@ -7461,11 +7461,11 @@ fn host_function_parse_check_eval_integration() {
 fn host_function_overlapping_overloads_rejected() {
     // Two overloads with identical arity and parameter types after type-parameter
     // erasure: both accept a single `int` argument and return `int`.
-    let impl_a: cel::HostFunction = |args| match args {
+    let impl_a = |args: &[cel::Value]| match args {
         [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(*n)),
         _ => cel::EvalResult::Error(cel::ErrorSet::eval("impl_a: unexpected")),
     };
-    let impl_b: cel::HostFunction = |args| match args {
+    let impl_b = |args: &[cel::Value]| match args {
         [cel::Value::Int(n)] => cel::EvalResult::Value(cel::Value::Int(*n + 1)),
         _ => cel::EvalResult::Error(cel::ErrorSet::eval("impl_b: unexpected")),
     };
@@ -7551,8 +7551,8 @@ fn conformance_service_host_function_unknown_stable_ids_through_service() {
     // Host function that unconditionally defers work by returning an unknown
     // result with two stable expr-IDs (duplicates must be deduplicated by
     // `UnknownSet::new`, mirroring the unit-level test in core_eval.rs).
-    let unknown_impl: cel::HostFunction =
-        |_args| cel::EvalResult::Unknown(cel::UnknownSet::new(vec![77, 99, 77]));
+    let unknown_impl =
+        |_args: &[cel::Value]| cel::EvalResult::Unknown(cel::UnknownSet::new(vec![77, 99, 77]));
     let decl = cel::HostFunctionDecl::new(vec![cel::HostFunctionOverload::new(
         vec![cel::Type::Int],
         cel::Type::Int,
