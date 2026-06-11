@@ -359,6 +359,9 @@ fn enum_value_mode_from_proto_enum_semantics(
     match proto_enum_semantics {
         ProtoEnumSemantics::LegacyInt => EnumValueMode::LegacyInt,
         ProtoEnumSemantics::Strong => EnumValueMode::Strong,
+        // `ProtoEnumSemantics` is `#[non_exhaustive]`; fail closed rather than
+        // silently picking a default enum representation for a future variant.
+        other => panic!("unsupported ProtoEnumSemantics variant: {other:?}"),
     }
 }
 
@@ -1071,10 +1074,7 @@ fn collect_descriptor_enum_constants(
         if let Some(number) = value.number {
             enum_constants.insert(
                 format!("{}.{}", enum_name, value.name()),
-                ProtoEnumConstant {
-                    enum_type: enum_name.clone(),
-                    value: number,
-                },
+                ProtoEnumConstant::new(enum_name.clone(), number),
             );
         }
     }
@@ -2811,7 +2811,7 @@ fn value_from_any(
     if is_protobuf_wrapper_type_url(&value.type_url) {
         // Wrapper-typed conformance bindings are encoded as Any extensions,
         // but CEL evaluates the bound value as the wrapper's primitive payload.
-        return descriptor_free_object_from_any(value, enum_mode)?.as_protobuf_wrapper_value();
+        return descriptor_free_object_from_any(value, enum_mode)?.to_protobuf_wrapper_value();
     }
     match value.type_url.as_str() {
         "type.googleapis.com/google.protobuf.Duration" => {
@@ -5106,7 +5106,7 @@ fn descriptor_backed_enum_label_value(
     let constant = enum_constants.get(&format!("{enum_type}.{label}"))?;
     Some(descriptor_backed_enum_value(
         enum_type,
-        constant.value,
+        constant.value(),
         enum_mode,
     ))
 }

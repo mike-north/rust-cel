@@ -4,13 +4,24 @@ version = "0.1.0"
 edition.workspace = true
 license.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+description = "A native Rust implementation of Google's Common Expression Language (CEL): parsing, type checking, and evaluation."
+keywords = ["cel", "expression-language", "interpreter", "policy"]
+categories = ["parser-implementations", "compilers"]
+readme = "README.md"
+
+[features]
+default = ["timezones"]
+# IANA timezone-database support for timestamp methods that take a named zone
+# (e.g. "America/New_York"). When disabled, only fixed-offset zones (e.g.
+# "+01:00") and "UTC" are accepted; other named zones produce a CEL eval error.
+timezones = ["dep:chrono-tz"]
 
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
-chrono-tz.workspace = true
+chrono-tz = { workspace = true, optional = true }
 regex.workspace = true
-thiserror.workspace = true
 
 [dev-dependencies]
 criterion.workspace = true

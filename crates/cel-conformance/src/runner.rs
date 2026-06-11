@@ -122,8 +122,8 @@ impl CaseExecutor for NativeCelExecutor {
         for (name, constant) in &case.type_env.enum_constants {
             env = env.with_proto_enum_constant(
                 name.clone(),
-                constant.enum_type.clone(),
-                constant.value,
+                constant.enum_type().to_owned(),
+                constant.value(),
             );
         }
         for imported_type in case.type_env.imports.values() {
@@ -215,6 +215,12 @@ impl CaseExecutor for NativeCelExecutor {
             EvalResult::Unknown(unknown) => {
                 Ok(ConformanceOutcome::Unknown(unknown.expr_ids().to_vec()))
             }
+            // `EvalResult` is `#[non_exhaustive]`; a future outcome variant has
+            // no known conformance mapping, so fail closed with an error rather
+            // than treating it as a success.
+            other => Err(ExecutionFailure {
+                message: format!("unsupported EvalResult variant: {other:?}"),
+            }),
         }
     }
 }
@@ -369,6 +375,12 @@ fn validate_stdlib_subset_expr(
             validate_stdlib_subset_expr(loop_step, stdlib, env)?;
             validate_stdlib_subset_expr(result, stdlib, env)
         }
+        // `cel::ast::Expr` is `#[non_exhaustive]`. Reject any future node kind
+        // we cannot validate against the stdlib subset rather than silently
+        // treating it as allowed.
+        other => Err(format!(
+            "unsupported Expr variant in stdlib-subset validation: {other:?}"
+        )),
     }
 }
 
@@ -1093,6 +1105,10 @@ fn expr_children(expr: &Expr) -> Vec<&Expr> {
             loop_step.as_ref(),
             result.as_ref(),
         ],
+        // `cel::ast::Expr` is `#[non_exhaustive]`. Returning no children for an
+        // unknown node would silently skip its sub-tree during traversal, so we
+        // fail closed (panic) instead of risking an incomplete walk.
+        other => panic!("unsupported Expr variant in expr_children traversal: {other:?}"),
     }
 }
 
@@ -1229,6 +1245,12 @@ fn validate_no_std_env_expr(
             validate_no_std_env_expr(loop_step, type_env, container, &loop_locals)?;
             validate_no_std_env_expr(result, type_env, container, &loop_locals)
         }
+        // `cel::ast::Expr` is `#[non_exhaustive]`. This is a whitelist gate, so
+        // reject any unknown future node kind rather than admitting it into the
+        // no-stdlib environment.
+        other => Err(format!(
+            "unsupported Expr variant in no_std_env validation: {other:?}"
+        )),
     }
 }
 
@@ -1387,6 +1409,10 @@ fn native_type_key(value: &Type) -> String {
             format!("abstract<{name}:{parameters}>")
         }
         Type::TypeParam(name) => format!("param<{name}>"),
+        // `cel::Type` is `#[non_exhaustive]`. A future variant has no defined
+        // key; fail closed (panic) rather than emitting an ambiguous key that
+        // could collide with another type during conformance matching.
+        other => panic!("unsupported cel::Type variant in native_type_key: {other:?}"),
     }
 }
 

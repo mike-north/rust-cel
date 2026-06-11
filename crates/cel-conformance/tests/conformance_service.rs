@@ -1566,6 +1566,9 @@ fn type_to_check_proto(value: &cel::Type) -> pb::checked::Type {
             abstract_type.parameter_types = parameters.iter().map(type_to_check_proto).collect();
             ty.set_abstract_type(abstract_type);
         }
+        // `cel::Type` is `#[non_exhaustive]`; fail closed (panic) rather than
+        // encoding an unknown future variant as a default/empty protobuf type.
+        other => panic!("unsupported cel::Type variant in type_to_check_proto: {other:?}"),
     }
     ty
 }
@@ -2002,7 +2005,7 @@ fn run_case_through_service(
             for (name, constant) in &case.type_env.enum_constants {
                 eval_request
                     .bindings
-                    .insert(name.clone(), int_expr_value(i64::from(constant.value)));
+                    .insert(name.clone(), int_expr_value(i64::from(constant.value())));
             }
             for (name, unknown) in &case.unknown_bindings {
                 let mut pb_unknown = pb::eval::UnknownSet::new();
@@ -2040,7 +2043,7 @@ fn run_case_through_service(
     for (name, constant) in &case.type_env.enum_constants {
         eval_request
             .bindings
-            .insert(name.clone(), int_expr_value(i64::from(constant.value)));
+            .insert(name.clone(), int_expr_value(i64::from(constant.value())));
     }
     for (name, unknown) in &case.unknown_bindings {
         let mut pb_unknown = pb::eval::UnknownSet::new();
@@ -2127,7 +2130,7 @@ fn descriptor_default_value(
             case.type_env
                 .enum_constants
                 .get(&format!("{enum_type}.{raw}"))
-                .map(|constant| cel::Value::Int(i64::from(constant.value)))
+                .map(|constant| cel::Value::Int(i64::from(constant.value())))
         }
         field_descriptor_proto::Type::TYPE_MESSAGE | field_descriptor_proto::Type::TYPE_GROUP => {
             None

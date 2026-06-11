@@ -495,10 +495,7 @@ fn add_bound_enum_constants(
         // recover enough enum metadata for Eval to execute enum constructors.
         type_env.enum_constants.insert(
             name.clone(),
-            ProtoEnumConstant {
-                enum_type: enum_type.to_owned(),
-                value,
-            },
+            ProtoEnumConstant::new(enum_type.to_owned(), value),
         );
     }
 }
@@ -560,8 +557,8 @@ fn env_from_type_env(
     for (name, constant) in &type_env.enum_constants {
         builder = builder.with_proto_enum_constant(
             name.clone(),
-            constant.enum_type.clone(),
-            constant.value,
+            constant.enum_type().to_owned(),
+            constant.value(),
         );
     }
     for imported_type in type_env.imports.values() {
@@ -2096,6 +2093,14 @@ impl<'a> ProtoAstBuilder<'a> {
             Expr::Comprehension { .. } => {
                 pb_expr.set_comprehension_expr(self.comprehension_expr(expr)?);
             }
+            // `cel::ast::Expr` is `#[non_exhaustive]`. A future node kind has no
+            // protobuf encoding here; fail closed with an error instead of
+            // emitting a default/empty `Expr` that would corrupt the AST.
+            other => {
+                return Err(format!(
+                    "unsupported Expr variant in AST-to-protobuf conversion: {other:?}"
+                ));
+            }
         }
         Ok(pb_expr)
     }
@@ -3323,6 +3328,14 @@ fn expr_value_from_eval_result(result: EvalResult) -> Result<pb::eval::ExprValue
             pb_unknown.exprs = unknown.expr_ids().to_vec();
             expr_value.set_unknown(pb_unknown);
         }
+        // `EvalResult` is `#[non_exhaustive]`. Fail closed with an error rather
+        // than returning a default/empty ExprValue for an unknown future
+        // outcome variant.
+        other => {
+            return Err(format!(
+                "unsupported EvalResult variant in protobuf conversion: {other:?}"
+            ));
+        }
     }
     Ok(expr_value)
 }
@@ -3388,6 +3401,13 @@ fn value_to_proto(value: &Value) -> Result<pb::value::Value, String> {
         Value::Object { .. } | Value::Ip(_) | Value::Cidr(_) | Value::Optional(_) => {
             return Err(format!(
                 "ConformanceService result conversion is not implemented for {value:?}"
+            ));
+        }
+        // `cel::Value` is `#[non_exhaustive]`. Fail closed with an error for any
+        // future variant rather than emitting a default/empty protobuf value.
+        other => {
+            return Err(format!(
+                "unsupported cel::Value variant in protobuf conversion: {other:?}"
             ));
         }
     }
@@ -4875,6 +4895,10 @@ fn type_to_proto(value: &Type) -> pb::checked::Type {
             abstract_type.parameter_types = parameters.iter().map(type_to_proto).collect();
             ty.set_abstract_type(abstract_type);
         }
+        // `cel::Type` is `#[non_exhaustive]`. Fail closed (panic) rather than
+        // emitting a default/empty protobuf `Type` for an unknown future
+        // variant, which would silently mis-describe the checked type.
+        other => panic!("unsupported cel::Type variant in type-to-protobuf conversion: {other:?}"),
     }
     ty
 }
@@ -4929,6 +4953,11 @@ fn error_kind_label(kind: cel::ErrorKind) -> &'static str {
         cel::ErrorKind::Parse => "parse",
         cel::ErrorKind::Check => "check",
         cel::ErrorKind::Eval => "eval",
+        // `CelErrorKind` is `#[non_exhaustive]`. This runs while formatting an
+        // already-failing diagnostic, so we surface an explicit "unknown" label
+        // (never dropping the error) rather than panicking inside error
+        // reporting.
+        _ => "unknown",
     }
 }
 

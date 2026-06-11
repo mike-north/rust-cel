@@ -62,7 +62,6 @@ dependencies = [
  "chrono-tz",
  "criterion",
  "regex",
- "thiserror",
 ]
 
 [[package]]
