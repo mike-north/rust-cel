@@ -603,9 +603,13 @@ impl Activation {
     }
 
     /// Adds or replaces a variable binding.
-    pub fn insert(&mut self, name: impl Into<String>, value: Value) {
+    ///
+    /// The value accepts anything convertible into a [`Value`], so callers can
+    /// write `activation.insert("x", 42)` instead of
+    /// `activation.insert("x", Value::Int(42))`.
+    pub fn insert(&mut self, name: impl Into<String>, value: impl Into<Value>) {
         self.values
-            .insert(name.into(), ActivationValue::Value(value));
+            .insert(name.into(), ActivationValue::Value(value.into()));
     }
 
     /// Adds or replaces a variable binding whose value is unknown.

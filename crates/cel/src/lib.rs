@@ -46,6 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 pub mod ast;
+mod convert;
 mod descriptor;
 mod eval;
 mod macro_expand;
@@ -54,6 +55,7 @@ mod value;
 
 use ast::{BinaryOp, Expr};
 
+pub use convert::{IntoMapKey, ValueConversionError, ValueKind};
 pub use descriptor::{DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider};
 pub use eval::{
     Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr,
