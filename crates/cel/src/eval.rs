@@ -20,7 +20,7 @@ use std::time::Instant;
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
 use chrono_tz::Tz as ChronoTz;
-use regex::Regex;
+use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::descriptor::{DescriptorProvider, FlatMapDescriptorProvider};
@@ -39,21 +39,79 @@ const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 // the minimum timestamp from the maximum timestamp a range error.
 const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
+/// Maximum precision accepted by `string.format` (`%.<N>f` / `%.<N>e`).
+///
+/// The precision is attacker-controlled and feeds directly into Rust's
+/// `format!`, which panics when the precision is out of range, and into
+/// `"0".repeat(N)`, which allocates proportionally. This cap is far above any
+/// legitimate formatting need (IEEE-754 doubles carry ~17 significant digits)
+/// so the limit only ever rejects denial-of-service inputs.
+const MAX_FORMAT_PRECISION: usize = 1024;
 
 /// Runtime options applied to one program evaluation.
 ///
 /// CEL is commonly embedded for untrusted expressions, and cel-spec calls out
 /// comprehension-style macros as the construct that can drive exponential
-/// behavior. This options object is intentionally small today, but it gives the
-/// public API a stable place for cost, cancellation, and tracing controls as
-/// those conformance slices are added.
-#[derive(Debug, Default, Clone, PartialEq, Eq)]
+/// behavior.
+///
+/// # Security note: `default()` is mostly unbounded
+///
+/// [`EvalOptions::default`] (and [`EvalOptions::new`]) leave the evaluation
+/// **step**, **cost**, and **comprehension-iteration** budgets unbounded so
+/// existing embedders retain CEL's default behavior. The **only** limit enabled
+/// by default is the evaluator recursion depth ([`DEFAULT_MAX_EVALUATION_DEPTH`]),
+/// which is always on because exceeding the native stack would abort the
+/// process rather than return a recoverable error.
+///
+/// Hosts that evaluate attacker-influenced expressions (servers, multi-tenant
+/// systems) should use [`EvalOptions::hardened`] or set explicit finite limits
+/// via the `with_max_*` builders. Otherwise a single expression such as a large
+/// nested comprehension can consume unbounded CPU and memory.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EvalOptions {
     max_comprehension_iterations: Option<usize>,
     max_evaluation_steps: Option<usize>,
     max_evaluation_cost: Option<u64>,
+    /// Maximum evaluator recursion depth. Unlike the other limits this is
+    /// always finite (never `None`): the recursive evaluator would otherwise
+    /// overflow the native stack on deeply nested ASTs, including left-nested
+    /// operator chains such as `1 + 1 + … + 1` that parse iteratively but
+    /// evaluate recursively. Defaults to
+    /// [`DEFAULT_MAX_EVALUATION_DEPTH`].
+    max_evaluation_depth: usize,
     cancellation_token: Option<CancellationToken>,
     deadline: Option<Instant>,
+}
+
+/// Default maximum evaluator recursion depth.
+///
+/// Chosen by measurement, not guesswork:
+/// - The deepest evaluation recursion across the entire conformance corpus is
+///   **33** frames, so `128` leaves roughly 4x headroom for ordinary
+///   expressions.
+/// - The recursive evaluator's frames are large; on a 2 MiB thread stack (the
+///   default for spawned threads and `cargo test` workers in debug builds) a
+///   left-nested operator chain overflows the native stack at roughly **260**
+///   frames. `128` stays comfortably (~2x) below that worst case, so the cap
+///   fires with a recoverable CEL error well before the process can abort.
+///
+/// Untrusted ASTs that arrive through the protobuf conversion path or as
+/// left-nested operator chains (`1 + 1 + … + 1`, which parse iteratively but
+/// evaluate recursively) are bounded by this depth. Embedders running on larger
+/// stacks can raise it via [`EvalOptions::with_max_evaluation_depth`].
+pub const DEFAULT_MAX_EVALUATION_DEPTH: usize = 128;
+
+impl Default for EvalOptions {
+    fn default() -> Self {
+        Self {
+            max_comprehension_iterations: None,
+            max_evaluation_steps: None,
+            max_evaluation_cost: None,
+            max_evaluation_depth: DEFAULT_MAX_EVALUATION_DEPTH,
+            cancellation_token: None,
+            deadline: None,
+        }
+    }
 }
 
 /// Shared cancellation signal for one or more evaluations.
@@ -92,9 +150,37 @@ impl PartialEq for CancellationToken {
 impl Eq for CancellationToken {}
 
 impl EvalOptions {
-    /// Creates default evaluation options with no resource limits.
+    /// Creates default evaluation options.
+    ///
+    /// The step, cost, and comprehension-iteration budgets are left unbounded
+    /// (`None`) so existing embedders keep CEL's default unbounded evaluation.
+    /// The evaluator recursion depth is *always* bounded
+    /// ([`DEFAULT_MAX_EVALUATION_DEPTH`]) because exceeding the native stack
+    /// would abort the process rather than return a recoverable error; this is
+    /// the one limit that cannot be opted out of, only raised or lowered. For a
+    /// fully bounded configuration suitable for untrusted input, use
+    /// [`EvalOptions::hardened`].
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Creates a fully bounded options preset suitable for untrusted input.
+    ///
+    /// Every resource control is set to a finite value: evaluation steps,
+    /// accumulated cost, total comprehension iterations, and recursion depth.
+    /// CEL is commonly embedded to evaluate attacker-influenced expressions, and
+    /// [`EvalOptions::default`] deliberately leaves the step/cost/iteration
+    /// budgets unbounded for backward compatibility. Servers and other
+    /// multi-tenant hosts should prefer this preset (or set explicit finite
+    /// limits) so a single expression cannot exhaust CPU or memory.
+    ///
+    /// The defaults are intentionally generous so ordinary expressions are
+    /// unaffected; tune them down for stricter environments.
+    pub fn hardened() -> Self {
+        Self::default()
+            .with_max_evaluation_steps(10_000_000)
+            .with_max_evaluation_cost(10_000_000)
+            .with_max_comprehension_iterations(1_000_000)
     }
 
     /// Limits the total number of comprehension iterations for one eval call.
@@ -148,6 +234,28 @@ impl EvalOptions {
         self.max_evaluation_cost
     }
 
+    /// Sets the maximum evaluator recursion depth for one eval call.
+    ///
+    /// The recursive evaluator descends one frame per nested AST node. Without
+    /// a bound, a deeply nested AST overflows the native stack and aborts the
+    /// process. This affects not only parser-produced trees but also ASTs that
+    /// arrive through the protobuf conversion path and left-nested operator
+    /// chains (`1 + 1 + … + 1`) that parse iteratively yet evaluate
+    /// recursively. Exceeding the depth yields a CEL evaluation error.
+    ///
+    /// The limit is always finite; a value of `0` is treated as `1` so a
+    /// non-nested expression always evaluates. Defaults to
+    /// [`DEFAULT_MAX_EVALUATION_DEPTH`].
+    pub fn with_max_evaluation_depth(mut self, max: usize) -> Self {
+        self.max_evaluation_depth = max.max(1);
+        self
+    }
+
+    /// Returns the configured maximum evaluator recursion depth.
+    pub fn max_evaluation_depth(&self) -> usize {
+        self.max_evaluation_depth
+    }
+
     /// Attaches a cancellation token checked during evaluation.
     pub fn with_cancellation_token(mut self, token: CancellationToken) -> Self {
         self.cancellation_token = Some(token);
@@ -180,6 +288,23 @@ struct EvalRuntime {
     comprehension_iterations: Cell<usize>,
     evaluation_steps: Cell<usize>,
     evaluation_cost: Cell<u64>,
+    /// Live evaluator recursion depth, incremented on entry to `eval_outcome`
+    /// and decremented on exit via [`DepthGuard`].
+    evaluation_depth: Cell<usize>,
+}
+
+/// RAII guard that decrements [`EvalRuntime::evaluation_depth`] when an
+/// evaluation frame returns, keeping the counter balanced across the many
+/// early-return paths in `eval_outcome`.
+struct DepthGuard<'a> {
+    runtime: &'a EvalRuntime,
+}
+
+impl Drop for DepthGuard<'_> {
+    fn drop(&mut self) {
+        let depth = self.runtime.evaluation_depth.get();
+        self.runtime.evaluation_depth.set(depth - 1);
+    }
 }
 
 impl EvalRuntime {
@@ -192,7 +317,29 @@ impl EvalRuntime {
             comprehension_iterations: Cell::new(0),
             evaluation_steps: Cell::new(0),
             evaluation_cost: Cell::new(0),
+            evaluation_depth: Cell::new(0),
         }
+    }
+
+    /// Enters one evaluator recursion frame, returning a guard that restores the
+    /// previous depth on drop. Returns a CEL evaluation error *before* the depth
+    /// is incremented past the bound, so an adversarial AST can never drive the
+    /// native call stack past the limit. This bound is always enforced,
+    /// independent of the optional step/cost budgets.
+    fn enter_evaluation_frame(&self) -> std::result::Result<DepthGuard<'_>, ErrorSet> {
+        let next = self
+            .evaluation_depth
+            .get()
+            .checked_add(1)
+            .ok_or_else(|| ErrorSet::eval("evaluation depth counter overflowed"))?;
+        if next > self.options.max_evaluation_depth {
+            return Err(ErrorSet::eval(format!(
+                "evaluation recursion limit exceeded: {next} exceeds max {}",
+                self.options.max_evaluation_depth
+            )));
+        }
+        self.evaluation_depth.set(next);
+        Ok(DepthGuard { runtime: self })
     }
 
     fn note_evaluation_step(&self) -> Result<()> {
@@ -748,6 +895,15 @@ impl<'a> EvalContext<'a> {
 }
 
 fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
+    // Bound the live native stack depth before doing any other work. The guard
+    // decrements the depth when this frame returns, so the counter tracks live
+    // recursion rather than total nodes visited. This is checked first so a
+    // deeply nested AST cannot recurse one level too far before erroring.
+    let _depth_guard = match context.runtime.enter_evaluation_frame() {
+        Ok(guard) => guard,
+        Err(error) => return EvalResult::Error(error),
+    };
+
     if let Err(error) = context.note_evaluation_step() {
         return EvalResult::Error(error);
     }
@@ -5882,11 +6038,21 @@ fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
                     "could not parse formatting clause: expected precision digits",
                 ));
             }
-            Some(
-                digits
-                    .parse::<usize>()
-                    .map_err(|error| ErrorSet::eval(format!("invalid precision: {error}")))?,
-            )
+            // A raw precision is attacker-controlled. Rust's `format!` panics
+            // when the precision is out of range (e.g. `%.50000000f`), and even
+            // moderate values allocate proportional memory (`"0".repeat(N)` and
+            // `{:.N}`). Cap it well above any legitimate use so pathological
+            // inputs produce a recoverable CEL error rather than a panic or a
+            // multi-megabyte allocation.
+            let precision = digits
+                .parse::<usize>()
+                .map_err(|error| ErrorSet::eval(format!("invalid precision: {error}")))?;
+            if precision > MAX_FORMAT_PRECISION {
+                return Err(ErrorSet::eval(format!(
+                    "format precision {precision} exceeds limit {MAX_FORMAT_PRECISION}"
+                )));
+            }
+            Some(precision)
         } else {
             None
         };
@@ -6148,17 +6314,35 @@ fn is_cel_trim_whitespace(ch: char) -> bool {
     ch.is_whitespace()
 }
 
+/// Compiled-program memory budget for a single untrusted regular expression.
+///
+/// `matches()` and the `regex.*` extensions compile attacker-controlled
+/// patterns. Capping the compiled size (and the lazy-DFA cache) makes
+/// pathological patterns fail fast with a CEL error instead of allocating
+/// unbounded memory during compilation or matching. The default is generous
+/// enough for the conformance corpus and ordinary patterns.
+const REGEX_SIZE_LIMIT_BYTES: usize = 10 * (1 << 20);
+
+/// Compiles an untrusted regular expression with explicit memory limits.
+///
+/// Centralizes the [`RegexBuilder`] configuration so every CEL regex site
+/// (`matches()` plus the `regex.*` extensions) enforces the same compile-size
+/// and DFA-cache caps. `function` names the calling site for the error message.
+fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Regex> {
+    RegexBuilder::new(pattern)
+        .size_limit(REGEX_SIZE_LIMIT_BYTES)
+        .dfa_size_limit(REGEX_SIZE_LIMIT_BYTES)
+        .build()
+        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))
+}
+
 fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {
     // CEL specifies RE2 syntax and search semantics for `matches`. Rust's
     // regex crate is deliberately close for this conformance subset, and
     // future syntax gaps should be handled here rather than in the parser.
-    let regex = match Regex::new(pattern) {
+    let regex = match compile_bounded_regex("matches()", pattern) {
         Ok(regex) => regex,
-        Err(error) => {
-            return EvalResult::Error(ErrorSet::eval(format!(
-                "invalid regex for matches(): {error}"
-            )));
-        }
+        Err(error) => return EvalResult::Error(error),
     };
     EvalResult::Value(Value::Bool(regex.is_match(target)))
 }
@@ -6359,8 +6543,7 @@ fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64
 }
 
 fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Regex> {
-    Regex::new(pattern)
-        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))
+    compile_bounded_regex(function, pattern)
 }
 
 fn expand_regex_replacement(

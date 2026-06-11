@@ -16,6 +16,7 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
+use cel::EvalOptions;
 use cel_conformance::{pb, NativeConformanceService};
 use protobuf::Message;
 
@@ -39,7 +40,12 @@ fn run() -> Result<(), String> {
     let method = std::env::args()
         .nth(1)
         .ok_or_else(|| "usage: cel-conformance-server <parse|check|eval>".to_owned())?;
-    let service = NativeConformanceService::new();
+    // This server accepts framed requests from untrusted drivers, so apply the
+    // fully bounded resource preset instead of the library's unbounded
+    // `EvalOptions::default()`. The always-on parser and evaluator
+    // recursion-depth limits guard the native stack regardless; the preset
+    // additionally bounds evaluation steps, cost, and comprehension iterations.
+    let service = NativeConformanceService::new().with_eval_options(EvalOptions::hardened());
     let stdin = std::io::stdin();
     let stdout = std::io::stdout();
     let mut stdin = stdin.lock();
