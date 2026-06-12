@@ -62,14 +62,14 @@ use time::{
     validate_timestamp_receiver_args,
 };
 
-pub(crate) const NANOS_PER_SECOND: i128 = 1_000_000_000;
-pub(crate) const NANOS_PER_MILLISECOND: i128 = 1_000_000;
-pub(crate) const TIMESTAMP_MIN_SECONDS: i64 = -62_135_596_800;
-pub(crate) const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
+pub(in crate::eval) const NANOS_PER_SECOND: i128 = 1_000_000_000;
+pub(in crate::eval) const NANOS_PER_MILLISECOND: i128 = 1_000_000;
+pub(in crate::eval) const TIMESTAMP_MIN_SECONDS: i64 = -62_135_596_800;
+pub(in crate::eval) const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 // CEL conformance bounds durations to +/-10,000 365-day years. This is
 // narrower than protobuf's JSON duration range and is what makes subtracting
 // the minimum timestamp from the maximum timestamp a range error.
-pub(crate) const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
+pub(in crate::eval) const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 /// Maximum precision accepted by `string.format` (`%.<N>f` / `%.<N>e`).
 ///
@@ -5536,7 +5536,7 @@ fn eval_receiver_args(
     }
 }
 
-pub(crate) fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+pub(in crate::eval) fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     if is_supported_string_receiver(name) {
         validate_string_receiver_args(name, args)
     } else if is_supported_timestamp_receiver(name) {
@@ -5594,7 +5594,7 @@ fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     }
 }
 
-pub(crate) fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     match name {
         "startsWith" | "endsWith" | "contains" | "matches" => match args {
             [Value::String(_)] => Ok(()),
@@ -6006,21 +6006,21 @@ fn cel_format_type_name(value: &Value) -> String {
 /// `char_index` (counting scalar values, not bytes), or `None` if the index is
 /// past the end of `value`. A single `char_indices` walk yields the byte span
 /// directly, avoiding both an intermediate `char` allocation and a second scan.
-pub(crate) fn char_at_scalar_index(value: &str, char_index: usize) -> Option<&str> {
+pub(in crate::eval) fn char_at_scalar_index(value: &str, char_index: usize) -> Option<&str> {
     let mut iter = value.char_indices();
     let (start, ch) = iter.nth(char_index)?;
     let end = start + ch.len_utf8();
     Some(&value[start..end])
 }
 
-pub(crate) fn expect_string_arg(value: &Value) -> &str {
+pub(in crate::eval) fn expect_string_arg(value: &Value) -> &str {
     match value {
         Value::String(value) => value,
         _ => unreachable!("string receiver arguments are validated before evaluation"),
     }
 }
 
-pub(crate) fn expect_int_arg(value: &Value) -> i64 {
+pub(in crate::eval) fn expect_int_arg(value: &Value) -> i64 {
     match value {
         Value::Int(value) => *value,
         _ => unreachable!("string receiver arguments are validated before evaluation"),
@@ -6497,7 +6497,7 @@ fn eval_is_ip(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-pub(crate) fn no_overload(message: impl Into<String>) -> ErrorSet {
+pub(in crate::eval) fn no_overload(message: impl Into<String>) -> ErrorSet {
     ErrorSet::eval(format!(
         "no_such_overload: no_matching_overload: no such overload: no matching overload: {}",
         message.into()
