@@ -46,7 +46,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
 
 pub mod ast;
-mod convert;
+pub mod convert;
 mod descriptor;
 mod eval;
 mod macro_expand;

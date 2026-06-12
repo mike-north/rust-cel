@@ -36,8 +36,13 @@
 //! - array → [`Value::List`]
 //! - object → [`Value::Map`] with string keys
 //!
-//! The tagged forms produced for non-JSON-native variants are **not** accepted
-//! on deserialization; this is a deliberate, documented asymmetry.
+//! The tagged forms produced for non-JSON-native variants are **not**
+//! *interpreted* as those variants on deserialization; this is a deliberate,
+//! documented asymmetry. Such input is not rejected — it simply deserializes as
+//! ordinary JSON. For example `{"bytes": [1, 2, 3]}` round-trips back into a
+//! [`Value::Map`] with the string key `"bytes"` mapped to a [`Value::List`], not
+//! into a [`Value::Bytes`]. Callers that need the tagged variants restored must
+//! re-interpret the deserialized map themselves.
 
 use std::fmt;
 

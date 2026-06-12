@@ -388,6 +388,23 @@ mod serde_tests {
     }
 
     #[test]
+    fn deserialize_tagged_form_is_an_ordinary_map_not_the_variant() {
+        // The serializer emits `{"bytes": [...]}` for Value::Bytes, but
+        // deserialization does not re-interpret that shape: it is plain JSON, so
+        // it round-trips into an ordinary string-keyed Map rather than back into
+        // Value::Bytes. Pins the documented serialize/deserialize asymmetry.
+        let value: Value =
+            serde_json::from_value(serde_json::json!({ "bytes": [1, 2, 3] })).unwrap();
+        assert_eq!(
+            value,
+            Value::Map(vec![(
+                Value::String("bytes".to_owned()),
+                Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]),
+            )])
+        );
+    }
+
+    #[test]
     fn round_trip_json_subset() {
         let original = Value::Map(vec![
             (

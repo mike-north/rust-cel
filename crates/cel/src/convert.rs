@@ -39,7 +39,7 @@
 //!
 //! - **No `From<Option<T>>`.** CEL has both a `null` value and a distinct
 //!   `optional` type, so mapping `Option::None` to either [`Value::Null`] or
-//!   [`Value::Optional`]`(None)` would silently pick one semantics over the
+//!   an empty [`Value::Optional`] would silently pick one semantics over the
 //!   other. Callers must choose explicitly. To build an optional, construct
 //!   [`Value::Optional`] directly; to build a null, use `Value::from(())` or
 //!   [`Value::Null`].
