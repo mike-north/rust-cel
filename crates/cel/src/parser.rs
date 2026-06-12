@@ -318,9 +318,14 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.consume_char('(') {
-                let Expr::Ident(name) = expr else {
+                // Extract the identifier name before consuming `expr`. The
+                // `let Expr::Ident(name) = expr` destructuring is not allowed
+                // when `Expr: Drop` (E0509), so we clone the name first.
+                let Expr::Ident(ref name_ref) = expr else {
                     return Err(ErrorSet::parse("only identifier calls are supported"));
                 };
+                let name = name_ref.clone();
+                drop(expr); // explicit drop before re-assignment
                 let args = self.parse_call_args()?;
                 expr = Expr::Call { name, args };
                 continue;

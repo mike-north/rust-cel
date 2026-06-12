@@ -156,6 +156,140 @@ pub enum Expr {
     },
 }
 
+// ---------------------------------------------------------------------------
+// Iterative `Drop` for `Expr` (S3 — deep-AST stack-overflow hardening).
+//
+// Without a custom `Drop`, the compiler-generated destructor recurses once per
+// node: dropping a 1 000 000-deep unary-negation chain overflows the native
+// stack even if the tree was never evaluated. The worklist loop below drives
+// destruction from the heap instead.
+//
+// Design notes
+// ────────────
+// • Every variant is matched explicitly (no wildcard) so the compiler rejects
+//   future additions that carry `Expr` children — failing to compile is better
+//   than silently leaving children to the recursive default destructor.
+// • We replace each `Box<Expr>` field with a cheap leaf sentinel (`Literal(Null)`)
+//   before moving the original child onto the worklist. When the sentinel is
+//   later dropped it contributes zero additional stack depth.
+// • A single `Vec<Expr>` worklist is reused for the whole tree; no additional
+//   per-node allocation is needed beyond the initial capacity growth.
+// • `Clone` and `PartialEq` continue to use the compiler-generated impls.
+// ---------------------------------------------------------------------------
+
+impl Drop for Expr {
+    fn drop(&mut self) {
+        let mut worklist: Vec<Expr> = Vec::new();
+        drain_children(self, &mut worklist);
+
+        while let Some(mut node) = worklist.pop() {
+            drain_children(&mut node, &mut worklist);
+            // `node` (now holding only leaf sentinels) drops here — O(1) stack.
+        }
+    }
+}
+
+/// A cheap leaf used to replace `Box<Expr>` fields before moving them onto the
+/// worklist. Dropping a `Literal(Null)` touches no heap-allocated `Expr`.
+#[inline]
+fn leaf() -> Box<Expr> {
+    Box::new(Expr::Literal(Value::Null))
+}
+
+/// Drains all `Expr`-bearing children of `node` into `worklist`, replacing
+/// each with a cheap leaf sentinel so the compiler-generated drop of `node`'s
+/// fields contributes zero additional call-stack depth.
+///
+/// Every variant of `Expr` is listed explicitly so the compiler will reject a
+/// missing arm when new variants are added, preventing them from accidentally
+/// escaping the iterative guard.
+fn drain_children(node: &mut Expr, worklist: &mut Vec<Expr>) {
+    match node {
+        // --- leaf variants: no Expr children ---
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
+
+        // --- single Box<Expr> ---
+        Expr::OptionalListElement(child)
+        | Expr::OptionalMapEntryKey(child)
+        | Expr::OptionalMessageField(child)
+        | Expr::OptionalIndexSelector(child) => {
+            worklist.push(*std::mem::replace(child, leaf()));
+        }
+        Expr::Unary { expr: child, .. } => {
+            worklist.push(*std::mem::replace(child, leaf()));
+        }
+        Expr::Select { target: child, .. } | Expr::OptionalSelect { target: child, .. } => {
+            worklist.push(*std::mem::replace(child, leaf()));
+        }
+
+        // --- two Box<Expr> ---
+        Expr::Binary { left, right, .. } => {
+            worklist.push(*std::mem::replace(left, leaf()));
+            worklist.push(*std::mem::replace(right, leaf()));
+        }
+        Expr::Index { target, index } => {
+            worklist.push(*std::mem::replace(target, leaf()));
+            worklist.push(*std::mem::replace(index, leaf()));
+        }
+
+        // --- three Box<Expr> ---
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            worklist.push(*std::mem::replace(condition, leaf()));
+            worklist.push(*std::mem::replace(then_expr, leaf()));
+            worklist.push(*std::mem::replace(else_expr, leaf()));
+        }
+
+        // --- Vec<Expr> ---
+        Expr::List(values) => {
+            worklist.extend(std::mem::take(values));
+        }
+        Expr::Call { args, .. } => {
+            worklist.extend(std::mem::take(args));
+        }
+
+        // --- Vec<(Expr, Expr)> ---
+        Expr::Map(entries) => {
+            for (k, v) in std::mem::take(entries) {
+                worklist.push(k);
+                worklist.push(v);
+            }
+        }
+
+        // --- Vec<(String, Expr)> ---
+        Expr::Message { fields, .. } => {
+            for (_, v) in std::mem::take(fields) {
+                worklist.push(v);
+            }
+        }
+
+        // --- Box<Expr> + Vec<Expr> ---
+        Expr::ReceiverCall { target, args, .. } => {
+            worklist.push(*std::mem::replace(target, leaf()));
+            worklist.extend(std::mem::take(args));
+        }
+
+        // --- five Box<Expr> ---
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => {
+            worklist.push(*std::mem::replace(iter_range, leaf()));
+            worklist.push(*std::mem::replace(accu_init, leaf()));
+            worklist.push(*std::mem::replace(loop_condition, leaf()));
+            worklist.push(*std::mem::replace(loop_step, leaf()));
+            worklist.push(*std::mem::replace(result, leaf()));
+        }
+    }
+}
+
 /// Unary operators supported by the native parser.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum UnaryOp {

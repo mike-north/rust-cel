@@ -14,6 +14,7 @@
 use cel::ast::{Expr, UnaryOp};
 use cel::{
     Activation, Env, EnvBuilder, EvalOptions, ParsedAst, Value, DEFAULT_MAX_EVALUATION_DEPTH,
+    MAX_CHECKER_AST_DEPTH,
 };
 
 /// Evaluates `source` against `env`, returning the success value.
@@ -429,5 +430,181 @@ fn s5_hardened_preset_evaluates_ordinary_expressions() {
             .eval_with_options(&Activation::new(), EvalOptions::hardened())
             .expect("evaluates under hardened options"),
         Value::Int(7)
+    );
+}
+
+// ---------------------------------------------------------------------------
+// S3a — Checker recursion depth limit.
+//
+// Pre-fix: `infer_type` recurses per AST node with no depth bound, so an AST
+// supplied programmatically (bypassing the parser's own 32-level cap) can
+// overflow the native stack during the checker walk. The `Env::compile_ast`
+// path (which runs `check`) now returns a recoverable `CelErrorKind::Check`
+// error for ASTs deeper than `MAX_CHECKER_AST_DEPTH` (200). A deep AST
+// supplied to `compile_unchecked_ast` (which skips the check pass) is still
+// defended via a thread-local short-circuit in `infer_type` that returns
+// `Type::Dyn` rather than recursing infinitely.
+// ---------------------------------------------------------------------------
+
+/// Builds a `depth`-deep unary negation tree over an integer literal without
+/// going through the source parser, so the depth is not constrained by the
+/// parser's own cap.
+fn deep_neg_ast(depth: u32) -> Expr {
+    let mut expr = Expr::Literal(Value::Int(0));
+    for _ in 0..depth {
+        expr = Expr::Unary {
+            op: UnaryOp::Neg,
+            expr: Box::new(expr),
+        };
+    }
+    expr
+}
+
+#[test]
+fn s3a_deep_ast_check_errors_instead_of_stack_overflow() {
+    // An AST deeper than the checker limit (200) must return a graceful
+    // `CelErrorKind::Check` error from `compile_ast`, not crash.
+    // We use 400 levels — well past the limit but safely below the native
+    // stack overflow point so the test exercises the cap, not the real stack.
+    let env = Env::default();
+    let expr = deep_neg_ast(400);
+    let error = env
+        .compile_ast(ParsedAst::from_expr("<deep>", expr))
+        .expect_err("400-deep AST should exceed the checker depth limit");
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("checker recursion limit exceeded"),
+        "expected a checker recursion-limit error, got: {}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn s3a_boundary_ast_within_checker_depth_compiles_correctly() {
+    // An AST at exactly the checker limit depth must compile and evaluate.
+    // The limit is MAX_CHECKER_AST_DEPTH = 200; we use a depth of 100 —
+    // comfortably within the limit.
+    let env = Env::default();
+    let depth = MAX_CHECKER_AST_DEPTH / 2;
+    let expr = deep_neg_ast(depth);
+    let program = env
+        .compile_ast(ParsedAst::from_expr("<deep>", expr))
+        .expect("AST within checker depth limit should compile");
+    // Any number of integer negations of 0 is still 0.
+    assert_eq!(
+        program.eval(&Activation::new()).expect("evaluates"),
+        Value::Int(0)
+    );
+}
+
+#[test]
+fn s3a_checker_depth_limit_is_max_checker_ast_depth() {
+    // An AST one step over the limit errors; one step under it succeeds.
+    // This verifies the exact boundary value.
+    let env = Env::default();
+
+    // MAX_CHECKER_AST_DEPTH + 1 levels should fail.
+    let over_limit = deep_neg_ast(MAX_CHECKER_AST_DEPTH + 1);
+    assert!(
+        env.compile_ast(ParsedAst::from_expr("<over>", over_limit))
+            .is_err(),
+        "AST exceeding MAX_CHECKER_AST_DEPTH by 1 should fail"
+    );
+
+    // MAX_CHECKER_AST_DEPTH levels should succeed.
+    let at_limit = deep_neg_ast(MAX_CHECKER_AST_DEPTH);
+    assert!(
+        env.compile_ast(ParsedAst::from_expr("<at>", at_limit))
+            .is_ok(),
+        "AST at exactly MAX_CHECKER_AST_DEPTH should compile"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// S3b — Iterative `Drop` for `ast::Expr`.
+//
+// Pre-fix: the compiler-generated destructor recurses once per AST node.
+// Dropping a 1 000 000-deep chain overflows the native stack even if the
+// tree is never evaluated. Post-fix `impl Drop for Expr` drives destruction
+// from the heap via a worklist, so the drop is O(n) heap operations rather
+// than O(n) stack frames.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn s3b_million_deep_expr_drops_without_stack_overflow() {
+    // Build a 1 000 000-deep unary-negation chain and immediately drop it.
+    // Pre-fix: process abort (SIGABRT/SIGSEGV) from native stack overflow.
+    // Post-fix: clean return — the iterative Drop walks the worklist on the heap.
+    //
+    // We do not route this through compile_ast because the checker's own depth
+    // guard would reject it. We just build the Expr and let it go out of scope.
+    let depth: u32 = 1_000_000;
+    let expr = deep_neg_ast(depth);
+    drop(expr); // This line is the whole test: it must return, not crash.
+}
+
+// ---------------------------------------------------------------------------
+// S3c — string.format WIDTH finding.
+//
+// Investigation: the `eval_string_format` parser does NOT support width
+// specifiers (`%<N>d`, `%0<N>d`, etc.). After `%` the implementation checks
+// only for an optional `.` (precision) and then reads the verb character.
+// A digit immediately after `%` is treated as the verb character itself;
+// since a digit is not a recognised verb (`s`, `d`, `b`, `o`, `x`, `X`,
+// `f`, `e`), it produces a "could not parse formatting clause: unrecognized
+// formatting clause" error rather than allocating width-padded output.
+//
+// Consequence: there is no width-allocation DoS vector to cap. The tests
+// below pin the current behavior so any future addition of width support is
+// done deliberately and tested explicitly.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn s3c_format_width_digit_is_treated_as_unrecognized_verb() {
+    // `%5d` — the `5` is consumed as the verb character, which is not a valid
+    // CEL format verb. The implementation returns a parsing error, not a
+    // width-padded decimal. This pins the "no width support" behavior.
+    let env = Env::default();
+    let program = env.compile("'%5d'.format([42])").expect("compiles");
+    let error = program
+        .eval(&Activation::new())
+        .expect_err("unrecognized verb should produce a CEL error");
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("unrecognized formatting clause"),
+        "expected an unrecognized-verb error, got: {}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn s3c_format_huge_width_digit_also_produces_unrecognized_verb_error() {
+    // `%999999999d` — the `9` is the verb, not a width field. No GB allocation
+    // occurs. This confirms the large-width DoS vector does not exist in the
+    // current implementation.
+    let env = Env::default();
+    let program = env.compile("'%999999999d'.format([1])").expect("compiles");
+    let error = program
+        .eval(&Activation::new())
+        .expect_err("leading digit should be treated as unrecognized verb");
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("unrecognized formatting clause"),
+        "expected an unrecognized-verb error for `%9...9d`, got: {}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn s3c_format_precision_without_width_still_works() {
+    // Verify that the precision specifier (`%.Nf`) continues to work correctly
+    // in the absence of width support.
+    let env = Env::default();
+    assert_eq!(
+        eval(&env, "'%.3f'.format([3.14159])"),
+        Value::String("3.142".to_owned())
     );
 }

@@ -42,6 +42,7 @@
 
 #![warn(missing_docs)]
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -732,6 +733,12 @@ impl Env {
             &self.functions,
             self.descriptor.all_message_fields(),
         )?;
+        // Guard against adversarially deep ASTs (S3). The walk below is
+        // cheap and must run before `infer_type` so that programmatically
+        // constructed ASTs that exceed the limit receive a proper
+        // `CelErrorKind::Check` error rather than a silent `Type::Dyn`
+        // degradation from the thread-local short-circuit in `infer_type`.
+        validate_checker_ast_depth(&parsed.expr, 0)?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
@@ -1073,119 +1080,97 @@ fn type_import_alias(type_name: String) -> Option<(String, String)> {
     (!qualified.is_empty() && !alias.is_empty()).then_some((alias, qualified))
 }
 
-fn resolve_type_imports(expr: Expr, type_imports: &BTreeMap<String, String>) -> Expr {
+fn resolve_type_imports(mut expr: Expr, type_imports: &BTreeMap<String, String>) -> Expr {
     if type_imports.is_empty() {
         return expr;
     }
+    resolve_type_imports_in_place(&mut expr, type_imports);
+    expr
+}
 
+/// Resolves type import aliases throughout `expr` in place to avoid moving out
+/// of `Expr` (which is disallowed because `Expr: Drop`).
+fn resolve_type_imports_in_place(expr: &mut Expr, type_imports: &BTreeMap<String, String>) {
     match expr {
-        Expr::List(values) => Expr::List(
-            values
-                .into_iter()
-                .map(|expr| resolve_type_imports(expr, type_imports))
-                .collect(),
-        ),
-        Expr::OptionalListElement(value) => {
-            Expr::OptionalListElement(Box::new(resolve_type_imports(*value, type_imports)))
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
+        Expr::List(values) => {
+            for v in values.iter_mut() {
+                resolve_type_imports_in_place(v, type_imports);
+            }
         }
-        Expr::Map(entries) => Expr::Map(
-            entries
-                .into_iter()
-                .map(|(key, value)| {
-                    (
-                        resolve_type_imports(key, type_imports),
-                        resolve_type_imports(value, type_imports),
-                    )
-                })
-                .collect(),
-        ),
-        Expr::OptionalMapEntryKey(key) => {
-            Expr::OptionalMapEntryKey(Box::new(resolve_type_imports(*key, type_imports)))
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => {
+            resolve_type_imports_in_place(value, type_imports);
+        }
+        Expr::Map(entries) => {
+            for (k, v) in entries.iter_mut() {
+                resolve_type_imports_in_place(k, type_imports);
+                resolve_type_imports_in_place(v, type_imports);
+            }
         }
         Expr::Message { type_name, fields } => {
-            let type_name = type_imports.get(&type_name).cloned().unwrap_or(type_name);
-            let fields = fields
-                .into_iter()
-                .map(|(field, value)| (field, resolve_type_imports(value, type_imports)))
-                .collect();
-            Expr::Message { type_name, fields }
+            if let Some(resolved) = type_imports.get(type_name.as_str()) {
+                *type_name = resolved.clone();
+            }
+            for (_, v) in fields.iter_mut() {
+                resolve_type_imports_in_place(v, type_imports);
+            }
         }
-        Expr::OptionalMessageField(value) => {
-            Expr::OptionalMessageField(Box::new(resolve_type_imports(*value, type_imports)))
+        Expr::Unary { expr: child, .. } => {
+            resolve_type_imports_in_place(child, type_imports);
         }
-        Expr::Unary { op, expr } => Expr::Unary {
-            op,
-            expr: Box::new(resolve_type_imports(*expr, type_imports)),
-        },
-        Expr::Binary { op, left, right } => Expr::Binary {
-            op,
-            left: Box::new(resolve_type_imports(*left, type_imports)),
-            right: Box::new(resolve_type_imports(*right, type_imports)),
-        },
+        Expr::Binary { left, right, .. } => {
+            resolve_type_imports_in_place(left, type_imports);
+            resolve_type_imports_in_place(right, type_imports);
+        }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
-        } => Expr::Conditional {
-            condition: Box::new(resolve_type_imports(*condition, type_imports)),
-            then_expr: Box::new(resolve_type_imports(*then_expr, type_imports)),
-            else_expr: Box::new(resolve_type_imports(*else_expr, type_imports)),
-        },
-        Expr::Index { target, index } => Expr::Index {
-            target: Box::new(resolve_type_imports(*target, type_imports)),
-            index: Box::new(resolve_type_imports(*index, type_imports)),
-        },
-        Expr::OptionalIndexSelector(index) => {
-            Expr::OptionalIndexSelector(Box::new(resolve_type_imports(*index, type_imports)))
+        } => {
+            resolve_type_imports_in_place(condition, type_imports);
+            resolve_type_imports_in_place(then_expr, type_imports);
+            resolve_type_imports_in_place(else_expr, type_imports);
         }
-        Expr::Select { target, field } => Expr::Select {
-            target: Box::new(resolve_type_imports(*target, type_imports)),
-            field,
-        },
-        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
-            target: Box::new(resolve_type_imports(*target, type_imports)),
-            field,
-        },
-        Expr::Call { name, args } => Expr::Call {
-            name,
-            args: args
-                .into_iter()
-                .map(|expr| resolve_type_imports(expr, type_imports))
-                .collect(),
-        },
-        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
-            target: Box::new(resolve_type_imports(*target, type_imports)),
-            name,
-            args: args
-                .into_iter()
-                .map(|expr| resolve_type_imports(expr, type_imports))
-                .collect(),
-        },
+        Expr::Index { target, index } => {
+            resolve_type_imports_in_place(target, type_imports);
+            resolve_type_imports_in_place(index, type_imports);
+        }
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            resolve_type_imports_in_place(target, type_imports);
+        }
+        Expr::Call { args, .. } => {
+            for a in args.iter_mut() {
+                resolve_type_imports_in_place(a, type_imports);
+            }
+        }
+        Expr::ReceiverCall { target, args, .. } => {
+            resolve_type_imports_in_place(target, type_imports);
+            for a in args.iter_mut() {
+                resolve_type_imports_in_place(a, type_imports);
+            }
+        }
         Expr::Comprehension {
-            iter_var,
-            iter_var2,
             iter_range,
-            accu_var,
             accu_init,
             loop_condition,
             loop_step,
             result,
-        } => Expr::Comprehension {
-            iter_var,
-            iter_var2,
-            iter_range: Box::new(resolve_type_imports(*iter_range, type_imports)),
-            accu_var,
-            accu_init: Box::new(resolve_type_imports(*accu_init, type_imports)),
-            loop_condition: Box::new(resolve_type_imports(*loop_condition, type_imports)),
-            loop_step: Box::new(resolve_type_imports(*loop_step, type_imports)),
-            result: Box::new(resolve_type_imports(*result, type_imports)),
-        },
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
+            ..
+        } => {
+            resolve_type_imports_in_place(iter_range, type_imports);
+            resolve_type_imports_in_place(accu_init, type_imports);
+            resolve_type_imports_in_place(loop_condition, type_imports);
+            resolve_type_imports_in_place(loop_step, type_imports);
+            resolve_type_imports_in_place(result, type_imports);
+        }
     }
 }
 
 fn resolve_json_field_names(
-    expr: Expr,
+    mut expr: Expr,
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
@@ -1195,241 +1180,398 @@ fn resolve_json_field_names(
     // the checked tree after imports are resolved and lower only protobuf
     // message fields whose target type can be identified by the current
     // descriptor-free or descriptor-derived field tables.
+    resolve_json_field_names_in_place(&mut expr, container, variables, functions, message_fields);
+    expr
+}
+
+/// Resolves JSON field names throughout `expr` in place to avoid moves out of
+/// `Expr` (which are disallowed because `Expr: Drop`).
+fn resolve_json_field_names_in_place(
+    expr: &mut Expr,
+    container: &str,
+    variables: &BTreeMap<String, Type>,
+    functions: &BTreeMap<String, FunctionDecl>,
+    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+) {
     match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
         Expr::Message { type_name, fields } => {
-            let qualified_type_name = qualify_type_name(&type_name, container);
-            Expr::Message {
-                type_name,
-                fields: fields
-                    .into_iter()
-                    .map(|(field, value)| {
-                        let field =
-                            canonical_json_field_name(&qualified_type_name, &field, message_fields)
-                                .unwrap_or(field);
-                        (
-                            field,
-                            resolve_json_field_names(
-                                value,
-                                container,
-                                variables,
-                                functions,
-                                message_fields,
-                            ),
-                        )
-                    })
-                    .collect(),
+            let qualified_type_name = qualify_type_name(type_name, container);
+            for (field, value) in fields.iter_mut() {
+                if let Some(canonical) =
+                    canonical_json_field_name(&qualified_type_name, field, message_fields)
+                {
+                    *field = canonical;
+                }
+                resolve_json_field_names_in_place(
+                    value,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
             }
         }
         Expr::Select { target, field } => {
-            let target =
-                resolve_json_field_names(*target, container, variables, functions, message_fields);
-            let target_type = infer_type(&target, container, variables, functions, message_fields);
-            let field = canonical_json_select_field_name(&target_type, &field, message_fields)
-                .unwrap_or(field);
-            Expr::Select {
-                target: Box::new(target),
-                field,
+            resolve_json_field_names_in_place(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            );
+            let target_type = infer_type(target, container, variables, functions, message_fields);
+            if let Some(canonical) =
+                canonical_json_select_field_name(&target_type, field, message_fields)
+            {
+                *field = canonical;
             }
         }
         Expr::OptionalSelect { target, field } => {
-            let target =
-                resolve_json_field_names(*target, container, variables, functions, message_fields);
-            let target_type = infer_type(&target, container, variables, functions, message_fields);
-            let field = canonical_json_select_field_name(&target_type, &field, message_fields)
-                .unwrap_or(field);
-            Expr::OptionalSelect {
-                target: Box::new(target),
-                field,
+            resolve_json_field_names_in_place(
+                target,
+                container,
+                variables,
+                functions,
+                message_fields,
+            );
+            let target_type = infer_type(target, container, variables, functions, message_fields);
+            if let Some(canonical) =
+                canonical_json_select_field_name(&target_type, field, message_fields)
+            {
+                *field = canonical;
             }
         }
-        Expr::List(values) => Expr::List(
-            values
-                .into_iter()
-                .map(|value| {
-                    resolve_json_field_names(value, container, variables, functions, message_fields)
-                })
-                .collect(),
-        ),
-        Expr::OptionalListElement(value) => Expr::OptionalListElement(Box::new(
-            resolve_json_field_names(*value, container, variables, functions, message_fields),
-        )),
-        Expr::Map(entries) => Expr::Map(
-            entries
-                .into_iter()
-                .map(|(key, value)| {
-                    (
-                        resolve_json_field_names(
-                            key,
-                            container,
-                            variables,
-                            functions,
-                            message_fields,
-                        ),
-                        resolve_json_field_names(
-                            value,
-                            container,
-                            variables,
-                            functions,
-                            message_fields,
-                        ),
-                    )
-                })
-                .collect(),
-        ),
-        Expr::OptionalMapEntryKey(key) => Expr::OptionalMapEntryKey(Box::new(
-            resolve_json_field_names(*key, container, variables, functions, message_fields),
-        )),
-        Expr::OptionalMessageField(value) => Expr::OptionalMessageField(Box::new(
-            resolve_json_field_names(*value, container, variables, functions, message_fields),
-        )),
-        Expr::Unary { op, expr } => Expr::Unary {
-            op,
-            expr: Box::new(resolve_json_field_names(
-                *expr,
+        Expr::List(values) => {
+            for v in values.iter_mut() {
+                resolve_json_field_names_in_place(
+                    v,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
+        }
+        Expr::OptionalListElement(value)
+        | Expr::OptionalMapEntryKey(value)
+        | Expr::OptionalMessageField(value)
+        | Expr::OptionalIndexSelector(value) => {
+            resolve_json_field_names_in_place(
+                value,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-        },
-        Expr::Binary { op, left, right } => Expr::Binary {
-            op,
-            left: Box::new(resolve_json_field_names(
-                *left,
+            );
+        }
+        Expr::Map(entries) => {
+            for (k, v) in entries.iter_mut() {
+                resolve_json_field_names_in_place(
+                    k,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+                resolve_json_field_names_in_place(
+                    v,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
+        }
+        Expr::Unary { expr: child, .. } => {
+            resolve_json_field_names_in_place(
+                child,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            right: Box::new(resolve_json_field_names(
-                *right,
+            );
+        }
+        Expr::Binary { left, right, .. } => {
+            resolve_json_field_names_in_place(
+                left,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-        },
+            );
+            resolve_json_field_names_in_place(
+                right,
+                container,
+                variables,
+                functions,
+                message_fields,
+            );
+        }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
-        } => Expr::Conditional {
-            condition: Box::new(resolve_json_field_names(
-                *condition,
+        } => {
+            resolve_json_field_names_in_place(
+                condition,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            then_expr: Box::new(resolve_json_field_names(
-                *then_expr,
+            );
+            resolve_json_field_names_in_place(
+                then_expr,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            else_expr: Box::new(resolve_json_field_names(
-                *else_expr,
+            );
+            resolve_json_field_names_in_place(
+                else_expr,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-        },
-        Expr::Index { target, index } => Expr::Index {
-            target: Box::new(resolve_json_field_names(
-                *target,
+            );
+        }
+        Expr::Index { target, index } => {
+            resolve_json_field_names_in_place(
+                target,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            index: Box::new(resolve_json_field_names(
-                *index,
+            );
+            resolve_json_field_names_in_place(
+                index,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-        },
-        Expr::OptionalIndexSelector(index) => Expr::OptionalIndexSelector(Box::new(
-            resolve_json_field_names(*index, container, variables, functions, message_fields),
-        )),
-        Expr::Call { name, args } => Expr::Call {
-            name,
-            args: args
-                .into_iter()
-                .map(|arg| {
-                    resolve_json_field_names(arg, container, variables, functions, message_fields)
-                })
-                .collect(),
-        },
-        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
-            target: Box::new(resolve_json_field_names(
-                *target,
+            );
+        }
+        Expr::Call { args, .. } => {
+            for a in args.iter_mut() {
+                resolve_json_field_names_in_place(
+                    a,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
+        }
+        Expr::ReceiverCall { target, args, .. } => {
+            resolve_json_field_names_in_place(
+                target,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            name,
-            args: args
-                .into_iter()
-                .map(|arg| {
-                    resolve_json_field_names(arg, container, variables, functions, message_fields)
-                })
-                .collect(),
-        },
+            );
+            for a in args.iter_mut() {
+                resolve_json_field_names_in_place(
+                    a,
+                    container,
+                    variables,
+                    functions,
+                    message_fields,
+                );
+            }
+        }
         Expr::Comprehension {
-            iter_var,
-            iter_var2,
             iter_range,
-            accu_var,
             accu_init,
             loop_condition,
             loop_step,
             result,
-        } => Expr::Comprehension {
-            iter_var,
-            iter_var2,
-            iter_range: Box::new(resolve_json_field_names(
-                *iter_range,
+            ..
+        } => {
+            resolve_json_field_names_in_place(
+                iter_range,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            accu_var,
-            accu_init: Box::new(resolve_json_field_names(
-                *accu_init,
+            );
+            resolve_json_field_names_in_place(
+                accu_init,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            loop_condition: Box::new(resolve_json_field_names(
-                *loop_condition,
+            );
+            resolve_json_field_names_in_place(
+                loop_condition,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            loop_step: Box::new(resolve_json_field_names(
-                *loop_step,
+            );
+            resolve_json_field_names_in_place(
+                loop_step,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-            result: Box::new(resolve_json_field_names(
-                *result,
+            );
+            resolve_json_field_names_in_place(
+                result,
                 container,
                 variables,
                 functions,
                 message_fields,
-            )),
-        },
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
+            );
+        }
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Checker recursion depth guard (S3).
+//
+// The recursive type-inference walk has no depth bound by default, so an
+// adversarial AST constructed programmatically (bypassing the parser's own
+// 32-level cap) can overflow the native stack inside `infer_type`. We bound
+// the walk at `MAX_CHECKER_AST_DEPTH = 200`, matching the proto-AST
+// conversion limit so any AST that arrives via the protobuf path can also be
+// type-checked without tripping the guard.
+//
+// Implementation: a thread-local `Cell<u32>` incremented at every `infer_type`
+// entry and decremented on return via `CheckerFrame` (a RAII guard). No
+// signature change to `infer_type` is needed, and the guard is zero-overhead
+// when depth is within bounds.
+//
+// `Env::check` (and therefore `compile_ast` / `compile`) runs a fast
+// dedicated depth walk that returns a graceful `CelErrorKind::Check` error
+// before `infer_type` is called. `compile_unchecked_ast` skips the check pass
+// by design; `infer_type` still short-circuits at the limit (returning
+// `Type::Dyn`) so the stack never overflows, but the caller receives a
+// `Program` rather than an error — consistent with the unchecked contract.
+// ---------------------------------------------------------------------------
+
+/// Maximum AST nesting depth accepted by the checker's type-inference walk.
+///
+/// Chosen to match the proto-AST conversion cap (200) so any AST accepted by
+/// that path can also be type-checked without tripping this guard. The parser's
+/// own cap (32) is much lower, so source-parsed ASTs are never near this limit.
+pub const MAX_CHECKER_AST_DEPTH: u32 = 200;
+
+thread_local! {
+    /// Live checker recursion depth for the current thread. Incremented on
+    /// entry to `infer_type`, decremented on return via [`CheckerFrame`].
+    static CHECKER_DEPTH: Cell<u32> = const { Cell::new(0) };
+}
+
+/// RAII guard that decrements [`CHECKER_DEPTH`] when an `infer_type` frame
+/// returns, keeping the counter balanced across early-return paths.
+struct CheckerFrame;
+
+impl Drop for CheckerFrame {
+    fn drop(&mut self) {
+        CHECKER_DEPTH.with(|d| d.set(d.get().saturating_sub(1)));
+    }
+}
+
+/// Enters one checker recursion frame. Returns `Some(CheckerFrame)` when
+/// within the depth limit; `None` when the limit is already reached (the
+/// caller should short-circuit to `Type::Dyn` without recursing further).
+fn enter_checker_frame() -> Option<CheckerFrame> {
+    CHECKER_DEPTH.with(|d| {
+        let next = d.get().checked_add(1)?;
+        if next > MAX_CHECKER_AST_DEPTH {
+            return None;
+        }
+        d.set(next);
+        Some(CheckerFrame)
+    })
+}
+
+/// Walks `expr` and returns a check error if its nesting depth exceeds
+/// [`MAX_CHECKER_AST_DEPTH`]. Called from [`Env::check`] before the
+/// type-inference pass so callers of the checked path receive a recoverable
+/// [`CelErrorKind::Check`] error rather than a silent `Type::Dyn` degradation.
+fn validate_checker_ast_depth(expr: &Expr, depth: u32) -> Result<()> {
+    if depth > MAX_CHECKER_AST_DEPTH {
+        return Err(ErrorSet::check(format!(
+            "checker recursion limit exceeded: AST nesting depth exceeds maximum {}",
+            MAX_CHECKER_AST_DEPTH
+        )));
+    }
+    let next = depth + 1;
+    match expr {
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
+        Expr::List(values) => {
+            for v in values {
+                validate_checker_ast_depth(v, next)?;
+            }
+            Ok(())
+        }
+        Expr::OptionalListElement(v)
+        | Expr::OptionalMapEntryKey(v)
+        | Expr::OptionalMessageField(v)
+        | Expr::OptionalIndexSelector(v) => validate_checker_ast_depth(v, next),
+        Expr::Map(entries) => {
+            for (k, v) in entries {
+                validate_checker_ast_depth(k, next)?;
+                validate_checker_ast_depth(v, next)?;
+            }
+            Ok(())
+        }
+        Expr::Message { fields, .. } => {
+            for (_, v) in fields {
+                validate_checker_ast_depth(v, next)?;
+            }
+            Ok(())
+        }
+        Expr::Unary { expr, .. } => validate_checker_ast_depth(expr, next),
+        Expr::Binary { left, right, .. } => {
+            validate_checker_ast_depth(left, next)?;
+            validate_checker_ast_depth(right, next)
+        }
+        Expr::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            validate_checker_ast_depth(condition, next)?;
+            validate_checker_ast_depth(then_expr, next)?;
+            validate_checker_ast_depth(else_expr, next)
+        }
+        Expr::Index { target, index } => {
+            validate_checker_ast_depth(target, next)?;
+            validate_checker_ast_depth(index, next)
+        }
+        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+            validate_checker_ast_depth(target, next)
+        }
+        Expr::Call { args, .. } => {
+            for a in args {
+                validate_checker_ast_depth(a, next)?;
+            }
+            Ok(())
+        }
+        Expr::ReceiverCall { target, args, .. } => {
+            validate_checker_ast_depth(target, next)?;
+            for a in args {
+                validate_checker_ast_depth(a, next)?;
+            }
+            Ok(())
+        }
+        Expr::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => {
+            validate_checker_ast_depth(iter_range, next)?;
+            validate_checker_ast_depth(accu_init, next)?;
+            validate_checker_ast_depth(loop_condition, next)?;
+            validate_checker_ast_depth(loop_step, next)?;
+            validate_checker_ast_depth(result, next)
+        }
     }
 }
 
@@ -1440,6 +1582,17 @@ fn infer_type(
     functions: &BTreeMap<String, FunctionDecl>,
     message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
 ) -> Type {
+    // Bound the native stack depth before doing any other work. If the limit is
+    // exceeded the frame is not pushed and we degrade to `Type::Dyn` rather than
+    // recursing further. The `check` path runs `validate_checker_ast_depth`
+    // first and returns a proper `CelErrorKind::Check` error; the unchecked
+    // path simply gets `Type::Dyn` for nodes beyond the limit, preventing a
+    // stack overflow without breaking the unchecked contract.
+    let _checker_frame = match enter_checker_frame() {
+        Some(frame) => frame,
+        None => return Type::Dyn,
+    };
+
     if let Some(ty) = infer_declared_path_type(expr, container, variables) {
         return ty;
     }
