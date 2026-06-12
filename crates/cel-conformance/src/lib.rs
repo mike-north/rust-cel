@@ -6,6 +6,7 @@
 
 pub mod audit;
 pub mod corpus;
+pub mod descriptor_set;
 pub mod manifest;
 pub mod matcher;
 pub mod performance;

@@ -519,6 +519,48 @@ impl<T> core::clone::CloneToUninit for cel::ProtoEnumSemantics where T: core::cl
 pub unsafe fn cel::ProtoEnumSemantics::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::ProtoEnumSemantics
 pub fn cel::ProtoEnumSemantics::from(T) -> T
+#[non_exhaustive] pub enum cel::ProtoScalarKind
+pub cel::ProtoScalarKind::Float32
+pub cel::ProtoScalarKind::Int32
+pub cel::ProtoScalarKind::Uint32
+impl core::clone::Clone for cel::ProtoScalarKind
+pub fn cel::ProtoScalarKind::clone(&self) -> cel::ProtoScalarKind
+impl core::cmp::Eq for cel::ProtoScalarKind
+impl core::cmp::PartialEq for cel::ProtoScalarKind
+pub fn cel::ProtoScalarKind::eq(&self, &cel::ProtoScalarKind) -> bool
+impl core::fmt::Debug for cel::ProtoScalarKind
+pub fn cel::ProtoScalarKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::ProtoScalarKind
+impl core::marker::StructuralPartialEq for cel::ProtoScalarKind
+impl core::marker::Freeze for cel::ProtoScalarKind
+impl core::marker::Send for cel::ProtoScalarKind
+impl core::marker::Sync for cel::ProtoScalarKind
+impl core::marker::Unpin for cel::ProtoScalarKind
+impl core::marker::UnsafeUnpin for cel::ProtoScalarKind
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ProtoScalarKind
+impl core::panic::unwind_safe::UnwindSafe for cel::ProtoScalarKind
+impl<T, U> core::convert::Into<U> for cel::ProtoScalarKind where U: core::convert::From<T>
+pub fn cel::ProtoScalarKind::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ProtoScalarKind where U: core::convert::Into<T>
+pub type cel::ProtoScalarKind::Error = core::convert::Infallible
+pub fn cel::ProtoScalarKind::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ProtoScalarKind where U: core::convert::TryFrom<T>
+pub type cel::ProtoScalarKind::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ProtoScalarKind::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ProtoScalarKind where T: core::clone::Clone
+pub type cel::ProtoScalarKind::Owned = T
+pub fn cel::ProtoScalarKind::clone_into(&self, &mut T)
+pub fn cel::ProtoScalarKind::to_owned(&self) -> T
+impl<T> core::any::Any for cel::ProtoScalarKind where T: 'static + ?core::marker::Sized
+pub fn cel::ProtoScalarKind::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ProtoScalarKind where T: ?core::marker::Sized
+pub fn cel::ProtoScalarKind::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ProtoScalarKind where T: ?core::marker::Sized
+pub fn cel::ProtoScalarKind::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ProtoScalarKind where T: core::clone::Clone
+pub unsafe fn cel::ProtoScalarKind::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ProtoScalarKind
+pub fn cel::ProtoScalarKind::from(T) -> T
 #[non_exhaustive] pub enum cel::Type
 pub cel::Type::Abstract
 pub cel::Type::Abstract::name: alloc::string::String
@@ -1065,6 +1107,7 @@ pub fn cel::Env::parse(&self, impl core::convert::Into<alloc::string::String>) -
 pub fn cel::Env::parse_with_macros(&self, impl core::convert::Into<alloc::string::String>, bool) -> cel::Result<cel::ParsedAst>
 pub fn cel::Env::with_container(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn cel::Env::with_cross_type_numeric_comparisons(self, bool) -> Self
+pub fn cel::Env::with_descriptor_provider(self, alloc::sync::Arc<dyn cel::DescriptorProvider>) -> Self
 pub fn cel::Env::with_function(self, impl core::convert::Into<alloc::string::String>, cel::FunctionDecl) -> Self
 pub fn cel::Env::with_host_function(self, impl core::convert::Into<alloc::string::String>, cel::HostFunctionDecl) -> Self
 pub fn cel::Env::with_json_field_names(self, bool) -> Self
@@ -1330,6 +1373,7 @@ pub fn cel::FlatMapDescriptorProvider::field_by_json_name(&self, &str, &str) -> 
 pub fn cel::FlatMapDescriptorProvider::field_default(&self, &str, &str) -> core::option::Option<&cel::Value>
 pub fn cel::FlatMapDescriptorProvider::field_enum_type(&self, &str, &str) -> core::option::Option<alloc::string::String>
 pub fn cel::FlatMapDescriptorProvider::field_presence_rule(&self, &str, &str) -> cel::FieldPresenceRule
+pub fn cel::FlatMapDescriptorProvider::field_proto_scalar(&self, &str, &str) -> core::option::Option<cel::ProtoScalarKind>
 pub fn cel::FlatMapDescriptorProvider::field_type(&self, &str, &str) -> core::option::Option<cel::Type>
 pub fn cel::FlatMapDescriptorProvider::has_enum_type(&self, &str) -> bool
 pub fn cel::FlatMapDescriptorProvider::has_message_type(&self, &str) -> bool
@@ -1811,6 +1855,7 @@ pub fn cel::DescriptorProvider::field_by_json_name(&self, &str, &str) -> core::o
 pub fn cel::DescriptorProvider::field_default(&self, &str, &str) -> core::option::Option<&cel::Value>
 pub fn cel::DescriptorProvider::field_enum_type(&self, &str, &str) -> core::option::Option<alloc::string::String>
 pub fn cel::DescriptorProvider::field_presence_rule(&self, &str, &str) -> cel::FieldPresenceRule
+pub fn cel::DescriptorProvider::field_proto_scalar(&self, &str, &str) -> core::option::Option<cel::ProtoScalarKind>
 pub fn cel::DescriptorProvider::field_type(&self, &str, &str) -> core::option::Option<cel::Type>
 pub fn cel::DescriptorProvider::has_enum_type(&self, &str) -> bool
 pub fn cel::DescriptorProvider::has_message_type(&self, &str) -> bool
@@ -1832,6 +1877,7 @@ pub fn cel::FlatMapDescriptorProvider::field_by_json_name(&self, &str, &str) -> 
 pub fn cel::FlatMapDescriptorProvider::field_default(&self, &str, &str) -> core::option::Option<&cel::Value>
 pub fn cel::FlatMapDescriptorProvider::field_enum_type(&self, &str, &str) -> core::option::Option<alloc::string::String>
 pub fn cel::FlatMapDescriptorProvider::field_presence_rule(&self, &str, &str) -> cel::FieldPresenceRule
+pub fn cel::FlatMapDescriptorProvider::field_proto_scalar(&self, &str, &str) -> core::option::Option<cel::ProtoScalarKind>
 pub fn cel::FlatMapDescriptorProvider::field_type(&self, &str, &str) -> core::option::Option<cel::Type>
 pub fn cel::FlatMapDescriptorProvider::has_enum_type(&self, &str) -> bool
 pub fn cel::FlatMapDescriptorProvider::has_message_type(&self, &str) -> bool

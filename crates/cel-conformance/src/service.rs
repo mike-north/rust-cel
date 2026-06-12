@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicI64, Ordering};
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
 use cel::{
@@ -19,6 +19,7 @@ use protobuf::Message;
 use protobuf::MessageField;
 
 use crate::corpus::{descriptor_field_defaults_for_type_env, type_env_from_proto, TypeEnv};
+use crate::descriptor_set::test_all_types_provider;
 use crate::pb;
 
 const INVALID_ARGUMENT: i32 = 3;
@@ -537,37 +538,25 @@ fn env_from_type_env(
     for (name, decl) in host_functions {
         builder = builder.with_host_function(name.clone(), decl.clone());
     }
-    for (type_name, fields) in &type_env.message_fields {
-        builder = builder.with_message_type_fields(type_name.clone(), fields.clone());
-    }
-    for (type_name, defaults) in
-        descriptor_field_defaults_for_type_env(type_env, proto_enum_semantics)
-    {
-        builder = builder.with_message_type_field_defaults(type_name, defaults);
-    }
-    // Thread proto2 singular field sets so `descriptor_backed_object_field_presence`
-    // grants explicit presence to zero-value scalars in proto2 messages.
-    for (type_name, proto2_fields) in &type_env.proto2_singular_fields {
-        builder = builder.with_message_type_proto2_fields(type_name.clone(), proto2_fields.clone());
-    }
-    // Thread oneof member field sets so `descriptor_backed_object_field_presence`
-    // grants explicit presence to zero-value oneof scalar members in proto3
-    // messages, including proto3 optional-keyword fields (which the compiler
-    // encodes as synthetic oneof members with proto3_optional=true).
-    for (type_name, oneof_fields) in &type_env.oneof_fields {
-        builder = builder.with_message_type_oneof_fields(type_name.clone(), oneof_fields.clone());
-    }
-    for (name, constant) in &type_env.enum_constants {
-        builder = builder.with_proto_enum_constant(
-            name.clone(),
-            constant.enum_type().to_owned(),
-            constant.value(),
-        );
-    }
     for imported_type in type_env.imports.values() {
         builder = builder.with_type_import(imported_type.clone());
     }
-    builder.build()
+    // Install the descriptor provider: the base `TestAllTypes` descriptor set
+    // (proto2 + proto3, with reflective `Any` decode/encode) augmented with the
+    // case's suite metadata. This replaces per-type registration, which
+    // `EnvBuilder` forbids mixing with an explicit provider.
+    let field_defaults: BTreeMap<String, BTreeMap<String, Value>> =
+        descriptor_field_defaults_for_type_env(type_env, proto_enum_semantics)
+            .into_iter()
+            .collect();
+    let provider = test_all_types_provider().with_merged_flat_metadata(
+        &type_env.message_fields,
+        &field_defaults,
+        &type_env.oneof_fields,
+        &type_env.proto2_singular_fields,
+        &type_env.enum_constants,
+    );
+    builder.with_descriptor_provider(Arc::new(provider)).build()
 }
 
 fn populate_checked_metadata(
@@ -3089,6 +3078,7 @@ fn program_from_inbound_eval_request(
         .with_proto_enum_semantics(proto_enum_semantics_for_source_location(
             eval_request_source_location(request),
         ))
+        .with_descriptor_provider(Arc::new(test_all_types_provider()))
         .build();
     let parsed = ParsedAst::from_expr("", expr);
     if unchecked {

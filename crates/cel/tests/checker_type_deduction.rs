@@ -6,6 +6,9 @@ use cel::{
     HostFunctionOverload, Type, UnknownSet, Value,
 };
 
+mod common;
+use common::with_proto3_test_all_types;
+
 #[test]
 fn checks_cel_spec_type_deduction_literals_and_initializers() {
     let env = Env::default();
@@ -37,16 +40,17 @@ fn checks_cel_spec_type_deduction_literals_and_initializers() {
         checked_type(&env, "{'abc': 123}"),
         Type::Map(Box::new(Type::String), Box::new(Type::Int))
     );
-    let proto3 = Env::builder()
-        .with_container("cel.expr.conformance.proto3")
-        .build();
+    let proto3 =
+        with_proto3_test_all_types(Env::builder().with_container("cel.expr.conformance.proto3"))
+            .build();
     assert_eq!(
         checked_type(&proto3, "TestAllTypes{single_int64: 1}"),
         Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned())
     );
-    let imported_proto3 = Env::builder()
-        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
-        .build();
+    let imported_proto3 = with_proto3_test_all_types(
+        Env::builder().with_type_import("cel.expr.conformance.proto3.TestAllTypes"),
+    )
+    .build();
     assert_eq!(
         checked_type(
             &imported_proto3,
@@ -639,12 +643,11 @@ fn checks_cel_spec_type_deduction_check_only_optionals_and_empty_lists() {
 
 #[test]
 fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
-    let env = Env::builder()
-        .with_variable(
-            "msg",
-            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
-        )
-        .build();
+    let env = with_proto3_test_all_types(Env::builder().with_variable(
+        "msg",
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+    ))
+    .build();
     let checked_type = |source: &str| {
         env.check(env.parse(source).unwrap())
             .unwrap()
@@ -690,12 +693,11 @@ fn checks_cel_spec_type_deduction_type_env_wrapper_fields() {
 
 #[test]
 fn checks_cel_spec_type_deduction_nested_message_aliasing() {
-    let env = Env::builder()
-        .with_variable(
-            "msg",
-            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
-        )
-        .build();
+    let env = with_proto3_test_all_types(Env::builder().with_variable(
+        "msg",
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+    ))
+    .build();
     let checked_type = |source: &str| {
         env.check(env.parse(source).unwrap())
             .unwrap()
@@ -1087,12 +1089,11 @@ fn host_function_unknown_results_propagate_with_stable_ids() {
 
 #[test]
 fn checks_cel_spec_type_deduction_legacy_nullable_message_and_time_types() {
-    let env = Env::builder()
-        .with_variable(
-            "msg",
-            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
-        )
-        .build();
+    let env = with_proto3_test_all_types(Env::builder().with_variable(
+        "msg",
+        Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
+    ))
+    .build();
     let checked_type = |source: &str| {
         env.check(env.parse(source).unwrap())
             .unwrap()

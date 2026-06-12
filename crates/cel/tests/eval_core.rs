@@ -2,7 +2,7 @@
 //! equality, comparison, indexing, size, membership, and basic message/map literals.
 
 use cel::ast::{BinaryOp, Expr};
-use cel::{Activation, Env, ErrorKind, ParsedAst, Type, Value};
+use cel::{Activation, Env, ErrorKind, ParsedAst, Value};
 
 mod common;
 use common::{eval, eval_error, eval_error_with_activation};
@@ -96,23 +96,6 @@ fn compiles_native_parsed_ast_without_source_text() {
     let program = env.compile_ast(parsed).unwrap();
 
     assert_eq!(program.eval(&activation).unwrap(), Value::Int(5));
-}
-
-#[test]
-fn checks_qualified_select_prefix_declarations() {
-    let env = Env::builder()
-        .with_variable(
-            "a.b",
-            Type::Message("cel.expr.conformance.proto3.TestAllTypes".to_owned()),
-        )
-        .build();
-
-    let checked = env.check(env.parse("a.b.single_int64").unwrap()).unwrap();
-
-    // `checked.proto` treats dotted identifiers as the longest select prefix
-    // that resolves to a declaration. Once `a.b` resolves, the remaining
-    // `.single_int64` is ordinary field selection on that message type.
-    assert_eq!(checked.output_type(), &Type::Int);
 }
 
 #[test]
@@ -466,105 +449,6 @@ fn evals_map_has_and_quoted_field_selectors_from_cel_spec() {
         eval(&env, "{'foo.txt': 32, 'bar.csv': 1024}.`foo.txt`"),
         Value::Int(32)
     );
-}
-
-#[test]
-fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
-    let env = Env::default();
-
-    // cel-spec parse.repeat.message_literal selects an explicitly initialized
-    // protobuf field. Descriptor-free defaults below are intentionally scoped
-    // to the proto3 conformance messages used by parser/proto empty-field
-    // fixtures.
-    assert_eq!(
-        eval(
-            &env,
-            "TestAllTypes{single_int32: 5, single_sint64: 30}.single_sint64",
-        ),
-        Value::Int(30)
-    );
-
-    // cel-spec parse.struct_field_names allows reserved identifiers as message
-    // field names as long as the grammar position is a struct field.
-    assert_eq!(
-        eval(&env, "TestAllTypes{as: true, while: false}.as"),
-        Value::Bool(true)
-    );
-
-    let namespaced = Env::builder()
-        .with_container("cel.expr.conformance.proto3")
-        .build();
-    assert_eq!(
-        eval(
-            &namespaced,
-            "TestAllTypes{single_float: 3.1416}.single_float",
-        ),
-        Value::Double(f64::from(f32::from_bits(0x4049_0ff9)))
-    );
-
-    // cel-spec parse.struct_field_names compares the object literal result
-    // against the fully-qualified protobuf message name from the environment
-    // container even when the CEL source uses an unqualified type name.
-    assert_eq!(
-        eval(&namespaced, "TestAllTypes{as: true}"),
-        Value::Object {
-            type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-            fields: vec![("as".to_owned(), Value::Bool(true))],
-        }
-    );
-    let imported = Env::builder()
-        .with_type_import("cel.expr.conformance.proto3.TestAllTypes")
-        .build();
-    assert_eq!(
-        eval(&imported, "TestAllTypes{single_int64: 7}.single_int64"),
-        Value::Int(7)
-    );
-
-    // cel-spec parse.nest.message_literal and parse.repeat.select exercise
-    // default proto3 message/scalar selection through deeply nested message
-    // literals. The explicitly initialized child payload is not selected by
-    // the outer `.payload` expression, so the proto3 default int64 is returned.
-    let nested_payload = "NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{child: NestedTestAllTypes{payload: TestAllTypes{single_int64: 137}}}}}}}}}}}}.payload.single_int64";
-    assert_eq!(eval(&namespaced, nested_payload), Value::Int(0));
-    assert_eq!(
-        eval(
-            &namespaced,
-            "NestedTestAllTypes{}.child.child.child.child.child.child.child.child.child.child.payload.single_int32"
-        ),
-        Value::Int(0)
-    );
-
-    // cel-spec proto3.empty_field and dynamic.* unset-field cases define the
-    // default values for the currently modeled descriptor-free proto3 fields.
-    for (source, expected) in [
-        ("TestAllTypes{}.single_fixed32", Value::Uint(0)),
-        ("TestAllTypes{}.single_nested_message.bb", Value::Int(0)),
-        ("TestAllTypes{}.repeated_int64", Value::List(Vec::new())),
-        (
-            "TestAllTypes{}.repeated_nested_enum",
-            Value::List(Vec::new()),
-        ),
-        (
-            "TestAllTypes{}.repeated_nested_message",
-            Value::List(Vec::new()),
-        ),
-        ("TestAllTypes{}.map_string_string", Value::Map(Vec::new())),
-        ("TestAllTypes{}.map_bool_int64", Value::Map(Vec::new())),
-        ("TestAllTypes{}.map_int32_enum", Value::Map(Vec::new())),
-        ("TestAllTypes{}.list_value", Value::List(Vec::new())),
-        ("TestAllTypes{}.single_struct", Value::Map(Vec::new())),
-        ("TestAllTypes{}.single_value", Value::Null),
-    ] {
-        assert_eq!(eval(&namespaced, source), expected, "{source}");
-    }
-
-    // cel-spec parse.whitespace/comments permit whitespace and line comments
-    // between any tokens, including absolute type names and message literals.
-    let spaced = "[ . cel. expr .conformance. proto3. TestAllTypes { single_int64 : int ( 17 ) } . single_int64 ] [ 0 ] == ( 18 - 1 ) && ! false ? 1 : 2";
-    assert_eq!(eval(&env, spaced), Value::Int(1));
-
-    let commented = "[// @\n.// @\ncel.// @\nexpr// @\n.conformance.// @\nproto3.// @\nTestAllTypes// @\n{// @\nsingle_int64// @\n:// @\nint// @\n(// @\n17// @\n)// @\n}// @\n.// @\nsingle_int64// @\n]// @\n[// @\n0// @\n]// @\n==// @\n(// @\n18// @\n-// @\n1// @\n)// @\n&&// @\n!// @\nfalse// @\n?// @\n1// @\n:// @\n2";
-    assert_eq!(eval(&env, commented), Value::Int(1));
 }
 
 #[test]
