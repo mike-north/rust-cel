@@ -17,6 +17,11 @@ jobs:
       # cargo-fuzz requires nightly. We install it here rather than using a
       # rust-toolchain.toml override so the rest of the repo stays on stable.
       - uses: dtolnay/rust-toolchain@nightly
+      # cargo-fuzz is not in taiki-e/install-action's supported-tools list so
+      # we install from source. Swatinem/rust-cache amortizes the compile time.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Install cargo-fuzz
         run: cargo install cargo-fuzz --locked
       - name: Run parse fuzzer (2-minute smoke)

@@ -98,12 +98,26 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # Pin to a specific nightly so the rustdoc JSON format used by
+      # cargo-public-api is stable across runs. The toolchain pin and the
+      # cargo-public-api version pin must move together: update both when
+      # you want a newer nightly (run `rustup toolchain install <new-nightly>`
+      # and re-generate the baseline with `cargo +<new-nightly> public-api
+      # -p cel > api-baseline/cel-public-api.txt`).
       - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: nightly-2026-06-01
       - name: Install cargo-public-api
-        run: cargo install cargo-public-api --locked
+        # cargo-public-api is not in taiki-e/install-action's supported-tools
+        # list, so we install from source. Swatinem/rust-cache amortizes the
+        # compile time across runs.
+        run: cargo install cargo-public-api --version 0.52.0 --locked
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - name: Diff public API against committed baseline
         run: |
-          cargo +nightly public-api -p cel > /tmp/cel-public-api-current.txt
+          cargo +nightly-2026-06-01 public-api -p cel > /tmp/cel-public-api-current.txt
           diff api-baseline/cel-public-api.txt /tmp/cel-public-api-current.txt
 
   # ---------------------------------------------------------------------------
@@ -119,8 +133,11 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: llvm-tools-preview
-      - name: Install cargo-llvm-cov
-        run: cargo install cargo-llvm-cov --locked
+      # cargo-llvm-cov is in taiki-e/install-action's supported-tools list:
+      # installs a prebuilt binary rather than compiling from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
       - name: Run coverage (cel crate)
         run: cargo llvm-cov -p cel --summary-only
 
@@ -137,7 +154,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
-      - name: Install cargo-hack
-        run: cargo install cargo-hack --locked
+      # cargo-hack is in taiki-e/install-action's supported-tools list:
+      # installs a prebuilt binary rather than compiling from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
       - name: Check all feature combinations
         run: cargo hack check -p cel --feature-powerset --no-dev-deps
