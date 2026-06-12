@@ -2,7 +2,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicI64, Ordering};
 use std::sync::{Arc, Mutex};
 
-use cel::ast::{BinaryOp, Expr, UnaryOp};
+use cel::ast::{BinaryOp, Expr, ExprKind, NodeId, UnaryOp};
 use cel::{
     Activation, Env, EvalResult, HostFunctionDecl, ParsedAst, ProtoEnumConstant,
     ProtoEnumSemantics, Type, UnknownSet, Value,
@@ -162,7 +162,11 @@ impl NativeConformanceService {
             }
         };
 
-        let mut ast_builder = ProtoAstBuilder::new(&self.next_expr_id, !request.disable_macros);
+        let mut ast_builder = ProtoAstBuilder::new(
+            &self.next_expr_id,
+            !request.disable_macros,
+            parsed_ast.expr(),
+        );
         let root = match ast_builder.expr(parsed_ast.expr()) {
             Ok(root) => root,
             Err(message) => {
@@ -1937,61 +1941,112 @@ impl Default for NativeConformanceService {
 
 // Converts the Rust-native parsed AST into the canonical CEL protobuf shape
 // used by ConformanceService parse responses.
-struct ProtoAstBuilder<'a> {
-    next_expr_id: &'a AtomicI64,
+//
+// # Node ids and positions
+//
+// The native AST already numbers nodes 1-based in source pre-order and carries
+// a byte span on every node. The builder emits those **real** node ids (offset
+// by a per-parse base reserved from the shared counter so cache keys stay
+// globally unique across requests) and records each node's real byte offset in
+// `SourceInfo.positions`. Nodes the builder synthesizes with no native
+// counterpart — protobuf struct entries, the optional-select field literal, and
+// service-local macro comprehension expansions — receive fresh ids drawn from
+// the same reserved block, with positions taken from the inherited macro span.
+struct ProtoAstBuilder {
     expand_macros: bool,
     positions: HashMap<i64, i32>,
     macro_calls: HashMap<i64, pb::syntax::Expr>,
+    /// Per-parse base added to every real node id so ids are globally unique
+    /// across requests (keeping cache keys unique) while preserving the source
+    /// pre-order numbering structure.
+    id_offset: i64,
+    /// Next id for builder-synthesized nodes that have no native counterpart.
+    /// Seeded just past the largest real node id within the reserved block.
+    next_synthetic_id: i64,
 }
 
-impl<'a> ProtoAstBuilder<'a> {
-    fn new(next_expr_id: &'a AtomicI64, expand_macros: bool) -> Self {
+impl ProtoAstBuilder {
+    fn new(next_expr_id: &AtomicI64, expand_macros: bool, expr: &Expr) -> Self {
+        // Reserve a contiguous block of ids for this parse: real ids occupy
+        // `[base+1, base+max_real_id]` and synthesized ids continue past that.
+        // `headroom` bounds how many synthetic nodes a single expansion can add
+        // (comprehensions and struct entries are O(source nodes)).
+        let max_real_id = max_node_id(expr);
+        let headroom = max_real_id.max(1);
+        let block = max_real_id + headroom + 1;
+        let base = next_expr_id.fetch_add(block, Ordering::Relaxed);
         Self {
-            next_expr_id,
             expand_macros,
             positions: HashMap::new(),
             macro_calls: HashMap::new(),
+            id_offset: base,
+            next_synthetic_id: base + max_real_id + 1,
         }
     }
 
+    /// Returns the proto id for a native node, recording its byte position.
+    /// Real (parser-assigned) ids are offset into this parse's reserved block;
+    /// synthetic nodes (id 0) draw a fresh id and use their inherited span.
+    fn node_id(&mut self, expr: &Expr) -> i64 {
+        let id = if expr.id == NodeId::SYNTHETIC {
+            self.alloc_synthetic_id()
+        } else {
+            self.id_offset + expr.id.get() as i64
+        };
+        // Record the real byte offset of this node's source span. Synthetic
+        // nodes inherit the originating macro call's span, so they point at the
+        // macro in source.
+        let position = i32::try_from(expr.span.start).unwrap_or(0);
+        self.positions.insert(id, position);
+        id
+    }
+
+    /// Allocates a fresh id for a builder-synthesized node (struct entry,
+    /// optional-select literal) that has no native span; its position is `0`.
+    fn alloc_synthetic_id(&mut self) -> i64 {
+        let id = self.next_synthetic_id;
+        self.next_synthetic_id += 1;
+        id
+    }
+
     fn expr(&mut self, expr: &Expr) -> Result<pb::syntax::Expr, String> {
-        let id = self.next_id();
+        let id = self.node_id(expr);
         let mut pb_expr = pb::syntax::Expr::new();
         pb_expr.id = id;
-        match expr {
-            Expr::Literal(value) => pb_expr.set_const_expr(constant_from_value(value)?),
-            Expr::Ident(name) => pb_expr.set_ident_expr(ident_expr(name.clone())),
-            Expr::AbsoluteIdent(name) => pb_expr.set_ident_expr(ident_expr(format!(".{name}"))),
-            Expr::List(elements) => pb_expr.set_list_expr(self.list_expr(elements)?),
-            Expr::OptionalListElement(_) => {
+        match &expr.kind {
+            ExprKind::Literal(value) => pb_expr.set_const_expr(constant_from_value(value)?),
+            ExprKind::Ident(name) => pb_expr.set_ident_expr(ident_expr(name.clone())),
+            ExprKind::AbsoluteIdent(name) => pb_expr.set_ident_expr(ident_expr(format!(".{name}"))),
+            ExprKind::List(elements) => pb_expr.set_list_expr(self.list_expr(elements)?),
+            ExprKind::OptionalListElement(_) => {
                 return Err("optional list marker cannot appear outside a list literal".to_owned());
             }
-            Expr::Map(entries) => pb_expr.set_struct_expr(self.map_expr(entries)?),
-            Expr::OptionalMapEntryKey(_) => {
+            ExprKind::Map(entries) => pb_expr.set_struct_expr(self.map_expr(entries)?),
+            ExprKind::OptionalMapEntryKey(_) => {
                 return Err(
                     "optional map key marker cannot appear outside a map literal".to_owned(),
                 );
             }
-            Expr::Message { type_name, fields } => {
+            ExprKind::Message { type_name, fields } => {
                 pb_expr.set_struct_expr(self.message_expr(type_name, fields)?);
             }
-            Expr::OptionalMessageField(_) => {
+            ExprKind::OptionalMessageField(_) => {
                 return Err(
                     "optional message field marker cannot appear outside a message literal"
                         .to_owned(),
                 );
             }
-            Expr::Unary { op, expr } => pb_expr.set_call_expr(self.call_expr(
+            ExprKind::Unary { op, expr } => pb_expr.set_call_expr(self.call_expr(
                 unary_operator_name(*op).to_owned(),
                 None,
                 [expr.as_ref()],
             )?),
-            Expr::Binary { op, left, right } => pb_expr.set_call_expr(self.call_expr(
+            ExprKind::Binary { op, left, right } => pb_expr.set_call_expr(self.call_expr(
                 binary_operator_name(*op).to_owned(),
                 None,
                 [left.as_ref(), right.as_ref()],
             )?),
-            Expr::Conditional {
+            ExprKind::Conditional {
                 condition,
                 then_expr,
                 else_expr,
@@ -2000,10 +2055,10 @@ impl<'a> ProtoAstBuilder<'a> {
                 None,
                 [condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
             )?),
-            Expr::Index { target, index } => {
-                let (function, index) = match index.as_ref() {
-                    Expr::OptionalIndexSelector(index) => ("_[?_]", index.as_ref()),
-                    index => ("_[_]", index),
+            ExprKind::Index { target, index } => {
+                let (function, index) = match &index.kind {
+                    ExprKind::OptionalIndexSelector(inner) => ("_[?_]", inner.as_ref()),
+                    _ => ("_[_]", index.as_ref()),
                 };
                 pb_expr.set_call_expr(self.call_expr(
                     function.to_owned(),
@@ -2011,31 +2066,33 @@ impl<'a> ProtoAstBuilder<'a> {
                     [target.as_ref(), index],
                 )?);
             }
-            Expr::OptionalIndexSelector(_) => {
+            ExprKind::OptionalIndexSelector(_) => {
                 return Err("optional index marker cannot appear outside an index".to_owned());
             }
-            Expr::Select { target, field } => {
+            ExprKind::Select { target, field } => {
                 pb_expr.set_select_expr(self.select_expr(target, field, false)?);
             }
-            Expr::OptionalSelect { target, field } => {
+            ExprKind::OptionalSelect { target, field } => {
                 pb_expr.set_call_expr(self.optional_select_expr(target, field)?);
             }
-            Expr::Call { name, args } if self.expand_macros && is_has_macro_call(name, args) => {
+            ExprKind::Call { name, args }
+                if self.expand_macros && is_has_macro_call(name, args) =>
+            {
                 // CEL's `has(x.y)` presence macro becomes a test-only select.
                 // ParseRequest.disable_macros leaves it as a normal call below,
                 // which matches the conformance-service contract. The original
                 // call is kept in SourceInfo.macro_calls so unparser and
                 // checked-AST consumers can reconstruct source macro syntax.
-                if let Expr::Select { target, field } = &args[0] {
+                if let ExprKind::Select { target, field } = &args[0].kind {
                     pb_expr.set_select_expr(self.select_expr(target, field, true)?);
                     let macro_call = self.macro_call_expr(id, name.clone(), None, args.iter())?;
                     self.macro_calls.insert(id, macro_call);
                 }
             }
-            Expr::Call { name, args } => {
+            ExprKind::Call { name, args } => {
                 pb_expr.set_call_expr(self.call_expr(name.clone(), None, args.iter())?);
             }
-            Expr::ReceiverCall { target, name, args } => {
+            ExprKind::ReceiverCall { target, name, args } => {
                 if self.expand_macros {
                     if let Some((message, extension_field, test_only)) =
                         proto_extension_macro_select(target, name, args)?
@@ -2082,7 +2139,7 @@ impl<'a> ProtoAstBuilder<'a> {
                     )?);
                 }
             }
-            Expr::Comprehension { .. } => {
+            ExprKind::Comprehension { .. } => {
                 pb_expr.set_comprehension_expr(self.comprehension_expr(expr)?);
             }
             // `cel::ast::Expr` is `#[non_exhaustive]`. A future node kind has no
@@ -2100,15 +2157,15 @@ impl<'a> ProtoAstBuilder<'a> {
     fn list_expr(&mut self, elements: &[Expr]) -> Result<pb::syntax::expr::CreateList, String> {
         let mut list = pb::syntax::expr::CreateList::new();
         for (index, element) in elements.iter().enumerate() {
-            let element = match element {
-                Expr::OptionalListElement(element) => {
+            let element = match &element.kind {
+                ExprKind::OptionalListElement(inner) => {
                     list.optional_indices
                         .push(i32::try_from(index).map_err(|_| {
                             format!("optional list index {index} does not fit protobuf int32")
                         })?);
-                    element.as_ref()
+                    inner.as_ref()
                 }
-                element => element,
+                _ => element,
             };
             list.elements.push(self.expr(element)?);
         }
@@ -2121,9 +2178,9 @@ impl<'a> ProtoAstBuilder<'a> {
     ) -> Result<pb::syntax::expr::CreateStruct, String> {
         let mut map = pb::syntax::expr::CreateStruct::new();
         for (key, value) in entries {
-            let (optional, key) = match key {
-                Expr::OptionalMapEntryKey(key) => (true, key.as_ref()),
-                key => (false, key),
+            let (optional, key) = match &key.kind {
+                ExprKind::OptionalMapEntryKey(inner) => (true, inner.as_ref()),
+                _ => (false, key),
             };
             let mut entry = self.struct_entry(value, optional)?;
             entry.set_map_key(self.expr(key)?);
@@ -2140,9 +2197,9 @@ impl<'a> ProtoAstBuilder<'a> {
         let mut message = pb::syntax::expr::CreateStruct::new();
         message.message_name = type_name.to_owned();
         for (field, value) in fields {
-            let (optional, value) = match value {
-                Expr::OptionalMessageField(value) => (true, value.as_ref()),
-                value => (false, value),
+            let (optional, value) = match &value.kind {
+                ExprKind::OptionalMessageField(inner) => (true, inner.as_ref()),
+                _ => (false, value),
             };
             let mut entry = self.struct_entry(value, optional)?;
             entry.set_field_key(field.clone());
@@ -2182,7 +2239,7 @@ impl<'a> ProtoAstBuilder<'a> {
         target: &Expr,
         field: &str,
     ) -> Result<pb::syntax::expr::Call, String> {
-        let field = Expr::Literal(Value::String(field.to_owned()));
+        let field = Expr::synthetic(ExprKind::Literal(Value::String(field.to_owned())));
         self.call_expr("_?._".to_owned(), None, [target, &field])
     }
 
@@ -2228,7 +2285,7 @@ impl<'a> ProtoAstBuilder<'a> {
         &mut self,
         expr: &Expr,
     ) -> Result<pb::syntax::expr::Comprehension, String> {
-        let Expr::Comprehension {
+        let ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -2237,7 +2294,7 @@ impl<'a> ProtoAstBuilder<'a> {
             loop_condition,
             loop_step,
             result,
-        } = expr
+        } = &expr.kind
         else {
             return Err("expected native comprehension expression".to_owned());
         };
@@ -2271,13 +2328,86 @@ impl<'a> ProtoAstBuilder<'a> {
         }
     }
 
+    /// Allocates an id for a builder-synthesized protobuf node (a struct entry)
+    /// that has no native source span, recording a neutral `0` position.
     fn next_id(&mut self) -> i64 {
-        let id = self.next_expr_id.fetch_add(1, Ordering::Relaxed);
-        // The native parser does not preserve node spans yet. Recording every
-        // generated id with a neutral offset keeps SourceInfo structurally
-        // complete until a source-location slice can provide precise offsets.
+        let id = self.alloc_synthetic_id();
         self.positions.insert(id, 0);
         id
+    }
+}
+
+/// Returns the largest native node id in the tree, as `i64`. Used to size the
+/// per-parse id block so synthesized ids never collide with real ones.
+fn max_node_id(expr: &Expr) -> i64 {
+    let mut max = expr.id.get() as i64;
+    let mut visit = |child: &Expr| {
+        let child_max = max_node_id(child);
+        if child_max > max {
+            max = child_max;
+        }
+    };
+    for_each_child(expr, &mut visit);
+    max
+}
+
+/// Invokes `f` on each direct child of `expr`.
+fn for_each_child(expr: &Expr, f: &mut impl FnMut(&Expr)) {
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
+        ExprKind::OptionalListElement(child)
+        | ExprKind::OptionalMapEntryKey(child)
+        | ExprKind::OptionalMessageField(child)
+        | ExprKind::OptionalIndexSelector(child)
+        | ExprKind::Unary { expr: child, .. }
+        | ExprKind::Select { target: child, .. }
+        | ExprKind::OptionalSelect { target: child, .. } => f(child),
+        ExprKind::List(values) => values.iter().for_each(f),
+        ExprKind::Map(entries) => entries.iter().for_each(|(k, v)| {
+            f(k);
+            f(v);
+        }),
+        ExprKind::Message { fields, .. } => fields.iter().for_each(|(_, v)| f(v)),
+        ExprKind::Binary { left, right, .. } => {
+            f(left);
+            f(right);
+        }
+        ExprKind::Conditional {
+            condition,
+            then_expr,
+            else_expr,
+        } => {
+            f(condition);
+            f(then_expr);
+            f(else_expr);
+        }
+        ExprKind::Index { target, index } => {
+            f(target);
+            f(index);
+        }
+        ExprKind::Call { args, .. } => args.iter().for_each(f),
+        ExprKind::ReceiverCall { target, args, .. } => {
+            f(target);
+            args.iter().for_each(f);
+        }
+        ExprKind::Comprehension {
+            iter_range,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } => {
+            f(iter_range);
+            f(accu_init);
+            f(loop_condition);
+            f(loop_step);
+            f(result);
+        }
+        // `ExprKind` is `#[non_exhaustive]`; a future variant carrying `Expr`
+        // children would not be traversed here, so it is conservatively treated
+        // as a leaf for id sizing.
+        _ => {}
     }
 }
 
@@ -2300,8 +2430,8 @@ fn proto_extension_macro_select<'a>(
 
 fn is_proto_namespace_target(target: &Expr) -> bool {
     matches!(
-        target,
-        Expr::Ident(name) | Expr::AbsoluteIdent(name) if name == "proto"
+        &target.kind,
+        ExprKind::Ident(name) | ExprKind::AbsoluteIdent(name) if name == "proto"
     )
 }
 
@@ -2310,8 +2440,8 @@ fn proto_extension_select_path(expr: &Expr) -> Option<String> {
     // argument is a non-test-only identifier/select chain. The native AST does
     // not represent test-only selects directly, so rejecting non-select roots
     // preserves the same fail-closed behavior for calls and bare identifiers.
-    match expr {
-        Expr::Select { .. } => {
+    match &expr.kind {
+        ExprKind::Select { .. } => {
             let mut path = Vec::new();
             collect_proto_extension_select_path(expr, &mut path).then(|| path.join("."))
         }
@@ -2320,12 +2450,12 @@ fn proto_extension_select_path(expr: &Expr) -> Option<String> {
 }
 
 fn collect_proto_extension_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
-    match expr {
-        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+    match &expr.kind {
+        ExprKind::Ident(name) | ExprKind::AbsoluteIdent(name) => {
             path.push(name.clone());
             true
         }
-        Expr::Select { target, field } => {
+        ExprKind::Select { target, field } => {
             if !collect_proto_extension_select_path(target, path) {
                 return false;
             }
@@ -2387,7 +2517,14 @@ fn constant_from_value(value: &Value) -> Result<pb::syntax::Constant, String> {
 }
 
 fn is_has_macro_call(name: &str, args: &[Expr]) -> bool {
-    name == "has" && matches!(args, [Expr::Select { .. }])
+    name == "has" && matches!(args, [arg] if matches!(arg.kind, ExprKind::Select { .. }))
+}
+
+/// Wraps an [`ExprKind`] in a synthetic [`Expr`] (no native id or span) for the
+/// service-local macro expansions below. These trees are re-numbered when the
+/// [`ProtoAstBuilder`] emits them, so they need no real ids.
+fn syn(kind: ExprKind) -> Expr {
+    Expr::synthetic(kind)
 }
 
 fn quantifier_comprehension_expr(target: &Expr, name: &str, args: &[Expr]) -> Option<Expr> {
@@ -2402,48 +2539,48 @@ fn quantifier_comprehension_expr(target: &Expr, name: &str, args: &[Expr]) -> Op
     };
 
     let accu_var = "__result__".to_owned();
-    let accu_ident = || Expr::Ident(accu_var.clone());
+    let accu_ident = || syn(ExprKind::Ident(accu_var.clone()));
     let (accu_init, loop_condition, loop_step, result) = match name {
         "exists" => (
-            Expr::Literal(Value::Bool(false)),
-            Expr::Unary {
+            syn(ExprKind::Literal(Value::Bool(false))),
+            syn(ExprKind::Unary {
                 op: UnaryOp::Not,
                 expr: Box::new(accu_ident()),
-            },
-            Expr::Binary {
+            }),
+            syn(ExprKind::Binary {
                 op: BinaryOp::Or,
                 left: Box::new(accu_ident()),
                 right: Box::new(predicate.clone()),
-            },
+            }),
             accu_ident(),
         ),
         "all" => (
-            Expr::Literal(Value::Bool(true)),
+            syn(ExprKind::Literal(Value::Bool(true))),
             accu_ident(),
-            Expr::Binary {
+            syn(ExprKind::Binary {
                 op: BinaryOp::And,
                 left: Box::new(accu_ident()),
                 right: Box::new(predicate.clone()),
-            },
+            }),
             accu_ident(),
         ),
         "exists_one" | "existsOne" => (
-            Expr::Literal(Value::Int(0)),
-            Expr::Literal(Value::Bool(true)),
-            Expr::Conditional {
+            syn(ExprKind::Literal(Value::Int(0))),
+            syn(ExprKind::Literal(Value::Bool(true))),
+            syn(ExprKind::Conditional {
                 condition: Box::new(predicate.clone()),
-                then_expr: Box::new(Expr::Binary {
+                then_expr: Box::new(syn(ExprKind::Binary {
                     op: BinaryOp::Add,
                     left: Box::new(accu_ident()),
-                    right: Box::new(Expr::Literal(Value::Int(1))),
-                }),
+                    right: Box::new(syn(ExprKind::Literal(Value::Int(1)))),
+                })),
                 else_expr: Box::new(accu_ident()),
-            },
-            Expr::Binary {
+            }),
+            syn(ExprKind::Binary {
                 op: BinaryOp::Eq,
                 left: Box::new(accu_ident()),
-                right: Box::new(Expr::Literal(Value::Int(1))),
-            },
+                right: Box::new(syn(ExprKind::Literal(Value::Int(1)))),
+            }),
         ),
         _ => return None,
     };
@@ -2452,7 +2589,7 @@ fn quantifier_comprehension_expr(target: &Expr, name: &str, args: &[Expr]) -> Op
     // comprehension loop form. Evaluation still uses the source cache for
     // service Parse->Check->Eval requests, but exposing this shape lets
     // checked AST consumers see the standard macro-expanded tree.
-    Some(Expr::Comprehension {
+    Some(syn(ExprKind::Comprehension {
         iter_var: iter_var.to_owned(),
         iter_var2,
         iter_range: Box::new(target.clone()),
@@ -2461,12 +2598,12 @@ fn quantifier_comprehension_expr(target: &Expr, name: &str, args: &[Expr]) -> Op
         loop_condition: Box::new(loop_condition),
         loop_step: Box::new(loop_step),
         result: Box::new(result),
-    })
+    }))
 }
 
 fn macro_variable_name(expr: &Expr) -> Option<&str> {
-    match expr {
-        Expr::Ident(name) => Some(name),
+    match &expr.kind {
+        ExprKind::Ident(name) => Some(name),
         _ => None,
     }
 }
@@ -2477,7 +2614,7 @@ fn list_macro_comprehension_expr(target: &Expr, name: &str, args: &[Expr]) -> Op
             macro_variable_name(iter_var)?,
             None,
             Some(predicate),
-            Expr::Ident(macro_variable_name(iter_var)?.to_owned()),
+            syn(ExprKind::Ident(macro_variable_name(iter_var)?.to_owned())),
         ),
         ("map", [iter_var, transform]) => (
             macro_variable_name(iter_var)?,
@@ -2519,34 +2656,34 @@ fn list_accumulator_comprehension_expr(
     value: Expr,
 ) -> Expr {
     let accu_var = "__result__".to_owned();
-    let accu_ident = || Expr::Ident(accu_var.clone());
-    let append_step = Expr::Binary {
+    let accu_ident = || syn(ExprKind::Ident(accu_var.clone()));
+    let append_step = syn(ExprKind::Binary {
         op: BinaryOp::Add,
         left: Box::new(accu_ident()),
-        right: Box::new(Expr::List(vec![value])),
-    };
+        right: Box::new(syn(ExprKind::List(vec![value]))),
+    });
     let loop_step = if let Some(predicate) = predicate {
-        Expr::Conditional {
+        syn(ExprKind::Conditional {
             condition: Box::new(predicate.clone()),
             then_expr: Box::new(append_step),
             else_expr: Box::new(accu_ident()),
-        }
+        })
     } else {
         append_step
     };
 
     // CEL filter/map-style macros accumulate a list and leave receiver
     // iteration details to the canonical comprehension interpreter.
-    Expr::Comprehension {
+    syn(ExprKind::Comprehension {
         iter_var: iter_var.to_owned(),
         iter_var2,
         iter_range: Box::new(target.clone()),
         accu_var: accu_var.clone(),
-        accu_init: Box::new(Expr::List(Vec::new())),
-        loop_condition: Box::new(Expr::Literal(Value::Bool(true))),
+        accu_init: Box::new(syn(ExprKind::List(Vec::new()))),
+        loop_condition: Box::new(syn(ExprKind::Literal(Value::Bool(true)))),
         loop_step: Box::new(loop_step),
         result: Box::new(accu_ident()),
-    }
+    })
 }
 
 fn map_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
@@ -2567,21 +2704,21 @@ fn map_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
     };
 
     let accu_var = "__result__".to_owned();
-    let accu_ident = || Expr::Ident(accu_var.clone());
-    let insert_step = Expr::Call {
+    let accu_ident = || syn(ExprKind::Ident(accu_var.clone()));
+    let insert_step = syn(ExprKind::Call {
         name: "cel.@mapInsert".to_owned(),
         args: vec![
             accu_ident(),
-            Expr::Ident(key_var.to_owned()),
+            syn(ExprKind::Ident(key_var.to_owned())),
             transform.clone(),
         ],
-    };
+    });
     let loop_step = if let Some(predicate) = predicate {
-        Expr::Conditional {
+        syn(ExprKind::Conditional {
             condition: Box::new(predicate.clone()),
             then_expr: Box::new(insert_step),
             else_expr: Box::new(accu_ident()),
-        }
+        })
     } else {
         insert_step
     };
@@ -2589,16 +2726,16 @@ fn map_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
     // Comprehensions V2 lowers transformMap through the internal
     // cel.@mapInsert helper so the accumulator remains an immutable CEL map at
     // each loop step.
-    Some(Expr::Comprehension {
+    Some(syn(ExprKind::Comprehension {
         iter_var: key_var.to_owned(),
         iter_var2: Some(value_var.to_owned()),
         iter_range: Box::new(target.clone()),
         accu_var: accu_var.clone(),
-        accu_init: Box::new(Expr::Map(Vec::new())),
-        loop_condition: Box::new(Expr::Literal(Value::Bool(true))),
+        accu_init: Box::new(syn(ExprKind::Map(Vec::new()))),
+        loop_condition: Box::new(syn(ExprKind::Literal(Value::Bool(true)))),
         loop_step: Box::new(loop_step),
         result: Box::new(accu_ident()),
-    })
+    }))
 }
 
 fn map_entry_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Expr> {
@@ -2619,33 +2756,33 @@ fn map_entry_macro_comprehension_expr(target: &Expr, args: &[Expr]) -> Option<Ex
     };
 
     let accu_var = "__result__".to_owned();
-    let accu_ident = || Expr::Ident(accu_var.clone());
-    let insert_step = Expr::Call {
+    let accu_ident = || syn(ExprKind::Ident(accu_var.clone()));
+    let insert_step = syn(ExprKind::Call {
         name: "cel.@mapInsert".to_owned(),
         args: vec![accu_ident(), transform.clone()],
-    };
+    });
     let loop_step = if let Some(predicate) = predicate {
-        Expr::Conditional {
+        syn(ExprKind::Conditional {
             condition: Box::new(predicate.clone()),
             then_expr: Box::new(insert_step),
             else_expr: Box::new(accu_ident()),
-        }
+        })
     } else {
         insert_step
     };
 
     // The map-entry form merges a transformed map into the accumulator on each
     // iteration rather than preserving the receiver key.
-    Some(Expr::Comprehension {
+    Some(syn(ExprKind::Comprehension {
         iter_var: key_var.to_owned(),
         iter_var2: Some(value_var.to_owned()),
         iter_range: Box::new(target.clone()),
         accu_var: accu_var.clone(),
-        accu_init: Box::new(Expr::Map(Vec::new())),
-        loop_condition: Box::new(Expr::Literal(Value::Bool(true))),
+        accu_init: Box::new(syn(ExprKind::Map(Vec::new()))),
+        loop_condition: Box::new(syn(ExprKind::Literal(Value::Bool(true)))),
         loop_step: Box::new(loop_step),
         result: Box::new(accu_ident()),
-    })
+    }))
 }
 
 fn unary_operator_name(op: UnaryOp) -> &'static str {
@@ -2707,21 +2844,31 @@ fn expr_from_proto_at_depth(expr: &pb::syntax::Expr, depth: usize) -> Result<Exp
     }
     let depth = depth + 1;
 
-    match expr
+    let kind = match expr
         .expr_kind
         .as_ref()
         .ok_or_else(|| format!("protobuf Expr {} has no expression kind", expr.id))?
     {
-        Expr_kind::ConstExpr(constant) => constant_from_proto(constant).map(Expr::Literal),
-        Expr_kind::IdentExpr(ident) => Ok(ident_from_proto(&ident.name)),
-        Expr_kind::SelectExpr(select) => select_from_proto(select, depth),
-        Expr_kind::CallExpr(call) => call_from_proto(call, depth),
-        Expr_kind::ListExpr(list) => list_from_proto(list, depth),
-        Expr_kind::StructExpr(value) => struct_from_proto(value, depth),
+        Expr_kind::ConstExpr(constant) => constant_from_proto(constant).map(ExprKind::Literal)?,
+        Expr_kind::IdentExpr(ident) => ident_kind_from_proto(&ident.name),
+        Expr_kind::SelectExpr(select) => select_from_proto(select, depth)?,
+        Expr_kind::CallExpr(call) => call_from_proto(call, depth)?,
+        Expr_kind::ListExpr(list) => list_from_proto(list, depth)?,
+        Expr_kind::StructExpr(value) => struct_from_proto(value, depth)?,
         Expr_kind::ComprehensionExpr(comprehension) => {
-            comprehension_from_proto(comprehension, depth)
+            comprehension_from_proto(comprehension, depth)?
         }
-    }
+    };
+    // Preserve the inbound proto node id so a converted tree round-trips its
+    // identity; the proto carries no per-node span, so spans are left empty.
+    Ok(node_from_proto_id(expr.id, kind))
+}
+
+/// Wraps an [`ExprKind`] reconstructed from a protobuf node, preserving the
+/// inbound proto id (clamped to non-negative) and leaving the span empty.
+fn node_from_proto_id(id: i64, kind: ExprKind) -> Expr {
+    let node_id = NodeId(u64::try_from(id).unwrap_or(0));
+    Expr::new(node_id, cel::ast::Span::EMPTY, kind)
 }
 
 fn constant_from_proto(constant: &pb::syntax::Constant) -> Result<Value, String> {
@@ -2753,31 +2900,31 @@ fn constant_from_proto(constant: &pb::syntax::Constant) -> Result<Value, String>
     }
 }
 
-fn ident_from_proto(name: &str) -> Expr {
+fn ident_kind_from_proto(name: &str) -> ExprKind {
     name.strip_prefix('.')
-        .map(|name| Expr::AbsoluteIdent(name.to_owned()))
-        .unwrap_or_else(|| Expr::Ident(name.to_owned()))
+        .map(|name| ExprKind::AbsoluteIdent(name.to_owned()))
+        .unwrap_or_else(|| ExprKind::Ident(name.to_owned()))
 }
 
-fn select_from_proto(select: &pb::syntax::expr::Select, depth: usize) -> Result<Expr, String> {
+fn select_from_proto(select: &pb::syntax::expr::Select, depth: usize) -> Result<ExprKind, String> {
     let target =
         expr_from_proto_at_depth(required_expr(&select.operand, "select operand")?, depth)?;
     let test_only = select.test_only;
-    let select = Expr::Select {
+    let select_kind = ExprKind::Select {
         target: Box::new(target),
         field: select.field.clone(),
     };
     if test_only {
-        Ok(Expr::Call {
+        Ok(ExprKind::Call {
             name: "has".to_owned(),
-            args: vec![select],
+            args: vec![syn(select_kind)],
         })
     } else {
-        Ok(select)
+        Ok(select_kind)
     }
 }
 
-fn call_from_proto(call: &pb::syntax::expr::Call, depth: usize) -> Result<Expr, String> {
+fn call_from_proto(call: &pb::syntax::expr::Call, depth: usize) -> Result<ExprKind, String> {
     let target = call
         .target
         .as_ref()
@@ -2791,29 +2938,29 @@ fn call_from_proto(call: &pb::syntax::expr::Call, depth: usize) -> Result<Expr, 
         .collect::<Result<Vec<_>, _>>()?;
 
     if target.is_none() {
-        if let Some(expr) = operator_call_from_proto(&call.function, &args)? {
-            return Ok(expr);
+        if let Some(kind) = operator_call_from_proto(&call.function, &args)? {
+            return Ok(kind);
         }
     }
 
     if let Some(target) = target {
-        Ok(Expr::ReceiverCall {
+        Ok(ExprKind::ReceiverCall {
             target,
             name: call.function.clone(),
             args,
         })
     } else {
-        Ok(Expr::Call {
+        Ok(ExprKind::Call {
             name: call.function.clone(),
             args,
         })
     }
 }
 
-fn operator_call_from_proto(function: &str, args: &[Expr]) -> Result<Option<Expr>, String> {
+fn operator_call_from_proto(function: &str, args: &[Expr]) -> Result<Option<ExprKind>, String> {
     if let Some(op) = unary_operator_from_name(function) {
         return match args {
-            [expr] => Ok(Some(Expr::Unary {
+            [expr] => Ok(Some(ExprKind::Unary {
                 op,
                 expr: Box::new(expr.clone()),
             })),
@@ -2822,7 +2969,7 @@ fn operator_call_from_proto(function: &str, args: &[Expr]) -> Result<Option<Expr
     }
     if let Some(op) = binary_operator_from_name(function) {
         return match args {
-            [left, right] => Ok(Some(Expr::Binary {
+            [left, right] => Ok(Some(ExprKind::Binary {
                 op,
                 left: Box::new(left.clone()),
                 right: Box::new(right.clone()),
@@ -2831,26 +2978,28 @@ fn operator_call_from_proto(function: &str, args: &[Expr]) -> Result<Option<Expr
         };
     }
     match (function, args) {
-        ("_?_:_", [condition, then_expr, else_expr]) => Ok(Some(Expr::Conditional {
+        ("_?_:_", [condition, then_expr, else_expr]) => Ok(Some(ExprKind::Conditional {
             condition: Box::new(condition.clone()),
             then_expr: Box::new(then_expr.clone()),
             else_expr: Box::new(else_expr.clone()),
         })),
         ("_?_:_", _) => Err("_?_:_ expects exactly three arguments".to_owned()),
-        ("_[_]", [target, index]) => Ok(Some(Expr::Index {
+        ("_[_]", [target, index]) => Ok(Some(ExprKind::Index {
             target: Box::new(target.clone()),
             index: Box::new(index.clone()),
         })),
         ("_[_]", _) => Err("_[_] expects exactly two arguments".to_owned()),
-        ("_[?_]", [target, index]) => Ok(Some(Expr::Index {
+        ("_[?_]", [target, index]) => Ok(Some(ExprKind::Index {
             target: Box::new(target.clone()),
-            index: Box::new(Expr::OptionalIndexSelector(Box::new(index.clone()))),
+            index: Box::new(syn(ExprKind::OptionalIndexSelector(Box::new(
+                index.clone(),
+            )))),
         })),
         ("_[?_]", _) => Err("_[?_] expects exactly two arguments".to_owned()),
         ("_?._", [target, field]) => {
             let field = string_literal_from_expr(field)
                 .ok_or_else(|| "_?._ expects a string field-name argument".to_owned())?;
-            Ok(Some(Expr::OptionalSelect {
+            Ok(Some(ExprKind::OptionalSelect {
                 target: Box::new(target.clone()),
                 field: field.to_owned(),
             }))
@@ -2889,27 +3038,30 @@ fn binary_operator_from_name(name: &str) -> Option<BinaryOp> {
 }
 
 fn string_literal_from_expr(expr: &Expr) -> Option<&str> {
-    match expr {
-        Expr::Literal(Value::String(value)) => Some(value),
+    match &expr.kind {
+        ExprKind::Literal(Value::String(value)) => Some(value),
         _ => None,
     }
 }
 
-fn list_from_proto(list: &pb::syntax::expr::CreateList, depth: usize) -> Result<Expr, String> {
+fn list_from_proto(list: &pb::syntax::expr::CreateList, depth: usize) -> Result<ExprKind, String> {
     let mut elements = Vec::with_capacity(list.elements.len());
     for (index, element) in list.elements.iter().enumerate() {
         let mut element = expr_from_proto_at_depth(element, depth)?;
         let index = i32::try_from(index)
             .map_err(|_| format!("list index {index} does not fit protobuf int32"))?;
         if list.optional_indices.contains(&index) {
-            element = Expr::OptionalListElement(Box::new(element));
+            element = syn(ExprKind::OptionalListElement(Box::new(element)));
         }
         elements.push(element);
     }
-    Ok(Expr::List(elements))
+    Ok(ExprKind::List(elements))
 }
 
-fn struct_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Result<Expr, String> {
+fn struct_from_proto(
+    value: &pb::syntax::expr::CreateStruct,
+    depth: usize,
+) -> Result<ExprKind, String> {
     if value.message_name.is_empty() {
         map_from_proto(value, depth)
     } else {
@@ -2917,7 +3069,10 @@ fn struct_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Re
     }
 }
 
-fn map_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Result<Expr, String> {
+fn map_from_proto(
+    value: &pb::syntax::expr::CreateStruct,
+    depth: usize,
+) -> Result<ExprKind, String> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
 
     let mut entries = Vec::with_capacity(value.entries.len());
@@ -2936,7 +3091,7 @@ fn map_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Resul
             }
         };
         let key = if entry.optional_entry {
-            Expr::OptionalMapEntryKey(Box::new(key))
+            syn(ExprKind::OptionalMapEntryKey(Box::new(key)))
         } else {
             key
         };
@@ -2945,13 +3100,13 @@ fn map_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Resul
             expr_from_proto_at_depth(required_expr(&entry.value, "map entry value")?, depth)?,
         ));
     }
-    Ok(Expr::Map(entries))
+    Ok(ExprKind::Map(entries))
 }
 
 fn message_from_proto(
     value: &pb::syntax::expr::CreateStruct,
     depth: usize,
-) -> Result<Expr, String> {
+) -> Result<ExprKind, String> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
 
     let mut fields = Vec::with_capacity(value.entries.len());
@@ -2972,11 +3127,11 @@ fn message_from_proto(
         let mut field_value =
             expr_from_proto_at_depth(required_expr(&entry.value, "message field value")?, depth)?;
         if entry.optional_entry {
-            field_value = Expr::OptionalMessageField(Box::new(field_value));
+            field_value = syn(ExprKind::OptionalMessageField(Box::new(field_value)));
         }
         fields.push((field, field_value));
     }
-    Ok(Expr::Message {
+    Ok(ExprKind::Message {
         type_name: value.message_name.clone(),
         fields,
     })
@@ -2985,7 +3140,7 @@ fn message_from_proto(
 fn comprehension_from_proto(
     comprehension: &pb::syntax::expr::Comprehension,
     depth: usize,
-) -> Result<Expr, String> {
+) -> Result<ExprKind, String> {
     if comprehension.iter_var.is_empty() {
         return Err("protobuf comprehension iter_var is required".to_owned());
     }
@@ -2993,7 +3148,7 @@ fn comprehension_from_proto(
         return Err("protobuf comprehension accu_var is required".to_owned());
     }
 
-    Ok(Expr::Comprehension {
+    Ok(ExprKind::Comprehension {
         iter_var: comprehension.iter_var.clone(),
         iter_var2: (!comprehension.iter_var2.is_empty()).then(|| comprehension.iter_var2.clone()),
         iter_range: Box::new(expr_from_proto_at_depth(

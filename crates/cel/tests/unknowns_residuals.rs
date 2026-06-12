@@ -1,7 +1,7 @@
 //! Unknown propagation and residual evaluation
 //! (unknown bindings, attribute-pattern unknowns, unknown precedence, eval_residual/trace).
 
-use cel::ast::{BinaryOp, Expr};
+use cel::ast::{BinaryOp, Expr, ExprKind};
 use cel::{Activation, AttributePattern, Env, EvalResult, Type, UnknownSet, Value};
 
 #[test]
@@ -535,7 +535,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let (residual, _trace) = env.compile("x + 2").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::Int(4)),
+            &Expr::synthetic(ExprKind::Literal(Value::Int(4))),
             "fully-known x + 2 should fold to the literal 4"
         );
     }
@@ -547,7 +547,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let (residual, _trace) = env.compile("x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Ident("x".to_owned()),
+            &Expr::synthetic(ExprKind::Ident("x".to_owned())),
             "unknown x should remain as Ident(x)"
         );
     }
@@ -564,11 +564,11 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let (residual, _trace) = env.compile("1 + 1 + x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Binary {
+            &Expr::synthetic(ExprKind::Binary {
                 op: BinaryOp::Add,
-                left: Box::new(Expr::Literal(Value::Int(2))),
-                right: Box::new(Expr::Ident("x".to_owned())),
-            },
+                left: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(2)))),
+                right: Box::new(Expr::synthetic(ExprKind::Ident("x".to_owned()))),
+            }),
             "left sub-expression 1+1 should fold to 2; outer add is preserved"
         );
     }
@@ -589,7 +589,7 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Ident("x".to_owned()),
+            &Expr::synthetic(ExprKind::Ident("x".to_owned())),
             "known-true condition should prune to the then-branch (x)"
         );
     }
@@ -602,17 +602,17 @@ fn eval_residual_folds_known_subexpressions_and_preserves_unknowns() {
         let (residual, _trace) = env.compile("y * 3").unwrap().eval_residual(&activation);
         assert_ne!(
             residual.expr(),
-            &Expr::Literal(Value::Int(0)),
+            &Expr::synthetic(ExprKind::Literal(Value::Int(0))),
             "unknown y should prevent complete folding"
         );
         // The residual must contain the Ident("y") leaf.
         assert_eq!(
             residual.expr(),
-            &Expr::Binary {
+            &Expr::synthetic(ExprKind::Binary {
                 op: BinaryOp::Mul,
-                left: Box::new(Expr::Ident("y".to_owned())),
-                right: Box::new(Expr::Literal(Value::Int(3))),
-            },
+                left: Box::new(Expr::synthetic(ExprKind::Ident("y".to_owned()))),
+                right: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(3)))),
+            }),
             "unknown y preserved; constant 3 stays as literal on right"
         );
     }
@@ -639,7 +639,7 @@ fn residual_prune_short_circuits_logical_operators() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::Bool(false)),
+            &Expr::synthetic(ExprKind::Literal(Value::Bool(false))),
             "false && unknown x should short-circuit to Literal(Bool(false))"
         );
     }
@@ -654,7 +654,7 @@ fn residual_prune_short_circuits_logical_operators() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::Bool(false)),
+            &Expr::synthetic(ExprKind::Literal(Value::Bool(false))),
             "unknown x && false should short-circuit to Literal(Bool(false))"
         );
     }
@@ -666,7 +666,7 @@ fn residual_prune_short_circuits_logical_operators() {
         let (residual, _trace) = env.compile("true || x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::Bool(true)),
+            &Expr::synthetic(ExprKind::Literal(Value::Bool(true))),
             "true || unknown x should short-circuit to Literal(Bool(true))"
         );
     }
@@ -678,7 +678,7 @@ fn residual_prune_short_circuits_logical_operators() {
         let (residual, _trace) = env.compile("x || true").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::Bool(true)),
+            &Expr::synthetic(ExprKind::Literal(Value::Bool(true))),
             "unknown x || true should short-circuit to Literal(Bool(true))"
         );
     }
@@ -690,11 +690,11 @@ fn residual_prune_short_circuits_logical_operators() {
         let (residual, _trace) = env.compile("true && x").unwrap().eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Binary {
+            &Expr::synthetic(ExprKind::Binary {
                 op: BinaryOp::And,
-                left: Box::new(Expr::Literal(Value::Bool(true))),
-                right: Box::new(Expr::Ident("x".to_owned())),
-            },
+                left: Box::new(Expr::synthetic(ExprKind::Literal(Value::Bool(true)))),
+                right: Box::new(Expr::synthetic(ExprKind::Ident("x".to_owned()))),
+            }),
             "true && unknown x cannot be determined; must preserve binary node"
         );
     }
@@ -709,11 +709,11 @@ fn residual_prune_short_circuits_logical_operators() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Binary {
+            &Expr::synthetic(ExprKind::Binary {
                 op: BinaryOp::Or,
-                left: Box::new(Expr::Literal(Value::Bool(false))),
-                right: Box::new(Expr::Ident("x".to_owned())),
-            },
+                left: Box::new(Expr::synthetic(ExprKind::Literal(Value::Bool(false)))),
+                right: Box::new(Expr::synthetic(ExprKind::Ident("x".to_owned()))),
+            }),
             "false || unknown x cannot be determined; must preserve binary node"
         );
     }
@@ -740,7 +740,10 @@ fn residual_prune_folds_fully_known_list() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::Literal(Value::List(vec![Value::Int(2), Value::Int(4)])),
+            &Expr::synthetic(ExprKind::Literal(Value::List(vec![
+                Value::Int(2),
+                Value::Int(4)
+            ]))),
             "fully-known list [1+1, 2+2] must fold to Literal(List([Int(2), Int(4)]))"
         );
     }
@@ -753,8 +756,8 @@ fn residual_prune_folds_fully_known_list() {
         // The residual must be a List node, not a Literal — x is unknown so the
         // list cannot fully fold.
         assert!(
-            matches!(residual.expr(), Expr::List(_)),
-            "list with unknown element must remain as Expr::List, got {:?}",
+            matches!(residual.expr().kind, ExprKind::List(_)),
+            "list with unknown element must remain as ExprKind::List, got {:?}",
             residual.expr()
         );
     }
@@ -784,29 +787,28 @@ fn residual_eval_trace_records_intermediate_results() {
     // The residual must still be `2 + x` (left sub-expression folded).
     assert_eq!(
         residual.expr(),
-        &Expr::Binary {
+        &Expr::synthetic(ExprKind::Binary {
             op: BinaryOp::Add,
-            left: Box::new(Expr::Literal(Value::Int(2))),
-            right: Box::new(Expr::Ident("x".to_owned())),
-        },
+            left: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(2)))),
+            right: Box::new(Expr::synthetic(ExprKind::Ident("x".to_owned()))),
+        }),
         "residual of `1 + 1 + x` with x unknown should be `2 + x`"
     );
 
-    // The trace must contain an entry for the `1 + 1` sub-expression
-    // with value Int(2).  The key is the Debug representation of the
-    // Binary{Add, Literal(Int(1)), Literal(Int(1))} node.
-    let inner_key = format!(
-        "{:?}",
-        Expr::Binary {
-            op: BinaryOp::Add,
-            left: Box::new(Expr::Literal(Value::Int(1))),
-            right: Box::new(Expr::Literal(Value::Int(1))),
-        }
-    );
+    // The trace must contain an entry for the `1 + 1` sub-expression with value
+    // Int(2). The key is the `Debug` representation of the visited node, which
+    // now includes the node's stable id and span; rather than reconstruct those
+    // (which are parser-assigned and not known here), match on the structural
+    // signature embedded in the key — an `Add` binary that contains two `Int`
+    // literals of value `1` — together with the folded value `Int(2)`.
     let traced_result = trace
         .entries()
         .iter()
-        .find(|(k, _)| k == &inner_key)
+        .find(|(k, v)| {
+            *v == EvalResult::Value(Value::Int(2))
+                && k.contains("Add")
+                && k.matches("Literal(Int(1))").count() >= 2
+        })
         .map(|(_, v)| v.clone());
     assert_eq!(
         traced_result,
