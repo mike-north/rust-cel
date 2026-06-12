@@ -1061,8 +1061,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     eval_select_outcome(
                         eval_outcome(target, target_context),
                         field,
-                        context.descriptor.all_message_fields(),
-                        context.descriptor.all_field_defaults(),
+                        context.descriptor.as_ref(),
                         context.proto_enum_semantics,
                     )
                 })
@@ -1075,7 +1074,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             eval_optional_select_outcome(
                 eval_outcome(target, target_context),
                 field,
-                context.descriptor.all_message_fields(),
+                context.descriptor.as_ref(),
                 context.proto_enum_semantics,
             )
         }
@@ -1112,7 +1111,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 
 fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     if let Some(binding) = context.local_binding(name) {
-        return binding_outcome(binding);
+        return binding_outcome(binding, context.descriptor.as_ref());
     }
     if context.match_unknown_attributes {
         if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
@@ -1120,7 +1119,7 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match lookup_identifier(name, context) {
-        Some(binding) => activation_value_outcome(binding),
+        Some(binding) => activation_value_outcome(binding, context.descriptor.as_ref()),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1225,7 +1224,7 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match context.activation.get_binding(name) {
-        Some(binding) => activation_value_outcome(binding),
+        Some(binding) => activation_value_outcome(binding, context.descriptor.as_ref()),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1236,9 +1235,9 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-fn binding_outcome(binding: &LocalBinding) -> EvalResult {
+fn binding_outcome(binding: &LocalBinding, descriptor: &dyn DescriptorProvider) -> EvalResult {
     match binding {
-        LocalBinding::Value(value) => adapt_bound_value(value.clone()).into(),
+        LocalBinding::Value(value) => adapt_bound_value(value.clone(), descriptor).into(),
         LocalBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
         LocalBinding::LazyBlockSlot(scope, index) => scope.upgrade().map_or_else(
             || EvalResult::Error(ErrorSet::eval("expired cel.block slot binding")),
@@ -1247,17 +1246,20 @@ fn binding_outcome(binding: &LocalBinding) -> EvalResult {
     }
 }
 
-fn activation_value_outcome(binding: &ActivationValue) -> EvalResult {
+fn activation_value_outcome(
+    binding: &ActivationValue,
+    descriptor: &dyn DescriptorProvider,
+) -> EvalResult {
     match binding {
-        ActivationValue::Value(value) => adapt_bound_value(value.clone()).into(),
+        ActivationValue::Value(value) => adapt_bound_value(value.clone(), descriptor).into(),
         ActivationValue::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
     }
 }
 
-fn adapt_bound_value(value: Value) -> Result<Value> {
+fn adapt_bound_value(value: Value, descriptor: &dyn DescriptorProvider) -> Result<Value> {
     // The conformance dynamic.Any binding cases provide a protobuf Any object
     // as an activation value. CEL observes the unpacked payload at runtime.
-    adapt_google_protobuf_any_object(value)
+    adapt_google_protobuf_any_object(value, descriptor)
 }
 
 fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<&'a ActivationValue> {
@@ -1560,6 +1562,7 @@ fn eval_message(
                         &type_name,
                         field,
                         value,
+                        context.descriptor.as_ref(),
                         context.proto_enum_semantics,
                     ) {
                         Ok(AdaptedMessageField::Store(value)) => {
@@ -1584,6 +1587,7 @@ fn eval_message(
                     &type_name,
                     field,
                     value,
+                    context.descriptor.as_ref(),
                     context.proto_enum_semantics,
                 ) {
                     Ok(AdaptedMessageField::Store(value)) => {
@@ -1604,7 +1608,7 @@ fn eval_message(
                 type_name,
                 fields: evaluated,
             };
-            match adapt_well_known_message_literal(object) {
+            match adapt_well_known_message_literal(object, context.descriptor.as_ref()) {
                 Ok(value) => EvalResult::Value(value),
                 Err(error) => EvalResult::Error(error),
             }
@@ -1665,6 +1669,7 @@ fn adapt_conformance_message_field_value(
     type_name: &str,
     field: &str,
     value: Value,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<AdaptedMessageField> {
     // Without descriptors, keep protobuf field adaptation scoped to the
@@ -1703,7 +1708,7 @@ fn adapt_conformance_message_field_value(
         ("single_any", Value::Object { type_name, fields })
             if is_conformance_test_all_types(&type_name) =>
         {
-            wrap_conformance_any(type_name, fields).map(AdaptedMessageField::Store)
+            wrap_conformance_any(type_name, fields, descriptor).map(AdaptedMessageField::Store)
         }
         ("single_bool_wrapper", Value::Bool(value)) => {
             Ok(AdaptedMessageField::Store(Value::Bool(value)))
@@ -1734,14 +1739,24 @@ fn adapt_conformance_message_field_value(
         ("single_uint64_wrapper", Value::Uint(value)) => {
             Ok(AdaptedMessageField::Store(Value::Uint(value)))
         }
-        ("standalone_enum", value) => {
-            adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
-                .map(AdaptedMessageField::Store)
-        }
+        ("standalone_enum", value) => adapt_conformance_enum_field_value(
+            type_name,
+            field,
+            value,
+            descriptor,
+            proto_enum_semantics,
+        )
+        .map(AdaptedMessageField::Store),
         ("repeated_nested_enum", Value::List(values)) => values
             .into_iter()
             .map(|value| {
-                adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics)
+                adapt_conformance_enum_field_value(
+                    type_name,
+                    field,
+                    value,
+                    descriptor,
+                    proto_enum_semantics,
+                )
             })
             .collect::<Result<Vec<_>>>()
             .map(Value::List)
@@ -1881,17 +1896,21 @@ fn adapt_conformance_enum_field_value(
     type_name: &str,
     field: &str,
     value: Value,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     match proto_enum_semantics {
         ProtoEnumSemantics::LegacyInt => adapt_conformance_legacy_enum_value(value),
         ProtoEnumSemantics::Strong => {
-            let enum_type = conformance_enum_field_type(type_name, field).ok_or_else(|| {
-                ErrorSet::eval(format!(
-                    "unknown conformance enum field {type_name}.{field}"
-                ))
-            })?;
-            adapt_conformance_strong_enum_value(enum_type, value)
+            // Provider-first: resolve the field's enum type through the
+            // descriptor, falling back to the hardcoded conformance mapping.
+            let enum_type = descriptor_or_conformance_field_enum_type(type_name, field, descriptor)
+                .ok_or_else(|| {
+                    ErrorSet::eval(format!(
+                        "unknown conformance enum field {type_name}.{field}"
+                    ))
+                })?;
+            adapt_conformance_strong_enum_value(&enum_type, value)
         }
     }
 }
@@ -1913,7 +1932,10 @@ fn adapt_conformance_strong_enum_value(enum_type: &str, value: Value) -> Result<
     }
 }
 
-fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
+fn adapt_well_known_message_literal(
+    object: Value,
+    descriptor: &dyn DescriptorProvider,
+) -> Result<Value> {
     if let Some(value) = object.to_protobuf_wrapper_value() {
         return Ok(value);
     }
@@ -1922,7 +1944,7 @@ fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
         return Ok(object);
     };
     match type_name.as_str() {
-        "google.protobuf.Any" => adapt_google_protobuf_any(fields),
+        "google.protobuf.Any" => adapt_google_protobuf_any(fields, descriptor),
         "google.protobuf.Value" => adapt_google_protobuf_value(fields),
         "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields),
         "google.protobuf.Struct" => adapt_google_protobuf_struct(fields),
@@ -1930,13 +1952,16 @@ fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
     }
 }
 
-fn adapt_google_protobuf_any(fields: Vec<(String, Value)>) -> Result<Value> {
+fn adapt_google_protobuf_any(
+    fields: Vec<(String, Value)>,
+    descriptor: &dyn DescriptorProvider,
+) -> Result<Value> {
     if fields.is_empty() {
         return Err(ErrorSet::eval(
             "conversion error: google.protobuf.Any is empty",
         ));
     }
-    unpack_google_protobuf_any_fields(&fields).map(|value| {
+    unpack_google_protobuf_any_fields(&fields, descriptor).map(|value| {
         value.unwrap_or_else(|| Value::Object {
             type_name: "google.protobuf.Any".to_owned(),
             fields,
@@ -1944,16 +1969,22 @@ fn adapt_google_protobuf_any(fields: Vec<(String, Value)>) -> Result<Value> {
     })
 }
 
-fn adapt_google_protobuf_any_object(value: Value) -> Result<Value> {
+fn adapt_google_protobuf_any_object(
+    value: Value,
+    descriptor: &dyn DescriptorProvider,
+) -> Result<Value> {
     match value {
         Value::Object { type_name, fields } if type_name == "google.protobuf.Any" => {
-            adapt_google_protobuf_any(fields)
+            adapt_google_protobuf_any(fields, descriptor)
         }
         value => Ok(value),
     }
 }
 
-fn unpack_google_protobuf_any_fields(fields: &[(String, Value)]) -> Result<Option<Value>> {
+fn unpack_google_protobuf_any_fields(
+    fields: &[(String, Value)],
+    descriptor: &dyn DescriptorProvider,
+) -> Result<Option<Value>> {
     let Some(type_url) = fields.iter().find_map(|(field, value)| {
         if field != "type_url" {
             return None;
@@ -1982,6 +2013,12 @@ fn unpack_google_protobuf_any_fields(fields: &[(String, Value)]) -> Result<Optio
         })
         .unwrap_or_default();
 
+    // Provider-first: a descriptor that can decode this message type wins over
+    // the hardcoded conformance decoder. `None` means the provider does not
+    // handle `type_name`, so the conformance fallback below serves.
+    if let Some(decoded) = descriptor.decode_message(type_name, value) {
+        return decoded.map(Some).map_err(ErrorSet::eval);
+    }
     if is_conformance_test_all_types(type_name) {
         return decode_conformance_test_all_types(type_name, value);
     }
@@ -2032,8 +2069,17 @@ fn decode_conformance_test_all_types(type_name: &str, bytes: &[u8]) -> Result<Op
     }))
 }
 
-fn wrap_conformance_any(type_name: String, fields: Vec<(String, Value)>) -> Result<Value> {
-    let value = encode_conformance_test_all_types(&fields)?;
+fn wrap_conformance_any(
+    type_name: String,
+    fields: Vec<(String, Value)>,
+    descriptor: &dyn DescriptorProvider,
+) -> Result<Value> {
+    // Provider-first: a descriptor that can encode this message type wins over
+    // the hardcoded conformance encoder. `None` falls back to the encoder below.
+    let value = match descriptor.encode_message(&type_name, &fields) {
+        Some(encoded) => encoded.map_err(ErrorSet::eval)?,
+        None => encode_conformance_test_all_types(&fields)?,
+    };
     Ok(Value::Object {
         type_name: "google.protobuf.Any".to_owned(),
         fields: vec![
@@ -2622,29 +2668,23 @@ fn eval_optional_index_outcome(target: EvalResult, index: EvalResult) -> EvalRes
 fn eval_select(
     target: Value,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
-        return eval_optional_select_value(target, field, message_fields, proto_enum_semantics);
+        return eval_optional_select_value(target, field, descriptor, proto_enum_semantics);
     }
-    eval_strict_select(
-        target,
-        field,
-        message_fields,
-        message_field_defaults,
-        proto_enum_semantics,
-    )
+    eval_strict_select(target, field, descriptor, proto_enum_semantics)
 }
 
 fn eval_strict_select(
     target: Value,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
+    let message_fields = descriptor.all_message_fields();
+    let message_field_defaults = descriptor.all_field_defaults();
     match target {
         Value::Bool(_)
         | Value::Int(_)
@@ -2670,6 +2710,11 @@ fn eval_strict_select(
                 .into_iter()
                 .find_map(|(key, value)| (key == field).then_some(value));
             let value = match explicit_value
+                // Provider-first: a descriptor-derived default for an absent
+                // field takes precedence over the hardcoded conformance
+                // defaults.  When the provider returns None the conformance and
+                // descriptor-map fallbacks below serve unchanged.
+                .or_else(|| descriptor.default_field_value(&type_name, field, proto_enum_semantics))
                 .or_else(|| unset_wrapper_field_value(&type_name, field))
                 .or_else(|| {
                     proto2_conformance_default_field_value(
@@ -2694,7 +2739,7 @@ fn eval_strict_select(
                 )?
                 .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
             };
-            adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
+            adapt_selected_conformance_field(&type_name, field, value, descriptor, proto_enum_semantics)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -2713,16 +2758,17 @@ fn eval_strict_select(
 fn eval_optional_select_value(
     target: Value,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     // Optional selection powers both `.?field` and optional chaining through
     // present optionals: missing map/object fields become optional.none(),
     // while scalar field access remains an evaluation error.
+    let message_fields = descriptor.all_message_fields();
     match target {
         Value::Optional(target) => match target {
             Some(target) => {
-                eval_optional_select_value(*target, field, message_fields, proto_enum_semantics)
+                eval_optional_select_value(*target, field, descriptor, proto_enum_semantics)
             }
             None => Ok(optional_none()),
         },
@@ -2744,8 +2790,14 @@ fn eval_optional_select_value(
             else {
                 return Ok(optional_none());
             };
-            adapt_selected_conformance_field(&type_name, field, value, proto_enum_semantics)
-                .map(optional_some)
+            adapt_selected_conformance_field(
+                &type_name,
+                field,
+                value,
+                descriptor,
+                proto_enum_semantics,
+            )
+            .map(optional_some)
         }
         Value::Null
         | Value::Bool(_)
@@ -2768,17 +2820,39 @@ fn adapt_selected_conformance_field(
     type_name: &str,
     field: &str,
     value: Value,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     if is_conformance_test_all_types(type_name) && field == "single_any" {
-        return adapt_google_protobuf_any_object(value);
+        return adapt_google_protobuf_any_object(value, descriptor);
     }
-    if conformance_enum_field_type(type_name, field).is_some()
+    // Provider-first: the descriptor's field→enum-type mapping takes precedence
+    // over the hardcoded conformance table when deciding whether to apply strong
+    // enum semantics to a selected field.
+    if descriptor_or_conformance_field_enum_type(type_name, field, descriptor).is_some()
         && proto_enum_semantics == ProtoEnumSemantics::Strong
     {
-        return adapt_conformance_enum_field_value(type_name, field, value, proto_enum_semantics);
+        return adapt_conformance_enum_field_value(
+            type_name,
+            field,
+            value,
+            descriptor,
+            proto_enum_semantics,
+        );
     }
     Ok(value)
+}
+
+/// Resolves the enum type of `(type_name, field)`, consulting the descriptor
+/// provider first and falling back to the hardcoded conformance table.
+fn descriptor_or_conformance_field_enum_type(
+    type_name: &str,
+    field: &str,
+    descriptor: &dyn DescriptorProvider,
+) -> Option<String> {
+    descriptor
+        .field_enum_type(type_name, field)
+        .or_else(|| conformance_enum_field_type(type_name, field).map(str::to_owned))
 }
 
 fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
@@ -3009,19 +3083,13 @@ fn default_value_for_descriptor_type(ty: &Type) -> Value {
 fn eval_select_outcome(
     target: EvalResult,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
-        EvalResult::Value(target) => eval_select(
-            target,
-            field,
-            message_fields,
-            message_field_defaults,
-            proto_enum_semantics,
-        )
-        .into(),
+        EvalResult::Value(target) => {
+            eval_select(target, field, descriptor, proto_enum_semantics).into()
+        }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
     }
@@ -3030,12 +3098,12 @@ fn eval_select_outcome(
 fn eval_optional_select_outcome(
     target: EvalResult,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> EvalResult {
     match target {
         EvalResult::Value(target) => {
-            eval_optional_select_value(target, field, message_fields, proto_enum_semantics).into()
+            eval_optional_select_value(target, field, descriptor, proto_enum_semantics).into()
         }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -3046,13 +3114,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
     let path = select_path(expr)?;
     if !select_path_starts_absolute(expr) {
         if let Some(binding) = context.local_binding(&path[0]) {
-            let mut outcome = binding_outcome(binding);
+            let mut outcome = binding_outcome(binding, context.descriptor.as_ref());
             for field in &path[1..] {
                 outcome = eval_select_outcome(
                     outcome,
                     field,
-                    context.descriptor.all_message_fields(),
-                    context.descriptor.all_field_defaults(),
+                    context.descriptor.as_ref(),
                     context.proto_enum_semantics,
                 );
             }
@@ -3066,13 +3133,12 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         let Some(binding) = context.activation.get_binding(&prefix) else {
             continue;
         };
-        let mut outcome = activation_value_outcome(binding);
+        let mut outcome = activation_value_outcome(binding, context.descriptor.as_ref());
         for field in &path[prefix_len..] {
             outcome = eval_select_outcome(
                 outcome,
                 field,
-                context.descriptor.all_message_fields(),
-                context.descriptor.all_field_defaults(),
+                context.descriptor.as_ref(),
                 context.proto_enum_semantics,
             );
         }
@@ -3150,19 +3216,19 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match name {
-        name if conformance_enum_type_name(name, context.container).is_some() => {
-            eval_conformance_enum_constructor(name, args, context)
-                .expect("enum type checked before constructor dispatch")
-        }
-        name if descriptor_enum_type_name(
-            name,
-            context.container,
-            context.descriptor.proto_enum_constants(),
-        )
-        .is_some() =>
+        // Provider-first: consult the descriptor provider for an enum type
+        // before the hardcoded conformance table.  When the provider does not
+        // recognize the name (`descriptor_enum_type_name` → None) the
+        // conformance fallback below serves unchanged.
+        name if descriptor_enum_type_name(name, context.container, context.descriptor.as_ref())
+            .is_some() =>
         {
             eval_descriptor_enum_constructor(name, args, context)
                 .expect("descriptor enum type checked before constructor dispatch")
+        }
+        name if conformance_enum_type_name(name, context.container).is_some() => {
+            eval_conformance_enum_constructor(name, args, context)
+                .expect("enum type checked before constructor dispatch")
         }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
         "lists.range" => {
@@ -3302,17 +3368,15 @@ fn eval_qualified_extension_call(
         _ => {}
     }
 
-    if conformance_enum_type_name(&qualified_name, container).is_some() {
-        return eval_conformance_enum_constructor(&qualified_name, args, context);
-    }
-    if descriptor_enum_type_name(
-        &qualified_name,
-        container,
-        context.descriptor.proto_enum_constants(),
-    )
-    .is_some()
+    // Provider-first: a descriptor-known enum type wins over the hardcoded
+    // conformance table; the conformance fallback serves when the provider
+    // returns None.
+    if descriptor_enum_type_name(&qualified_name, container, context.descriptor.as_ref()).is_some()
     {
         return eval_descriptor_enum_constructor(&qualified_name, args, context);
+    }
+    if conformance_enum_type_name(&qualified_name, container).is_some() {
+        return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
 
     // CEL extension libraries use dotted function names such as
@@ -3354,8 +3418,7 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     eval_select_outcome(
         eval_outcome(target, context),
         &field,
-        context.descriptor.all_message_fields(),
-        context.descriptor.all_field_defaults(),
+        context.descriptor.as_ref(),
         context.proto_enum_semantics,
     )
 }
@@ -3370,11 +3433,16 @@ fn proto_extension_field_name(extension: &Expr, context: EvalContext<'_>) -> Res
         context.container
     };
 
-    // This is a fixture-scoped bridge for proto2 extension conformance. Full
-    // descriptor-backed extension resolution belongs to the protobuf slice.
+    // Provider-first: an extension the descriptor recognizes
+    // (`extension_field_type` returns its CEL type) resolves ahead of the
+    // hardcoded conformance bridge. The fixture-scoped fallback below serves
+    // until a descriptor-set-backed provider registers proto2 extensions.
     namespace_candidates(container, &name)
         .into_iter()
-        .find(|candidate| is_conformance_proto2_extension_field(candidate))
+        .find(|candidate| {
+            context.descriptor.extension_field_type(candidate).is_some()
+                || is_conformance_proto2_extension_field(candidate)
+        })
         .ok_or_else(|| ErrorSet::eval(format!("unknown proto extension: {name}")))
 }
 
@@ -3437,18 +3505,15 @@ fn eval_descriptor_enum_constructor(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> Option<EvalResult> {
-    let enum_type = descriptor_enum_type_name(
-        name,
-        context.container,
-        context.descriptor.proto_enum_constants(),
-    )?;
+    let enum_type =
+        descriptor_enum_type_name(name, context.container, context.descriptor.as_ref())?;
     Some(
         eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
             construct_descriptor_enum_value(
                 &enum_type,
                 value,
                 context.proto_enum_semantics,
-                context.descriptor.proto_enum_constants(),
+                context.descriptor.as_ref(),
             )
         }),
     )
@@ -3483,7 +3548,7 @@ fn construct_descriptor_enum_value(
     enum_type: &str,
     value: Value,
     proto_enum_semantics: ProtoEnumSemantics,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<Value> {
     match value {
         Value::Int(value) => i32::try_from(value)
@@ -3491,13 +3556,11 @@ fn construct_descriptor_enum_value(
                 conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
             })
             .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
-        Value::String(label) => {
-            descriptor_enum_number_by_label(enum_type, &label, proto_enum_constants)
-                .map(|value| {
-                    conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
-                })
-                .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}")))
-        }
+        Value::String(label) => descriptor_enum_number_by_label(enum_type, &label, descriptor)
+            .map(|value| {
+                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
+            })
+            .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}"))),
         Value::Enum { type_name, value } if type_name == enum_type => Ok(
             conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
         ),
@@ -3814,27 +3877,25 @@ fn enum_constant_denotation(
 fn descriptor_enum_type_name(
     name: &str,
     container: &str,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<String> {
+    // Provider-first: consult the descriptor's enum-type registry through the
+    // `has_enum_type` query rather than scanning the raw constant map.
     namespace_candidates(container, name)
         .into_iter()
-        .find(|candidate| {
-            proto_enum_constants
-                .values()
-                .any(|constant| constant.enum_type() == *candidate)
-        })
+        .find(|candidate| descriptor.has_enum_type(candidate))
 }
 
 fn descriptor_enum_number_by_label(
     enum_type: &str,
     label: &str,
-    proto_enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<i32> {
-    // Descriptor-backed enum constants are registered by fully-qualified value
-    // name. That is enough to support CEL's string-label enum constructor form
-    // while the general descriptor provider is still being built.
-    let constant = proto_enum_constants.get(&format!("{enum_type}.{label}"))?;
-    (constant.enum_type() == enum_type).then_some(constant.value())
+    // The provider maps a label to its numeric value directly; it carries
+    // descriptor-backed enum constants so this supports CEL's string-label enum
+    // constructor form without the evaluator inspecting the raw constant map.
+    let value = descriptor.enum_value_by_label(enum_type, label)?;
+    i32::try_from(value).ok()
 }
 
 fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
@@ -4076,7 +4137,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             match eval_optional_select_outcome(
                 eval_outcome(target, attribute_target_context(target, context)),
                 field,
-                context.descriptor.all_message_fields(),
+                context.descriptor.as_ref(),
                 context.proto_enum_semantics,
             ) {
                 EvalResult::Value(Value::Optional(value)) => {
@@ -4119,12 +4180,7 @@ fn presence_for_field(
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => {
-            match eval_optional_select_value(
-                *target,
-                field,
-                descriptor.all_message_fields(),
-                proto_enum_semantics,
-            ) {
+            match eval_optional_select_value(*target, field, descriptor, proto_enum_semantics) {
                 Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
                 Ok(value) => EvalResult::Error(no_overload(format!(
                     "optional field selection produced non-optional value {value:?}"
