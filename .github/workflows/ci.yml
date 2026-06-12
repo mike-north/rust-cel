@@ -70,13 +70,17 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
+        with:
+          # Full history so the baseline revision below is resolvable; PR
+          # checkouts are shallow by default and lack the main branch.
+          fetch-depth: 0
       - uses: obi1kenobi/cargo-semver-checks-action@v2
         with:
           package: cel
-          # baseline-rev: use the tip of main so PRs are compared against the
-          # current published API surface. This works because the crate is
-          # unpublished on crates.io; the action falls back to a git baseline.
-          baseline-rev: main
+          # baseline-rev: compare against the tip of main (origin/main is the
+          # resolvable spelling in a PR checkout). This works because the crate
+          # is unpublished on crates.io; the action falls back to a git baseline.
+          baseline-rev: origin/main
 
   # ---------------------------------------------------------------------------
   # Public API surface snapshot.
