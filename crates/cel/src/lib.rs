@@ -653,8 +653,14 @@ impl FunctionOverload {
 /// This is a reference-counted closure rather than a bare `fn` pointer, so host
 /// functions can capture state — configuration, caches, handles, counters — at
 /// the point they are bound. The closure must be `Send + Sync` because compiled
-/// programs are shared across threads. Plain `fn` items still coerce into this
-/// type, so existing callers that pass a function item keep working unchanged.
+/// programs are shared across threads.
+///
+/// Because this is an [`Arc<dyn Fn>`](Arc) alias, a plain `fn` item or closure
+/// does **not** coerce into it directly — `let f: HostFunction = my_fn;` does
+/// not compile. Construct overloads through [`HostFunctionOverload::new`], which
+/// accepts any `impl Fn(&[Value]) -> EvalResult + Send + Sync + 'static`
+/// (function items and closures alike) and wraps it in an [`Arc`] for you. Only
+/// when building a [`HostFunction`] value by hand do you need `Arc::new(my_fn)`.
 pub type HostFunction = Arc<dyn Fn(&[Value]) -> EvalResult + Send + Sync>;
 
 /// Host function declaration visible to both checker and evaluator.
@@ -873,21 +879,22 @@ impl EnvBuilder {
     /// checker then resolves field-selection types and the evaluator resolves
     /// field presence and defaults entirely through the supplied provider.
     ///
-    /// # Interaction with per-type registration (last-wins replacement)
+    /// # Interaction with per-type registration (mutually exclusive)
     ///
     /// An explicit provider and the per-type `with_message_type_*` /
     /// [`with_proto_enum_constant`](EnvBuilder::with_proto_enum_constant)
     /// methods are **mutually exclusive**: the two paths describe the same
     /// metadata in incompatible ways and layering them would make field
-    /// resolution order-dependent and surprising. The rule is *last call wins,
-    /// and mixing is a programming error*:
+    /// resolution order-dependent and surprising. Mixing them is a programming
+    /// error and **panics regardless of order** — there is no last-call-wins
+    /// override:
     ///
     /// - Calling this method after any per-type registration **panics** — the
-    ///   accumulated flat-map data would be silently discarded.
+    ///   accumulated flat-map data would otherwise be silently discarded.
     /// - Calling a per-type registration after this method **panics** — the
     ///   explicit provider is authoritative and cannot be partially overridden.
     ///
-    /// Panicking (rather than silently last-wins) surfaces the mistake at the
+    /// Panicking (rather than silently overriding) surfaces the mistake at the
     /// call site during environment construction instead of producing an
     /// environment that resolves fields differently than the caller intended.
     /// To combine descriptor sources, compose them inside a single custom
@@ -1435,6 +1442,21 @@ impl Env {
     /// [`DescriptorProvider`](crate::DescriptorProvider) they panic, because
     /// converting the provider to a flat-map snapshot would silently discard
     /// any dynamic resolution behavior.
+    ///
+    /// # Cost
+    ///
+    /// Each call **deep-clones the entire descriptor table** via
+    /// [`FlatMapDescriptorProvider::from_provider`]. Because `descriptor` is now
+    /// stored as an `Arc<dyn DescriptorProvider>` (to support custom providers),
+    /// the previous `Arc::make_mut` copy-on-write fast path — which mutated in
+    /// place when the `Arc` was uniquely owned — is no longer reachable: a trait
+    /// object cannot be `make_mut`'d in place without downcasting. This is an
+    /// accepted trade-off: these mutators are **environment-construction-time
+    /// conveniences** on a cold path (the conformance harness, for instance,
+    /// calls them once per fixture *setup*, never per `eval`), so the snapshot
+    /// cost is paid during configuration, not during evaluation. Embedders that
+    /// register many message types should prefer building a single
+    /// [`DescriptorProvider`] up front over chaining many of these mutators.
     fn mutate_flat_descriptor(
         &mut self,
         method: &str,
@@ -1455,10 +1477,15 @@ impl Env {
     /// Returns a copy of this environment with one additional descriptor-backed
     /// protobuf enum constant.
     ///
+    /// This is a construction-time convenience and clones the descriptor tables
+    /// on each call; prefer building a single
+    /// [`DescriptorProvider`] when registering many
+    /// constants. It is a cold path, not intended for use during evaluation.
+    ///
     /// # Panics
     ///
     /// Panics if this environment was built with a custom
-    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`DescriptorProvider`] via
     /// [`EnvBuilder::with_descriptor_provider`]; register enum constants through
     /// that provider instead.
     pub fn with_proto_enum_constant(
@@ -1505,10 +1532,15 @@ impl Env {
     /// Returns a copy of this environment with descriptor-derived field types
     /// for one protobuf message type.
     ///
+    /// This is a construction-time convenience and clones the descriptor tables
+    /// on each call; prefer building a single
+    /// [`DescriptorProvider`] when registering many
+    /// types. It is a cold path, not intended for use during evaluation.
+    ///
     /// # Panics
     ///
     /// Panics if this environment was built with a custom
-    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`DescriptorProvider`] via
     /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_fields(
         mut self,
@@ -1524,10 +1556,15 @@ impl Env {
     /// Returns a copy of this environment with descriptor defaults for one
     /// protobuf message type.
     ///
+    /// This is a construction-time convenience and clones the descriptor tables
+    /// on each call; prefer building a single
+    /// [`DescriptorProvider`] when registering many
+    /// types. It is a cold path, not intended for use during evaluation.
+    ///
     /// # Panics
     ///
     /// Panics if this environment was built with a custom
-    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`DescriptorProvider`] via
     /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_field_defaults(
         mut self,
@@ -1547,10 +1584,15 @@ impl Env {
     ///
     /// See `EnvBuilder::with_message_type_oneof_fields` for semantics.
     ///
+    /// This is a construction-time convenience and clones the descriptor tables
+    /// on each call; prefer building a single
+    /// [`DescriptorProvider`] when registering many
+    /// types. It is a cold path, not intended for use during evaluation.
+    ///
     /// # Panics
     ///
     /// Panics if this environment was built with a custom
-    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`DescriptorProvider`] via
     /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_oneof_fields(
         mut self,
@@ -1570,10 +1612,15 @@ impl Env {
     ///
     /// See `EnvBuilder::with_message_type_proto2_fields` for semantics.
     ///
+    /// This is a construction-time convenience and clones the descriptor tables
+    /// on each call; prefer building a single
+    /// [`DescriptorProvider`] when registering many
+    /// types. It is a cold path, not intended for use during evaluation.
+    ///
     /// # Panics
     ///
     /// Panics if this environment was built with a custom
-    /// [`DescriptorProvider`](crate::DescriptorProvider) via
+    /// [`DescriptorProvider`] via
     /// [`EnvBuilder::with_descriptor_provider`].
     pub fn with_message_type_proto2_fields(
         mut self,

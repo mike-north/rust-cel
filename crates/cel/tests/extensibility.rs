@@ -228,7 +228,7 @@ fn custom_provider_size_present_when_non_zero() {
 }
 
 // ---------------------------------------------------------------------------
-// Item 4 (negative): a registered type with an unknown field errors gracefully.
+// Item 2 (negative): a registered type with an unknown field errors gracefully.
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -326,7 +326,7 @@ fn flat_map_registration_path_still_works_without_explicit_provider() {
 }
 
 // ---------------------------------------------------------------------------
-// Item 2: stateful (closure-backed) host functions.
+// Item 4: stateful (closure-backed) host functions.
 // ---------------------------------------------------------------------------
 
 #[test]
