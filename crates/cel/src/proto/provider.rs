@@ -11,7 +11,7 @@ use protobuf::descriptor::{
 use protobuf::reflect::{FileDescriptor, MessageDescriptor};
 use protobuf::MessageDyn;
 
-use crate::descriptor::{DescriptorProvider, FieldPresenceRule};
+use crate::descriptor::{DescriptorProvider, FieldPresenceRule, ProtoScalarKind};
 use crate::proto::dynamic::{decode_message_dyn, encode_message_dyn};
 use crate::proto::type_map;
 use crate::{ProtoEnumConstant, ProtoEnumSemantics, Type, Value};
@@ -131,6 +131,59 @@ impl FileDescriptorSetProvider {
                 .map_err(|error| format!("failed to link FileDescriptorSet: {error}"))?;
 
         Ok(provider)
+    }
+
+    /// Merges additional flat descriptor metadata on top of this provider,
+    /// returning the augmented provider.
+    ///
+    /// This lets a caller layer per-invocation message/field/enum metadata —
+    /// for example metadata a host parsed from a runtime descriptor source it
+    /// does not link reflectively — over a base descriptor set without rebuilding
+    /// the dynamic file descriptors (so the base set's reflective decode/encode is
+    /// preserved).  Each registered type's field map, defaults, oneof/proto2
+    /// presence sets, and enum constants are extended; existing base entries for
+    /// the same type are augmented field-by-field rather than replaced.
+    ///
+    /// The merged metadata does not gain reflective decode/encode support; only
+    /// types from the original descriptor set participate in
+    /// [`decode_message`](DescriptorProvider::decode_message) /
+    /// [`encode_message`](DescriptorProvider::encode_message).
+    #[must_use]
+    pub fn with_merged_flat_metadata(
+        mut self,
+        message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+        field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
+        oneof_fields: &BTreeMap<String, BTreeSet<String>>,
+        proto2_fields: &BTreeMap<String, BTreeSet<String>>,
+        enum_constants: &BTreeMap<String, ProtoEnumConstant>,
+    ) -> Self {
+        for (type_name, fields) in message_fields {
+            self.message_fields
+                .entry(type_name.clone())
+                .or_default()
+                .extend(fields.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        for (type_name, defaults) in field_defaults {
+            self.message_field_defaults
+                .entry(type_name.clone())
+                .or_default()
+                .extend(defaults.iter().map(|(k, v)| (k.clone(), v.clone())));
+        }
+        for (type_name, set) in oneof_fields {
+            self.oneof_fields
+                .entry(type_name.clone())
+                .or_default()
+                .extend(set.iter().cloned());
+        }
+        for (type_name, set) in proto2_fields {
+            self.proto2_fields
+                .entry(type_name.clone())
+                .or_default()
+                .extend(set.iter().cloned());
+        }
+        self.enum_constants
+            .extend(enum_constants.iter().map(|(k, v)| (k.clone(), v.clone())));
+        self
     }
 
     fn collect_file(&mut self, file: &FileDescriptorProto) {
@@ -443,8 +496,31 @@ impl DescriptorProvider for FileDescriptorSetProvider {
         field: &str,
         semantics: ProtoEnumSemantics,
     ) -> Option<Value> {
-        let descriptor = self.field_descriptors.get(type_name)?.get(field)?;
-        Some(self.derive_default(descriptor, semantics))
+        // Descriptor-set-backed types carry full per-field metadata, so the
+        // default is derived precisely (proto2 explicit defaults, enum
+        // semantics, wrapper/WKT defaults).
+        if let Some(descriptor) = self
+            .field_descriptors
+            .get(type_name)
+            .and_then(|f| f.get(field))
+        {
+            return Some(self.derive_default(descriptor, semantics));
+        }
+        // Flat metadata merged via `with_merged_flat_metadata` only carries the
+        // field's CEL type and any explicit default value, so the default is
+        // derived from the type (with explicit defaults taking precedence).
+        let field_type = self.message_fields.get(type_name)?.get(field)?;
+        if let Some(default) = self
+            .message_field_defaults
+            .get(type_name)
+            .and_then(|defaults| defaults.get(field))
+        {
+            return Some(default.clone());
+        }
+        // The flat path has no descriptor for `any` payload typing, matching the
+        // evaluator's prior `default_value_for_descriptor_type` (which returned
+        // null for an absent `any` field).
+        Some(default_value_for_type(field_type, None))
     }
 
     fn field_by_json_name(&self, type_name: &str, json_name: &str) -> Option<String> {
@@ -452,6 +528,22 @@ impl DescriptorProvider for FileDescriptorSetProvider {
             .get(type_name)
             .and_then(|overrides| overrides.get(json_name))
             .cloned()
+    }
+
+    fn field_proto_scalar(&self, type_name: &str, field: &str) -> Option<ProtoScalarKind> {
+        let descriptor = self.field_descriptors.get(type_name)?.get(field)?;
+        // For a wrapper-typed field the wrapped scalar width is what matters, so
+        // map the wrapper message name; otherwise read the field's own wire type.
+        if matches!(
+            descriptor.proto_type,
+            field_descriptor_proto::Type::TYPE_MESSAGE
+        ) {
+            return descriptor
+                .message_type
+                .as_deref()
+                .and_then(wrapper_scalar_kind);
+        }
+        proto_scalar_kind(descriptor.proto_type)
     }
 
     fn decode_message(&self, type_name: &str, bytes: &[u8]) -> Option<Result<Value, String>> {
@@ -470,6 +562,32 @@ impl DescriptorProvider for FileDescriptorSetProvider {
                 message.write_to_bytes_dyn().unwrap_or_default()
             }),
         )
+    }
+}
+
+/// Maps a protobuf scalar wire type to its width-significant [`ProtoScalarKind`],
+/// or `None` for widths that need no special CEL adaptation.
+fn proto_scalar_kind(proto_type: field_descriptor_proto::Type) -> Option<ProtoScalarKind> {
+    match proto_type {
+        field_descriptor_proto::Type::TYPE_FLOAT => Some(ProtoScalarKind::Float32),
+        field_descriptor_proto::Type::TYPE_INT32
+        | field_descriptor_proto::Type::TYPE_SINT32
+        | field_descriptor_proto::Type::TYPE_SFIXED32 => Some(ProtoScalarKind::Int32),
+        field_descriptor_proto::Type::TYPE_UINT32 | field_descriptor_proto::Type::TYPE_FIXED32 => {
+            Some(ProtoScalarKind::Uint32)
+        }
+        _ => None,
+    }
+}
+
+/// Maps a `google.protobuf.*Value` wrapper message name to the
+/// [`ProtoScalarKind`] of its wrapped scalar, when width-significant.
+fn wrapper_scalar_kind(message_type: &str) -> Option<ProtoScalarKind> {
+    match message_type.trim_start_matches('.') {
+        "google.protobuf.FloatValue" => Some(ProtoScalarKind::Float32),
+        "google.protobuf.Int32Value" => Some(ProtoScalarKind::Int32),
+        "google.protobuf.UInt32Value" => Some(ProtoScalarKind::Uint32),
+        _ => None,
     }
 }
 

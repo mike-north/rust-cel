@@ -65,7 +65,9 @@ pub use decls::{
     standard_builtin_function_overloads, FunctionDecl, FunctionOverload, HostFunction,
     HostFunctionDecl, HostFunctionOverload,
 };
-pub use descriptor::{DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider};
+pub use descriptor::{
+    DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider, ProtoScalarKind,
+};
 pub use eval::{
     Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr,
     DEFAULT_MAX_EVALUATION_DEPTH,
@@ -471,11 +473,9 @@ impl EnvBuilder {
 
     /// Imports a protobuf type so CEL source can refer to it by simple name.
     ///
-    /// `env_config.proto` imports abbreviate fully qualified type names such
-    /// as `cel.expr.conformance.proto3.TestAllTypes` to `TestAllTypes`. The
-    /// current native checker resolves those aliases for message literals
-    /// before evaluation while the full descriptor namespace provider is still
-    /// under construction.
+    /// Type imports abbreviate a fully qualified type name (for example
+    /// `my.package.v1.Widget`) to its simple name (`Widget`). The checker
+    /// resolves those aliases for message literals before evaluation.
     pub fn with_type_import(mut self, type_name: impl Into<String>) -> Self {
         if let Some((alias, qualified)) = type_import_alias(type_name.into()) {
             self.type_imports.insert(alias, qualified);
@@ -714,7 +714,7 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                self.descriptor.all_message_fields(),
+                self.descriptor.as_ref(),
             );
         }
         let parsed = ParsedAst { source, expr };
@@ -724,18 +724,14 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                self.descriptor.all_message_fields(),
+                self.descriptor.as_ref(),
             )?;
         }
         // Descriptor-backed message literals should fail during checking when
         // a constructor names a field that does not exist on the descriptor.
         // Unknown arbitrary object types remain permissive until the full type
         // provider can distinguish them from protobuf messages.
-        validate_message_literal_fields(
-            &parsed.expr,
-            &self.container,
-            self.descriptor.all_message_fields(),
-        )?;
+        validate_message_literal_fields(&parsed.expr, &self.container, self.descriptor.as_ref())?;
         // Declared functions are checker-visible contracts; reject concrete
         // calls that cannot match any declared overload before producing a
         // CheckedAst that would otherwise carry a misleading dyn output type.
@@ -744,14 +740,14 @@ impl Env {
             &self.container,
             &self.variables,
             &self.functions,
-            self.descriptor.all_message_fields(),
+            self.descriptor.as_ref(),
         )?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
             &self.variables,
             &self.functions,
-            self.descriptor.all_message_fields(),
+            self.descriptor.as_ref(),
         ));
         Ok(CheckedAst {
             parsed,
@@ -826,7 +822,7 @@ impl Env {
                 &self.container,
                 &self.variables,
                 &self.functions,
-                self.descriptor.all_message_fields(),
+                self.descriptor.as_ref(),
             );
         }
         let parsed = ParsedAst { source, expr };
@@ -835,7 +831,7 @@ impl Env {
             &self.container,
             &self.variables,
             &self.functions,
-            self.descriptor.all_message_fields(),
+            self.descriptor.as_ref(),
         ));
         Ok(Program {
             ast: CheckedAst {
@@ -946,6 +942,23 @@ impl Env {
                 .proto_enum_constants
                 .insert(name, ProtoEnumConstant::new(enum_type, value));
         });
+        self
+    }
+
+    /// Returns a copy of this environment with its descriptor metadata replaced
+    /// by a custom [`DescriptorProvider`].
+    ///
+    /// This is the post-build counterpart to
+    /// [`EnvBuilder::with_descriptor_provider`]: it installs `provider` as the
+    /// sole source of message/field/enum descriptor metadata, fully replacing any
+    /// flat-map registry the environment previously held.  After this call the
+    /// flat-map convenience mutators (`with_message_type_*`,
+    /// `with_proto_enum_constant`) panic, since the environment is now backed by a
+    /// custom provider; register all metadata through `provider` instead.
+    #[must_use]
+    pub fn with_descriptor_provider(mut self, provider: Arc<dyn DescriptorProvider>) -> Self {
+        self.descriptor = provider;
+        self.descriptor_is_custom = true;
         self
     }
 
@@ -1196,13 +1209,13 @@ fn resolve_json_field_names(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Expr {
     // JSON-name lookup is a checker option, not a parser grammar feature. Walk
     // the checked tree after imports are resolved and lower only protobuf
     // message fields whose target type can be identified by the current
     // descriptor-free or descriptor-derived field tables.
-    resolve_json_field_names_in_place(&mut expr, container, variables, functions, message_fields);
+    resolve_json_field_names_in_place(&mut expr, container, variables, functions, descriptor);
     expr
 }
 
@@ -1213,7 +1226,7 @@ fn resolve_json_field_names_in_place(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
@@ -1221,114 +1234,56 @@ fn resolve_json_field_names_in_place(
             let qualified_type_name = qualify_type_name(type_name, container);
             for (field, value) in fields.iter_mut() {
                 if let Some(canonical) =
-                    canonical_json_field_name(&qualified_type_name, field, message_fields)
+                    canonical_json_field_name(&qualified_type_name, field, descriptor)
                 {
                     *field = canonical;
                 }
                 resolve_json_field_names_in_place(
-                    value,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    value, container, variables, functions, descriptor,
                 );
             }
         }
         Expr::Select { target, field } => {
-            resolve_json_field_names_in_place(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
-            let target_type = infer_type(target, container, variables, functions, message_fields);
+            resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
+            let target_type = infer_type(target, container, variables, functions, descriptor);
             if let Some(canonical) =
-                canonical_json_select_field_name(&target_type, field, message_fields)
+                canonical_json_select_field_name(&target_type, field, descriptor)
             {
                 *field = canonical;
             }
         }
         Expr::OptionalSelect { target, field } => {
-            resolve_json_field_names_in_place(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
-            let target_type = infer_type(target, container, variables, functions, message_fields);
+            resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
+            let target_type = infer_type(target, container, variables, functions, descriptor);
             if let Some(canonical) =
-                canonical_json_select_field_name(&target_type, field, message_fields)
+                canonical_json_select_field_name(&target_type, field, descriptor)
             {
                 *field = canonical;
             }
         }
         Expr::List(values) => {
             for v in values.iter_mut() {
-                resolve_json_field_names_in_place(
-                    v,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
+                resolve_json_field_names_in_place(v, container, variables, functions, descriptor);
             }
         }
         Expr::OptionalListElement(value)
         | Expr::OptionalMapEntryKey(value)
         | Expr::OptionalMessageField(value)
         | Expr::OptionalIndexSelector(value) => {
-            resolve_json_field_names_in_place(
-                value,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(value, container, variables, functions, descriptor);
         }
         Expr::Map(entries) => {
             for (k, v) in entries.iter_mut() {
-                resolve_json_field_names_in_place(
-                    k,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
-                resolve_json_field_names_in_place(
-                    v,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
+                resolve_json_field_names_in_place(k, container, variables, functions, descriptor);
+                resolve_json_field_names_in_place(v, container, variables, functions, descriptor);
             }
         }
         Expr::Unary { expr: child, .. } => {
-            resolve_json_field_names_in_place(
-                child,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(child, container, variables, functions, descriptor);
         }
         Expr::Binary { left, right, .. } => {
-            resolve_json_field_names_in_place(
-                left,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
-            resolve_json_field_names_in_place(
-                right,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(left, container, variables, functions, descriptor);
+            resolve_json_field_names_in_place(right, container, variables, functions, descriptor);
         }
         Expr::Conditional {
             condition,
@@ -1336,70 +1291,28 @@ fn resolve_json_field_names_in_place(
             else_expr,
         } => {
             resolve_json_field_names_in_place(
-                condition,
-                container,
-                variables,
-                functions,
-                message_fields,
+                condition, container, variables, functions, descriptor,
             );
             resolve_json_field_names_in_place(
-                then_expr,
-                container,
-                variables,
-                functions,
-                message_fields,
+                then_expr, container, variables, functions, descriptor,
             );
             resolve_json_field_names_in_place(
-                else_expr,
-                container,
-                variables,
-                functions,
-                message_fields,
+                else_expr, container, variables, functions, descriptor,
             );
         }
         Expr::Index { target, index } => {
-            resolve_json_field_names_in_place(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
-            resolve_json_field_names_in_place(
-                index,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
+            resolve_json_field_names_in_place(index, container, variables, functions, descriptor);
         }
         Expr::Call { args, .. } => {
             for a in args.iter_mut() {
-                resolve_json_field_names_in_place(
-                    a,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
+                resolve_json_field_names_in_place(a, container, variables, functions, descriptor);
             }
         }
         Expr::ReceiverCall { target, args, .. } => {
-            resolve_json_field_names_in_place(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
             for a in args.iter_mut() {
-                resolve_json_field_names_in_place(
-                    a,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
+                resolve_json_field_names_in_place(a, container, variables, functions, descriptor);
             }
         }
         Expr::Comprehension {
@@ -1411,40 +1324,22 @@ fn resolve_json_field_names_in_place(
             ..
         } => {
             resolve_json_field_names_in_place(
-                iter_range,
-                container,
-                variables,
-                functions,
-                message_fields,
+                iter_range, container, variables, functions, descriptor,
             );
             resolve_json_field_names_in_place(
-                accu_init,
-                container,
-                variables,
-                functions,
-                message_fields,
+                accu_init, container, variables, functions, descriptor,
             );
             resolve_json_field_names_in_place(
                 loop_condition,
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             );
             resolve_json_field_names_in_place(
-                loop_step,
-                container,
-                variables,
-                functions,
-                message_fields,
+                loop_step, container, variables, functions, descriptor,
             );
-            resolve_json_field_names_in_place(
-                result,
-                container,
-                variables,
-                functions,
-                message_fields,
-            );
+            resolve_json_field_names_in_place(result, container, variables, functions, descriptor);
         }
     }
 }
@@ -1604,7 +1499,7 @@ fn infer_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     // Bound the native stack depth before doing any other work. If the limit is
     // exceeded the frame is not pushed and we degrade to `Type::Dyn` rather than
@@ -1623,15 +1518,13 @@ fn infer_type(
     if let Some(ty) = infer_type_denotation(expr) {
         return ty;
     }
-    if let Some(ty) = infer_conformance_enum_constant_type(expr, container) {
+    if let Some(ty) = infer_proto_enum_constant_type(expr, container, descriptor) {
         return ty;
     }
 
     match expr {
         Expr::Literal(value) => infer_value_type(value),
-        Expr::List(values) => {
-            infer_list_type(values, container, variables, functions, message_fields)
-        }
+        Expr::List(values) => infer_list_type(values, container, variables, functions, descriptor),
         Expr::Map(entries) if entries.is_empty() => Type::Map(
             Box::new(Type::TypeParam("_empty_map_key".to_owned())),
             Box::new(Type::TypeParam("_empty_map_value".to_owned())),
@@ -1642,19 +1535,15 @@ fn infer_type(
                     Expr::OptionalMapEntryKey(key) => key.as_ref(),
                     key => key,
                 };
-                infer_type(key, container, variables, functions, message_fields)
+                infer_type(key, container, variables, functions, descriptor)
             }));
             let value_type = infer_homogeneous_type(entries.iter().map(|(key, value)| {
                 if matches!(key, Expr::OptionalMapEntryKey(_)) {
                     infer_optional_aggregate_value_type(
-                        value,
-                        container,
-                        variables,
-                        functions,
-                        message_fields,
+                        value, container, variables, functions, descriptor,
                     )
                 } else {
-                    infer_type(value, container, variables, functions, message_fields)
+                    infer_type(value, container, variables, functions, descriptor)
                 }
             }));
             Type::Map(Box::new(key_type), Box::new(value_type))
@@ -1662,13 +1551,13 @@ fn infer_type(
         Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
         Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
             infer_select_type(
-                &infer_type(target, container, variables, functions, message_fields),
+                &infer_type(target, container, variables, functions, descriptor),
                 field,
-                message_fields,
+                descriptor,
             )
         }
         Expr::Index { target, .. } => {
-            match infer_type(target, container, variables, functions, message_fields) {
+            match infer_type(target, container, variables, functions, descriptor) {
                 Type::List(element) => *element,
                 Type::Map(_, value) => *value,
                 _ => Type::Dyn,
@@ -1676,24 +1565,18 @@ fn infer_type(
         }
         Expr::Unary { op, expr } => match op {
             ast::UnaryOp::Not => Type::Bool,
-            ast::UnaryOp::Neg => infer_type(expr, container, variables, functions, message_fields),
+            ast::UnaryOp::Neg => infer_type(expr, container, variables, functions, descriptor),
         },
         Expr::Binary { op, left, right } => infer_binary_type(
-            *op,
-            left,
-            right,
-            container,
-            variables,
-            functions,
-            message_fields,
+            *op, left, right, container, variables, functions, descriptor,
         ),
         Expr::Conditional {
             then_expr,
             else_expr,
             ..
         } => unify_type(
-            infer_type(then_expr, container, variables, functions, message_fields),
-            infer_type(else_expr, container, variables, functions, message_fields),
+            infer_type(then_expr, container, variables, functions, descriptor),
+            infer_type(else_expr, container, variables, functions, descriptor),
         ),
         Expr::ReceiverCall { target, name, args }
             if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
@@ -1708,11 +1591,7 @@ fn infer_type(
                 && args.len() == 1 =>
         {
             optional_type(infer_type(
-                &args[0],
-                container,
-                variables,
-                functions,
-                message_fields,
+                &args[0], container, variables, functions, descriptor,
             ))
         }
         Expr::ReceiverCall { target, name, args }
@@ -1721,21 +1600,11 @@ fn infer_type(
                 && args.len() == 1 =>
         {
             infer_optional_unwrap_result(infer_type(
-                &args[0],
-                container,
-                variables,
-                functions,
-                message_fields,
+                &args[0], container, variables, functions, descriptor,
             ))
         }
         Expr::ReceiverCall { target, name, args } => infer_receiver_call_type(
-            target,
-            name,
-            args,
-            container,
-            variables,
-            functions,
-            message_fields,
+            target, name, args, container, variables, functions, descriptor,
         ),
         Expr::Comprehension {
             iter_var,
@@ -1759,24 +1628,20 @@ fn infer_type(
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
         Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
         Expr::Call { name, args } if name == "type" && args.len() == 1 => {
             // checked.proto models type values as `type<T>`, where `T` is the
             // statically inferred type of the argument passed to `type(...)`.
             Type::Type(Box::new(infer_type(
-                &args[0],
-                container,
-                variables,
-                functions,
-                message_fields,
+                &args[0], container, variables, functions, descriptor,
             )))
         }
         Expr::Call { name, args }
             if args.len() == 1 && standard_conversion_result_type(name).is_some() =>
         {
-            infer_declared_call_type(name, args, container, variables, functions, message_fields)
+            infer_declared_call_type(name, args, container, variables, functions, descriptor)
                 .unwrap_or_else(|| {
                     standard_conversion_result_type(name).expect("guard checked conversion name")
                 })
@@ -1793,7 +1658,7 @@ fn infer_type(
             Type::Int
         }
         Expr::Call { name, args } if name == "cel.@mapInsert" => {
-            infer_map_insert_type(args, container, variables, functions, message_fields)
+            infer_map_insert_type(args, container, variables, functions, descriptor)
         }
         Expr::Call { name, args } if name == "cidr" && args.len() == 1 => {
             infer_network_constructor_type(
@@ -1802,7 +1667,7 @@ fn infer_type(
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             )
         }
         Expr::Call { name, args } if name == "ip" && args.len() == 1 => {
@@ -1812,7 +1677,7 @@ fn infer_type(
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             )
         }
         Expr::Call { name, args }
@@ -1828,24 +1693,16 @@ fn infer_type(
                 && args.len() == 1 =>
         {
             optional_type(infer_type(
-                &args[0],
-                container,
-                variables,
-                functions,
-                message_fields,
+                &args[0], container, variables, functions, descriptor,
             ))
         }
         Expr::Call { name, args } if name == "optional.unwrap" && args.len() == 1 => {
             infer_optional_unwrap_result(infer_type(
-                &args[0],
-                container,
-                variables,
-                functions,
-                message_fields,
+                &args[0], container, variables, functions, descriptor,
             ))
         }
         Expr::Call { name, args } => {
-            infer_declared_call_type(name, args, container, variables, functions, message_fields)
+            infer_declared_call_type(name, args, container, variables, functions, descriptor)
                 .unwrap_or(Type::Dyn)
         }
         Expr::Ident(_) | Expr::AbsoluteIdent(_) => Type::Dyn,
@@ -1928,38 +1785,27 @@ fn standard_conversion_result_type(name: &str) -> Option<Type> {
     Some(ty)
 }
 
-fn infer_conformance_enum_constant_type(expr: &Expr, container: &str) -> Option<Type> {
+/// Infers the checked type of a protobuf enum constant reference.
+///
+/// CEL's checked type model treats protobuf enum constants as `int`.  The
+/// constant's fully-qualified name is resolved against the descriptor provider's
+/// registered enum constants, honoring the container's namespace candidates for
+/// relative references.
+fn infer_proto_enum_constant_type(
+    expr: &Expr,
+    container: &str,
+    descriptor: &dyn DescriptorProvider,
+) -> Option<Type> {
     let (absolute, path) = declared_path(expr)?;
-    conformance_enum_constant_name(&path, absolute, container).map(|_| Type::Int)
-}
-
-fn conformance_enum_constant_name(path: &str, absolute: bool, container: &str) -> Option<String> {
-    // Until descriptor-backed enum declarations exist, mirror the conformance
-    // TestAllTypes enum constants that the evaluator already supports. CEL's
-    // checked type model treats protobuf enum constants as ints.
-    if absolute {
-        return is_conformance_enum_constant_name(path).then(|| path.to_owned());
-    }
-    namespace_candidates(container, path)
-        .into_iter()
-        .find(|candidate| is_conformance_enum_constant_name(candidate))
-}
-
-fn is_conformance_enum_constant_name(name: &str) -> bool {
-    let Some((enum_name, constant)) = name.rsplit_once('.') else {
-        return false;
+    let is_constant = |name: &str| -> bool { descriptor.proto_enum_constants().contains_key(name) };
+    let found = if absolute {
+        is_constant(&path)
+    } else {
+        namespace_candidates(container, &path)
+            .into_iter()
+            .any(|candidate| is_constant(&candidate))
     };
-    matches!(
-        (enum_name, constant),
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GOO" | "GAR" | "GAZ"
-        ) | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-                | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "FOO" | "BAR" | "BAZ"
-        )
-    )
+    found.then_some(Type::Int)
 }
 
 fn declared_path(expr: &Expr) -> Option<(bool, String)> {
@@ -1992,19 +1838,15 @@ fn infer_list_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     let mut element_types = values
         .iter()
         .map(|expr| match expr {
             Expr::OptionalListElement(value) => infer_optional_aggregate_value_type(
-                value,
-                container,
-                variables,
-                functions,
-                message_fields,
+                value, container, variables, functions, descriptor,
             ),
-            expr => infer_type(expr, container, variables, functions, message_fields),
+            expr => infer_type(expr, container, variables, functions, descriptor),
         })
         .peekable();
     let element_type = if element_types.peek().is_some() {
@@ -2020,17 +1862,13 @@ fn infer_optional_aggregate_value_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     // Optional aggregate entries contribute their present value type to the
     // containing list or map. The optional wrapper controls entry presence; it
     // is not part of the aggregate's element/value type.
     optional_parameter(&infer_type(
-        value,
-        container,
-        variables,
-        functions,
-        message_fields,
+        value, container, variables, functions, descriptor,
     ))
     .cloned()
     .unwrap_or(Type::Dyn)
@@ -2042,12 +1880,12 @@ fn infer_declared_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<Type> {
     infer_declared_function_result_type(
         name,
         args.iter()
-            .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+            .map(|arg| infer_type(arg, container, variables, functions, descriptor))
             .collect(),
         functions,
         false,
@@ -2061,19 +1899,15 @@ fn infer_declared_receiver_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<Type> {
     let mut actual_types = Vec::with_capacity(args.len() + 1);
     actual_types.push(infer_type(
-        target,
-        container,
-        variables,
-        functions,
-        message_fields,
+        target, container, variables, functions, descriptor,
     ));
     actual_types.extend(
         args.iter()
-            .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
+            .map(|arg| infer_type(arg, container, variables, functions, descriptor)),
     );
     infer_declared_function_result_type(name, actual_types, functions, true)
 }
@@ -2115,16 +1949,10 @@ fn infer_receiver_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     if let Some(ty) = infer_declared_receiver_call_type(
-        target,
-        name,
-        args,
-        container,
-        variables,
-        functions,
-        message_fields,
+        target, name, args, container, variables, functions, descriptor,
     ) {
         return ty;
     }
@@ -2155,40 +1983,26 @@ fn infer_receiver_call_type(
                 return Type::Bool;
             }
             "proto.getExt" if args.len() == 2 => {
-                // The native checker does not have a descriptor-backed
-                // extension registry yet. This mirrors the pinned cel-spec
-                // proto2 extension field types so promoted conformance cases
-                // can carry checked result metadata without treating the table
-                // as general protobuf reflection.
-                if let Some(ty) = conformance_proto2_extension_type(&args[1], container) {
+                // Resolve the extension field's type through the descriptor
+                // provider's registered extension table.
+                if let Some(ty) = proto_extension_field_type(&args[1], container, descriptor) {
                     return ty;
                 }
             }
             "ip.isCanonical" if args.len() == 1 => return Type::Bool,
             "math.greatest" | "math.least" => {
-                return infer_math_extremum_type(
-                    args,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                );
+                return infer_math_extremum_type(args, container, variables, functions, descriptor);
             }
             name if name.starts_with("math.") => {
                 return infer_math_call_type(
-                    name,
-                    args,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    name, args, container, variables, functions, descriptor,
                 );
             }
             _ => {}
         }
     }
 
-    let target_type = infer_type(target, container, variables, functions, message_fields);
+    let target_type = infer_type(target, container, variables, functions, descriptor);
     match (&target_type, name) {
         (Type::String | Type::Bytes | Type::List(_) | Type::Map(_, _), "size")
             if args.is_empty() =>
@@ -2249,36 +2063,24 @@ fn infer_receiver_call_type(
         }
         (target, "or") if args.len() == 1 && optional_parameter(target).is_some() => unify_type(
             target_type.clone(),
-            infer_type(&args[0], container, variables, functions, message_fields),
+            infer_type(&args[0], container, variables, functions, descriptor),
         ),
         (target, "orValue") if args.len() == 1 => optional_parameter(target)
             .map(|parameter| {
                 unify_type(
                     parameter.clone(),
-                    infer_type(&args[0], container, variables, functions, message_fields),
+                    infer_type(&args[0], container, variables, functions, descriptor),
                 )
             })
             .unwrap_or(Type::Dyn),
         (target, "optMap") if optional_parameter(target).is_some() => {
             infer_optional_map_receiver_type(
-                target,
-                args,
-                container,
-                variables,
-                functions,
-                message_fields,
-                false,
+                target, args, container, variables, functions, descriptor, false,
             )
         }
         (target, "optFlatMap") if optional_parameter(target).is_some() => {
             infer_optional_map_receiver_type(
-                target,
-                args,
-                container,
-                variables,
-                functions,
-                message_fields,
-                true,
+                target, args, container, variables, functions, descriptor, true,
             )
         }
         (_, "map") => infer_map_macro_type(
@@ -2287,7 +2089,7 @@ fn infer_receiver_call_type(
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
         (_, "transformMapEntry") => infer_transform_map_entry_type(
             &target_type,
@@ -2295,7 +2097,7 @@ fn infer_receiver_call_type(
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
         _ => Type::Dyn,
     }
@@ -2338,7 +2140,7 @@ fn infer_optional_map_receiver_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
     flat_map: bool,
 ) -> Type {
     let (var, body) = match args {
@@ -2353,13 +2155,7 @@ fn infer_optional_map_receiver_type(
     // receiver behavior without general overload inference.
     let mut scoped_variables = variables.clone();
     scoped_variables.insert(var.clone(), parameter.clone());
-    let body_type = infer_type(
-        body,
-        container,
-        &scoped_variables,
-        functions,
-        message_fields,
-    );
+    let body_type = infer_type(body, container, &scoped_variables, functions, descriptor);
     if flat_map {
         if optional_parameter(&body_type).is_some() {
             body_type
@@ -2386,7 +2182,7 @@ fn infer_transform_map_entry_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     let (key_var, value_var, transform) = match args {
         [key_var, value_var, transform] | [key_var, value_var, _, transform] => {
@@ -2406,7 +2202,7 @@ fn infer_transform_map_entry_type(
         container,
         &scoped_variables,
         functions,
-        message_fields,
+        descriptor,
     ) {
         Type::Map(key, value) => Type::Map(key, value),
         _ => Type::Dyn,
@@ -2423,14 +2219,14 @@ fn infer_math_extremum_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     // The math extension extrema helpers return the same numeric domain as
     // their homogeneous scalar inputs, or the element domain for list input.
     // Mixed-domain extrema stay dyn until the checker has full overload
     // resolution for cross-type numeric comparison rules.
     let mut inferred = args.iter().map(|arg| {
-        let arg_type = infer_type(arg, container, variables, functions, message_fields);
+        let arg_type = infer_type(arg, container, variables, functions, descriptor);
         match arg_type {
             Type::List(element) => *element,
             other => other,
@@ -2451,11 +2247,11 @@ fn infer_math_call_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     let arg_types = args
         .iter()
-        .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+        .map(|arg| infer_type(arg, container, variables, functions, descriptor))
         .collect::<Vec<_>>();
     match (name, arg_types.as_slice()) {
         ("math.ceil" | "math.floor" | "math.round" | "math.trunc", [Type::Double]) => Type::Double,
@@ -2482,13 +2278,13 @@ fn infer_network_constructor_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     // CEL's network extension constructors accept strings. A dyn argument may
     // still evaluate to a string, so preserve the opaque result for string and
     // dyn inputs and fall back to dyn only when the static argument type is
     // known to be incompatible.
-    match infer_type(arg, container, variables, functions, message_fields) {
+    match infer_type(arg, container, variables, functions, descriptor) {
         Type::String | Type::Dyn => result.clone(),
         _ => Type::Dyn,
     }
@@ -2500,7 +2296,7 @@ fn infer_map_macro_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     let (var, transform) = match args {
         [var, transform] => (var, transform),
@@ -2524,7 +2320,7 @@ fn infer_map_macro_type(
         container,
         &scoped_variables,
         functions,
-        message_fields,
+        descriptor,
     )))
 }
 
@@ -2559,22 +2355,16 @@ fn infer_comprehension_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     let range_type = infer_type(
         input.iter_range,
         container,
         variables,
         functions,
-        message_fields,
+        descriptor,
     );
-    let accu_init_type = infer_type(
-        input.accu_init,
-        container,
-        variables,
-        functions,
-        message_fields,
-    );
+    let accu_init_type = infer_type(input.accu_init, container, variables, functions, descriptor);
     let mut loop_variables = variables.clone();
     add_comprehension_iteration_types(
         input.iter_var,
@@ -2590,7 +2380,7 @@ fn infer_comprehension_type(
             container,
             &loop_variables,
             functions,
-            message_fields,
+            descriptor,
         ),
     );
 
@@ -2601,7 +2391,7 @@ fn infer_comprehension_type(
         container,
         &result_variables,
         functions,
-        message_fields,
+        descriptor,
     )
 }
 
@@ -2641,21 +2431,21 @@ fn infer_map_insert_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     match args {
         [map, key, value] => {
-            let key_type = infer_type(key, container, variables, functions, message_fields);
-            let value_type = infer_type(value, container, variables, functions, message_fields);
+            let key_type = infer_type(key, container, variables, functions, descriptor);
+            let value_type = infer_type(value, container, variables, functions, descriptor);
             merge_map_insert_result_type(
-                infer_type(map, container, variables, functions, message_fields),
+                infer_type(map, container, variables, functions, descriptor),
                 key_type,
                 value_type,
             )
         }
         [map, entries] => {
-            let map_type = infer_type(map, container, variables, functions, message_fields);
-            match infer_type(entries, container, variables, functions, message_fields) {
+            let map_type = infer_type(map, container, variables, functions, descriptor);
+            match infer_type(entries, container, variables, functions, descriptor) {
                 Type::Map(key_type, value_type) => {
                     merge_map_insert_result_type(map_type, *key_type, *value_type)
                 }
@@ -2890,7 +2680,7 @@ fn infer_binary_type(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Type {
     match op {
         BinaryOp::Eq
@@ -2903,8 +2693,8 @@ fn infer_binary_type(
         | BinaryOp::Or
         | BinaryOp::And => Type::Bool,
         BinaryOp::Add => {
-            let left_type = infer_type(left, container, variables, functions, message_fields);
-            let right_type = infer_type(right, container, variables, functions, message_fields);
+            let left_type = infer_type(left, container, variables, functions, descriptor);
+            let right_type = infer_type(right, container, variables, functions, descriptor);
             if left_type == Type::String && right_type == Type::String {
                 Type::String
             } else if let Some(numeric_type) =
@@ -2916,8 +2706,8 @@ fn infer_binary_type(
             }
         }
         BinaryOp::Sub | BinaryOp::Mul | BinaryOp::Div | BinaryOp::Rem => {
-            let left_type = infer_type(left, container, variables, functions, message_fields);
-            let right_type = infer_type(right, container, variables, functions, message_fields);
+            let left_type = infer_type(left, container, variables, functions, descriptor);
+            let right_type = infer_type(right, container, variables, functions, descriptor);
             infer_unboxed_numeric_binary_type(&left_type, &right_type)
                 .unwrap_or_else(|| unify_type(left_type, right_type))
         }
@@ -2927,64 +2717,61 @@ fn infer_binary_type(
 fn validate_message_literal_fields(
     expr: &Expr,
     container: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_message_literal_exprs(values, container, message_fields),
+        Expr::List(values) => validate_message_literal_exprs(values, container, descriptor),
         Expr::OptionalListElement(value)
         | Expr::OptionalMapEntryKey(value)
         | Expr::OptionalMessageField(value)
         | Expr::OptionalIndexSelector(value) => {
-            validate_message_literal_fields(value, container, message_fields)
+            validate_message_literal_fields(value, container, descriptor)
         }
         Expr::Map(entries) => {
             for (key, value) in entries {
-                validate_message_literal_fields(key, container, message_fields)?;
-                validate_message_literal_fields(value, container, message_fields)?;
+                validate_message_literal_fields(key, container, descriptor)?;
+                validate_message_literal_fields(value, container, descriptor)?;
             }
             Ok(())
         }
         Expr::Message { type_name, fields } => {
             let qualified_type_name = qualify_type_name(type_name, container);
             for (field, value) in fields {
-                if message_literal_type_has_known_fields(&qualified_type_name, message_fields)
-                    && known_message_field_type(&qualified_type_name, field, message_fields)
-                        .is_none()
+                if message_literal_type_has_known_fields(&qualified_type_name, descriptor)
+                    && known_message_field_type(&qualified_type_name, field, descriptor).is_none()
                 {
                     return Err(ErrorSet::check(format!("no_such_field: {field}")));
                 }
-                validate_message_literal_fields(value, container, message_fields)?;
+                validate_message_literal_fields(value, container, descriptor)?;
             }
             Ok(())
         }
-        Expr::Unary { expr, .. } => {
-            validate_message_literal_fields(expr, container, message_fields)
-        }
+        Expr::Unary { expr, .. } => validate_message_literal_fields(expr, container, descriptor),
         Expr::Binary { left, right, .. } => {
-            validate_message_literal_fields(left, container, message_fields)?;
-            validate_message_literal_fields(right, container, message_fields)
+            validate_message_literal_fields(left, container, descriptor)?;
+            validate_message_literal_fields(right, container, descriptor)
         }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
-            validate_message_literal_fields(condition, container, message_fields)?;
-            validate_message_literal_fields(then_expr, container, message_fields)?;
-            validate_message_literal_fields(else_expr, container, message_fields)
+            validate_message_literal_fields(condition, container, descriptor)?;
+            validate_message_literal_fields(then_expr, container, descriptor)?;
+            validate_message_literal_fields(else_expr, container, descriptor)
         }
         Expr::Index { target, index } => {
-            validate_message_literal_fields(target, container, message_fields)?;
-            validate_message_literal_fields(index, container, message_fields)
+            validate_message_literal_fields(target, container, descriptor)?;
+            validate_message_literal_fields(index, container, descriptor)
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
-            validate_message_literal_fields(target, container, message_fields)
+            validate_message_literal_fields(target, container, descriptor)
         }
-        Expr::Call { args, .. } => validate_message_literal_exprs(args, container, message_fields),
+        Expr::Call { args, .. } => validate_message_literal_exprs(args, container, descriptor),
         Expr::ReceiverCall { target, args, .. } => {
-            validate_message_literal_fields(target, container, message_fields)?;
-            validate_message_literal_exprs(args, container, message_fields)
+            validate_message_literal_fields(target, container, descriptor)?;
+            validate_message_literal_exprs(args, container, descriptor)
         }
         Expr::Comprehension {
             iter_range,
@@ -2994,11 +2781,11 @@ fn validate_message_literal_fields(
             result,
             ..
         } => {
-            validate_message_literal_fields(iter_range, container, message_fields)?;
-            validate_message_literal_fields(accu_init, container, message_fields)?;
-            validate_message_literal_fields(loop_condition, container, message_fields)?;
-            validate_message_literal_fields(loop_step, container, message_fields)?;
-            validate_message_literal_fields(result, container, message_fields)
+            validate_message_literal_fields(iter_range, container, descriptor)?;
+            validate_message_literal_fields(accu_init, container, descriptor)?;
+            validate_message_literal_fields(loop_condition, container, descriptor)?;
+            validate_message_literal_fields(loop_step, container, descriptor)?;
+            validate_message_literal_fields(result, container, descriptor)
         }
     }
 }
@@ -3006,19 +2793,19 @@ fn validate_message_literal_fields(
 fn validate_message_literal_exprs(
     exprs: &[Expr],
     container: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     for expr in exprs {
-        validate_message_literal_fields(expr, container, message_fields)?;
+        validate_message_literal_fields(expr, container, descriptor)?;
     }
     Ok(())
 }
 
 fn message_literal_type_has_known_fields(
     type_name: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> bool {
-    message_fields.contains_key(type_name)
+    descriptor.has_message_type(type_name)
 }
 
 fn validate_declared_function_calls(
@@ -3026,38 +2813,24 @@ fn validate_declared_function_calls(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_declared_function_exprs(
-            values,
-            container,
-            variables,
-            functions,
-            message_fields,
-        ),
+        Expr::List(values) => {
+            validate_declared_function_exprs(values, container, variables, functions, descriptor)
+        }
         Expr::OptionalListElement(value)
         | Expr::OptionalMapEntryKey(value)
         | Expr::OptionalMessageField(value)
         | Expr::OptionalIndexSelector(value) => {
-            validate_declared_function_calls(value, container, variables, functions, message_fields)
+            validate_declared_function_calls(value, container, variables, functions, descriptor)
         }
         Expr::Map(entries) => {
             for (key, value) in entries {
+                validate_declared_function_calls(key, container, variables, functions, descriptor)?;
                 validate_declared_function_calls(
-                    key,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
-                )?;
-                validate_declared_function_calls(
-                    value,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    value, container, variables, functions, descriptor,
                 )?;
             }
             Ok(())
@@ -3065,52 +2838,26 @@ fn validate_declared_function_calls(
         Expr::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_declared_function_calls(
-                    value,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    value, container, variables, functions, descriptor,
                 )?;
             }
             Ok(())
         }
         Expr::Unary { op, expr } => {
-            validate_declared_function_calls(
-                expr,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
+            validate_declared_function_calls(expr, container, variables, functions, descriptor)?;
             if let Some(function) = logical_unary_operator_function_name(*op)
                 .or_else(|| arithmetic_unary_operator_function_name(*op))
             {
                 let actual_types = [infer_type(
-                    expr,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    expr, container, variables, functions, descriptor,
                 )];
                 validate_function_overload(function, &actual_types, functions, false)?;
             }
             Ok(())
         }
         Expr::Binary { op, left, right } => {
-            validate_declared_function_calls(
-                left,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
-            validate_declared_function_calls(
-                right,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
+            validate_declared_function_calls(left, container, variables, functions, descriptor)?;
+            validate_declared_function_calls(right, container, variables, functions, descriptor)?;
             if let Some(function) = arithmetic_operator_function_name(*op)
                 .or_else(|| {
                     // Relation overload metadata already uses CEL checked.proto
@@ -3124,8 +2871,8 @@ fn validate_declared_function_calls(
                 .or_else(|| membership_function_name(*op))
             {
                 let actual_types = [
-                    infer_type(left, container, variables, functions, message_fields),
-                    infer_type(right, container, variables, functions, message_fields),
+                    infer_type(left, container, variables, functions, descriptor),
+                    infer_type(right, container, variables, functions, descriptor),
                 ];
                 validate_function_overload(function, &actual_types, functions, false)?;
             }
@@ -3141,14 +2888,13 @@ fn validate_declared_function_calls(
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             )?;
             // Ternary condition must be bool (or gradual). Then/else types are
             // unified by infer_type and are not constrained here.
-            let condition_type =
-                infer_type(condition, container, variables, functions, message_fields);
-            let then_type = infer_type(then_expr, container, variables, functions, message_fields);
-            let else_type = infer_type(else_expr, container, variables, functions, message_fields);
+            let condition_type = infer_type(condition, container, variables, functions, descriptor);
+            let then_type = infer_type(then_expr, container, variables, functions, descriptor);
+            let else_type = infer_type(else_expr, container, variables, functions, descriptor);
             validate_function_overload(
                 "_?_:_",
                 &[condition_type, then_type, else_type],
@@ -3162,63 +2908,35 @@ fn validate_declared_function_calls(
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             )?;
             let actual_types = [
-                infer_type(target, container, variables, functions, message_fields),
-                infer_type(index, container, variables, functions, message_fields),
+                infer_type(target, container, variables, functions, descriptor),
+                infer_type(index, container, variables, functions, descriptor),
             ];
             validate_function_overload("_[_]", &actual_types, functions, false)
         }
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
-            validate_declared_function_calls(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )
+            validate_declared_function_calls(target, container, variables, functions, descriptor)
         }
         Expr::Call { name, args } => {
-            validate_declared_function_exprs(
-                args,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
+            validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
             let actual_types = args
                 .iter()
-                .map(|arg| infer_type(arg, container, variables, functions, message_fields))
+                .map(|arg| infer_type(arg, container, variables, functions, descriptor))
                 .collect::<Vec<_>>();
             validate_function_overload(name, &actual_types, functions, false)
         }
         Expr::ReceiverCall { target, name, args } => {
-            validate_declared_function_calls(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
-            validate_declared_function_exprs(
-                args,
-                container,
-                variables,
-                functions,
-                message_fields,
-            )?;
+            validate_declared_function_calls(target, container, variables, functions, descriptor)?;
+            validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
             let mut actual_types = Vec::with_capacity(args.len() + 1);
             actual_types.push(infer_type(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
+                target, container, variables, functions, descriptor,
             ));
             actual_types.extend(
                 args.iter()
-                    .map(|arg| infer_type(arg, container, variables, functions, message_fields)),
+                    .map(|arg| infer_type(arg, container, variables, functions, descriptor)),
             );
             // Qualified calls like `math.bitAnd(x, y)` are syntactically
             // receiver calls but semantically global calls under a dotted
@@ -3246,13 +2964,11 @@ fn validate_declared_function_calls(
                 container,
                 variables,
                 functions,
-                message_fields,
+                descriptor,
             )?;
 
-            let range_type =
-                infer_type(iter_range, container, variables, functions, message_fields);
-            let accu_init_type =
-                infer_type(accu_init, container, variables, functions, message_fields);
+            let range_type = infer_type(iter_range, container, variables, functions, descriptor);
+            let accu_init_type = infer_type(accu_init, container, variables, functions, descriptor);
             let mut loop_variables = variables.clone();
             add_comprehension_iteration_types(
                 iter_var,
@@ -3267,18 +2983,12 @@ fn validate_declared_function_calls(
                 container,
                 &loop_variables,
                 functions,
-                message_fields,
+                descriptor,
             )?;
 
             let accu_type = unify_type(
                 accu_init_type,
-                infer_type(
-                    loop_step,
-                    container,
-                    &loop_variables,
-                    functions,
-                    message_fields,
-                ),
+                infer_type(loop_step, container, &loop_variables, functions, descriptor),
             );
             let mut result_variables = variables.clone();
             result_variables.insert(accu_var.to_owned(), accu_type);
@@ -3287,7 +2997,7 @@ fn validate_declared_function_calls(
                 container,
                 &result_variables,
                 functions,
-                message_fields,
+                descriptor,
             )
         }
     }
@@ -3298,10 +3008,10 @@ fn validate_declared_function_exprs<'a>(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     for expr in exprs {
-        validate_declared_function_calls(expr, container, variables, functions, message_fields)?;
+        validate_declared_function_calls(expr, container, variables, functions, descriptor)?;
     }
     Ok(())
 }
@@ -4199,42 +3909,26 @@ fn validate_static_cross_type_numeric_comparisons(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     match expr {
         Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
         Expr::List(values) => validate_static_cross_type_numeric_exprs(
-            values,
-            container,
-            variables,
-            functions,
-            message_fields,
+            values, container, variables, functions, descriptor,
         ),
         Expr::OptionalListElement(value)
         | Expr::OptionalMapEntryKey(value)
         | Expr::OptionalMessageField(value)
         | Expr::OptionalIndexSelector(value) => validate_static_cross_type_numeric_comparisons(
-            value,
-            container,
-            variables,
-            functions,
-            message_fields,
+            value, container, variables, functions, descriptor,
         ),
         Expr::Map(entries) => {
             for (key, value) in entries {
                 validate_static_cross_type_numeric_comparisons(
-                    key,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    key, container, variables, functions, descriptor,
                 )?;
                 validate_static_cross_type_numeric_comparisons(
-                    value,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    value, container, variables, functions, descriptor,
                 )?;
             }
             Ok(())
@@ -4242,40 +3936,24 @@ fn validate_static_cross_type_numeric_comparisons(
         Expr::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_static_cross_type_numeric_comparisons(
-                    value,
-                    container,
-                    variables,
-                    functions,
-                    message_fields,
+                    value, container, variables, functions, descriptor,
                 )?;
             }
             Ok(())
         }
         Expr::Unary { expr, .. } => validate_static_cross_type_numeric_comparisons(
-            expr,
-            container,
-            variables,
-            functions,
-            message_fields,
+            expr, container, variables, functions, descriptor,
         ),
         Expr::Binary { op, left, right } => {
             validate_static_cross_type_numeric_comparisons(
-                left,
-                container,
-                variables,
-                functions,
-                message_fields,
+                left, container, variables, functions, descriptor,
             )?;
             validate_static_cross_type_numeric_comparisons(
-                right,
-                container,
-                variables,
-                functions,
-                message_fields,
+                right, container, variables, functions, descriptor,
             )?;
             if let Some(function) = relation_function_name(*op) {
-                let left_type = infer_type(left, container, variables, functions, message_fields);
-                let right_type = infer_type(right, container, variables, functions, message_fields);
+                let left_type = infer_type(left, container, variables, functions, descriptor);
+                let right_type = infer_type(right, container, variables, functions, descriptor);
                 if let (Some(left_domain), Some(right_domain)) =
                     (numeric_domain(&left_type), numeric_domain(&right_type))
                 {
@@ -4297,45 +3975,29 @@ fn validate_static_cross_type_numeric_comparisons(
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
         Expr::Index { target, index } => validate_static_cross_type_numeric_exprs(
             [target.as_ref(), index.as_ref()],
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
         Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
             validate_static_cross_type_numeric_comparisons(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
+                target, container, variables, functions, descriptor,
             )
         }
         Expr::Call { args, .. } => validate_static_cross_type_numeric_exprs(
-            args,
-            container,
-            variables,
-            functions,
-            message_fields,
+            args, container, variables, functions, descriptor,
         ),
         Expr::ReceiverCall { target, args, .. } => {
             validate_static_cross_type_numeric_comparisons(
-                target,
-                container,
-                variables,
-                functions,
-                message_fields,
+                target, container, variables, functions, descriptor,
             )?;
             validate_static_cross_type_numeric_exprs(
-                args,
-                container,
-                variables,
-                functions,
-                message_fields,
+                args, container, variables, functions, descriptor,
             )
         }
         Expr::Comprehension {
@@ -4356,7 +4018,7 @@ fn validate_static_cross_type_numeric_comparisons(
             container,
             variables,
             functions,
-            message_fields,
+            descriptor,
         ),
     }
 }
@@ -4366,15 +4028,11 @@ fn validate_static_cross_type_numeric_exprs<'a>(
     container: &str,
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
     for value in values {
         validate_static_cross_type_numeric_comparisons(
-            value,
-            container,
-            variables,
-            functions,
-            message_fields,
+            value, container, variables, functions, descriptor,
         )?;
     }
     Ok(())
@@ -4451,25 +4109,10 @@ fn wrapper_inner_type(value: &Type) -> Option<&Type> {
     }
 }
 
-const CONFORMANCE_PROTO2_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto2.TestAllTypes";
-const CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE: &str =
-    "cel.expr.conformance.proto2.TestAllTypes.NestedMessage";
-const CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES: &str =
-    "cel.expr.conformance.proto2.NestedTestAllTypes";
-const CONFORMANCE_PROTO3_TEST_ALL_TYPES: &str = "cel.expr.conformance.proto3.TestAllTypes";
-const CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE: &str =
-    "cel.expr.conformance.proto3.TestAllTypes.NestedMessage";
-const CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES: &str =
-    "cel.expr.conformance.proto3.NestedTestAllTypes";
-
-fn infer_select_type(
-    target_type: &Type,
-    field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-) -> Type {
+fn infer_select_type(target_type: &Type, field: &str, descriptor: &dyn DescriptorProvider) -> Type {
     match target_type {
         Type::Message(type_name) => {
-            known_message_field_type(type_name, field, message_fields).unwrap_or(Type::Dyn)
+            known_message_field_type(type_name, field, descriptor).unwrap_or(Type::Dyn)
         }
         _ => Type::Dyn,
     }
@@ -4478,51 +4121,33 @@ fn infer_select_type(
 fn canonical_json_select_field_name(
     target_type: &Type,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<String> {
     let Type::Message(type_name) = target_type else {
         return None;
     };
-    canonical_json_field_name(type_name, field, message_fields)
+    canonical_json_field_name(type_name, field, descriptor)
 }
 
 fn canonical_json_field_name(
     type_name: &str,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<String> {
-    if known_message_field_type(type_name, field, message_fields).is_some() {
+    if known_message_field_type(type_name, field, descriptor).is_some() {
         return Some(field.to_owned());
     }
     let proto_name = proto_json_name_to_field_name(field);
-    (proto_name != field
-        && known_message_field_type(type_name, &proto_name, message_fields).is_some())
-    .then_some(proto_name)
+    (proto_name != field && known_message_field_type(type_name, &proto_name, descriptor).is_some())
+        .then_some(proto_name)
 }
 
 fn known_message_field_type(
     type_name: &str,
     field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
+    descriptor: &dyn DescriptorProvider,
 ) -> Option<Type> {
-    if let Some(fields) = message_fields.get(type_name) {
-        return fields.get(field).cloned();
-    }
-    if type_name == CONFORMANCE_PROTO2_TEST_ALL_TYPES {
-        if let Some(ty) = conformance_proto2_extension_field_type(field) {
-            return Some(ty);
-        }
-    }
-    if is_conformance_test_all_types(type_name) {
-        return conformance_test_all_types_known_field_type(type_name, field);
-    }
-    if is_conformance_test_all_types_nested_message(type_name) {
-        return conformance_test_all_types_nested_message_known_field_type(field);
-    }
-    if is_conformance_nested_test_all_types(type_name) {
-        return conformance_nested_test_all_types_known_field_type(type_name, field);
-    }
-    None
+    descriptor.field_type(type_name, field)
 }
 
 fn proto_json_name_to_field_name(name: &str) -> String {
@@ -4544,272 +4169,24 @@ fn proto_json_name_to_field_name(name: &str) -> String {
     field
 }
 
-fn conformance_proto2_extension_type(expr: &Expr, container: &str) -> Option<Type> {
+/// Resolves the type of a proto2 extension field referenced by a `proto.getExt`
+/// call's second argument, through the descriptor provider's extension table.
+///
+/// The extension identifier may be written absolutely or relative to the
+/// container; relative references are resolved against the container's namespace
+/// candidates.
+fn proto_extension_field_type(
+    expr: &Expr,
+    container: &str,
+    descriptor: &dyn DescriptorProvider,
+) -> Option<Type> {
     let (absolute, path) = declared_path(expr)?;
     if absolute {
-        return conformance_proto2_extension_field_type(&path);
+        return descriptor.extension_field_type(&path);
     }
     namespace_candidates(container, &path)
         .into_iter()
-        .find_map(|candidate| conformance_proto2_extension_field_type(&candidate))
-}
-
-fn conformance_proto2_extension_field_type(name: &str) -> Option<Type> {
-    match name {
-        "cel.expr.conformance.proto2.int32_ext"
-        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext" => Some(Type::Int),
-        "cel.expr.conformance.proto2.nested_ext"
-        | "cel.expr.conformance.proto2.test_all_types_ext"
-        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_nested_ext" => {
-            Some(Type::Message(CONFORMANCE_PROTO2_TEST_ALL_TYPES.to_owned()))
-        }
-        "cel.expr.conformance.proto2.nested_enum_ext"
-        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext" => {
-            Some(Type::Int)
-        }
-        "cel.expr.conformance.proto2.repeated_test_all_types"
-        | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types" => {
-            Some(Type::List(Box::new(Type::Message(
-                CONFORMANCE_PROTO2_TEST_ALL_TYPES.to_owned(),
-            ))))
-        }
-        _ => None,
-    }
-}
-
-fn is_conformance_test_all_types(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        CONFORMANCE_PROTO2_TEST_ALL_TYPES | CONFORMANCE_PROTO3_TEST_ALL_TYPES
-    )
-}
-
-fn is_conformance_test_all_types_nested_message(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE
-            | CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE
-    )
-}
-
-fn is_conformance_nested_test_all_types(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES | CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES
-    )
-}
-
-fn nested_message_type_name_for_test_all_types(type_name: &str) -> &'static str {
-    match type_name {
-        CONFORMANCE_PROTO2_TEST_ALL_TYPES => CONFORMANCE_PROTO2_TEST_ALL_TYPES_NESTED_MESSAGE,
-        CONFORMANCE_PROTO3_TEST_ALL_TYPES => CONFORMANCE_PROTO3_TEST_ALL_TYPES_NESTED_MESSAGE,
-        _ => unreachable!("checked TestAllTypes type name"),
-    }
-}
-
-fn nested_test_all_types_type_name_for_test_all_types(type_name: &str) -> &'static str {
-    match type_name {
-        CONFORMANCE_PROTO2_TEST_ALL_TYPES => CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES,
-        CONFORMANCE_PROTO3_TEST_ALL_TYPES => CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES,
-        _ => unreachable!("checked TestAllTypes type name"),
-    }
-}
-
-fn test_all_types_name_for_nested_test_all_types(type_name: &str) -> &'static str {
-    match type_name {
-        CONFORMANCE_PROTO2_NESTED_TEST_ALL_TYPES => CONFORMANCE_PROTO2_TEST_ALL_TYPES,
-        CONFORMANCE_PROTO3_NESTED_TEST_ALL_TYPES => CONFORMANCE_PROTO3_TEST_ALL_TYPES,
-        _ => unreachable!("checked NestedTestAllTypes type name"),
-    }
-}
-
-fn conformance_test_all_types_field_type(type_name: &str, field: &str) -> Type {
-    // Until the checker has a descriptor-backed type provider, this fixture
-    // table mirrors the stable `cel-spec` TestAllTypes schema. Keeping the
-    // table here lets checked conformance metadata progress without pretending
-    // these names are generally valid protobuf reflection.
-    match field {
-        "in" | "optional_bool" => Type::Bool,
-        "optional_string" => Type::String,
-        "standalone_enum" => Type::Int,
-        "standalone_message" => {
-            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
-        }
-        "oneof_type" => {
-            Type::Message(nested_test_all_types_type_name_for_test_all_types(type_name).to_owned())
-        }
-        "optional_null_value" => Type::Null,
-        _ => {
-            if let Some(value_kind) = field.strip_prefix("single_") {
-                conformance_test_all_types_value_type(type_name, value_kind)
-            } else if let Some(value_kind) = field.strip_prefix("repeated_") {
-                Type::List(Box::new(conformance_test_all_types_value_type(
-                    type_name, value_kind,
-                )))
-            } else if let Some(map_kind) = field.strip_prefix("map_") {
-                conformance_test_all_types_map_field_type(type_name, map_kind)
-            } else {
-                Type::Dyn
-            }
-        }
-    }
-}
-
-fn conformance_test_all_types_known_field_type(type_name: &str, field: &str) -> Option<Type> {
-    match field {
-        "in"
-        | "optional_bool"
-        | "optional_string"
-        | "standalone_enum"
-        | "standalone_message"
-        | "oneof_type"
-        | "optional_null_value" => Some(conformance_test_all_types_field_type(type_name, field)),
-        _ => {
-            if let Some(value_kind) = field.strip_prefix("single_") {
-                conformance_test_all_types_known_value_type(type_name, value_kind)
-            } else if let Some(value_kind) = field.strip_prefix("repeated_") {
-                conformance_test_all_types_known_value_type(type_name, value_kind)
-                    .map(|value_type| Type::List(Box::new(value_type)))
-            } else if let Some(map_kind) = field.strip_prefix("map_") {
-                conformance_test_all_types_known_map_field_type(type_name, map_kind)
-            } else {
-                None
-            }
-        }
-    }
-}
-
-fn conformance_test_all_types_value_type(type_name: &str, value_kind: &str) -> Type {
-    match value_kind {
-        "any" => Type::WellKnown("any".to_owned()),
-        "duration" => Type::WellKnown("duration".to_owned()),
-        "timestamp" => Type::WellKnown("timestamp".to_owned()),
-        "struct" => Type::Map(Box::new(Type::String), Box::new(Type::Dyn)),
-        "value" => Type::Dyn,
-        "list_value" => Type::List(Box::new(Type::Dyn)),
-        "null_value" => Type::Null,
-        "field_mask" => Type::List(Box::new(Type::String)),
-        "empty" => Type::Message("google.protobuf.Empty".to_owned()),
-        "nested_message" => {
-            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
-        }
-        "nested_enum" | "enum" => Type::Int,
-        "nested_type" => {
-            Type::Message(nested_test_all_types_type_name_for_test_all_types(type_name).to_owned())
-        }
-        "message" => {
-            Type::Message(nested_message_type_name_for_test_all_types(type_name).to_owned())
-        }
-        _ => value_kind
-            .strip_suffix("_wrapper")
-            .and_then(conformance_test_all_types_scalar_type)
-            .map(|wrapped| Type::Wrapper(Box::new(wrapped)))
-            .or_else(|| conformance_test_all_types_scalar_type(value_kind))
-            .unwrap_or(Type::Dyn),
-    }
-}
-
-fn conformance_test_all_types_known_value_type(type_name: &str, value_kind: &str) -> Option<Type> {
-    match value_kind {
-        "any" | "duration" | "timestamp" | "struct" | "value" | "list_value" | "null_value"
-        | "field_mask" | "empty" | "nested_message" | "nested_enum" | "enum" | "nested_type"
-        | "message" => Some(conformance_test_all_types_value_type(type_name, value_kind)),
-        _ => value_kind
-            .strip_suffix("_wrapper")
-            .and_then(conformance_test_all_types_scalar_type)
-            .map(|wrapped| Type::Wrapper(Box::new(wrapped)))
-            .or_else(|| conformance_test_all_types_scalar_type(value_kind)),
-    }
-}
-
-fn conformance_test_all_types_map_field_type(type_name: &str, map_kind: &str) -> Type {
-    for (key_kind, key_type) in [
-        ("bool", Type::Bool),
-        ("int32", Type::Int),
-        ("int64", Type::Int),
-        ("uint32", Type::Uint),
-        ("uint64", Type::Uint),
-        ("string", Type::String),
-    ] {
-        let Some(value_kind) = map_kind.strip_prefix(key_kind) else {
-            continue;
-        };
-        let Some(value_kind) = value_kind.strip_prefix('_') else {
-            continue;
-        };
-        return Type::Map(
-            Box::new(key_type),
-            Box::new(conformance_test_all_types_value_type(type_name, value_kind)),
-        );
-    }
-
-    Type::Dyn
-}
-
-fn conformance_test_all_types_known_map_field_type(
-    type_name: &str,
-    map_kind: &str,
-) -> Option<Type> {
-    for (key_kind, key_type) in [
-        ("bool", Type::Bool),
-        ("int32", Type::Int),
-        ("int64", Type::Int),
-        ("uint32", Type::Uint),
-        ("uint64", Type::Uint),
-        ("string", Type::String),
-    ] {
-        let Some(value_kind) = map_kind.strip_prefix(key_kind) else {
-            continue;
-        };
-        let Some(value_kind) = value_kind.strip_prefix('_') else {
-            continue;
-        };
-        return conformance_test_all_types_known_value_type(type_name, value_kind)
-            .map(|value_type| Type::Map(Box::new(key_type), Box::new(value_type)));
-    }
-
-    None
-}
-
-fn conformance_test_all_types_scalar_type(value_kind: &str) -> Option<Type> {
-    match value_kind {
-        "int32" | "int64" | "sint32" | "sint64" | "sfixed32" | "sfixed64" => Some(Type::Int),
-        "uint32" | "uint64" | "fixed32" | "fixed64" => Some(Type::Uint),
-        "float" | "double" => Some(Type::Double),
-        "bool" => Some(Type::Bool),
-        "string" | "string_piece" | "cord" => Some(Type::String),
-        "bytes" => Some(Type::Bytes),
-        _ => None,
-    }
-}
-
-fn conformance_test_all_types_nested_message_field_type(field: &str) -> Type {
-    match field {
-        "bb" => Type::Int,
-        _ => Type::Dyn,
-    }
-}
-
-fn conformance_test_all_types_nested_message_known_field_type(field: &str) -> Option<Type> {
-    (field == "bb").then(|| conformance_test_all_types_nested_message_field_type(field))
-}
-
-fn conformance_nested_test_all_types_field_type(type_name: &str, field: &str) -> Type {
-    match field {
-        "child" => Type::Message(type_name.to_owned()),
-        "payload" => {
-            Type::Message(test_all_types_name_for_nested_test_all_types(type_name).to_owned())
-        }
-        _ => Type::Dyn,
-    }
-}
-
-fn conformance_nested_test_all_types_known_field_type(
-    type_name: &str,
-    field: &str,
-) -> Option<Type> {
-    matches!(field, "child" | "payload")
-        .then(|| conformance_nested_test_all_types_field_type(type_name, field))
+        .find_map(|candidate| descriptor.extension_field_type(&candidate))
 }
 
 fn qualify_type_name(type_name: &str, container: &str) -> String {

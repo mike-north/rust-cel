@@ -16,7 +16,7 @@ name = "cel-conformance-server"
 path = "src/bin/cel_conformance_server.rs"
 
 [dependencies]
-cel = { path = "../cel" }
+cel = { path = "../cel", features = ["proto"] }
 chrono.workspace = true
 protobuf.workspace = true
 regex.workspace = true

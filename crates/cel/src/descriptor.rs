@@ -166,9 +166,13 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
     // Extended descriptor queries (default-`None` for backward compatibility).
     //
     // Every method below has a default implementation so adding new descriptor
-    // queries never breaks an existing third-party provider.  When a method
-    // returns `None`/`false` the evaluator/checker falls back to its built-in
-    // conformance logic, so the defaults are behavior-preserving.
+    // queries never breaks an existing third-party provider.  A provider that
+    // cannot answer a query returns `None`/`false`; the evaluator and checker
+    // then treat the queried field/type/extension as absent (for example
+    // surfacing a `no such field` error rather than inventing a value).  A
+    // provider that fully describes its message types — such as
+    // [`FlatMapDescriptorProvider`] or a `FileDescriptorSet`-backed provider —
+    // overrides the methods it can answer authoritatively.
     // -----------------------------------------------------------------------
 
     /// Decodes a serialized protobuf message of type `type_name` from `bytes`
@@ -333,6 +337,41 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
         let _ = (type_name, json_name);
         None
     }
+
+    /// Returns the protobuf scalar wire kind of `field` on message `type_name`,
+    /// when the field (or, for a wrapper-typed field, its wrapped scalar) is one
+    /// the evaluator must adapt with width-specific semantics.
+    ///
+    /// Several CEL field adaptations depend on the *protobuf* scalar width, which
+    /// the CEL [`Type`] view collapses: `float` and `double` both map to
+    /// [`Type::Double`], and the 32-bit and 64-bit integer wrappers both map to
+    /// [`Type::Int`]/[`Type::Uint`].  The evaluator uses this to narrow `float`
+    /// fields through `f32` and to range-check 32-bit integer (wrapper) fields.
+    ///
+    /// Recognized return values: `"float"`, `"int32"`, `"uint32"`.  Returns
+    /// `None` for any other field (including 64-bit scalars, which need no
+    /// width-specific adaptation) or an unregistered `(type_name, field)`.
+    fn field_proto_scalar(&self, type_name: &str, field: &str) -> Option<ProtoScalarKind> {
+        let _ = (type_name, field);
+        None
+    }
+}
+
+/// A protobuf scalar wire kind whose width the CEL [`Type`] view does not
+/// preserve, surfaced by
+/// [`DescriptorProvider::field_proto_scalar`] for width-specific field
+/// adaptation.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ProtoScalarKind {
+    /// 32-bit IEEE-754 float (`float`), which CEL narrows through `f32`.
+    Float32,
+    /// 32-bit signed integer (`int32`/`sint32`/`sfixed32`), range-checked on
+    /// assignment.
+    Int32,
+    /// 32-bit unsigned integer (`uint32`/`fixed32`), range-checked on
+    /// assignment.
+    Uint32,
 }
 
 // ---------------------------------------------------------------------------
@@ -461,12 +500,32 @@ impl DescriptorProvider for FlatMapDescriptorProvider {
     // `proto_enum_constants`.  These overrides match the trait defaults (which
     // derive the same answers from `proto_enum_constants()`) but reach the field
     // directly, avoiding a virtual call through the trait accessor — they are the
-    // efficient path, retained deliberately.  The remaining extended queries
-    // (wire decode/encode, field→enum-type, extension types, derived defaults,
-    // and explicit JSON-name overrides) cannot be answered from these five maps,
-    // so they keep the trait's default `None`/`false` and the caller's built-in
-    // conformance fallback continues to serve until a descriptor-set-backed
-    // provider exists.
+    // efficient path, retained deliberately.  `default_field_value` is likewise
+    // answered from the field-type and explicit-default maps.  The remaining
+    // extended queries (wire decode/encode, field→enum-type, extension types,
+    // explicit JSON-name overrides, and proto scalar widths) cannot be answered
+    // from these five maps, so they keep the trait's default `None`/`false`; a
+    // `FileDescriptorSet`-backed provider answers them from real descriptors.
+
+    fn default_field_value(
+        &self,
+        type_name: &str,
+        field: &str,
+        _semantics: ProtoEnumSemantics,
+    ) -> Option<Value> {
+        // The field must belong to a registered message; otherwise there is no
+        // default to observe.
+        let field_type = self.message_fields.get(type_name)?.get(field)?;
+        // An explicit proto2 default takes precedence over the type's zero value.
+        if let Some(default) = self
+            .message_field_defaults
+            .get(type_name)
+            .and_then(|defaults| defaults.get(field))
+        {
+            return Some(default.clone());
+        }
+        Some(zero_value_for_type(field_type))
+    }
 
     fn has_enum_type(&self, enum_type: &str) -> bool {
         self.proto_enum_constants
@@ -494,5 +553,44 @@ impl DescriptorProvider for FlatMapDescriptorProvider {
                     })
                     .flatten()
             })
+    }
+}
+
+/// Returns the CEL value a field of type `ty` observes when absent: the
+/// protobuf zero value for scalars, an empty aggregate for list/map, an empty
+/// object for messages, null for wrappers and the JSON well-known types, and the
+/// zero instant/duration for the time well-known types.
+fn zero_value_for_type(ty: &Type) -> Value {
+    match ty {
+        Type::Bool => Value::Bool(false),
+        Type::Int => Value::Int(0),
+        Type::Uint => Value::Uint(0),
+        Type::Double => Value::Double(0.0),
+        Type::String => Value::String(String::new()),
+        Type::Bytes => Value::Bytes(Vec::new()),
+        Type::List(_) => Value::List(Vec::new()),
+        Type::Map(_, _) => Value::Map(Vec::new()),
+        Type::Message(type_name) => Value::Object {
+            type_name: type_name.clone(),
+            fields: Vec::new(),
+        },
+        Type::Wrapper(_) => Value::Null,
+        Type::WellKnown(name) if name == "duration" => Value::Duration {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "timestamp" => Value::Timestamp {
+            seconds: 0,
+            nanos: 0,
+        },
+        Type::WellKnown(name) if name == "struct" => Value::Map(Vec::new()),
+        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new()),
+        Type::WellKnown(name) if name == "field_mask" => Value::String(String::new()),
+        Type::WellKnown(name) if name == "empty" => Value::Object {
+            type_name: "google.protobuf.Empty".to_owned(),
+            fields: Vec::new(),
+        },
+        // `value` and `any` (and any other well-known type) observe null.
+        _ => Value::Null,
     }
 }

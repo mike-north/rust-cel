@@ -19,7 +19,7 @@ use base64::{engine::general_purpose, Engine as _};
 use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
-use crate::descriptor::DescriptorProvider;
+use crate::descriptor::{DescriptorProvider, ProtoScalarKind};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
     AttributePattern, AttributeQualifier, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
@@ -1558,7 +1558,7 @@ fn eval_message(
                     if let Err(error) = ensure_unique_message_field(&evaluated, field) {
                         return EvalResult::Error(error);
                     }
-                    match adapt_conformance_message_field_value(
+                    match adapt_message_field_value(
                         &type_name,
                         field,
                         value,
@@ -1583,7 +1583,7 @@ fn eval_message(
                 if let Err(error) = ensure_unique_message_field(&evaluated, field) {
                     return EvalResult::Error(error);
                 }
-                match adapt_conformance_message_field_value(
+                match adapt_message_field_value(
                     &type_name,
                     field,
                     value,
@@ -1665,107 +1665,128 @@ fn eval_well_known_internal_field_select(
     None
 }
 
-fn adapt_conformance_message_field_value(
+fn adapt_message_field_value(
     type_name: &str,
     field: &str,
     value: Value,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<AdaptedMessageField> {
-    // Without descriptors, keep protobuf field adaptation scoped to the
-    // conformance TestAllTypes messages whose field names are stable fixtures.
-    if !matches!(
-        type_name,
-        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
-    ) {
+    // Field adaptation is driven entirely by the field's descriptor type.  An
+    // unregistered field (or unregistered message) has nothing to adapt.
+    let Some(field_type) = descriptor.field_type(type_name, field) else {
         return Ok(AdaptedMessageField::Store(value));
+    };
+
+    // Enum-typed fields adapt their value(s) under the active enum semantics.
+    // A repeated enum field carries a list of enum values to adapt element-wise.
+    if descriptor.field_enum_type(type_name, field).is_some() {
+        return match value {
+            Value::List(values) => values
+                .into_iter()
+                .map(|value| {
+                    adapt_enum_field(type_name, field, value, descriptor, proto_enum_semantics)
+                })
+                .collect::<Result<Vec<_>>>()
+                .map(Value::List)
+                .map(AdaptedMessageField::Store),
+            value => adapt_enum_field(type_name, field, value, descriptor, proto_enum_semantics)
+                .map(AdaptedMessageField::Store),
+        };
     }
 
-    match (field, value) {
-        ("list_value", Value::List(values)) => Ok(AdaptedMessageField::Store(Value::List(values))),
-        ("single_struct", Value::Map(entries)) => {
-            adapt_conformance_struct_entries(entries).map(AdaptedMessageField::Store)
+    match (&field_type, value) {
+        // google.protobuf.Value / Struct / ListValue accept their JSON
+        // projection of arbitrary CEL inputs.
+        (Type::WellKnown(name), value) if name == "value" => {
+            adapt_protobuf_json_value(value).map(AdaptedMessageField::Store)
         }
-        ("single_value", value) => {
-            adapt_conformance_json_value(value).map(AdaptedMessageField::Store)
+        (Type::WellKnown(name), Value::Map(entries)) if name == "struct" => {
+            adapt_protobuf_struct_entries(entries).map(AdaptedMessageField::Store)
         }
-        ("single_float", Value::Double(value)) => Ok(AdaptedMessageField::Store(Value::Double(
-            f64::from(value as f32),
-        ))),
-        ("single_any", Value::Null) => Ok(AdaptedMessageField::Store(Value::Null)),
-        (field, Value::Null) if conformance_null_pruned_singular_field(field) => {
+        (Type::WellKnown(name), Value::List(values)) if name == "list_value" => {
+            Ok(AdaptedMessageField::Store(Value::List(values)))
+        }
+        // google.protobuf.Any: null stores as null; a registered message packs.
+        (Type::WellKnown(name), Value::Null) if name == "any" => {
+            Ok(AdaptedMessageField::Store(Value::Null))
+        }
+        (Type::WellKnown(name), Value::Object { type_name, fields })
+            if name == "any" && descriptor.has_message_type(&type_name) =>
+        {
+            wrap_message_in_any(type_name, fields, descriptor).map(AdaptedMessageField::Store)
+        }
+        // `float` scalars narrow through f32; other scalars store unchanged.
+        (Type::Double, Value::Double(value))
+            if descriptor.field_proto_scalar(type_name, field)
+                == Some(ProtoScalarKind::Float32) =>
+        {
+            Ok(AdaptedMessageField::Store(Value::Double(f64::from(
+                value as f32,
+            ))))
+        }
+        // Nullable singular fields (message, wrapper, message-shaped WKT) prune a
+        // null assignment; a non-nullable scalar rejects it.
+        (field_type, Value::Null) if type_is_nullable_message(field_type) => {
             Ok(AdaptedMessageField::Prune)
         }
-        (field, Value::Null) => Err(ErrorSet::eval(format!(
+        (_, Value::Null) => Err(ErrorSet::eval(format!(
             "unsupported field type: cannot assign null to {field}"
         ))),
-        (field, Value::List(values)) if conformance_null_pruned_repeated_field(field) => Ok(
+        // Repeated/map fields whose element/value is nullable prune null entries.
+        (Type::List(element), Value::List(values)) if type_is_nullable_message(element) => Ok(
             AdaptedMessageField::Store(Value::List(prune_null_list_values(values))),
         ),
-        (field, Value::Map(entries)) if conformance_null_pruned_map_field(field) => Ok(
-            AdaptedMessageField::Store(Value::Map(prune_null_map_entries(entries))),
-        ),
-        ("single_any", Value::Object { type_name, fields })
-            if is_conformance_test_all_types(&type_name) =>
+        (Type::Map(_, value_type), Value::Map(entries)) if type_is_nullable_message(value_type) => {
+            Ok(AdaptedMessageField::Store(Value::Map(
+                prune_null_map_entries(entries),
+            )))
+        }
+        // Wrapper scalars: narrow `float`, range-check 32-bit integers, otherwise
+        // store the unwrapped value as-is.
+        (Type::Wrapper(_), Value::Double(value))
+            if descriptor.field_proto_scalar(type_name, field)
+                == Some(ProtoScalarKind::Float32) =>
         {
-            wrap_conformance_any(type_name, fields, descriptor).map(AdaptedMessageField::Store)
+            Ok(AdaptedMessageField::Store(Value::Double(f64::from(
+                value as f32,
+            ))))
         }
-        ("single_bool_wrapper", Value::Bool(value)) => {
-            Ok(AdaptedMessageField::Store(Value::Bool(value)))
+        (Type::Wrapper(_), Value::Int(value))
+            if descriptor.field_proto_scalar(type_name, field) == Some(ProtoScalarKind::Int32) =>
+        {
+            i32::try_from(value)
+                .map(|value| Value::Int(i64::from(value)))
+                .map(AdaptedMessageField::Store)
+                .map_err(|_| ErrorSet::eval("range error: int32 wrapper field out of range"))
         }
-        ("single_bytes_wrapper", Value::Bytes(value)) => {
-            Ok(AdaptedMessageField::Store(Value::Bytes(value)))
+        (Type::Wrapper(_), Value::Uint(value))
+            if descriptor.field_proto_scalar(type_name, field) == Some(ProtoScalarKind::Uint32) =>
+        {
+            u32::try_from(value)
+                .map(|value| Value::Uint(u64::from(value)))
+                .map(AdaptedMessageField::Store)
+                .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range"))
         }
-        ("single_double_wrapper", Value::Double(value)) => {
-            Ok(AdaptedMessageField::Store(Value::Double(value)))
-        }
-        ("single_float_wrapper", Value::Double(value)) => Ok(AdaptedMessageField::Store(
-            Value::Double(f64::from(value as f32)),
-        )),
-        ("single_int32_wrapper", Value::Int(value)) => i32::try_from(value)
-            .map(|value| Value::Int(i64::from(value)))
-            .map(AdaptedMessageField::Store)
-            .map_err(|_| ErrorSet::eval("range error: int32 wrapper field out of range")),
-        ("single_int64_wrapper", Value::Int(value)) => {
-            Ok(AdaptedMessageField::Store(Value::Int(value)))
-        }
-        ("single_string_wrapper", Value::String(value)) => {
-            Ok(AdaptedMessageField::Store(Value::String(value)))
-        }
-        ("single_uint32_wrapper", Value::Uint(value)) => u32::try_from(value)
-            .map(|value| Value::Uint(u64::from(value)))
-            .map(AdaptedMessageField::Store)
-            .map_err(|_| ErrorSet::eval("range error: uint32 wrapper field out of range")),
-        ("single_uint64_wrapper", Value::Uint(value)) => {
-            Ok(AdaptedMessageField::Store(Value::Uint(value)))
-        }
-        ("standalone_enum", value) => adapt_conformance_enum_field_value(
-            type_name,
-            field,
-            value,
-            descriptor,
-            proto_enum_semantics,
-        )
-        .map(AdaptedMessageField::Store),
-        ("repeated_nested_enum", Value::List(values)) => values
-            .into_iter()
-            .map(|value| {
-                adapt_conformance_enum_field_value(
-                    type_name,
-                    field,
-                    value,
-                    descriptor,
-                    proto_enum_semantics,
-                )
-            })
-            .collect::<Result<Vec<_>>>()
-            .map(Value::List)
-            .map(AdaptedMessageField::Store),
         (_, value) => Ok(AdaptedMessageField::Store(value)),
     }
 }
 
-fn adapt_conformance_json_value(value: Value) -> Result<Value> {
+/// Returns true when a CEL field type is a nullable protobuf message reference:
+/// a plain message, a wrapper, or a message-shaped well-known type.  CEL prunes
+/// a `null` assigned to such a field rather than storing it.
+fn type_is_nullable_message(ty: &Type) -> bool {
+    match ty {
+        Type::Message(_) | Type::Wrapper(_) => true,
+        // `duration`/`timestamp` are message-shaped WKTs (nullable); the JSON
+        // WKTs `value`/`struct`/`list_value`/`any` model null as a value and are
+        // handled by their own match arms above.
+        Type::WellKnown(name) => matches!(name.as_str(), "duration" | "timestamp"),
+        _ => false,
+    }
+}
+
+fn adapt_protobuf_json_value(value: Value) -> Result<Value> {
     // TestAllTypes.single_value stores a google.protobuf.Value payload. CEL
     // inputs therefore need the protobuf JSON projection rather than their raw
     // CEL domains when assigning wrappers and other well-known protobuf types.
@@ -1773,10 +1794,10 @@ fn adapt_conformance_json_value(value: Value) -> Result<Value> {
         Value::Null | Value::Bool(_) | Value::Double(_) | Value::String(_) => Ok(value),
         Value::List(values) => values
             .into_iter()
-            .map(adapt_conformance_json_value)
+            .map(adapt_protobuf_json_value)
             .collect::<Result<Vec<_>>>()
             .map(Value::List),
-        Value::Map(entries) => adapt_conformance_struct_entries(entries),
+        Value::Map(entries) => adapt_protobuf_struct_entries(entries),
         Value::Int(value) if value.unsigned_abs() <= JSON_SAFE_INTEGER_LIMIT => {
             Ok(Value::Double(value as f64))
         }
@@ -1798,7 +1819,7 @@ fn adapt_conformance_json_value(value: Value) -> Result<Value> {
     }
 }
 
-fn adapt_conformance_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> {
+fn adapt_protobuf_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> {
     entries
         .into_iter()
         .map(|(key, value)| {
@@ -1807,7 +1828,7 @@ fn adapt_conformance_struct_entries(entries: Vec<(Value, Value)>) -> Result<Valu
                     "bad key type: google.protobuf.Struct requires string keys",
                 ));
             }
-            Ok((key, adapt_conformance_json_value(value)?))
+            Ok((key, adapt_protobuf_json_value(value)?))
         })
         .collect::<Result<Vec<_>>>()
         .map(Value::Map)
@@ -1835,35 +1856,6 @@ fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Valu
     }
 }
 
-fn conformance_null_pruned_singular_field(field: &str) -> bool {
-    matches!(
-        field,
-        "single_nested_message"
-            | "standalone_message"
-            | "single_duration"
-            | "single_timestamp"
-            | "single_bool_wrapper"
-            | "single_bytes_wrapper"
-            | "single_double_wrapper"
-            | "single_float_wrapper"
-            | "single_int32_wrapper"
-            | "single_int64_wrapper"
-            | "single_string_wrapper"
-            | "single_uint32_wrapper"
-            | "single_uint64_wrapper"
-    )
-}
-
-fn conformance_null_pruned_repeated_field(field: &str) -> bool {
-    matches!(field, "repeated_timestamp" | "repeated_duration")
-        || (field.starts_with("repeated_") && field.ends_with("_wrapper"))
-}
-
-fn conformance_null_pruned_map_field(field: &str) -> bool {
-    matches!(field, "map_bool_timestamp" | "map_bool_duration")
-        || (field.starts_with("map_") && field.ends_with("_wrapper"))
-}
-
 fn prune_null_list_values(values: Vec<Value>) -> Vec<Value> {
     values
         .into_iter()
@@ -1878,13 +1870,12 @@ fn prune_null_map_entries(entries: Vec<(Value, Value)>) -> Vec<(Value, Value)> {
         .collect()
 }
 
-fn adapt_conformance_legacy_enum_value(value: Value) -> Result<Value> {
-    // CEL's legacy conformance enum sections treat protobuf enum values as CEL
-    // ints, but protobuf storage is still int32-shaped. Keep this scoped to
-    // TestAllTypes enum fields until descriptor-backed enum metadata exists.
+fn adapt_legacy_enum_value(value: Value) -> Result<Value> {
+    // Under legacy enum semantics, CEL represents protobuf enum values as CEL
+    // ints while protobuf storage stays int32-shaped.
     let Value::Int(value) = value else {
         return Err(no_overload(format!(
-            "conformance enum field requires int-compatible value, got {value:?}"
+            "enum field requires an int-compatible value, got {value:?}"
         )));
     };
     i32::try_from(value)
@@ -1892,7 +1883,7 @@ fn adapt_conformance_legacy_enum_value(value: Value) -> Result<Value> {
         .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range"))
 }
 
-fn adapt_conformance_enum_field_value(
+fn adapt_enum_field(
     type_name: &str,
     field: &str,
     value: Value,
@@ -1900,22 +1891,18 @@ fn adapt_conformance_enum_field_value(
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
     match proto_enum_semantics {
-        ProtoEnumSemantics::LegacyInt => adapt_conformance_legacy_enum_value(value),
+        ProtoEnumSemantics::LegacyInt => adapt_legacy_enum_value(value),
         ProtoEnumSemantics::Strong => {
-            // Provider-first: resolve the field's enum type through the
-            // descriptor, falling back to the hardcoded conformance mapping.
-            let enum_type = descriptor_or_conformance_field_enum_type(type_name, field, descriptor)
-                .ok_or_else(|| {
-                    ErrorSet::eval(format!(
-                        "unknown conformance enum field {type_name}.{field}"
-                    ))
-                })?;
-            adapt_conformance_strong_enum_value(&enum_type, value)
+            // Resolve the field's enum type through the descriptor provider.
+            let enum_type = descriptor
+                .field_enum_type(type_name, field)
+                .ok_or_else(|| ErrorSet::eval(format!("unknown enum field {type_name}.{field}")))?;
+            adapt_strong_enum_value(&enum_type, value)
         }
     }
 }
 
-fn adapt_conformance_strong_enum_value(enum_type: &str, value: Value) -> Result<Value> {
+fn adapt_strong_enum_value(enum_type: &str, value: Value) -> Result<Value> {
     match value {
         Value::Enum { type_name, value } if type_name == enum_type => {
             Ok(Value::Enum { type_name, value })
@@ -1927,7 +1914,7 @@ fn adapt_conformance_strong_enum_value(enum_type: &str, value: Value) -> Result<
             })
             .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range")),
         other => Err(no_overload(format!(
-            "conformance enum field requires enum-compatible value, got {other:?}"
+            "enum field requires an enum-compatible value, got {other:?}"
         ))),
     }
 }
@@ -2013,73 +2000,29 @@ fn unpack_google_protobuf_any_fields(
         })
         .unwrap_or_default();
 
-    // Provider-first: a descriptor that can decode this message type wins over
-    // the hardcoded conformance decoder. `None` means the provider does not
-    // handle `type_name`, so the conformance fallback below serves.
+    // The descriptor provider decodes the named message type via reflection; an
+    // unregistered type yields `None` so the Any value stays opaque.
     if let Some(decoded) = descriptor.decode_message(type_name, value) {
         return decoded.map(Some).map_err(ErrorSet::eval);
-    }
-    if is_conformance_test_all_types(type_name) {
-        return decode_conformance_test_all_types(type_name, value);
     }
     Ok(None)
 }
 
-fn is_conformance_test_all_types(type_name: &str) -> bool {
-    matches!(
-        type_name,
-        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
-    )
-}
-
-fn decode_conformance_test_all_types(type_name: &str, bytes: &[u8]) -> Result<Option<Value>> {
-    let mut index = 0usize;
-    let mut fields = Vec::new();
-    while index < bytes.len() {
-        let key = read_proto_varint(bytes, &mut index)
-            .ok_or_else(|| ErrorSet::eval("conversion error: malformed Any payload"))?;
-        let field_number = key >> 3;
-        let wire_type = key & 0x07;
-        match (field_number, wire_type) {
-            (1, 0) => {
-                let value = read_proto_varint(bytes, &mut index)
-                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed int32 field"))?;
-                fields.push(("single_int32".to_owned(), Value::Int(value as i64)));
-            }
-            (2, 0) => {
-                let value = read_proto_varint(bytes, &mut index)
-                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed int64 field"))?;
-                fields.push(("single_int64".to_owned(), Value::Int(value as i64)));
-            }
-            (14, 2) => {
-                let value = read_length_delimited_proto_field(bytes, &mut index)
-                    .ok_or_else(|| ErrorSet::eval("conversion error: malformed string field"))?;
-                let value = String::from_utf8(value.to_vec())
-                    .map_err(|error| ErrorSet::eval(format!("conversion error: {error}")))?;
-                fields.push(("single_string".to_owned(), Value::String(value)));
-            }
-            _ => {
-                return Ok(None);
-            }
-        }
-    }
-    Ok(Some(Value::Object {
-        type_name: type_name.to_owned(),
-        fields,
-    }))
-}
-
-fn wrap_conformance_any(
+fn wrap_message_in_any(
     type_name: String,
     fields: Vec<(String, Value)>,
     descriptor: &dyn DescriptorProvider,
 ) -> Result<Value> {
-    // Provider-first: a descriptor that can encode this message type wins over
-    // the hardcoded conformance encoder. `None` falls back to the encoder below.
-    let value = match descriptor.encode_message(&type_name, &fields) {
-        Some(encoded) => encoded.map_err(ErrorSet::eval)?,
-        None => encode_conformance_test_all_types(&fields)?,
-    };
+    // The descriptor provider encodes the message type via reflection.  An
+    // unregistered type cannot be packed into an `Any`.
+    let value = descriptor
+        .encode_message(&type_name, &fields)
+        .ok_or_else(|| {
+            ErrorSet::eval(format!(
+                "conversion error: cannot pack unregistered type {type_name} into google.protobuf.Any"
+            ))
+        })?
+        .map_err(ErrorSet::eval)?;
     Ok(Value::Object {
         type_name: "google.protobuf.Any".to_owned(),
         fields: vec![
@@ -2090,33 +2033,6 @@ fn wrap_conformance_any(
             ("value".to_owned(), Value::Bytes(value)),
         ],
     })
-}
-
-fn encode_conformance_test_all_types(fields: &[(String, Value)]) -> Result<Vec<u8>> {
-    let mut bytes = Vec::new();
-    for (field, value) in fields {
-        match (field.as_str(), value) {
-            ("single_int32", Value::Int(value)) => {
-                encode_proto_varint(1 << 3, &mut bytes);
-                encode_proto_varint(*value as u64, &mut bytes);
-            }
-            ("single_int64", Value::Int(value)) => {
-                encode_proto_varint(2 << 3, &mut bytes);
-                encode_proto_varint(*value as u64, &mut bytes);
-            }
-            ("single_string", Value::String(value)) => {
-                encode_proto_varint((14 << 3) | 2, &mut bytes);
-                encode_proto_varint(value.len() as u64, &mut bytes);
-                bytes.extend(value.as_bytes());
-            }
-            _ => {
-                return Err(ErrorSet::eval(format!(
-                    "conversion error: cannot pack field {field:?} into google.protobuf.Any"
-                )));
-            }
-        }
-    }
-    Ok(bytes)
 }
 
 fn adapt_google_protobuf_value(fields: Vec<(String, Value)>) -> Result<Value> {
@@ -2172,40 +2088,6 @@ fn validate_well_known_struct_entries(entries: Vec<(Value, Value)>) -> Result<Va
             "bad key type: google.protobuf.Struct requires string keys",
         ))
     }
-}
-
-fn read_proto_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {
-    let mut shift = 0u32;
-    let mut value = 0u64;
-    while *index < bytes.len() && shift < 64 {
-        let byte = bytes[*index];
-        *index += 1;
-        value |= u64::from(byte & 0x7f) << shift;
-        if byte & 0x80 == 0 {
-            return Some(value);
-        }
-        shift += 7;
-    }
-    None
-}
-
-fn encode_proto_varint(mut value: u64, bytes: &mut Vec<u8>) {
-    while value >= 0x80 {
-        bytes.push((value as u8 & 0x7f) | 0x80);
-        value >>= 7;
-    }
-    bytes.push(value as u8);
-}
-
-fn read_length_delimited_proto_field<'a>(bytes: &'a [u8], index: &mut usize) -> Option<&'a [u8]> {
-    let len = usize::try_from(read_proto_varint(bytes, index)?).ok()?;
-    let end = index.checked_add(len)?;
-    if end > bytes.len() {
-        return None;
-    }
-    let value = &bytes[*index..end];
-    *index = end;
-    Some(value)
 }
 
 fn qualified_message_type_name(type_name: &str, container: &str) -> String {
@@ -2683,8 +2565,6 @@ fn eval_strict_select(
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
-    let message_fields = descriptor.all_message_fields();
-    let message_field_defaults = descriptor.all_field_defaults();
     match target {
         Value::Bool(_)
         | Value::Int(_)
@@ -2709,37 +2589,22 @@ fn eval_strict_select(
             let explicit_value = fields
                 .into_iter()
                 .find_map(|(key, value)| (key == field).then_some(value));
+            // A descriptor-derived default for an absent field is the single
+            // source of truth.  When the provider has no default, the field is
+            // either unknown on a registered message (a `no_such_field` error) or
+            // selected on an unregistered object type (a `no such field` error).
             let value = match explicit_value
-                // Provider-first: a descriptor-derived default for an absent
-                // field takes precedence over the hardcoded conformance
-                // defaults.  When the provider returns None the conformance and
-                // descriptor-map fallbacks below serve unchanged.
                 .or_else(|| descriptor.default_field_value(&type_name, field, proto_enum_semantics))
-                .or_else(|| unset_wrapper_field_value(&type_name, field))
-                .or_else(|| {
-                    proto2_conformance_default_field_value(
-                        &type_name,
-                        field,
-                        proto_enum_semantics,
-                    )
-                })
-                .or_else(|| {
-                    proto3_conformance_default_field_value(
-                        &type_name,
-                        field,
-                        proto_enum_semantics,
-                    )
-                }) {
+            {
                 Some(value) => value,
-                None => descriptor_backed_default_field_value(
-                    &type_name,
-                    field,
-                    message_fields,
-                    message_field_defaults,
-                )?
-                .ok_or_else(|| ErrorSet::eval(format!("no such field: '{field}'")))?,
+                None if descriptor.has_message_type(&type_name) => {
+                    return Err(ErrorSet::eval(format!("no_such_field: {field}")));
+                }
+                None => {
+                    return Err(ErrorSet::eval(format!("no such field: '{field}'")));
+                }
             };
-            adapt_selected_conformance_field(&type_name, field, value, descriptor, proto_enum_semantics)
+            adapt_selected_field(&type_name, field, value, descriptor, proto_enum_semantics)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -2764,7 +2629,6 @@ fn eval_optional_select_value(
     // Optional selection powers both `.?field` and optional chaining through
     // present optionals: missing map/object fields become optional.none(),
     // while scalar field access remains an evaluation error.
-    let message_fields = descriptor.all_message_fields();
     match target {
         Value::Optional(target) => match target {
             Some(target) => {
@@ -2779,8 +2643,8 @@ fn eval_optional_select_value(
             })
             .unwrap_or_else(optional_none)),
         Value::Object { type_name, fields } => {
-            if descriptor_backed_field_type(&type_name, field, message_fields).is_none()
-                && message_fields.contains_key(&type_name)
+            if descriptor.field_type(&type_name, field).is_none()
+                && descriptor.has_message_type(&type_name)
             {
                 return Err(ErrorSet::eval(format!("no_such_field: {field}")));
             }
@@ -2790,14 +2654,8 @@ fn eval_optional_select_value(
             else {
                 return Ok(optional_none());
             };
-            adapt_selected_conformance_field(
-                &type_name,
-                field,
-                value,
-                descriptor,
-                proto_enum_semantics,
-            )
-            .map(optional_some)
+            adapt_selected_field(&type_name, field, value, descriptor, proto_enum_semantics)
+                .map(optional_some)
         }
         Value::Null
         | Value::Bool(_)
@@ -2816,268 +2674,26 @@ fn eval_optional_select_value(
     }
 }
 
-fn adapt_selected_conformance_field(
+fn adapt_selected_field(
     type_name: &str,
     field: &str,
     value: Value,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
 ) -> Result<Value> {
-    if is_conformance_test_all_types(type_name) && field == "single_any" {
+    // Selecting a `google.protobuf.Any`-typed field unpacks the stored message.
+    if matches!(descriptor.field_type(type_name, field), Some(Type::WellKnown(name)) if name == "any")
+    {
         return adapt_google_protobuf_any_object(value, descriptor);
     }
-    // Provider-first: the descriptor's field→enum-type mapping takes precedence
-    // over the hardcoded conformance table when deciding whether to apply strong
+    // The descriptor's field→enum-type mapping decides whether to apply strong
     // enum semantics to a selected field.
-    if descriptor_or_conformance_field_enum_type(type_name, field, descriptor).is_some()
+    if descriptor.field_enum_type(type_name, field).is_some()
         && proto_enum_semantics == ProtoEnumSemantics::Strong
     {
-        return adapt_conformance_enum_field_value(
-            type_name,
-            field,
-            value,
-            descriptor,
-            proto_enum_semantics,
-        );
+        return adapt_enum_field(type_name, field, value, descriptor, proto_enum_semantics);
     }
     Ok(value)
-}
-
-/// Resolves the enum type of `(type_name, field)`, consulting the descriptor
-/// provider first and falling back to the hardcoded conformance table.
-fn descriptor_or_conformance_field_enum_type(
-    type_name: &str,
-    field: &str,
-    descriptor: &dyn DescriptorProvider,
-) -> Option<String> {
-    descriptor
-        .field_enum_type(type_name, field)
-        .or_else(|| conformance_enum_field_type(type_name, field).map(str::to_owned))
-}
-
-fn unset_wrapper_field_value(type_name: &str, field: &str) -> Option<Value> {
-    // The conformance proto2/proto3 TestAllTypes fixtures model absent wrapper
-    // fields as CEL null. This preserves that presence distinction without
-    // introducing a full protobuf descriptor-backed object model yet.
-    if !matches!(
-        type_name,
-        "cel.expr.conformance.proto2.TestAllTypes" | "cel.expr.conformance.proto3.TestAllTypes"
-    ) || !matches!(
-        field,
-        "single_bool_wrapper"
-            | "single_bytes_wrapper"
-            | "single_double_wrapper"
-            | "single_float_wrapper"
-            | "single_int32_wrapper"
-            | "single_int64_wrapper"
-            | "single_string_wrapper"
-            | "single_uint32_wrapper"
-            | "single_uint64_wrapper"
-    ) {
-        return None;
-    }
-    Some(Value::Null)
-}
-
-fn proto2_conformance_default_field_value(
-    type_name: &str,
-    field: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-) -> Option<Value> {
-    // The proto2.empty_field and dynamic WKT fixtures need descriptor-backed
-    // defaults for a small stable subset of TestAllTypes. Keep this scoped
-    // until real proto2 descriptors provide general field metadata.
-    match type_name {
-        "cel.expr.conformance.proto2.TestAllTypes" => match field {
-            "single_int32" => Some(Value::Int(-32)),
-            "single_fixed32" => Some(Value::Uint(0)),
-            "single_nested_message" => Some(Value::Object {
-                type_name: "cel.expr.conformance.proto2.TestAllTypes.NestedMessage".to_owned(),
-                fields: Vec::new(),
-            }),
-            "list_value" => Some(Value::List(Vec::new())),
-            "single_struct" => Some(Value::Map(Vec::new())),
-            "single_value" => Some(Value::Null),
-            "map_string_string" => Some(Value::Map(Vec::new())),
-            "standalone_enum" => Some(conformance_enum_value_for_semantics(
-                "cel.expr.conformance.proto2.TestAllTypes.NestedEnum",
-                0,
-                proto_enum_semantics,
-            )),
-            "repeated_int64" | "repeated_nested_enum" | "repeated_nested_message" => {
-                Some(Value::List(Vec::new()))
-            }
-            _ => None,
-        },
-        "cel.expr.conformance.proto2.TestAllTypes.NestedMessage" => match field {
-            "bb" => Some(Value::Int(0)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn proto3_conformance_default_field_value(
-    type_name: &str,
-    field: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-) -> Option<Value> {
-    // Descriptor-free message literals do not have general reflection yet, but
-    // the parser/proto3 empty-field fixtures need proto3 defaults for the
-    // conformance messages. Keep these defaults scoped to those generated test
-    // types until a real protobuf descriptor layer is introduced.
-    match type_name {
-        "cel.expr.conformance.proto3.NestedTestAllTypes" => match field {
-            "child" => Some(Value::Object {
-                type_name: type_name.to_owned(),
-                fields: Vec::new(),
-            }),
-            "payload" => Some(Value::Object {
-                type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-                fields: Vec::new(),
-            }),
-            _ => None,
-        },
-        "cel.expr.conformance.proto3.TestAllTypes" => {
-            proto3_test_all_types_default(field, proto_enum_semantics)
-        }
-        "cel.expr.conformance.proto3.TestAllTypes.NestedMessage" => match field {
-            "bb" => Some(Value::Int(0)),
-            _ => None,
-        },
-        _ => None,
-    }
-}
-
-fn proto3_test_all_types_default(
-    field: &str,
-    proto_enum_semantics: ProtoEnumSemantics,
-) -> Option<Value> {
-    match field {
-        "single_int32" | "single_int64" | "single_sint32" | "single_sint64" | "single_sfixed32"
-        | "single_sfixed64" => Some(Value::Int(0)),
-        "single_uint32" | "single_uint64" | "single_fixed32" | "single_fixed64" => {
-            Some(Value::Uint(0))
-        }
-        "single_float" | "single_double" => Some(Value::Double(0.0)),
-        "single_bool" | "in" => Some(Value::Bool(false)),
-        "single_string" => Some(Value::String(String::new())),
-        "single_bytes" => Some(Value::Bytes(Vec::new())),
-        "single_value" | "null_value" => Some(Value::Null),
-        "single_duration" => Some(Value::Duration {
-            seconds: 0,
-            nanos: 0,
-        }),
-        "single_timestamp" => Some(Value::Timestamp {
-            seconds: 0,
-            nanos: 0,
-        }),
-        "standalone_enum" => Some(conformance_enum_value_for_semantics(
-            "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            0,
-            proto_enum_semantics,
-        )),
-        "single_struct" => Some(Value::Map(Vec::new())),
-        "list_value" => Some(Value::List(Vec::new())),
-        "single_nested_message" => Some(Value::Object {
-            type_name: "cel.expr.conformance.proto3.TestAllTypes.NestedMessage".to_owned(),
-            fields: Vec::new(),
-        }),
-        "oneof_type" => Some(Value::Object {
-            type_name: "cel.expr.conformance.proto3.NestedTestAllTypes".to_owned(),
-            fields: Vec::new(),
-        }),
-        "repeated_int32"
-        | "repeated_int64"
-        | "repeated_uint32"
-        | "repeated_uint64"
-        | "repeated_sint32"
-        | "repeated_sint64"
-        | "repeated_fixed32"
-        | "repeated_fixed64"
-        | "repeated_sfixed32"
-        | "repeated_sfixed64"
-        | "repeated_float"
-        | "repeated_double"
-        | "repeated_bool"
-        | "repeated_string"
-        | "repeated_bytes"
-        | "repeated_nested_message"
-        | "repeated_nested_enum" => Some(Value::List(Vec::new())),
-        "map_bool_int64" | "map_int32_enum" | "map_string_string" => Some(Value::Map(Vec::new())),
-        _ => None,
-    }
-}
-
-fn descriptor_backed_default_field_value(
-    type_name: &str,
-    field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-    message_field_defaults: &BTreeMap<String, BTreeMap<String, Value>>,
-) -> Result<Option<Value>> {
-    let Some(field_type) = descriptor_backed_field_type(type_name, field, message_fields) else {
-        if message_fields.contains_key(type_name) {
-            return Err(ErrorSet::eval(format!("no_such_field: {field}")));
-        }
-        return Ok(None);
-    };
-    if let Some(default) = message_field_defaults
-        .get(type_name)
-        .and_then(|defaults| defaults.get(field))
-    {
-        return Ok(Some(default.clone()));
-    }
-    Ok(Some(default_value_for_descriptor_type(&field_type)))
-}
-
-fn descriptor_backed_field_type(
-    type_name: &str,
-    field: &str,
-    message_fields: &BTreeMap<String, BTreeMap<String, Type>>,
-) -> Option<Type> {
-    message_fields
-        .get(type_name)
-        .and_then(|fields| fields.get(field))
-        .cloned()
-}
-
-fn default_value_for_descriptor_type(ty: &Type) -> Value {
-    // CEL field selection over protobuf messages observes descriptor defaults
-    // even when the runtime object does not carry an explicit field entry. This
-    // covers proto3-shaped descriptor-backed suite values while the future
-    // provider can preserve explicit proto2 defaults and presence bits.
-    match ty {
-        Type::Bool => Value::Bool(false),
-        Type::Int => Value::Int(0),
-        Type::Uint => Value::Uint(0),
-        Type::Double => Value::Double(0.0),
-        Type::String => Value::String(String::new()),
-        Type::Bytes => Value::Bytes(Vec::new()),
-        Type::List(_) => Value::List(Vec::new()),
-        Type::Map(_, _) => Value::Map(Vec::new()),
-        Type::Message(type_name) => Value::Object {
-            type_name: type_name.clone(),
-            fields: Vec::new(),
-        },
-        Type::Wrapper(_) => Value::Null,
-        Type::WellKnown(name) if name == "duration" => Value::Duration {
-            seconds: 0,
-            nanos: 0,
-        },
-        Type::WellKnown(name) if name == "timestamp" => Value::Timestamp {
-            seconds: 0,
-            nanos: 0,
-        },
-        Type::WellKnown(name) if name == "struct" => Value::Map(Vec::new()),
-        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new()),
-        Type::WellKnown(name) if name == "value" => Value::Null,
-        Type::WellKnown(name) if name == "field_mask" => Value::String(String::new()),
-        Type::WellKnown(name) if name == "empty" => Value::Object {
-            type_name: "google.protobuf.Empty".to_owned(),
-            fields: Vec::new(),
-        },
-        _ => Value::Null,
-    }
 }
 
 fn eval_select_outcome(
@@ -3216,19 +2832,12 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match name {
-        // Provider-first: consult the descriptor provider for an enum type
-        // before the hardcoded conformance table.  When the provider does not
-        // recognize the name (`descriptor_enum_type_name` → None) the
-        // conformance fallback below serves unchanged.
+        // Resolve enum constructors through the descriptor provider's enum table.
         name if descriptor_enum_type_name(name, context.container, context.descriptor.as_ref())
             .is_some() =>
         {
             eval_descriptor_enum_constructor(name, args, context)
                 .expect("descriptor enum type checked before constructor dispatch")
-        }
-        name if conformance_enum_type_name(name, context.container).is_some() => {
-            eval_conformance_enum_constructor(name, args, context)
-                .expect("enum type checked before constructor dispatch")
         }
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
         "lists.range" => {
@@ -3368,15 +2977,10 @@ fn eval_qualified_extension_call(
         _ => {}
     }
 
-    // Provider-first: a descriptor-known enum type wins over the hardcoded
-    // conformance table; the conformance fallback serves when the provider
-    // returns None.
+    // A descriptor-known enum type resolves to its enum constructor.
     if descriptor_enum_type_name(&qualified_name, container, context.descriptor.as_ref()).is_some()
     {
         return eval_descriptor_enum_constructor(&qualified_name, args, context);
-    }
-    if conformance_enum_type_name(&qualified_name, container).is_some() {
-        return eval_conformance_enum_constructor(&qualified_name, args, context);
     }
 
     // CEL extension libraries use dotted function names such as
@@ -3433,32 +3037,11 @@ fn proto_extension_field_name(extension: &Expr, context: EvalContext<'_>) -> Res
         context.container
     };
 
-    // Provider-first: an extension the descriptor recognizes
-    // (`extension_field_type` returns its CEL type) resolves ahead of the
-    // hardcoded conformance bridge. The fixture-scoped fallback below serves
-    // until a descriptor-set-backed provider registers proto2 extensions.
+    // Resolve the extension through the descriptor provider's extension table.
     namespace_candidates(container, &name)
         .into_iter()
-        .find(|candidate| {
-            context.descriptor.extension_field_type(candidate).is_some()
-                || is_conformance_proto2_extension_field(candidate)
-        })
+        .find(|candidate| context.descriptor.extension_field_type(candidate).is_some())
         .ok_or_else(|| ErrorSet::eval(format!("unknown proto extension: {name}")))
-}
-
-fn is_conformance_proto2_extension_field(name: &str) -> bool {
-    matches!(
-        name,
-        "cel.expr.conformance.proto2.int32_ext"
-            | "cel.expr.conformance.proto2.nested_ext"
-            | "cel.expr.conformance.proto2.test_all_types_ext"
-            | "cel.expr.conformance.proto2.nested_enum_ext"
-            | "cel.expr.conformance.proto2.repeated_test_all_types"
-            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.int64_ext"
-            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_nested_ext"
-            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.nested_enum_ext"
-            | "cel.expr.conformance.proto2.Proto2ExtensionScopedMessage.message_scoped_repeated_test_all_types"
-    )
 }
 
 fn is_supported_qualified_function(name: &str) -> bool {
@@ -3487,19 +3070,6 @@ fn is_supported_qualified_function(name: &str) -> bool {
     ) || is_supported_math_function(name)
 }
 
-fn eval_conformance_enum_constructor(
-    name: &str,
-    args: &[Expr],
-    context: EvalContext<'_>,
-) -> Option<EvalResult> {
-    let enum_type = conformance_enum_type_name(name, context.container)?;
-    Some(
-        eval_exactly_one_arg_outcome(name, args, context).and_then_value(|value| {
-            construct_conformance_enum_value(&enum_type, value, context.proto_enum_semantics)
-        }),
-    )
-}
-
 fn eval_descriptor_enum_constructor(
     name: &str,
     args: &[Expr],
@@ -3519,31 +3089,6 @@ fn eval_descriptor_enum_constructor(
     )
 }
 
-fn construct_conformance_enum_value(
-    enum_type: &str,
-    value: Value,
-    proto_enum_semantics: ProtoEnumSemantics,
-) -> Result<Value> {
-    match value {
-        Value::Int(value) => i32::try_from(value)
-            .map(|value| {
-                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
-            })
-            .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
-        Value::String(label) => conformance_enum_number_by_label(enum_type, &label)
-            .map(|value| {
-                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
-            })
-            .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}"))),
-        Value::Enum { type_name, value } if type_name == enum_type => Ok(
-            conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
-        ),
-        other => Err(no_overload(format!(
-            "cannot convert {other:?} to enum {enum_type}"
-        ))),
-    }
-}
-
 fn construct_descriptor_enum_value(
     enum_type: &str,
     value: Value,
@@ -3552,9 +3097,7 @@ fn construct_descriptor_enum_value(
 ) -> Result<Value> {
     match value {
         Value::Int(value) => i32::try_from(value)
-            .map(|value| {
-                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
-            })
+            .map(|value| enum_value_for_semantics(enum_type, value, proto_enum_semantics))
             .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
         Value::String(label) => {
             // `None` => unknown label (a name error); `Some(Err)` => a known
@@ -3562,15 +3105,17 @@ fn construct_descriptor_enum_value(
             // the integer constructor above); `Some(Ok)` => a valid number.
             let value = descriptor_enum_number_by_label(enum_type, &label, descriptor)
                 .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}")))??;
-            Ok(conformance_enum_value_for_semantics(
+            Ok(enum_value_for_semantics(
                 enum_type,
                 value,
                 proto_enum_semantics,
             ))
         }
-        Value::Enum { type_name, value } if type_name == enum_type => Ok(
-            conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
-        ),
+        Value::Enum { type_name, value } if type_name == enum_type => Ok(enum_value_for_semantics(
+            &type_name,
+            value,
+            proto_enum_semantics,
+        )),
         other => Err(no_overload(format!(
             "cannot convert {other:?} to enum {enum_type}"
         ))),
@@ -3864,16 +3409,9 @@ fn enum_constant_denotation(
 ) -> Option<Value> {
     for candidate in namespace_candidates(container, name) {
         if let Some(constant) = proto_enum_constants.get(&candidate) {
-            return Some(conformance_enum_value_for_semantics(
+            return Some(enum_value_for_semantics(
                 constant.enum_type(),
                 constant.value(),
-                proto_enum_semantics,
-            ));
-        }
-        if let Some((type_name, value)) = conformance_enum_constant_denotation(&candidate) {
-            return Some(conformance_enum_value_for_semantics(
-                &type_name,
-                value,
                 proto_enum_semantics,
             ));
         }
@@ -3913,76 +3451,7 @@ fn descriptor_enum_number_by_label(
     )
 }
 
-fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
-    // This is a fixture-scoped bridge for cel-spec enum conformance. Both
-    // proto2 and proto3 TestAllTypes define the same names and numeric values;
-    // the environment chooses whether those constants appear as legacy CEL
-    // ints or strong enum-typed values.
-    let (enum_name, constant) = name.rsplit_once('.')?;
-    let value = match (enum_name, constant) {
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GOO",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "FOO",
-        ) => 0,
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GAR",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "BAR",
-        ) => 1,
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GAZ",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "BAZ",
-        ) => 2,
-        _ => return None,
-    };
-    Some((enum_name.to_owned(), value))
-}
-
-fn conformance_enum_type_name(name: &str, container: &str) -> Option<String> {
-    namespace_candidates(container, name)
-        .into_iter()
-        .find(|candidate| is_conformance_enum_type(candidate))
-}
-
-fn is_conformance_enum_type(name: &str) -> bool {
-    matches!(
-        name,
-        "cel.expr.conformance.proto2.GlobalEnum"
-            | "cel.expr.conformance.proto3.GlobalEnum"
-            | "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum"
-    )
-}
-
-fn conformance_enum_field_type(type_name: &str, field: &str) -> Option<&'static str> {
-    match (type_name, field) {
-        (
-            "cel.expr.conformance.proto2.TestAllTypes",
-            "standalone_enum" | "repeated_nested_enum",
-        ) => Some("cel.expr.conformance.proto2.TestAllTypes.NestedEnum"),
-        (
-            "cel.expr.conformance.proto3.TestAllTypes",
-            "standalone_enum" | "repeated_nested_enum",
-        ) => Some("cel.expr.conformance.proto3.TestAllTypes.NestedEnum"),
-        _ => None,
-    }
-}
-
-fn conformance_enum_value_for_semantics(
+fn enum_value_for_semantics(
     type_name: &str,
     value: i32,
     proto_enum_semantics: ProtoEnumSemantics,
@@ -3993,39 +3462,6 @@ fn conformance_enum_value_for_semantics(
             type_name: type_name.to_owned(),
             value,
         },
-    }
-}
-
-fn conformance_enum_number_by_label(enum_type: &str, label: &str) -> Option<i32> {
-    match (enum_type, label) {
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GOO",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "FOO",
-        ) => Some(0),
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GAR",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "BAR",
-        ) => Some(1),
-        (
-            "cel.expr.conformance.proto2.GlobalEnum" | "cel.expr.conformance.proto3.GlobalEnum",
-            "GAZ",
-        )
-        | (
-            "cel.expr.conformance.proto2.TestAllTypes.NestedEnum"
-            | "cel.expr.conformance.proto3.TestAllTypes.NestedEnum",
-            "BAZ",
-        ) => Some(2),
-        _ => None,
     }
 }
 
@@ -4182,14 +3618,8 @@ fn presence_for_field(
                 .any(|(key, _)| values_equal(key, &Value::String(field.to_owned()))),
         )),
         Value::Object { type_name, fields } => {
-            match conformance_object_field_presence(&type_name, &fields, field) {
-                Ok(Some(present)) => EvalResult::Value(Value::Bool(present)),
-                Ok(None) => match descriptor_backed_object_field_presence(
-                    &type_name, &fields, field, descriptor,
-                ) {
-                    Ok(present) => EvalResult::Value(Value::Bool(present)),
-                    Err(error) => EvalResult::Error(error),
-                },
+            match descriptor_backed_object_field_presence(&type_name, &fields, field, descriptor) {
+                Ok(present) => EvalResult::Value(Value::Bool(present)),
                 Err(error) => EvalResult::Error(error),
             }
         }
@@ -4209,46 +3639,20 @@ fn presence_for_field(
     }
 }
 
-fn conformance_object_field_presence(
-    type_name: &str,
-    fields: &[(String, Value)],
-    field: &str,
-) -> Result<Option<bool>> {
-    if !is_conformance_test_all_types(type_name) {
-        return Ok(None);
-    }
-    if field == "no_such_field" {
-        return Err(ErrorSet::eval(format!("no_such_field: {field}")));
-    }
-
-    let explicit_value = fields
-        .iter()
-        .find_map(|(name, value)| (name == field).then_some(value));
-    if conformance_repeated_or_map_field(field) {
-        return Ok(Some(
-            explicit_value.is_some_and(conformance_non_empty_collection),
-        ));
-    }
-    if type_name == "cel.expr.conformance.proto3.TestAllTypes"
-        && proto3_implicit_presence_scalar_field(field)
-    {
-        return Ok(Some(
-            explicit_value.is_some_and(|value| !is_zero_value(value)),
-        ));
-    }
-
-    // Proto2 optionals, proto3 message fields, wrappers, and oneof fields have
-    // explicit presence in the current descriptor-free TestAllTypes model.
-    Ok(Some(explicit_value.is_some()))
-}
-
 fn descriptor_backed_object_field_presence(
     type_name: &str,
     fields: &[(String, Value)],
     field: &str,
     descriptor: &dyn DescriptorProvider,
 ) -> Result<bool> {
-    if descriptor.field_type(type_name, field).is_none() && descriptor.has_message_type(type_name) {
+    // A field is selectable if it is a declared field of the message or a
+    // registered proto2 extension (extensions are selected by their
+    // fully-qualified name).  Anything else on a known message is a no-such-field
+    // error.
+    if descriptor.field_type(type_name, field).is_none()
+        && descriptor.extension_field_type(field).is_none()
+        && descriptor.has_message_type(type_name)
+    {
         return Err(ErrorSet::eval(format!("no_such_field: {field}")));
     }
     let field_value = fields
@@ -4291,41 +3695,6 @@ fn descriptor_backed_value_has_presence(value: &Value) -> bool {
         Value::Optional(Some(value)) => descriptor_backed_value_has_presence(value),
         _ => true,
     }
-}
-
-fn conformance_repeated_or_map_field(field: &str) -> bool {
-    field.starts_with("repeated_") || field.starts_with("map_")
-}
-
-fn conformance_non_empty_collection(value: &Value) -> bool {
-    match value {
-        Value::List(values) => !values.is_empty(),
-        Value::Map(entries) => !entries.is_empty(),
-        _ => true,
-    }
-}
-
-fn proto3_implicit_presence_scalar_field(field: &str) -> bool {
-    matches!(
-        field,
-        "single_int32"
-            | "single_int64"
-            | "single_uint32"
-            | "single_uint64"
-            | "single_sint32"
-            | "single_sint64"
-            | "single_fixed32"
-            | "single_fixed64"
-            | "single_sfixed32"
-            | "single_sfixed64"
-            | "single_float"
-            | "single_double"
-            | "single_bool"
-            | "single_string"
-            | "single_bytes"
-            | "in"
-            | "standalone_enum"
-    )
 }
 
 fn eval_receiver_call_outcome(

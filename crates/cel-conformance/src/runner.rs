@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use cel::ast::{BinaryOp, Expr, UnaryOp};
+use cel::proto::FileDescriptorSetProvider;
 use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type, Value};
 use chrono::{DateTime, Utc};
 use regex::Regex;
@@ -10,6 +12,7 @@ use crate::corpus::{
     descriptor_field_defaults_for_type_env, Corpus, SimpleTestCase, StdlibSubset, SuiteValidator,
     TypeEnv, ValidatorConfigValue,
 };
+use crate::descriptor_set::test_all_types_provider;
 use crate::manifest::{CaseStatus, Manifest};
 use crate::matcher::{ConformanceOutcome, ConformanceValue, ExpectedResult, MatchError};
 use crate::service::builtin_call_overload_id;
@@ -89,43 +92,14 @@ impl CaseExecutor for NativeCelExecutor {
         for (name, decl) in &case.type_env.functions {
             env = env.with_function(name.clone(), decl.clone());
         }
-        for (type_name, fields) in &case.type_env.message_fields {
-            env = env.with_message_type_fields(type_name.clone(), fields.clone());
-        }
-        // Thread proto3 oneof membership and proto2 singular-field membership so
-        // `descriptor_backed_object_field_presence` can grant explicit presence to
-        // zero-value oneof scalar members (proto3) and to all zero-value singular
-        // fields in proto2 messages.
-        for (type_name, fields_by_number) in &case.type_env.message_fields_by_number {
-            let oneof_set: BTreeSet<String> = fields_by_number
-                .values()
-                .filter(|f| f.in_oneof)
-                .map(|f| f.name.clone())
-                .collect();
-            if !oneof_set.is_empty() {
-                env = env.with_message_type_oneof_fields(type_name.clone(), oneof_set);
-            }
-            let proto2_set: BTreeSet<String> = fields_by_number
-                .values()
-                .filter(|f| f.is_proto2)
-                .map(|f| f.name.clone())
-                .collect();
-            if !proto2_set.is_empty() {
-                env = env.with_message_type_proto2_fields(type_name.clone(), proto2_set);
-            }
-        }
-        for (type_name, defaults) in
-            descriptor_field_defaults_for_type_env(&case.type_env, proto_enum_semantics)
-        {
-            env = env.with_message_type_field_defaults(type_name, defaults);
-        }
-        for (name, constant) in &case.type_env.enum_constants {
-            env = env.with_proto_enum_constant(
-                name.clone(),
-                constant.enum_type().to_owned(),
-                constant.value(),
-            );
-        }
+        // Install the descriptor provider: the base `TestAllTypes` descriptor
+        // set (proto2 + proto3, with reflective `Any` decode/encode) augmented
+        // with any per-case suite metadata. This replaces per-type registration,
+        // which `EnvBuilder` forbids mixing with an explicit provider.
+        env = env.with_descriptor_provider(Arc::new(build_case_descriptor_provider(
+            &case.type_env,
+            proto_enum_semantics,
+        )));
         for imported_type in case.type_env.imports.values() {
             env = env.with_type_import(imported_type.clone());
         }
@@ -228,6 +202,51 @@ impl CaseExecutor for NativeCelExecutor {
             }),
         }
     }
+}
+
+/// Builds the descriptor provider for a single case: the base `TestAllTypes`
+/// descriptor set merged with the case's suite-supplied descriptor metadata.
+///
+/// Suite metadata (message fields, oneof/proto2 presence sets, explicit
+/// defaults, and enum constants) is layered over the reflective base provider so
+/// the base set's `Any` decode/encode continues to work while suite-only types
+/// resolve through the merged flat metadata.
+fn build_case_descriptor_provider(
+    type_env: &TypeEnv,
+    proto_enum_semantics: ProtoEnumSemantics,
+) -> FileDescriptorSetProvider {
+    let mut oneof_fields: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let mut proto2_fields: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    for (type_name, fields_by_number) in &type_env.message_fields_by_number {
+        let oneof_set: BTreeSet<String> = fields_by_number
+            .values()
+            .filter(|f| f.in_oneof)
+            .map(|f| f.name.clone())
+            .collect();
+        if !oneof_set.is_empty() {
+            oneof_fields.insert(type_name.clone(), oneof_set);
+        }
+        let proto2_set: BTreeSet<String> = fields_by_number
+            .values()
+            .filter(|f| f.is_proto2)
+            .map(|f| f.name.clone())
+            .collect();
+        if !proto2_set.is_empty() {
+            proto2_fields.insert(type_name.clone(), proto2_set);
+        }
+    }
+    let field_defaults: BTreeMap<String, BTreeMap<String, Value>> =
+        descriptor_field_defaults_for_type_env(type_env, proto_enum_semantics)
+            .into_iter()
+            .collect();
+
+    test_all_types_provider().with_merged_flat_metadata(
+        &type_env.message_fields,
+        &field_defaults,
+        &oneof_fields,
+        &proto2_fields,
+        &type_env.enum_constants,
+    )
 }
 
 fn stdlib_restricts_macros(stdlib: &StdlibSubset) -> bool {
