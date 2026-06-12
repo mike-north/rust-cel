@@ -168,8 +168,10 @@ fn deep_neg_program(env: &Env, depth: usize) -> cel::Program {
         };
     }
     // Use the unchecked compile path so the deep tree becomes a Program without
-    // routing back through the source parser.
+    // routing back through the source parser. `depth` stays below
+    // MAX_CHECKER_AST_DEPTH so the unchecked depth guard does not reject it.
     env.compile_unchecked_ast(ParsedAst::from_expr("<deep>", expr))
+        .expect("depth is below the unchecked compile depth guard")
 }
 
 #[test]
@@ -440,10 +442,13 @@ fn s5_hardened_preset_evaluates_ordinary_expressions() {
 // supplied programmatically (bypassing the parser's own 32-level cap) can
 // overflow the native stack during the checker walk. The `Env::compile_ast`
 // path (which runs `check`) now returns a recoverable `CelErrorKind::Check`
-// error for ASTs deeper than `MAX_CHECKER_AST_DEPTH` (200). A deep AST
-// supplied to `compile_unchecked_ast` (which skips the check pass) is still
-// defended via a thread-local short-circuit in `infer_type` that returns
-// `Type::Dyn` rather than recursing infinitely.
+// error for ASTs deeper than `MAX_CHECKER_AST_DEPTH` (200), and the depth walk
+// runs FIRST — before the other recursive AST rewrites and validations in
+// `check` (import/JSON-field resolution, message-literal and declared-function
+// validation, `infer_type`) — so a deeply nested AST cannot overflow inside
+// those earlier walks. `compile_unchecked_ast` runs the same up-front depth
+// guard before its own unbounded import/JSON-field rewrites and likewise
+// returns a graceful error.
 // ---------------------------------------------------------------------------
 
 /// Builds a `depth`-deep unary negation tree over an integer literal without
@@ -464,13 +469,48 @@ fn deep_neg_ast(depth: u32) -> Expr {
 fn s3a_deep_ast_check_errors_instead_of_stack_overflow() {
     // An AST deeper than the checker limit (200) must return a graceful
     // `CelErrorKind::Check` error from `compile_ast`, not crash.
-    // We use 400 levels — well past the limit but safely below the native
-    // stack overflow point so the test exercises the cap, not the real stack.
+    //
+    // We use 100_000 levels — far past not only the 200-node checker limit but
+    // also past what the *other* recursive walks in `check`
+    // (`resolve_type_imports`, `resolve_json_field_names`,
+    // `validate_message_literal_fields`, `validate_declared_function_calls`,
+    // `infer_type`) could survive. Those walks run unbounded, so if the depth
+    // guard ran AFTER any of them (as it did pre-fix) this AST would overflow
+    // the native stack before reaching the guard. Asserting a graceful error at
+    // this depth proves the guard runs FIRST. The depth walk itself short-
+    // circuits at the limit (~201 frames) and the iterative `Drop` (S3b) tears
+    // the tree down on the heap, so the test never itself overflows.
     let env = Env::default();
-    let expr = deep_neg_ast(400);
+    let expr = deep_neg_ast(100_000);
     let error = env
         .compile_ast(ParsedAst::from_expr("<deep>", expr))
-        .expect_err("400-deep AST should exceed the checker depth limit");
+        .expect_err("100_000-deep AST should exceed the checker depth limit");
+    assert!(
+        error.errors()[0]
+            .message()
+            .contains("checker recursion limit exceeded"),
+        "expected a checker recursion-limit error, got: {}",
+        error.errors()[0].message()
+    );
+}
+
+#[test]
+fn s3a_deep_ast_unchecked_compile_errors_instead_of_stack_overflow() {
+    // `compile_unchecked_ast` skips type-checking but still runs the recursive,
+    // unbounded `resolve_type_imports` / `resolve_json_field_names` rewrites. A
+    // deeply nested AST would overflow the native stack inside those rewrites if
+    // no guard ran first. The up-front depth guard must reject it gracefully
+    // with a `CelErrorKind::Check` error instead.
+    //
+    // As above, 100_000 is far past any unbounded recursive walk's tolerance, so
+    // a graceful error here proves the guard runs before the rewrites. The depth
+    // walk short-circuits at the limit and the iterative `Drop` (S3b) reclaims
+    // the tree, so the test never overflows.
+    let env = Env::default();
+    let expr = deep_neg_ast(100_000);
+    let error = env
+        .compile_unchecked_ast(ParsedAst::from_expr("<deep>", expr))
+        .expect_err("100_000-deep AST should exceed the unchecked compile depth guard");
     assert!(
         error.errors()[0]
             .message()
@@ -482,9 +522,10 @@ fn s3a_deep_ast_check_errors_instead_of_stack_overflow() {
 
 #[test]
 fn s3a_boundary_ast_within_checker_depth_compiles_correctly() {
-    // An AST at exactly the checker limit depth must compile and evaluate.
-    // The limit is MAX_CHECKER_AST_DEPTH = 200; we use a depth of 100 —
-    // comfortably within the limit.
+    // An AST comfortably below the checker limit must compile and evaluate.
+    // The limit is MAX_CHECKER_AST_DEPTH = 200; we use half that (100), well
+    // within the limit. The exact boundary is covered by
+    // `s3a_checker_depth_limit_is_max_checker_ast_depth`.
     let env = Env::default();
     let depth = MAX_CHECKER_AST_DEPTH / 2;
     let expr = deep_neg_ast(depth);

@@ -358,13 +358,16 @@ impl NativeConformanceService {
                         Ok(expr) => expr,
                         Err(message) => return eval_issue(INVALID_ARGUMENT, message),
                     };
-                    (
-                        env.compile_unchecked_ast(ParsedAst::from_expr(
-                            cached.source.clone(),
-                            expr,
-                        )),
-                        Some(type_env),
-                    )
+                    match env
+                        .compile_unchecked_ast(ParsedAst::from_expr(cached.source.clone(), expr))
+                    {
+                        Ok(program) => (program, Some(type_env)),
+                        Err(error) => {
+                            let mut response = pb::conformance_service::EvalResponse::new();
+                            response.issues = MessageField::some(error_set_from_cel_errors(&error));
+                            return response;
+                        }
+                    }
                 } else {
                     match env.compile(cached.source.clone()) {
                         Ok(program) => (program, Some(type_env)),
@@ -3089,7 +3092,8 @@ fn program_from_inbound_eval_request(
         .build();
     let parsed = ParsedAst::from_expr("", expr);
     if unchecked {
-        Ok(env.compile_unchecked_ast(parsed))
+        env.compile_unchecked_ast(parsed)
+            .map_err(|error| format_cel_error_set(&error))
     } else {
         env.compile_ast(parsed)
             .map_err(|error| format_cel_error_set(&error))

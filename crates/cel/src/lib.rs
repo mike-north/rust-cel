@@ -694,6 +694,17 @@ impl Env {
         // variable declarations, simple function declarations, and expression
         // local inference; later slices can replace it with full inference.
         let ParsedAst { source, expr } = ast;
+        // Guard against adversarially deep ASTs (S3) FIRST, before any recursive
+        // traversal. The rewrites and validations below (`resolve_type_imports`,
+        // `resolve_json_field_names`, `validate_*`, `infer_type`) all recurse
+        // once per node and would overflow the native stack on a deeply nested
+        // AST before reaching a later guard. This walk is cheap and itself
+        // short-circuits at the limit (it returns the error at depth
+        // `MAX_CHECKER_AST_DEPTH + 1` without descending further), so running it
+        // first costs at most ~201 stack frames. None of the in-place rewrites
+        // change nesting depth, so validating the incoming AST is equivalent to
+        // validating the rewritten one.
+        validate_checker_ast_depth(&expr, 0)?;
         let mut expr = resolve_type_imports(expr, &self.type_imports);
         if self.json_field_names {
             expr = resolve_json_field_names(
@@ -733,12 +744,6 @@ impl Env {
             &self.functions,
             self.descriptor.all_message_fields(),
         )?;
-        // Guard against adversarially deep ASTs (S3). The walk below is
-        // cheap and must run before `infer_type` so that programmatically
-        // constructed ASTs that exceed the limit receive a proper
-        // `CelErrorKind::Check` error rather than a silent `Type::Dyn`
-        // degradation from the thread-local short-circuit in `infer_type`.
-        validate_checker_ast_depth(&parsed.expr, 0)?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
             &self.container,
@@ -795,8 +800,23 @@ impl Env {
     /// applies environment-controlled AST rewrites such as imports and JSON
     /// field-name lowering so unchecked evaluation observes the same namespace
     /// and protobuf-field configuration as checked programs.
-    pub fn compile_unchecked_ast(&self, parsed: ParsedAst) -> Program {
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with a [`CelErrorKind::Check`] diagnostic when the
+    /// AST's nesting depth exceeds [`MAX_CHECKER_AST_DEPTH`]. This guard runs
+    /// before the recursive import/JSON-field rewrites below (which are
+    /// themselves unbounded), so an adversarially deep AST is rejected gracefully
+    /// rather than overflowing the native stack during those rewrites.
+    pub fn compile_unchecked_ast(&self, parsed: ParsedAst) -> Result<Program> {
         let ParsedAst { source, expr } = parsed;
+        // Guard against adversarially deep ASTs (S3) FIRST, before the recursive
+        // rewrites below. Unlike `check`, this path skips type-checking, but the
+        // `resolve_type_imports` / `resolve_json_field_names` rewrites still
+        // recurse once per node with no depth bound and would overflow the stack
+        // on a deeply nested AST. The depth walk short-circuits at the limit, so
+        // running it first costs at most ~201 stack frames.
+        validate_checker_ast_depth(&expr, 0)?;
         let mut expr = resolve_type_imports(expr, &self.type_imports);
         if self.json_field_names {
             expr = resolve_json_field_names(
@@ -815,7 +835,7 @@ impl Env {
             &self.functions,
             self.descriptor.all_message_fields(),
         ));
-        Program {
+        Ok(Program {
             ast: CheckedAst {
                 parsed,
                 output_type,
@@ -824,7 +844,7 @@ impl Env {
                 proto_enum_semantics: self.proto_enum_semantics,
             },
             host_functions: self.host_functions.clone(),
-        }
+        })
     }
 
     /// Returns a copy of this environment that resolves unqualified
@@ -1444,10 +1464,12 @@ fn resolve_json_field_names_in_place(
 //
 // `Env::check` (and therefore `compile_ast` / `compile`) runs a fast
 // dedicated depth walk that returns a graceful `CelErrorKind::Check` error
-// before `infer_type` is called. `compile_unchecked_ast` skips the check pass
-// by design; `infer_type` still short-circuits at the limit (returning
-// `Type::Dyn`) so the stack never overflows, but the caller receives a
-// `Program` rather than an error — consistent with the unchecked contract.
+// before any recursive AST traversal. `compile_unchecked_ast` skips the full
+// check pass by design, but runs the same depth walk up front before its
+// unbounded import/JSON-field rewrites, so it too returns a graceful error
+// instead of overflowing the stack on a deeply nested AST. `infer_type` retains
+// its own thread-local short-circuit (returning `Type::Dyn` at the limit) as a
+// defense in depth.
 // ---------------------------------------------------------------------------
 
 /// Maximum AST nesting depth accepted by the checker's type-inference walk.

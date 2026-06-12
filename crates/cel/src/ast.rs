@@ -169,11 +169,15 @@ pub enum Expr {
 // • Every variant is matched explicitly (no wildcard) so the compiler rejects
 //   future additions that carry `Expr` children — failing to compile is better
 //   than silently leaving children to the recursive default destructor.
-// • We replace each `Box<Expr>` field with a cheap leaf sentinel (`Literal(Null)`)
-//   before moving the original child onto the worklist. When the sentinel is
-//   later dropped it contributes zero additional stack depth.
-// • A single `Vec<Expr>` worklist is reused for the whole tree; no additional
-//   per-node allocation is needed beyond the initial capacity growth.
+// • For each `Box<Expr>` child we replace the *inner* `Expr` value with a cheap
+//   leaf sentinel (`Literal(Null)`) via `mem::replace(child.as_mut(), …)`,
+//   moving the original `Expr` onto the worklist. The existing `Box` allocation
+//   stays put — no new `Box` is allocated during teardown. The leaf left behind
+//   contributes zero additional stack depth when its `Box` is dropped.
+// • `Vec<Expr>` / `Vec<(Expr, Expr)>` children are drained with `mem::take`,
+//   which leaves an empty (non-allocating) `Vec` behind.
+// • A single `Vec<Expr>` worklist is reused for the whole tree; the only
+//   allocations are that worklist's capacity growth.
 // • `Clone` and `PartialEq` continue to use the compiler-generated impls.
 // ---------------------------------------------------------------------------
 
@@ -189,11 +193,13 @@ impl Drop for Expr {
     }
 }
 
-/// A cheap leaf used to replace `Box<Expr>` fields before moving them onto the
-/// worklist. Dropping a `Literal(Null)` touches no heap-allocated `Expr`.
+/// A cheap leaf `Expr` swapped into a `Box<Expr>` child (via
+/// `mem::replace(child.as_mut(), leaf())`) before moving the original child onto
+/// the worklist. This reuses the child's existing `Box` allocation rather than
+/// allocating a new one, and dropping a `Literal(Null)` touches no further heap.
 #[inline]
-fn leaf() -> Box<Expr> {
-    Box::new(Expr::Literal(Value::Null))
+fn leaf() -> Expr {
+    Expr::Literal(Value::Null)
 }
 
 /// Drains all `Expr`-bearing children of `node` into `worklist`, replacing
@@ -213,23 +219,23 @@ fn drain_children(node: &mut Expr, worklist: &mut Vec<Expr>) {
         | Expr::OptionalMapEntryKey(child)
         | Expr::OptionalMessageField(child)
         | Expr::OptionalIndexSelector(child) => {
-            worklist.push(*std::mem::replace(child, leaf()));
+            worklist.push(std::mem::replace(child.as_mut(), leaf()));
         }
         Expr::Unary { expr: child, .. } => {
-            worklist.push(*std::mem::replace(child, leaf()));
+            worklist.push(std::mem::replace(child.as_mut(), leaf()));
         }
         Expr::Select { target: child, .. } | Expr::OptionalSelect { target: child, .. } => {
-            worklist.push(*std::mem::replace(child, leaf()));
+            worklist.push(std::mem::replace(child.as_mut(), leaf()));
         }
 
         // --- two Box<Expr> ---
         Expr::Binary { left, right, .. } => {
-            worklist.push(*std::mem::replace(left, leaf()));
-            worklist.push(*std::mem::replace(right, leaf()));
+            worklist.push(std::mem::replace(left.as_mut(), leaf()));
+            worklist.push(std::mem::replace(right.as_mut(), leaf()));
         }
         Expr::Index { target, index } => {
-            worklist.push(*std::mem::replace(target, leaf()));
-            worklist.push(*std::mem::replace(index, leaf()));
+            worklist.push(std::mem::replace(target.as_mut(), leaf()));
+            worklist.push(std::mem::replace(index.as_mut(), leaf()));
         }
 
         // --- three Box<Expr> ---
@@ -238,9 +244,9 @@ fn drain_children(node: &mut Expr, worklist: &mut Vec<Expr>) {
             then_expr,
             else_expr,
         } => {
-            worklist.push(*std::mem::replace(condition, leaf()));
-            worklist.push(*std::mem::replace(then_expr, leaf()));
-            worklist.push(*std::mem::replace(else_expr, leaf()));
+            worklist.push(std::mem::replace(condition.as_mut(), leaf()));
+            worklist.push(std::mem::replace(then_expr.as_mut(), leaf()));
+            worklist.push(std::mem::replace(else_expr.as_mut(), leaf()));
         }
 
         // --- Vec<Expr> ---
@@ -268,7 +274,7 @@ fn drain_children(node: &mut Expr, worklist: &mut Vec<Expr>) {
 
         // --- Box<Expr> + Vec<Expr> ---
         Expr::ReceiverCall { target, args, .. } => {
-            worklist.push(*std::mem::replace(target, leaf()));
+            worklist.push(std::mem::replace(target.as_mut(), leaf()));
             worklist.extend(std::mem::take(args));
         }
 
@@ -281,11 +287,11 @@ fn drain_children(node: &mut Expr, worklist: &mut Vec<Expr>) {
             result,
             ..
         } => {
-            worklist.push(*std::mem::replace(iter_range, leaf()));
-            worklist.push(*std::mem::replace(accu_init, leaf()));
-            worklist.push(*std::mem::replace(loop_condition, leaf()));
-            worklist.push(*std::mem::replace(loop_step, leaf()));
-            worklist.push(*std::mem::replace(result, leaf()));
+            worklist.push(std::mem::replace(iter_range.as_mut(), leaf()));
+            worklist.push(std::mem::replace(accu_init.as_mut(), leaf()));
+            worklist.push(std::mem::replace(loop_condition.as_mut(), leaf()));
+            worklist.push(std::mem::replace(loop_step.as_mut(), leaf()));
+            worklist.push(std::mem::replace(result.as_mut(), leaf()));
         }
     }
 }

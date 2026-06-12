@@ -42,6 +42,7 @@ fn eval_unchecked(env: &Env, source: &str) -> Value {
         .parse(source)
         .unwrap_or_else(|error| panic!("parse failed for {source:?}: {error:?}"));
     env.compile_unchecked_ast(parsed)
+        .unwrap_or_else(|error| panic!("unchecked compile failed for {source:?}: {error:?}"))
         .eval(&Activation::new())
         .unwrap_or_else(|error| panic!("eval failed for {source:?}: {error:?}"))
 }
@@ -52,6 +53,7 @@ fn eval_unchecked_error(env: &Env, source: &str) -> String {
         .unwrap_or_else(|error| panic!("parse failed for {source:?}: {error:?}"));
     let error = env
         .compile_unchecked_ast(parsed)
+        .unwrap_or_else(|error| panic!("unchecked compile failed for {source:?}: {error:?}"))
         .eval(&Activation::new())
         .expect_err(&format!("expected eval error for {source:?}"));
     join_messages(error)

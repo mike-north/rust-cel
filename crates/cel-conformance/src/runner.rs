@@ -166,7 +166,12 @@ impl CaseExecutor for NativeCelExecutor {
             }
         }
         let program = if case.disable_check {
-            env.compile_unchecked_ast(parsed)
+            match env.compile_unchecked_ast(parsed) {
+                Ok(program) => program,
+                Err(error) => {
+                    return Ok(ConformanceOutcome::CheckError(format_error_set(&error)));
+                }
+            }
         } else {
             match env.compile_ast(parsed) {
                 Ok(program) => program,

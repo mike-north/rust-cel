@@ -266,7 +266,9 @@ fn custom_provider_unknown_field_has_is_eval_error_not_panic() {
     // path so the checker does not reject it first, isolating the evaluator's
     // descriptor-miss handling.
     let parsed = env.parse("has(w.missing)").expect("parse must succeed");
-    let program = env.compile_unchecked_ast(parsed);
+    let program = env
+        .compile_unchecked_ast(parsed)
+        .expect("unchecked compile must succeed");
     let outcome = program.eval(&activation);
     let error = outcome.expect_err("has() on an unknown field must be an eval error");
     assert!(
