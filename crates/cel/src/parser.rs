@@ -629,7 +629,7 @@ impl<'a> Parser<'a> {
             }
             self.bump();
         }
-        Err(ErrorSet::parse("unterminated quoted field name"))
+        Err(self.error_here("unterminated quoted field name"))
     }
 
     fn parse_number(&mut self, negative: bool, node_start: usize) -> Result<Expr> {
@@ -639,21 +639,27 @@ impl<'a> Parser<'a> {
                 self.bump();
             }
             let suffix = self.consume_uint_suffix();
+            // Capture the literal's span now; closures below cannot borrow
+            // `self` mutably after the cursor has already advanced.
+            let lit_span = Span::from_byte_range(node_start, self.cursor);
             let digits = &self.source[start + 2..self.cursor - usize::from(suffix)];
             let parsed = u64::from_str_radix(digits, 16)
-                .map_err(|_| ErrorSet::parse("invalid hexadecimal literal"))?;
+                .map_err(|_| ErrorSet::parse_at("invalid hexadecimal literal", lit_span))?;
             let kind = if suffix {
                 if negative {
-                    return Err(ErrorSet::parse("unsigned literal cannot be negative"));
+                    return Err(ErrorSet::parse_at(
+                        "unsigned literal cannot be negative",
+                        lit_span,
+                    ));
                 }
                 ExprKind::Literal(Value::Uint(parsed))
             } else if negative {
                 let signed = i64::try_from(parsed)
-                    .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
+                    .map_err(|_| ErrorSet::parse_at("integer literal out of range", lit_span))?;
                 ExprKind::Literal(Value::Int(-signed))
             } else {
                 let signed = i64::try_from(parsed)
-                    .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
+                    .map_err(|_| ErrorSet::parse_at("integer literal out of range", lit_span))?;
                 ExprKind::Literal(Value::Int(signed))
             };
             return Ok(self.node(node_start, kind));
@@ -685,22 +691,27 @@ impl<'a> Parser<'a> {
         }
         if is_float {
             let literal = &self.source[start..self.cursor];
+            let lit_span = Span::from_byte_range(node_start, self.cursor);
             let value = literal
                 .parse::<f64>()
-                .map_err(|_| ErrorSet::parse("invalid double literal"))?;
+                .map_err(|_| ErrorSet::parse_at("invalid double literal", lit_span))?;
             let value = if negative { -value } else { value };
             return Ok(self.node(node_start, ExprKind::Literal(Value::Double(value))));
         }
 
         let suffix = self.consume_uint_suffix();
+        let lit_span = Span::from_byte_range(node_start, self.cursor);
         let digits = &self.source[start..self.cursor - usize::from(suffix)];
         if suffix {
             if negative {
-                return Err(ErrorSet::parse("unsigned literal cannot be negative"));
+                return Err(ErrorSet::parse_at(
+                    "unsigned literal cannot be negative",
+                    lit_span,
+                ));
             }
             let value = digits
                 .parse::<u64>()
-                .map_err(|_| ErrorSet::parse("invalid unsigned integer literal"))?;
+                .map_err(|_| ErrorSet::parse_at("invalid unsigned integer literal", lit_span))?;
             return Ok(self.node(node_start, ExprKind::Literal(Value::Uint(value))));
         }
         let signed = if negative {
@@ -709,7 +720,7 @@ impl<'a> Parser<'a> {
             digits.to_owned()
         }
         .parse::<i64>()
-        .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
+        .map_err(|_| ErrorSet::parse_at("integer literal out of range", lit_span))?;
         Ok(self.node(node_start, ExprKind::Literal(Value::Int(signed))))
     }
 

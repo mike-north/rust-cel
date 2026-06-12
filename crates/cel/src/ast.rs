@@ -161,6 +161,12 @@ pub fn byte_offset_to_position(source: &str, offset: usize) -> Position {
         if idx >= target {
             break;
         }
+        // If `target` falls inside this multi-byte character (i.e. after the
+        // char's start byte but before the next char's start byte), round down
+        // to the char's start: stop without counting this character.
+        if idx + ch.len_utf8() > target {
+            break;
+        }
         if ch == '\n' {
             line += 1;
             col = 1;

@@ -427,6 +427,35 @@ fn line_col_conversion_multibyte_counts_chars() {
     );
 }
 
+#[test]
+fn line_col_conversion_offset_inside_multibyte_char_rounds_down() {
+    // "aé=": 'a' at byte 0; 'é' at bytes 1–2 (2 bytes); '=' at byte 3.
+    // A byte offset that lands in the middle of 'é' (byte 2) must round DOWN
+    // to the char's start — i.e. report the column OF 'é' (col 2), not the
+    // column after it (col 3).
+    let source = "aé=";
+    assert_eq!('é'.len_utf8(), 2, "precondition: é is 2 bytes");
+    // Offset 1 is the start of 'é' → col 2.
+    assert_eq!(
+        byte_offset_to_position(source, 1),
+        Position { line: 1, col: 2 },
+        "offset at start of é should report é's column"
+    );
+    // Offset 2 is the second byte of 'é' — inside the char — should also
+    // report col 2 (the column OF the containing char).
+    assert_eq!(
+        byte_offset_to_position(source, 2),
+        Position { line: 1, col: 2 },
+        "offset inside a multibyte char must round down to the char's column"
+    );
+    // Offset 3 is '=' — the char after 'é' — col 3.
+    assert_eq!(
+        byte_offset_to_position(source, 3),
+        Position { line: 1, col: 3 },
+        "offset at start of '=' should report col 3"
+    );
+}
+
 // ---------------------------------------------------------------------------
 // Positioned parse errors
 // ---------------------------------------------------------------------------
@@ -518,8 +547,9 @@ fn parse_error_carries_a_span_anchored_in_source() {
 }
 
 #[test]
-fn successful_parse_produces_no_error_source() {
-    // A clean parse carries no diagnostics; nothing to render.
+fn successful_parse_retains_source_text_on_ast() {
+    // A clean parse carries no diagnostics but does retain the source text on
+    // the AST so span-to-line/col rendering is available to callers.
     let ast = Env::default().parse("1 + 2").expect("valid expression");
     assert_eq!(ast.source(), "1 + 2");
 }
@@ -539,4 +569,90 @@ fn diagnostic_without_source_renders_unpositioned() {
         "a source-less diagnostic should not render a position prefix: {display:?}"
     );
     assert!(display.contains("boom"));
+}
+
+// ---------------------------------------------------------------------------
+// Positioned errors from numeric literals and quoted field names
+// ---------------------------------------------------------------------------
+
+/// Returns the rendered `Display` of the first parse error for `source` together
+/// with the raw message string.
+fn numeric_parse_error(source: &str) -> (String, String) {
+    let err = Env::default()
+        .parse(source)
+        .expect_err("expected a parse error");
+    let display = err.to_string();
+    let message = err.errors()[0].message().to_owned();
+    (display, message)
+}
+
+#[test]
+fn invalid_hex_literal_error_carries_position() {
+    // `0x` with no valid hex digits is an invalid hexadecimal literal.
+    // The literal starts at column 1 (byte 0).
+    let (display, message) = numeric_parse_error("0x");
+    assert_eq!(
+        message, "invalid hexadecimal literal",
+        "message text must be unchanged"
+    );
+    assert!(
+        display.starts_with("ERROR: <input>:1:1:"),
+        "invalid hex literal must render with a positioned prefix, got {display:?}"
+    );
+    assert!(
+        display.contains(&message),
+        "rendered display must still contain the raw message"
+    );
+}
+
+#[test]
+fn negative_unsigned_hex_literal_error_carries_position() {
+    // `-0x1u` is a negative unsigned hex literal, which is invalid.
+    // The unary minus is at column 1; the whole literal span starts there.
+    let (display, message) = numeric_parse_error("-0x1u");
+    assert_eq!(
+        message, "unsigned literal cannot be negative",
+        "message text must be unchanged"
+    );
+    assert!(
+        display.starts_with("ERROR: <input>:1:1:"),
+        "negative-unsigned error must render with a positioned prefix, got {display:?}"
+    );
+}
+
+#[test]
+fn integer_literal_out_of_range_decimal_carries_position() {
+    // `9223372036854775808` is i64::MAX + 1 and cannot be represented as an int.
+    // It starts at column 1 (byte 0) on line 1.
+    let (display, message) = numeric_parse_error("9223372036854775808");
+    assert_eq!(
+        message, "integer literal out of range",
+        "message text must be unchanged"
+    );
+    assert!(
+        display.starts_with("ERROR: <input>:1:1:"),
+        "out-of-range integer must render with a positioned prefix, got {display:?}"
+    );
+}
+
+#[test]
+fn unterminated_quoted_field_name_error_carries_position() {
+    // `x.` followed by a backtick that is never closed is an unterminated
+    // quoted field name.  The error should be anchored at the end of input
+    // (past `x.` and the opening backtick), i.e. line 1 col 4.
+    let source = "x.`f";
+    let (display, message) = numeric_parse_error(source);
+    assert_eq!(
+        message, "unterminated quoted field name",
+        "message text must be unchanged"
+    );
+    assert!(
+        display.starts_with("ERROR: <input>:"),
+        "unterminated quoted field name must render with a positioned prefix, got {display:?}"
+    );
+    // The message string itself must not contain the position prefix.
+    assert!(
+        !message.starts_with("ERROR:"),
+        "raw message must not carry a position prefix: {message:?}"
+    );
 }

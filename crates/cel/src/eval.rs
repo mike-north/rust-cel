@@ -6050,8 +6050,12 @@ fn prune_node_traced(
     trace: &mut EvalTrace,
 ) -> Expr {
     // Rebuilds preserve the original node's id and span so the residual still
-    // maps back to source. Folded sub-expressions (And/Or short-circuits,
-    // resolved conditionals) inherit the id and span of the node they replace.
+    // maps back to source. And/Or short-circuits produce a new Literal node
+    // that inherits the enclosing binary op's id and span (there is no subtree
+    // to return; only a scalar result). Resolved conditionals are different:
+    // the surviving then/else branch is returned as-is, keeping its own id and
+    // span, which point to the exact source text of that branch — the most
+    // accurate provenance available.
     let rebuild = |kind: ExprKind| Expr::new(expr.id, expr.span, kind);
     let fold_bool =
         |value: bool| Expr::new(expr.id, expr.span, ExprKind::Literal(Value::Bool(value)));
