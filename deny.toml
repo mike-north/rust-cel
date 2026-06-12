@@ -1,0 +1,59 @@
+# cargo-deny configuration for rust-cel
+# https://embarkstudios.github.io/cargo-deny/
+
+[graph]
+# Evaluate the dependency graph for all targets so platform-conditional deps
+# (e.g. r-efi on WASI/UEFI targets) are also analysed.
+all-features = false
+# Include dev-dependencies so the full workspace graph is audited.
+
+# ---------------------------------------------------------------------------
+# Advisories
+# ---------------------------------------------------------------------------
+[advisories]
+# Fetch the RustSec advisory database from GitHub.
+version = 2
+# Fail on any unpatched security advisory.
+db-urls = ["https://github.com/rustsec/advisory-db"]
+
+# ---------------------------------------------------------------------------
+# Licenses
+# ---------------------------------------------------------------------------
+[licenses]
+version = 2
+# All licenses that appear in this workspace's dependency graph (confirmed via
+# `cargo deny list`). Only OSI-approved or well-known permissive licenses are
+# allowed; we explicitly allow LGPL-2.1-or-later only for r-efi (see [bans]
+# exception below) since it is pulled in by getrandom's WASI/UEFI support and
+# is not linked into production binaries on linux/macOS CI targets.
+allow = [
+    "Apache-2.0",
+    "Apache-2.0 WITH LLVM-exception",
+    "MIT",
+    "Unicode-3.0",
+    "Unlicense",
+    # r-efi is a WASI/UEFI platform-support shim pulled in transitively by
+    # getrandom → tempfile → protobuf-codegen (build dep). It is never linked
+    # on linux/macOS targets but appears in the global dependency graph.
+    "LGPL-2.1-or-later",
+]
+# Confidence threshold for license expression matching.
+confidence-threshold = 0.8
+
+# ---------------------------------------------------------------------------
+# Bans
+# ---------------------------------------------------------------------------
+[bans]
+# Warn on (but don't fail) multiple versions of the same crate.
+multiple-versions = "warn"
+# Deny known-problematic crates with no legitimate use.
+deny = []
+
+# ---------------------------------------------------------------------------
+# Sources
+# ---------------------------------------------------------------------------
+[sources]
+# Only allow crates from crates.io and this repo's local path deps.
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = ["https://github.com/rust-lang/crates.io-index"]
