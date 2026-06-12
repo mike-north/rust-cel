@@ -17,6 +17,18 @@ pub struct Cidr {
 
 impl Cidr {
     /// Builds a CIDR value from an address and a prefix length in bits.
+    ///
+    /// `prefix_len` is expected to be in `0..=32` for an IPv4 address and
+    /// `0..=128` for an IPv6 address. This constructor performs **no**
+    /// validation: it stores whatever `prefix_len` it is given.
+    ///
+    /// A prefix length outside the valid range for the address family is not an
+    /// error at construction time, but evaluation treats it as **non-matching**:
+    /// `containsIP` and `containsCIDR` against such a CIDR return `false` rather
+    /// than raising a CEL error (the matching code only applies a mask when the
+    /// prefix is in range). The `masked()` method likewise returns the address
+    /// unchanged for an out-of-range prefix. Callers that need rejection of
+    /// invalid prefixes should validate before constructing.
     pub fn new(ip: IpAddr, prefix_len: u8) -> Self {
         Self { ip, prefix_len }
     }
