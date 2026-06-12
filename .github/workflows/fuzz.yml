@@ -1,0 +1,39 @@
+name: Fuzz smoke
+
+# Run weekly and on manual dispatch. NOT triggered on pull_request or push:
+# fuzzing is slow (2-minute run per target) and requires nightly; it is
+# unsuitable as a per-PR gate. Weekly runs surface regressions before they
+# accumulate, and manual dispatch lets developers trigger a run on demand.
+on:
+  schedule:
+    - cron: "0 3 * * 0" # Sundays at 03:00 UTC
+  workflow_dispatch:
+
+jobs:
+  fuzz-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # cargo-fuzz requires nightly. We install it here rather than using a
+      # rust-toolchain.toml override so the rest of the repo stays on stable.
+      - uses: dtolnay/rust-toolchain@nightly
+      # cargo-fuzz is not in taiki-e/install-action's supported-tools list so
+      # we install from source. Swatinem/rust-cache amortizes the compile time.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Install cargo-fuzz
+        run: cargo install cargo-fuzz --locked
+      - name: Run parse fuzzer (2-minute smoke)
+        # The fuzz/ crate is a standalone workspace (not a member of the root
+        # workspace), so we must cd into it. cargo-fuzz places artifacts under
+        # fuzz/artifacts/<target>/ on failure.
+        run: |
+          cd fuzz
+          cargo fuzz run parse -- -max_total_time=120
+      - name: Upload fuzz artifacts on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fuzz-artifacts
+          path: fuzz/artifacts/

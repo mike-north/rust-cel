@@ -40,3 +40,124 @@ jobs:
       # edition2024 feature and therefore cannot be parsed by Cargo 1.76. Those
       # tools are not part of the MSRV promise consumers rely on.
       - run: cargo check -p cel
+
+  # ---------------------------------------------------------------------------
+  # Dependency audit: licenses, advisories, and duplicate-crate bans.
+  # Configuration is in deny.toml at the workspace root.
+  # ---------------------------------------------------------------------------
+  cargo-deny:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check
+          log-level: warn
+          arguments: --all-features
+
+  # ---------------------------------------------------------------------------
+  # Semver compatibility check against the current main branch.
+  #
+  # Pre-1.0 policy: breaking API changes are routine and intentional during
+  # the current development phase. This job is therefore informational only
+  # (continue-on-error: true) so it surfaces regressions visibly without
+  # blocking merges. Revisit and remove continue-on-error when the crate
+  # reaches 1.0.
+  # ---------------------------------------------------------------------------
+  semver-checks:
+    name: "semver-checks (advisory pre-1.0)"
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # Full history so the baseline revision below is resolvable; PR
+          # checkouts are shallow by default and lack the main branch.
+          fetch-depth: 0
+      - uses: obi1kenobi/cargo-semver-checks-action@v2
+        with:
+          package: cel
+          # baseline-rev: compare against the tip of main (origin/main is the
+          # resolvable spelling in a PR checkout). This works because the crate
+          # is unpublished on crates.io; the action falls back to a git baseline.
+          baseline-rev: origin/main
+
+  # ---------------------------------------------------------------------------
+  # Public API surface snapshot.
+  #
+  # Generates the public API of the `cel` crate using rustdoc JSON (requires
+  # nightly) and diffs it against the committed baseline in
+  # api-baseline/cel-public-api.txt. The job fails if the surface has changed
+  # without updating the baseline — that is the point of this gate.
+  #
+  # To update the baseline locally after an intentional API change:
+  #   cargo +nightly public-api -p cel > api-baseline/cel-public-api.txt
+  # Then commit the updated file.
+  # ---------------------------------------------------------------------------
+  public-api-snapshot:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # Pin to a specific nightly so the rustdoc JSON format used by
+      # cargo-public-api is stable across runs. The toolchain pin and the
+      # cargo-public-api version pin must move together: update both when
+      # you want a newer nightly (run `rustup toolchain install <new-nightly>`
+      # and re-generate the baseline with `cargo +<new-nightly> public-api
+      # -p cel > api-baseline/cel-public-api.txt`).
+      - uses: dtolnay/rust-toolchain@nightly
+        with:
+          toolchain: nightly-2026-06-01
+      - name: Install cargo-public-api
+        # cargo-public-api is not in taiki-e/install-action's supported-tools
+        # list, so we install from source. Swatinem/rust-cache amortizes the
+        # compile time across runs.
+        run: cargo install cargo-public-api --version 0.52.0 --locked
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      - name: Diff public API against committed baseline
+        run: |
+          cargo +nightly-2026-06-01 public-api -p cel > /tmp/cel-public-api-current.txt
+          diff api-baseline/cel-public-api.txt /tmp/cel-public-api-current.txt
+
+  # ---------------------------------------------------------------------------
+  # Coverage summary (no external upload).
+  #
+  # Scoped to -p cel to keep runtime reasonable. The summary is printed in the
+  # job log. No coverage thresholds are enforced; this job is purely informational.
+  # ---------------------------------------------------------------------------
+  coverage:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: llvm-tools-preview
+      # cargo-llvm-cov is in taiki-e/install-action's supported-tools list:
+      # installs a prebuilt binary rather than compiling from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-llvm-cov
+      - name: Run coverage (cel crate)
+        run: cargo llvm-cov -p cel --summary-only
+
+  # ---------------------------------------------------------------------------
+  # Feature matrix: verify every powerset combination of optional features
+  # compiles cleanly for the `cel` crate.
+  #
+  # Features: default (=timezones), timezones, serde → 6 combinations.
+  # If a `proto` feature is added later it will be picked up automatically
+  # because cargo-hack --feature-powerset enumerates all declared features.
+  # ---------------------------------------------------------------------------
+  feature-matrix:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # cargo-hack is in taiki-e/install-action's supported-tools list:
+      # installs a prebuilt binary rather than compiling from source.
+      - uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-hack
+      - name: Check all feature combinations
+        run: cargo hack check -p cel --feature-powerset --no-dev-deps
