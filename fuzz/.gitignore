@@ -1,0 +1,7 @@
+# cargo-fuzz build output and crash reproducers — never committed.
+/target
+/artifacts
+/coverage
+
+# Cargo.lock for the standalone fuzz workspace is not tracked.
+Cargo.lock

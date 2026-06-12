@@ -16,8 +16,27 @@ jobs:
       - run: cargo fmt --all -- --check
       - run: cargo clippy --workspace --all-targets -- -D warnings
       - run: cargo test --workspace
+      - run: cargo test --doc --workspace
       - run: cargo run -p xtask -- conformance-audit
       - run: cargo run -p xtask -- performance-threshold-check
       - run: cargo bench -p cel --bench conformance_baselines -- --sample-size 10 --measurement-time 1 --warm-up-time 1
       - run: cargo run -p xtask -- performance-summary target/criterion > target/performance-candidate.tsv
       - run: test -s target/performance-candidate.tsv
+
+  msrv:
+    runs-on: ubuntu-latest
+    # RUSTUP_TOOLCHAIN takes precedence over the repo's rust-toolchain.toml
+    # (which pins `stable`), so this job actually exercises the 1.76 MSRV
+    # instead of silently falling back to stable.
+    env:
+      RUSTUP_TOOLCHAIN: 1.76.0
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@1.76.0
+      # Verify the published `cel` library compiles on its declared MSRV.
+      # The check is scoped to `cel` (lib + bins, no dev-deps) on purpose: the
+      # full `--workspace --all-targets` graph pulls dev/build-only crates
+      # (criterion, protobuf-codegen) whose recent releases require Cargo's
+      # edition2024 feature and therefore cannot be parsed by Cargo 1.76. Those
+      # tools are not part of the MSRV promise consumers rely on.
+      - run: cargo check -p cel
