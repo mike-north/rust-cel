@@ -7,13 +7,13 @@
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::cmp::Ordering;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
 use std::sync::{
     atomic::{AtomicBool, Ordering as AtomicOrdering},
-    Arc,
+    Arc, Mutex, OnceLock,
 };
 use std::time::Instant;
 
@@ -2405,11 +2405,16 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
             .into_iter()
             .find_map(|(key, value)| values_equal(&key, &index).then_some(value))
             .ok_or_else(|| ErrorSet::eval("no such key")),
-        (Value::String(value), Value::Int(index)) if index >= 0 => value
-            .chars()
-            .nth(index as usize)
-            .map(|ch| Value::String(ch.to_string()))
-            .ok_or_else(|| ErrorSet::eval("string index out of range")),
+        (Value::String(value), Value::Int(index)) if index >= 0 => {
+            // `try_from` rather than `as`: on a 32-bit target a large i64 index
+            // would truncate and could alias a valid scalar position, returning
+            // the wrong character instead of an out-of-range error.
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| char_at_scalar_index(&value, index))
+                .map(|ch| Value::String(ch.to_owned()))
+                .ok_or_else(|| ErrorSet::eval("string index out of range"))
+        }
         (target, index) => Err(no_overload(format!(
             "no overload for index on {target:?} with {index:?}"
         ))),
@@ -5606,10 +5611,7 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             eval_string_index_of(target, expect_string_arg(&args[0]), start)
         }
         "lastIndexOf" => {
-            let start = args
-                .get(1)
-                .map(expect_int_arg)
-                .unwrap_or_else(|| target.chars().count() as i64);
+            let start = args.get(1).map(expect_int_arg);
             eval_string_last_index_of(target, expect_string_arg(&args[0]), start)
         }
         "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase())),
@@ -5687,6 +5689,10 @@ fn eval_duration_receiver_method(
 }
 
 fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
+    // The windowed scalar-sequence comparison (`target_chars[i..i + n]`) needs
+    // random access into the target, so a single `Vec<char>` collection is
+    // genuinely required; `target_chars.len()` doubles as the scalar count, so
+    // there is no separate counting scan to eliminate.
     let target_chars = target.chars().collect::<Vec<_>>();
     let needle_chars = needle.chars().collect::<Vec<_>>();
     let start = validate_string_index(start, target_chars.len() as i64)?;
@@ -5707,9 +5713,14 @@ fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value>
     Ok(Value::Int(-1))
 }
 
-fn eval_string_last_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
+fn eval_string_last_index_of(target: &str, needle: &str, start: Option<i64>) -> Result<Value> {
+    // The windowed scalar-sequence search needs random access into the target,
+    // so a single `Vec<char>` collection is genuinely required here. Collecting
+    // it also yields the scalar count, so the default start index is derived
+    // from it rather than re-scanning the target in the dispatcher.
     let target_chars = target.chars().collect::<Vec<_>>();
     let needle_chars = needle.chars().collect::<Vec<_>>();
+    let start = start.unwrap_or(target_chars.len() as i64);
     let start = validate_string_index(start, target_chars.len() as i64)?;
     if needle_chars.is_empty() {
         return Ok(Value::Int(start as i64));
@@ -5726,17 +5737,32 @@ fn eval_string_last_index_of(target: &str, needle: &str, start: i64) -> Result<V
 }
 
 fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
-    let char_count = target.chars().count() as i64;
-    validate_string_index(index, char_count)?;
-    // CEL string extension indices count Unicode scalar values. An index equal
-    // to the string length is a successful empty-string result.
-    Ok(Value::String(
-        target
-            .chars()
-            .nth(index as usize)
-            .map(|ch| ch.to_string())
-            .unwrap_or_default(),
-    ))
+    if index < 0 {
+        return Err(ErrorSet::eval(format!("index out of range: {index}")));
+    }
+    // CEL string extension indices count Unicode scalar values. A single
+    // `char_indices` walk both validates the index and locates the scalar's
+    // byte span: an index equal to the string length is a successful
+    // empty-string result, anything beyond it is an out-of-range error.
+    //
+    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
+    // larger than `usize::MAX` would truncate and could alias a valid in-range
+    // index, silently returning the wrong scalar instead of erroring. Any index
+    // that does not fit a `usize` is necessarily out of range.
+    let Ok(index) = usize::try_from(index) else {
+        return Err(ErrorSet::eval(format!("index out of range: {index}")));
+    };
+    if let Some(scalar) = char_at_scalar_index(target, index) {
+        return Ok(Value::String(scalar.to_owned()));
+    }
+    // The index is past the last scalar; it is only valid when it equals the
+    // scalar count exactly (returning the empty string), otherwise out of range.
+    let char_count = target.chars().count();
+    if index == char_count {
+        Ok(Value::String(String::new()))
+    } else {
+        Err(ErrorSet::eval(format!("index out of range: {index}")))
+    }
 }
 
 fn eval_string_replace(target: &str, args: &[Value]) -> Result<Value> {
@@ -5771,18 +5797,71 @@ fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
 }
 
 fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
-    let char_count = target.chars().count() as i64;
-    let end = end.unwrap_or(char_count);
-    for index in [start, end] {
-        validate_string_index(index, char_count)?;
+    // Negative indices are out of range regardless of length, so reject them
+    // before any traversal. The original validated `start` first, then `end`,
+    // so preserve that order for byte-identical error messages.
+    if start < 0 {
+        return Err(ErrorSet::eval(format!("index out of range: {start}")));
     }
-    if end < start {
+    if let Some(end) = end {
+        if end < 0 {
+            return Err(ErrorSet::eval(format!("index out of range: {end}")));
+        }
+    }
+
+    // A single `char_indices` walk resolves the byte offsets for both the start
+    // and end scalar boundaries and yields the total scalar count, replacing the
+    // previous count-plus-two-rescans pattern. `start` and `end` index scalar
+    // values and are valid in `[0, char_count]` (an index equal to the count
+    // maps to the end of the string).
+    //
+    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
+    // larger than `usize::MAX` would truncate and could alias a valid in-range
+    // index. Any index that does not fit a `usize` is out of range; report it
+    // with the same message the past-the-end path produces.
+    let Ok(start) = usize::try_from(start) else {
+        return Err(ErrorSet::eval(format!("index out of range: {start}")));
+    };
+    let end = match end {
+        Some(end) => Some(
+            usize::try_from(end)
+                .map_err(|_| ErrorSet::eval(format!("index out of range: {end}")))?,
+        ),
+        None => None,
+    };
+    let mut char_count = 0usize;
+    let mut start_byte: Option<usize> = None;
+    let mut end_byte: Option<usize> = None;
+    for (byte_index, _) in target.char_indices() {
+        if char_count == start {
+            start_byte = Some(byte_index);
+        }
+        if Some(char_count) == end {
+            end_byte = Some(byte_index);
+        }
+        char_count += 1;
+    }
+    // The boundary at `char_count` (one past the last scalar) maps to the end of
+    // the string; `char_indices` never yields it, so fill it in explicitly.
+    if start == char_count {
+        start_byte = Some(target.len());
+    }
+    let end_index = end.unwrap_or(char_count);
+    if end_index == char_count {
+        end_byte = Some(target.len());
+    }
+
+    let Some(start_byte) = start_byte else {
+        return Err(ErrorSet::eval(format!("index out of range: {start}")));
+    };
+    let Some(end_byte) = end_byte else {
+        return Err(ErrorSet::eval(format!("index out of range: {end_index}")));
+    };
+    if end_index < start {
         return Err(ErrorSet::eval(format!(
-            "invalid substring range. start: {start}, end: {end}"
+            "invalid substring range. start: {start}, end: {end_index}"
         )));
     }
-    let start_byte = byte_index_for_char(target, start as usize);
-    let end_byte = byte_index_for_char(target, end as usize);
     Ok(Value::String(target[start_byte..end_byte].to_owned()))
 }
 
@@ -6297,12 +6376,15 @@ fn cel_format_type_name(value: &Value) -> String {
     }
 }
 
-fn byte_index_for_char(value: &str, char_index: usize) -> usize {
-    value
-        .char_indices()
-        .nth(char_index)
-        .map(|(byte_index, _)| byte_index)
-        .unwrap_or(value.len())
+/// Returns the substring spanning the single Unicode scalar value at
+/// `char_index` (counting scalar values, not bytes), or `None` if the index is
+/// past the end of `value`. A single `char_indices` walk yields the byte span
+/// directly, avoiding both an intermediate `char` allocation and a second scan.
+fn char_at_scalar_index(value: &str, char_index: usize) -> Option<&str> {
+    let mut iter = value.char_indices();
+    let (start, ch) = iter.nth(char_index)?;
+    let end = start + ch.len_utf8();
+    Some(&value[start..end])
 }
 
 fn expect_string_arg(value: &Value) -> &str {
@@ -6335,17 +6417,108 @@ fn is_cel_trim_whitespace(ch: char) -> bool {
 /// enough for the conformance corpus and ordinary patterns.
 const REGEX_SIZE_LIMIT_BYTES: usize = 10 * (1 << 20);
 
-/// Compiles an untrusted regular expression with explicit memory limits.
+/// Maximum number of distinct compiled patterns kept in the process-wide regex
+/// cache (see [`compile_bounded_regex`]).
+///
+/// Untrusted CEL expressions can reference an unbounded number of distinct
+/// patterns, so the cache must itself be bounded or it becomes a memory-growth
+/// vector. When the cap is reached we evict the oldest entry (FIFO via
+/// [`VecDeque`]) rather than pulling in an LRU dependency — this keeps the
+/// worst-case footprint bounded while still serving the hot, recently-inserted
+/// patterns. The cap is comfortably above the distinct-pattern count of the
+/// conformance corpus and ordinary workloads.
+const REGEX_CACHE_CAPACITY: usize = 256;
+
+/// Process-wide cache of compiled regular expressions, keyed by pattern string.
+///
+/// Only *successful* compilations are cached. Compilation failures are cheap to
+/// re-derive and caching them would let an attacker grow the cache with an
+/// unbounded set of distinct invalid patterns, so they are intentionally not
+/// stored.
+struct RegexCache {
+    entries: HashMap<String, Arc<Regex>>,
+    /// Insertion order of the keys in `entries`, used to evict the oldest entry
+    /// once [`REGEX_CACHE_CAPACITY`] is reached.
+    order: VecDeque<String>,
+}
+
+impl RegexCache {
+    fn new() -> Self {
+        Self {
+            entries: HashMap::new(),
+            order: VecDeque::new(),
+        }
+    }
+
+    fn get(&self, pattern: &str) -> Option<Arc<Regex>> {
+        self.entries.get(pattern).cloned()
+    }
+
+    fn insert(&mut self, pattern: &str, regex: Arc<Regex>) {
+        // Another thread may have compiled and inserted the same pattern while
+        // this caller was compiling outside the lock; treat that as a no-op so
+        // the order queue stays consistent with `entries`.
+        if self.entries.contains_key(pattern) {
+            return;
+        }
+        while self.order.len() >= REGEX_CACHE_CAPACITY {
+            match self.order.pop_front() {
+                Some(oldest) => {
+                    self.entries.remove(&oldest);
+                }
+                None => break,
+            }
+        }
+        self.entries.insert(pattern.to_owned(), regex);
+        self.order.push_back(pattern.to_owned());
+    }
+}
+
+fn regex_cache() -> &'static Mutex<RegexCache> {
+    // MSRV 1.76 predates `LazyLock`, so initialize lazily via `OnceLock`.
+    static CACHE: OnceLock<Mutex<RegexCache>> = OnceLock::new();
+    CACHE.get_or_init(|| Mutex::new(RegexCache::new()))
+}
+
+/// Compiles an untrusted regular expression with explicit memory limits,
+/// returning a shared `Arc<Regex>` served from a bounded process-wide cache.
 ///
 /// Centralizes the [`RegexBuilder`] configuration so every CEL regex site
 /// (`matches()` plus the `regex.*` extensions) enforces the same compile-size
 /// and DFA-cache caps. `function` names the calling site for the error message.
-fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Regex> {
-    RegexBuilder::new(pattern)
+///
+/// Compilation runs *outside* the cache lock so a slow compile never blocks
+/// other threads (this is invoked from many tests in parallel); on a cache miss
+/// we compile, then re-check under the lock before inserting so concurrent
+/// compilations of the same pattern collapse to a single shared value. Only
+/// successful compilations are cached — error formatting is unchanged so the
+/// conformance error strings stay byte-identical.
+fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
+    // Recover from a poisoned lock rather than panicking: the cache holds only a
+    // bounded map of already-compiled regexes, so a panic in another thread
+    // while holding the lock leaves it in a perfectly usable state. Recovering
+    // keeps evaluation non-panicking even after an unrelated thread panicked.
+    if let Some(regex) = regex_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+        .get(pattern)
+    {
+        return Ok(regex);
+    }
+    let regex = RegexBuilder::new(pattern)
         .size_limit(REGEX_SIZE_LIMIT_BYTES)
         .dfa_size_limit(REGEX_SIZE_LIMIT_BYTES)
         .build()
-        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))
+        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))?;
+    let regex = Arc::new(regex);
+    let mut cache = regex_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if let Some(existing) = cache.get(pattern) {
+        return Ok(existing);
+    }
+    cache.insert(pattern, Arc::clone(&regex));
+    Ok(regex)
 }
 
 fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {
@@ -6554,7 +6727,7 @@ fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64
     Ok(Value::String(output))
 }
 
-fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Regex> {
+fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Arc<Regex>> {
     compile_bounded_regex(function, pattern)
 }
 
@@ -7917,5 +8090,44 @@ fn prune_node_traced(
             loop_step: Box::new(prune_expr_traced(loop_step, activation, deps, trace)),
             result: Box::new(prune_expr_traced(result, activation, deps, trace)),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: the regex cache lock previously `.expect(...)`ed and panicked
+    /// if the mutex was poisoned. A panic in any thread while holding the lock
+    /// would then poison it and turn every subsequent regex compilation into a
+    /// panic, making evaluation non-recoverable. The lock now recovers the inner
+    /// value via `PoisonError::into_inner`, so compilation keeps working after a
+    /// poison. The cache state (a bounded map of compiled regexes) is unaffected
+    /// by the unrelated panic, so the recovered value is safe to use.
+    #[test]
+    fn regex_cache_recovers_from_poisoned_lock() {
+        // Poison the cache mutex by panicking while it is held, in a child
+        // thread so the panic does not abort this test.
+        let poisoned = std::thread::spawn(|| {
+            let _guard = regex_cache().lock().expect("first lock should succeed");
+            panic!("intentionally poison the regex cache mutex");
+        })
+        .join();
+        assert!(poisoned.is_err(), "child thread should have panicked");
+        assert!(
+            regex_cache().lock().is_err(),
+            "the mutex should now be poisoned"
+        );
+
+        // Despite the poison, compilation must still succeed (recovering the
+        // inner cache) rather than panicking.
+        let regex = compile_bounded_regex("matches()", "a.c")
+            .expect("compilation should recover from a poisoned cache lock");
+        assert!(regex.is_match("abc"));
+
+        // And a cache hit on the same pattern must also recover and succeed.
+        let again = compile_bounded_regex("matches()", "a.c")
+            .expect("cache hit should also recover from poison");
+        assert!(again.is_match("axc"));
     }
 }
