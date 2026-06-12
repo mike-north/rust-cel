@@ -1,9 +1,46 @@
-//! Public API surface for the Rust CEL implementation.
+//! A native Rust implementation of Google's
+//! [Common Expression Language (CEL)](https://github.com/google/cel-spec).
 //!
-//! The implementation is intentionally skeletal in the first conformance
-//! infrastructure slice. The stable shapes below let conformance tooling and
-//! downstream experiments compile while parser, checker, and evaluator behavior
-//! is added behind tests.
+//! CEL is a non-Turing-complete expression language designed for safe
+//! evaluation of user-authored expressions in policies, configuration, and
+//! filtering. This crate provides parsing, static checking, and evaluation
+//! through three core types:
+//!
+//! - [`Env`] — the parsing, checking, and program-construction context. Build
+//!   one with [`Env::builder`] (or [`Env::default`]) and declare any variables
+//!   the expression refers to.
+//! - [`Program`] — a compiled, ready-to-evaluate expression produced by
+//!   [`Env::compile`].
+//! - [`Activation`] — the variable bindings supplied at evaluation time.
+//!
+//! # Quickstart
+//!
+//! ```rust
+//! use cel::{Activation, Env, Type, Value};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! // Build an environment that declares a single `int` variable.
+//! let env = Env::builder().with_variable("x", Type::Int).build();
+//!
+//! // Compile a CEL expression into a reusable program.
+//! let program = env.compile("x + 1 > 10")?;
+//!
+//! // Bind `x` and evaluate.
+//! let mut activation = Activation::new();
+//! activation.insert("x", Value::Int(11));
+//!
+//! match program.eval(&activation)? {
+//!     Value::Bool(result) => assert!(result),
+//!     other => panic!("expected a boolean result, got {other:?}"),
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
+//! [`ErrorSet`] and [`CelError`] implement [`std::error::Error`], so the `?`
+//! operator works against `Box<dyn std::error::Error>` as shown above.
+
+#![warn(missing_docs)]
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, OnceLock};
@@ -76,6 +113,32 @@ impl ErrorSet {
     }
 }
 
+impl std::fmt::Display for ErrorSet {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.errors.as_slice() {
+            [] => f.write_str("no CEL diagnostics"),
+            [single] => std::fmt::Display::fmt(single, f),
+            [first, rest @ ..] => {
+                // Render the first diagnostic in full and summarize the count of
+                // the remaining ones so the message stays readable for large
+                // sets while still surfacing the leading error.
+                write!(f, "{first} (and {} more error(s))", rest.len())
+            }
+        }
+    }
+}
+
+impl std::error::Error for ErrorSet {
+    fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
+        // The first contained diagnostic is the most actionable; expose it as
+        // the error source so `Error::source` chains reach the underlying
+        // `CelError`.
+        self.errors
+            .first()
+            .map(|error| error as &(dyn std::error::Error + 'static))
+    }
+}
+
 /// A single CEL diagnostic or execution error.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CelError {
@@ -103,8 +166,29 @@ impl CelError {
     }
 }
 
+impl std::fmt::Display for CelError {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{}: {}", self.kind, self.message)
+    }
+}
+
+impl std::error::Error for CelError {}
+
+impl std::fmt::Display for CelErrorKind {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let label = match self {
+            CelErrorKind::Unsupported => "unsupported",
+            CelErrorKind::Parse => "parse error",
+            CelErrorKind::Check => "check error",
+            CelErrorKind::Eval => "evaluation error",
+        };
+        f.write_str(label)
+    }
+}
+
 /// Stable categories for CEL diagnostics.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum CelErrorKind {
     /// The requested behavior is part of the planned CEL port but is not built
     /// in the current implementation slice.
@@ -827,13 +911,9 @@ impl EnvBuilder {
     ) -> Self {
         let name = name.into();
         self.variables.entry(name.clone()).or_insert(Type::Int);
-        self.descriptor.proto_enum_constants.insert(
-            name,
-            ProtoEnumConstant {
-                enum_type: enum_type.into(),
-                value,
-            },
-        );
+        self.descriptor
+            .proto_enum_constants
+            .insert(name, ProtoEnumConstant::new(enum_type, value));
         self
     }
 
@@ -935,6 +1015,7 @@ impl EnvBuilder {
 
 /// Runtime representation mode for protobuf enum constants.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum ProtoEnumSemantics {
     /// Represent protobuf enum values as CEL ints.
     #[default]
@@ -947,9 +1028,30 @@ pub enum ProtoEnumSemantics {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProtoEnumConstant {
     /// Fully-qualified protobuf enum type name.
-    pub enum_type: String,
+    enum_type: String,
     /// Numeric enum value from the descriptor.
-    pub value: i32,
+    value: i32,
+}
+
+impl ProtoEnumConstant {
+    /// Builds an enum constant from its fully-qualified enum type name and the
+    /// numeric value drawn from the descriptor.
+    pub fn new(enum_type: impl Into<String>, value: i32) -> Self {
+        Self {
+            enum_type: enum_type.into(),
+            value,
+        }
+    }
+
+    /// Returns the fully-qualified protobuf enum type name.
+    pub fn enum_type(&self) -> &str {
+        &self.enum_type
+    }
+
+    /// Returns the numeric enum value from the descriptor.
+    pub fn value(&self) -> i32 {
+        self.value
+    }
 }
 
 /// CEL parsing, checking, and program-construction context.
@@ -978,6 +1080,12 @@ impl Env {
 
     /// Parses CEL source text into an AST with standard receiver macros
     /// expanded into canonical comprehension nodes.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Parse`] diagnostics when the
+    /// source text is not valid CEL syntax or exceeds the configured maximum
+    /// parse recursion depth.
     pub fn parse(&self, source: impl Into<String>) -> Result<ParsedAst> {
         self.parse_with_macros(source, true)
     }
@@ -989,6 +1097,12 @@ impl Env {
     /// output matches the canonical `cel.expr.Expr.Comprehension` shape used
     /// by the conformance service and checked ASTs. Compatibility code can
     /// disable expansion when it must honor `ParseRequest.disable_macros`.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Parse`] diagnostics when the
+    /// source text is not valid CEL syntax or exceeds the configured maximum
+    /// parse recursion depth.
     pub fn parse_with_macros(
         &self,
         source: impl Into<String>,
@@ -1004,6 +1118,14 @@ impl Env {
     }
 
     /// Applies static checking to a parsed AST.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Check`] diagnostics when the
+    /// AST fails static checking — for example a message literal that names a
+    /// field absent from its descriptor, a call that matches no declared
+    /// function overload, or a cross-type numeric comparison that the
+    /// environment forbids.
     pub fn check(&self, ast: ParsedAst) -> Result<CheckedAst> {
         // This checker is still intentionally descriptor-free. It covers CEL
         // spec type_deduction cases whose types are stable with the current
@@ -1066,6 +1188,12 @@ impl Env {
     }
 
     /// Parses and checks source text, returning a program ready for evaluation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] when parsing fails ([`CelErrorKind::Parse`]) or
+    /// static checking fails ([`CelErrorKind::Check`]); see [`Env::parse`] and
+    /// [`Env::check`] for the specific conditions.
     pub fn compile(&self, source: impl Into<String>) -> Result<Program> {
         let parsed = self.parse(source)?;
         self.compile_ast(parsed)
@@ -1077,6 +1205,12 @@ impl Env {
     /// Compatibility layers use this when they receive a canonical CEL AST and
     /// translate it into the native expression tree without going through the
     /// source parser again.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Check`] diagnostics when the
+    /// AST fails static checking; see [`Env::check`] for the specific
+    /// conditions.
     pub fn compile_ast(&self, parsed: ParsedAst) -> Result<Program> {
         let checked = self.check(parsed)?;
         Ok(Program {
@@ -1165,13 +1299,7 @@ impl Env {
         self.variables.entry(name.clone()).or_insert(Type::Int);
         Arc::make_mut(&mut self.descriptor)
             .proto_enum_constants
-            .insert(
-                name,
-                ProtoEnumConstant {
-                    enum_type: enum_type.into(),
-                    value,
-                },
-            );
+            .insert(name, ProtoEnumConstant::new(enum_type, value));
         self
     }
 
@@ -5044,6 +5172,15 @@ impl Program {
     }
 
     /// Evaluates the program with the supplied activation.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Eval`] diagnostics when
+    /// evaluation produces a CEL error (for example a type mismatch, missing
+    /// binding, division by zero, or an out-of-range conversion). An unknown
+    /// result is also surfaced as an error here because the `Result<Value>`
+    /// channel cannot represent unknowns; use [`Program::eval_result`] to
+    /// observe unknowns distinctly.
     pub fn eval(&self, activation: &Activation) -> Result<Value> {
         eval::eval_expr_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
     }
@@ -5054,6 +5191,14 @@ impl Program {
     /// default `eval` method delegates here with unbounded options so existing
     /// callers keep the same behavior while embedders can opt into resource
     /// controls.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] with [`CelErrorKind::Eval`] diagnostics when
+    /// evaluation produces a CEL error or exceeds one of the resource limits
+    /// configured in `options` (recursion depth, evaluation steps, cost, or
+    /// comprehension iterations). As with [`Program::eval`], an unknown result
+    /// is surfaced as an error.
     pub fn eval_with_options(
         &self,
         activation: &Activation,
@@ -5113,12 +5258,13 @@ impl Program {
             self.eval_deps(),
             &mut trace,
         );
-        (ResidualExpr { expr }, trace)
+        (ResidualExpr::new(expr), trace)
     }
 }
 
 /// CEL type model used by the public API.
 #[derive(Debug, Clone, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum Type {
     /// CEL dynamic type.
     Dyn,

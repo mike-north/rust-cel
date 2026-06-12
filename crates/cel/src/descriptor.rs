@@ -41,6 +41,7 @@ use crate::{ProtoEnumConstant, Type, Value};
 ///   (type, field) pair; the evaluator falls back to the conformance-object or
 ///   WKT-specific presence logic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub enum FieldPresenceRule {
     /// Proto3 non-oneof scalar: presence iff value is non-default.
     ZeroValueAbsence,

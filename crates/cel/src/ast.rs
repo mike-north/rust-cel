@@ -1,7 +1,15 @@
-//! Internal expression tree shared by the parser and evaluator.
+//! Expression tree shared by the parser and evaluator.
 //!
-//! The AST intentionally stays private to the crate until the parser/checker
-//! protobuf conversion surfaces are designed around conformance requirements.
+//! # Stability
+//!
+//! This module is **public but unstable**. The [`Expr`] tree is exposed so that
+//! downstream tooling (notably the conformance harness) can construct and match
+//! CEL ASTs directly, but its shape is **not** covered by semantic-versioning
+//! guarantees before 1.0. Expect breaking changes — new variants, renamed or
+//! restructured fields — as the parser, checker, and protobuf-conversion
+//! surfaces evolve. [`Expr`] is `#[non_exhaustive]`, so downstream matches must
+//! include a wildcard arm. Compatibility layers should translate between this
+//! tree and `cel.expr.Expr` explicitly rather than relying on a stable mapping.
 
 use crate::Value;
 
@@ -10,7 +18,11 @@ use crate::Value;
 /// This representation mirrors CEL syntax closely enough for evaluation and
 /// conformance-service protobuf conversion. It is not yet a stable replacement
 /// for `cel.expr.Expr`; compatibility code should translate it explicitly.
+///
+/// This enum is `#[non_exhaustive]`: it will grow new variants in future
+/// releases, so external matches must include a wildcard arm.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Expr {
     /// Primitive CEL literal.
     Literal(Value),

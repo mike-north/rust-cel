@@ -155,6 +155,10 @@ impl From<Value> for ConformanceValue {
                 Self::Optional(value.map(|value| Box::new(Self::from(*value))))
             }
             Value::Type(value) => Self::Type(value),
+            // `cel::Value` is `#[non_exhaustive]`. A future variant has no known
+            // ConformanceValue mapping; fail closed (panic) rather than silently
+            // dropping or mis-encoding it into an existing variant.
+            other => panic!("unsupported cel::Value variant in conformance conversion: {other:?}"),
         }
     }
 }

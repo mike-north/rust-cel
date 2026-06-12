@@ -19,6 +19,7 @@ use std::time::Instant;
 
 use base64::{engine::general_purpose, Engine as _};
 use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
+#[cfg(feature = "timezones")]
 use chrono_tz::Tz as ChronoTz;
 use regex::{Regex, RegexBuilder};
 
@@ -437,20 +438,44 @@ impl EvalRuntime {
 }
 
 /// Variable bindings supplied at evaluation time.
+///
+/// `Activation` holds only `Send + Sync` data — concrete [`Value`] bindings and
+/// unknown markers — so it can be shared across threads. Evaluator-internal
+/// binding state (such as `cel.block` lazy slots, which are backed by `Rc`) is
+/// kept in a separate evaluator-private structure threaded through evaluation
+/// rather than stored here.
 #[derive(Debug, Default, Clone, PartialEq)]
 pub struct Activation {
-    values: BTreeMap<String, ActivationBinding>,
+    values: BTreeMap<String, ActivationValue>,
     unknown_attributes: Vec<(AttributePattern, UnknownSet)>,
 }
 
+/// A user-visible activation binding: either a concrete value or an unknown
+/// marker.
+///
+/// This enum is deliberately `Send + Sync` (it contains no `Rc`/`Weak`), which
+/// is what makes [`Activation`] shareable across threads. Evaluator-internal
+/// bindings that need non-`Send` state use [`LocalBinding`] instead.
+#[derive(Debug, Clone, PartialEq)]
+enum ActivationValue {
+    Value(Value),
+    Unknown(UnknownSet),
+}
+
+/// An evaluator-internal binding used for lexical locals and `cel.block` lazy
+/// slots.
+///
+/// Unlike [`ActivationValue`], this carries the `Weak<BlockLazyScope>` used to
+/// resolve lazy block slots, so it is **not** `Send + Sync` and must never be
+/// stored in the user-visible [`Activation`].
 #[derive(Clone)]
-enum ActivationBinding {
+enum LocalBinding {
     Value(Value),
     Unknown(UnknownSet),
     LazyBlockSlot(Weak<BlockLazyScope>, usize),
 }
 
-impl fmt::Debug for ActivationBinding {
+impl fmt::Debug for LocalBinding {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Value(value) => f.debug_tuple("Value").field(value).finish(),
@@ -460,7 +485,7 @@ impl fmt::Debug for ActivationBinding {
     }
 }
 
-impl PartialEq for ActivationBinding {
+impl PartialEq for LocalBinding {
     fn eq(&self, other: &Self) -> bool {
         match (self, other) {
             (Self::Value(left), Self::Value(right)) => left == right,
@@ -483,7 +508,7 @@ struct BlockLazyScope {
     descriptor: Arc<FlatMapDescriptorProvider>,
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: BTreeMap<String, HostFunctionDecl>,
-    locals: RefCell<BTreeMap<String, ActivationBinding>>,
+    locals: RefCell<BTreeMap<String, LocalBinding>>,
     runtime: Rc<EvalRuntime>,
 }
 
@@ -517,7 +542,7 @@ impl BlockLazyScope {
             for index in 0..slot_exprs.len() {
                 locals.insert(
                     format!("@index{index}"),
-                    ActivationBinding::LazyBlockSlot(weak_scope.clone(), index),
+                    LocalBinding::LazyBlockSlot(weak_scope.clone(), index),
                 );
             }
         }
@@ -580,13 +605,13 @@ impl Activation {
     /// Adds or replaces a variable binding.
     pub fn insert(&mut self, name: impl Into<String>, value: Value) {
         self.values
-            .insert(name.into(), ActivationBinding::Value(value));
+            .insert(name.into(), ActivationValue::Value(value));
     }
 
     /// Adds or replaces a variable binding whose value is unknown.
     pub fn insert_unknown(&mut self, name: impl Into<String>, unknown: UnknownSet) {
         self.values
-            .insert(name.into(), ActivationBinding::Unknown(unknown));
+            .insert(name.into(), ActivationValue::Unknown(unknown));
     }
 
     /// Adds an attribute pattern whose overlapping evaluated paths are unknown.
@@ -601,14 +626,12 @@ impl Activation {
     /// Returns a concrete variable binding by name.
     pub fn get(&self, name: &str) -> Option<&Value> {
         match self.values.get(name) {
-            Some(ActivationBinding::Value(value)) => Some(value),
-            Some(ActivationBinding::Unknown(_) | ActivationBinding::LazyBlockSlot(_, _)) | None => {
-                None
-            }
+            Some(ActivationValue::Value(value)) => Some(value),
+            Some(ActivationValue::Unknown(_)) | None => None,
         }
     }
 
-    fn get_binding(&self, name: &str) -> Option<&ActivationBinding> {
+    fn get_binding(&self, name: &str) -> Option<&ActivationValue> {
         self.values.get(name)
     }
 
@@ -654,7 +677,7 @@ impl Activation {
     }
 }
 
-/// A partially-evaluated CEL expression produced by [`Program::eval_residual`].
+/// A partially-evaluated CEL expression produced by [`crate::Program::eval_residual`].
 ///
 /// The inner [`Expr`] has all fully-known scalar sub-expressions replaced by
 /// their computed literal values.  Unknown or error sub-trees are preserved
@@ -664,12 +687,30 @@ impl Activation {
 pub struct ResidualExpr {
     /// The residual expression tree after constant folding under the partial
     /// activation.
-    pub expr: Expr,
+    expr: Expr,
+}
+
+impl ResidualExpr {
+    /// Builds a residual expression wrapper around a folded expression tree.
+    pub(crate) fn new(expr: Expr) -> Self {
+        Self { expr }
+    }
+
+    /// Returns the residual expression tree after constant folding under the
+    /// partial activation.
+    pub fn expr(&self) -> &Expr {
+        &self.expr
+    }
+
+    /// Consumes the wrapper and returns the owned residual expression tree.
+    pub fn into_expr(self) -> Expr {
+        self.expr
+    }
 }
 
 /// Evaluation trace produced alongside a residual expression.
 ///
-/// During [`Program::eval_residual`] each [`Expr`] node visited by the prune
+/// During [`crate::Program::eval_residual`] each [`Expr`] node visited by the prune
 /// pass records its [`EvalResult`] here, keyed by the `Debug` representation
 /// of that node.  A node is visited once; the prune pass stops descending into
 /// a node's children if the node itself folds to a scalar, so not every
@@ -712,6 +753,7 @@ impl EvalTrace {
 /// `Program::eval_result` exposes this full outcome lattice for conformance and
 /// partial-evaluation callers.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum EvalResult {
     /// A concrete CEL value produced by evaluation.
     Value(Value),
@@ -838,7 +880,7 @@ struct EvalContext<'a> {
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     runtime: &'a Rc<EvalRuntime>,
-    locals: Option<&'a BTreeMap<String, ActivationBinding>>,
+    locals: Option<&'a BTreeMap<String, LocalBinding>>,
     // Attribute unknowns are matched against the whole attribute path before
     // target evaluation. Intermediate target reads disable pattern matching so
     // `a[0]` unknown does not make sibling `a[1]` unknown through the root `a`.
@@ -863,7 +905,7 @@ impl<'a> EvalContext<'a> {
         activation: &'a Activation,
         deps: EvalDeps<'a>,
         runtime: &'a Rc<EvalRuntime>,
-        locals: &'a BTreeMap<String, ActivationBinding>,
+        locals: &'a BTreeMap<String, LocalBinding>,
     ) -> Self {
         Self {
             activation,
@@ -886,7 +928,7 @@ impl<'a> EvalContext<'a> {
         }
     }
 
-    fn local_binding(&self, name: &str) -> Option<&'a ActivationBinding> {
+    fn local_binding(&self, name: &str) -> Option<&'a LocalBinding> {
         self.locals.and_then(|locals| locals.get(name))
     }
 
@@ -1043,7 +1085,7 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match lookup_identifier(name, context) {
-        Some(binding) => binding_outcome(binding),
+        Some(binding) => activation_value_outcome(binding),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1148,7 +1190,7 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match context.activation.get_binding(name) {
-        Some(binding) => binding_outcome(binding),
+        Some(binding) => activation_value_outcome(binding),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1159,14 +1201,21 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-fn binding_outcome(binding: &ActivationBinding) -> EvalResult {
+fn binding_outcome(binding: &LocalBinding) -> EvalResult {
     match binding {
-        ActivationBinding::Value(value) => adapt_bound_value(value.clone()).into(),
-        ActivationBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
-        ActivationBinding::LazyBlockSlot(scope, index) => scope.upgrade().map_or_else(
+        LocalBinding::Value(value) => adapt_bound_value(value.clone()).into(),
+        LocalBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
+        LocalBinding::LazyBlockSlot(scope, index) => scope.upgrade().map_or_else(
             || EvalResult::Error(ErrorSet::eval("expired cel.block slot binding")),
             |scope| scope.resolve(*index),
         ),
+    }
+}
+
+fn activation_value_outcome(binding: &ActivationValue) -> EvalResult {
+    match binding {
+        ActivationValue::Value(value) => adapt_bound_value(value.clone()).into(),
+        ActivationValue::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
     }
 }
 
@@ -1176,7 +1225,7 @@ fn adapt_bound_value(value: Value) -> Result<Value> {
     adapt_google_protobuf_any_object(value)
 }
 
-fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<&'a ActivationBinding> {
+fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<&'a ActivationValue> {
     // CEL namespace resolution searches the current container and then each
     // parent container before falling back to the global identifier. This is
     // what lets a test with container `com.example` resolve `y` as
@@ -1830,7 +1879,7 @@ fn adapt_conformance_strong_enum_value(enum_type: &str, value: Value) -> Result<
 }
 
 fn adapt_well_known_message_literal(object: Value) -> Result<Value> {
-    if let Some(value) = object.as_protobuf_wrapper_value() {
+    if let Some(value) = object.to_protobuf_wrapper_value() {
         return Ok(value);
     }
 
@@ -2982,7 +3031,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         let Some(binding) = context.activation.get_binding(&prefix) else {
             continue;
         };
-        let mut outcome = binding_outcome(binding);
+        let mut outcome = activation_value_outcome(binding);
         for field in &path[prefix_len..] {
             outcome = eval_select_outcome(
                 outcome,
@@ -3544,9 +3593,9 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     // the first argument declares the local name and the body evaluates with
     // that name shadowing activation and container-qualified identifiers.
     let binding = match eval_outcome(init, context) {
-        EvalResult::Value(value) => ActivationBinding::Value(value),
+        EvalResult::Value(value) => LocalBinding::Value(value),
         EvalResult::Error(error) => return EvalResult::Error(error),
-        EvalResult::Unknown(unknown) => ActivationBinding::Unknown(unknown),
+        EvalResult::Unknown(unknown) => LocalBinding::Unknown(unknown),
     };
     let mut locals = context.locals.cloned().unwrap_or_default();
     locals.insert(name.to_owned(), binding);
@@ -3711,8 +3760,8 @@ fn enum_constant_denotation(
     for candidate in namespace_candidates(container, name) {
         if let Some(constant) = proto_enum_constants.get(&candidate) {
             return Some(conformance_enum_value_for_semantics(
-                &constant.enum_type,
-                constant.value,
+                constant.enum_type(),
+                constant.value(),
                 proto_enum_semantics,
             ));
         }
@@ -3737,7 +3786,7 @@ fn descriptor_enum_type_name(
         .find(|candidate| {
             proto_enum_constants
                 .values()
-                .any(|constant| constant.enum_type == *candidate)
+                .any(|constant| constant.enum_type() == *candidate)
         })
 }
 
@@ -3750,7 +3799,7 @@ fn descriptor_enum_number_by_label(
     // name. That is enough to support CEL's string-label enum constructor form
     // while the general descriptor provider is still being built.
     let constant = proto_enum_constants.get(&format!("{enum_type}.{label}"))?;
-    (constant.enum_type == enum_type).then_some(constant.value)
+    (constant.enum_type() == enum_type).then_some(constant.value())
 }
 
 fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
@@ -5124,10 +5173,10 @@ fn eval_outcome_with_bindings(
 fn merged_locals(
     context: EvalContext<'_>,
     bindings: &[(String, Value)],
-) -> BTreeMap<String, ActivationBinding> {
+) -> BTreeMap<String, LocalBinding> {
     let mut locals = context.locals.cloned().unwrap_or_default();
     for (name, value) in bindings {
-        locals.insert(name.clone(), ActivationBinding::Value(value.clone()));
+        locals.insert(name.clone(), LocalBinding::Value(value.clone()));
     }
     locals
 }
@@ -7235,9 +7284,9 @@ fn eval_network_receiver_method(target: Value, name: &str, args: &[Value]) -> Re
             let other = network_cidr_arg(&args[0])?;
             Ok(Value::Bool(cidr_contains_cidr(&cidr, &other)))
         }
-        (Value::Cidr(cidr), "ip") => Ok(Value::Ip(cidr.ip)),
+        (Value::Cidr(cidr), "ip") => Ok(Value::Ip(cidr.ip())),
         (Value::Cidr(cidr), "masked") => Ok(Value::Cidr(mask_cidr(&cidr))),
-        (Value::Cidr(cidr), "prefixLength") => Ok(Value::Int(i64::from(cidr.prefix_len))),
+        (Value::Cidr(cidr), "prefixLength") => Ok(Value::Int(i64::from(cidr.prefix_len()))),
         (target, name) => Err(no_overload(format!(
             "{name} receiver is not supported on {target:?}"
         ))),
@@ -7304,10 +7353,7 @@ fn parse_cidr_for_cel(input: &str) -> Result<Cidr> {
     if prefix_len > max_prefix {
         return Err(cidr_parse_error());
     }
-    Ok(Cidr {
-        ip: parsed,
-        prefix_len,
-    })
+    Ok(Cidr::new(parsed, prefix_len))
 }
 
 fn ip_parse_error(input: &str) -> ErrorSet {
@@ -7347,7 +7393,7 @@ fn format_ip(value: IpAddr) -> String {
 }
 
 fn format_cidr(value: &Cidr) -> String {
-    format!("{}/{}", format_ip(value.ip), value.prefix_len)
+    format!("{}/{}", format_ip(value.ip()), value.prefix_len())
 }
 
 fn ip_family(value: IpAddr) -> i64 {
@@ -7421,40 +7467,37 @@ fn ip_is_link_local_unicast(value: IpAddr) -> bool {
 fn cidr_contains_ip(cidr: &Cidr, ip: IpAddr) -> bool {
     // Containment is computed against the masked network portion, even when
     // the CIDR value was constructed from an address with host bits set.
-    match (canonical_ip(cidr.ip), canonical_ip(ip)) {
-        (IpAddr::V4(network), IpAddr::V4(ip)) if cidr.prefix_len <= 32 => {
-            masked_ipv4(network, cidr.prefix_len) == masked_ipv4(ip, cidr.prefix_len)
+    match (canonical_ip(cidr.ip()), canonical_ip(ip)) {
+        (IpAddr::V4(network), IpAddr::V4(ip)) if cidr.prefix_len() <= 32 => {
+            masked_ipv4(network, cidr.prefix_len()) == masked_ipv4(ip, cidr.prefix_len())
         }
-        (IpAddr::V6(network), IpAddr::V6(ip)) if cidr.prefix_len <= 128 => {
-            masked_ipv6(network, cidr.prefix_len) == masked_ipv6(ip, cidr.prefix_len)
+        (IpAddr::V6(network), IpAddr::V6(ip)) if cidr.prefix_len() <= 128 => {
+            masked_ipv6(network, cidr.prefix_len()) == masked_ipv6(ip, cidr.prefix_len())
         }
         _ => false,
     }
 }
 
 fn cidr_contains_cidr(left: &Cidr, right: &Cidr) -> bool {
-    match (canonical_ip(left.ip), canonical_ip(right.ip)) {
+    match (canonical_ip(left.ip()), canonical_ip(right.ip())) {
         (IpAddr::V4(_), IpAddr::V4(_)) | (IpAddr::V6(_), IpAddr::V6(_)) => {
-            left.prefix_len <= right.prefix_len && cidr_contains_ip(left, right.ip)
+            left.prefix_len() <= right.prefix_len() && cidr_contains_ip(left, right.ip())
         }
         _ => false,
     }
 }
 
 fn mask_cidr(value: &Cidr) -> Cidr {
-    let ip = match canonical_ip(value.ip) {
-        IpAddr::V4(value_ip) if value.prefix_len <= 32 => {
-            IpAddr::V4(masked_ipv4(value_ip, value.prefix_len))
+    let ip = match canonical_ip(value.ip()) {
+        IpAddr::V4(value_ip) if value.prefix_len() <= 32 => {
+            IpAddr::V4(masked_ipv4(value_ip, value.prefix_len()))
         }
-        IpAddr::V6(value_ip) if value.prefix_len <= 128 => {
-            IpAddr::V6(masked_ipv6(value_ip, value.prefix_len))
+        IpAddr::V6(value_ip) if value.prefix_len() <= 128 => {
+            IpAddr::V6(masked_ipv6(value_ip, value.prefix_len()))
         }
         value_ip => value_ip,
     };
-    Cidr {
-        ip,
-        prefix_len: value.prefix_len,
-    }
+    Cidr::new(ip, value.prefix_len())
 }
 
 fn masked_ipv4(value: Ipv4Addr, prefix_len: u8) -> Ipv4Addr {
@@ -7709,6 +7752,20 @@ fn timestamp_parts_with_timezone(
     if let Some(offset) = parse_fixed_timezone(timezone) {
         return Ok(timestamp_parts(datetime.with_timezone(&offset)));
     }
+    // "UTC" is the one named zone CEL must support without the IANA timezone
+    // database (it is a fixed zero offset), so it is handled directly. All
+    // other named zones require the `timezones` feature.
+    if timezone == "UTC" {
+        return Ok(timestamp_parts(datetime.with_timezone(&Utc)));
+    }
+    timestamp_parts_with_named_timezone(datetime, timezone)
+}
+
+#[cfg(feature = "timezones")]
+fn timestamp_parts_with_named_timezone(
+    datetime: DateTime<Utc>,
+    timezone: &str,
+) -> Result<TimestampParts> {
     let tz = timezone
         .parse::<ChronoTz>()
         .map_err(|_| ErrorSet::eval(format!("invalid timezone: {timezone}")))?;
@@ -7724,6 +7781,20 @@ fn timestamp_parts_with_timezone(
         second: local.second(),
         millisecond: local.timestamp_subsec_millis(),
     })
+}
+
+#[cfg(not(feature = "timezones"))]
+fn timestamp_parts_with_named_timezone(
+    _datetime: DateTime<Utc>,
+    timezone: &str,
+) -> Result<TimestampParts> {
+    // The IANA timezone database is compiled out (the `timezones` feature is
+    // disabled). Fixed-offset zones and UTC are handled before reaching here;
+    // any other named zone cannot be resolved.
+    Err(ErrorSet::eval(format!(
+        "timezone database support disabled: cannot resolve named timezone '{timezone}' \
+         (enable the `timezones` feature for IANA zone support)"
+    )))
 }
 
 fn parse_fixed_timezone(timezone: &str) -> Option<FixedOffset> {
@@ -7888,7 +7959,7 @@ fn is_scalar_value(value: &Value) -> bool {
 /// Partially evaluates `expr` under a partial `activation`, folding fully-known
 /// scalar sub-expressions and collecting each node's [`EvalResult`] in `trace`.
 ///
-/// This is the tracing entry point for [`Program::eval_residual`].  The folding
+/// This is the tracing entry point for [`crate::Program::eval_residual`].  The folding
 /// algorithm is identical to the plain prune pass:
 ///
 /// - Scalar-valued nodes are replaced by `Expr::Literal(v)`.

@@ -10,13 +10,43 @@ use std::net::IpAddr;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Cidr {
     /// Address component as parsed from the CEL `cidr()` constructor.
-    pub ip: IpAddr,
+    ip: IpAddr,
     /// Prefix length in bits.
-    pub prefix_len: u8,
+    prefix_len: u8,
+}
+
+impl Cidr {
+    /// Builds a CIDR value from an address and a prefix length in bits.
+    ///
+    /// `prefix_len` is expected to be in `0..=32` for an IPv4 address and
+    /// `0..=128` for an IPv6 address. This constructor performs **no**
+    /// validation: it stores whatever `prefix_len` it is given.
+    ///
+    /// A prefix length outside the valid range for the address family is not an
+    /// error at construction time, but evaluation treats it as **non-matching**:
+    /// `containsIP` and `containsCIDR` against such a CIDR return `false` rather
+    /// than raising a CEL error (the matching code only applies a mask when the
+    /// prefix is in range). The `masked()` method likewise returns the address
+    /// unchanged for an out-of-range prefix. Callers that need rejection of
+    /// invalid prefixes should validate before constructing.
+    pub fn new(ip: IpAddr, prefix_len: u8) -> Self {
+        Self { ip, prefix_len }
+    }
+
+    /// Returns the address component of the CIDR network.
+    pub fn ip(&self) -> IpAddr {
+        self.ip
+    }
+
+    /// Returns the prefix length in bits.
+    pub fn prefix_len(&self) -> u8 {
+        self.prefix_len
+    }
 }
 
 /// CEL runtime value model.
 #[derive(Debug, Clone, PartialEq)]
+#[non_exhaustive]
 pub enum Value {
     /// CEL null value.
     Null,
@@ -104,7 +134,7 @@ impl Value {
     /// boundary, but CEL evaluates explicitly boxed wrapper values as their
     /// primitive payloads. Empty wrapper literals carry the protobuf default
     /// for the payload field.
-    pub fn as_protobuf_wrapper_value(&self) -> Option<Self> {
+    pub fn to_protobuf_wrapper_value(&self) -> Option<Self> {
         protobuf_wrapper_value(self)
     }
 }

@@ -10,6 +10,7 @@ resolver = "2"
 edition = "2021"
 license = "Apache-2.0"
 rust-version = "1.76"
+repository = "https://github.com/mike-north/rust-cel"
 
 [workspace.dependencies]
 base64 = "0.22"
