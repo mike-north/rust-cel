@@ -6,10 +6,8 @@
 
 use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
-use std::cmp::Ordering;
 use std::collections::{BTreeMap, HashMap, VecDeque};
 use std::fmt;
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::rc::{Rc, Weak};
 use std::sync::{
     atomic::{AtomicBool, Ordering as AtomicOrdering},
@@ -18,27 +16,60 @@ use std::sync::{
 use std::time::Instant;
 
 use base64::{engine::general_purpose, Engine as _};
-use chrono::{DateTime, Datelike, FixedOffset, SecondsFormat, Timelike, Utc};
-#[cfg(feature = "timezones")]
-use chrono_tz::Tz as ChronoTz;
 use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::descriptor::DescriptorProvider;
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
-    AttributePattern, AttributeQualifier, Cidr, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
+    AttributePattern, AttributeQualifier, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
     ProtoEnumSemantics, Result, Type, UnknownSet, Value,
 };
 
-const NANOS_PER_SECOND: i128 = 1_000_000_000;
-const NANOS_PER_MILLISECOND: i128 = 1_000_000;
-const TIMESTAMP_MIN_SECONDS: i64 = -62_135_596_800;
-const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
+mod conversions;
+mod math_ext;
+mod network;
+mod sets_lists;
+mod strings;
+mod time;
+
+use conversions::{
+    eval_base64_decode, eval_base64_encode, eval_bool_conversion, eval_bytes_conversion,
+    eval_double_conversion, eval_int_conversion, eval_string_conversion, eval_strings_quote,
+    eval_type_reflect, eval_uint_conversion,
+};
+use math_ext::{
+    apply_i64_shift, apply_u64_shift, eval_math_abs, eval_math_bit_not, eval_math_double_predicate,
+    eval_math_double_unary, eval_math_sign, eval_math_sqrt, flatten_extremum_args, select_extremum,
+    Extremum, ShiftDirection,
+};
+use network::{
+    eval_cidr_conversion, eval_ip_conversion, eval_ip_is_canonical, eval_network_receiver_method,
+    format_cidr, format_ip, parse_ip_addr_for_cel, validate_network_receiver_args,
+};
+use sets_lists::{
+    distinct_list_values, eval_list_flatten, eval_list_join, eval_list_slice, eval_lists_range,
+    sets_contains, sets_intersects, sort_list_by_associated_keys, sort_list_values,
+};
+use strings::{
+    eval_string_char_at, eval_string_index_of, eval_string_last_index_of, eval_string_replace,
+    eval_string_split, eval_string_substring,
+};
+use time::{
+    duration_total_nanos, eval_duration_conversion, eval_duration_receiver_method,
+    eval_timestamp_conversion, eval_timestamp_receiver_method, format_duration, format_timestamp,
+    make_duration_total, make_timestamp_total, timestamp_total_nanos,
+    validate_timestamp_receiver_args,
+};
+
+pub(crate) const NANOS_PER_SECOND: i128 = 1_000_000_000;
+pub(crate) const NANOS_PER_MILLISECOND: i128 = 1_000_000;
+pub(crate) const TIMESTAMP_MIN_SECONDS: i64 = -62_135_596_800;
+pub(crate) const TIMESTAMP_MAX_SECONDS: i64 = 253_402_300_799;
 // CEL conformance bounds durations to +/-10,000 365-day years. This is
 // narrower than protobuf's JSON duration range and is what makes subtracting
 // the minimum timestamp from the maximum timestamp a range error.
-const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
+pub(crate) const DURATION_MAX_SECONDS: i64 = 315_360_000_000;
 const JSON_SAFE_INTEGER_LIMIT: u64 = 9_007_199_254_740_991;
 /// Maximum precision accepted by `string.format` (`%.<N>f` / `%.<N>e`).
 ///
@@ -5505,7 +5536,7 @@ fn eval_receiver_args(
     }
 }
 
-fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+pub(crate) fn validate_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     if is_supported_string_receiver(name) {
         validate_string_receiver_args(name, args)
     } else if is_supported_timestamp_receiver(name) {
@@ -5563,7 +5594,7 @@ fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     }
 }
 
-fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
+pub(crate) fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     match name {
         "startsWith" | "endsWith" | "contains" | "matches" => match args {
             [Value::String(_)] => Ok(()),
@@ -5640,17 +5671,6 @@ fn validate_string_receiver_args(name: &str, args: &[Value]) -> Result<()> {
     }
 }
 
-fn validate_timestamp_receiver_args(name: &str, args: &[Value]) -> Result<()> {
-    match args {
-        [] => Ok(()),
-        [Value::String(_)] => Ok(()),
-        [other] => Err(no_overload(format!(
-            "{name} timezone argument must be a string, got {other:?}"
-        ))),
-        _ => Err(no_overload(format!("{name} expects zero or one argument"))),
-    }
-}
-
 fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Result<Value> {
     validate_string_receiver_args(name, args)?;
     match name {
@@ -5690,241 +5710,6 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
     }
 }
 
-fn eval_timestamp_receiver_method(
-    seconds: i64,
-    nanos: u32,
-    name: &str,
-    args: &[Value],
-) -> Result<Value> {
-    validate_timestamp_receiver_args(name, args)?;
-    let datetime = timestamp_datetime(seconds, nanos)?;
-    let parts = match args {
-        [] => timestamp_parts(datetime),
-        [Value::String(timezone)] => timestamp_parts_with_timezone(datetime, timezone)?,
-        _ => unreachable!("timestamp receiver arguments are validated before evaluation"),
-    };
-    let value = match name {
-        "getDate" => parts.day as i64,
-        "getDayOfMonth" => parts.day as i64 - 1,
-        "getDayOfWeek" => parts.weekday_sunday0 as i64,
-        "getDayOfYear" => parts.ordinal as i64 - 1,
-        "getFullYear" => parts.year as i64,
-        "getHours" => parts.hour as i64,
-        "getMilliseconds" => parts.millisecond as i64,
-        "getMinutes" => parts.minute as i64,
-        "getMonth" => parts.month as i64 - 1,
-        "getSeconds" => parts.second as i64,
-        _ => unreachable!("timestamp receiver method is known before evaluation"),
-    };
-    Ok(Value::Int(value))
-}
-
-fn eval_duration_receiver_method(
-    seconds: i64,
-    nanos: i32,
-    name: &str,
-    args: &[Value],
-) -> Result<Value> {
-    if !args.is_empty() {
-        return Err(no_overload(format!("{name} expects no arguments")));
-    }
-    let total_nanos = duration_total_nanos(seconds, nanos);
-    let value = match name {
-        "getHours" => total_nanos / (3_600 * NANOS_PER_SECOND),
-        "getMinutes" => total_nanos / (60 * NANOS_PER_SECOND),
-        "getSeconds" => total_nanos / NANOS_PER_SECOND,
-        "getMilliseconds" => (total_nanos % NANOS_PER_SECOND).abs() / NANOS_PER_MILLISECOND,
-        _ => unreachable!("duration receiver method is known before evaluation"),
-    };
-    i64::try_from(value)
-        .map(Value::Int)
-        .map_err(|_| ErrorSet::eval("range error: duration selector result out of range"))
-}
-
-fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
-    // The windowed scalar-sequence comparison (`target_chars[i..i + n]`) needs
-    // random access into the target, so a single `Vec<char>` collection is
-    // genuinely required; `target_chars.len()` doubles as the scalar count, so
-    // there is no separate counting scan to eliminate.
-    let target_chars = target.chars().collect::<Vec<_>>();
-    let needle_chars = needle.chars().collect::<Vec<_>>();
-    let start = validate_string_index(start, target_chars.len() as i64)?;
-    if needle_chars.is_empty() {
-        return Ok(Value::Int(start as i64));
-    }
-    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
-        return Ok(Value::Int(-1));
-    };
-    if start > last_start {
-        return Ok(Value::Int(-1));
-    }
-    for index in start..=last_start {
-        if target_chars[index..index + needle_chars.len()] == needle_chars {
-            return Ok(Value::Int(index as i64));
-        }
-    }
-    Ok(Value::Int(-1))
-}
-
-fn eval_string_last_index_of(target: &str, needle: &str, start: Option<i64>) -> Result<Value> {
-    // The windowed scalar-sequence search needs random access into the target,
-    // so a single `Vec<char>` collection is genuinely required here. Collecting
-    // it also yields the scalar count, so the default start index is derived
-    // from it rather than re-scanning the target in the dispatcher.
-    let target_chars = target.chars().collect::<Vec<_>>();
-    let needle_chars = needle.chars().collect::<Vec<_>>();
-    let start = start.unwrap_or(target_chars.len() as i64);
-    let start = validate_string_index(start, target_chars.len() as i64)?;
-    if needle_chars.is_empty() {
-        return Ok(Value::Int(start as i64));
-    }
-    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
-        return Ok(Value::Int(-1));
-    };
-    for index in (0..=start.min(last_start)).rev() {
-        if target_chars[index..index + needle_chars.len()] == needle_chars {
-            return Ok(Value::Int(index as i64));
-        }
-    }
-    Ok(Value::Int(-1))
-}
-
-fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
-    if index < 0 {
-        return Err(ErrorSet::eval(format!("index out of range: {index}")));
-    }
-    // CEL string extension indices count Unicode scalar values. A single
-    // `char_indices` walk both validates the index and locates the scalar's
-    // byte span: an index equal to the string length is a successful
-    // empty-string result, anything beyond it is an out-of-range error.
-    //
-    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
-    // larger than `usize::MAX` would truncate and could alias a valid in-range
-    // index, silently returning the wrong scalar instead of erroring. Any index
-    // that does not fit a `usize` is necessarily out of range.
-    let Ok(index) = usize::try_from(index) else {
-        return Err(ErrorSet::eval(format!("index out of range: {index}")));
-    };
-    if let Some(scalar) = char_at_scalar_index(target, index) {
-        return Ok(Value::String(scalar.to_owned()));
-    }
-    // The index is past the last scalar; it is only valid when it equals the
-    // scalar count exactly (returning the empty string), otherwise out of range.
-    let char_count = target.chars().count();
-    if index == char_count {
-        Ok(Value::String(String::new()))
-    } else {
-        Err(ErrorSet::eval(format!("index out of range: {index}")))
-    }
-}
-
-fn eval_string_replace(target: &str, args: &[Value]) -> Result<Value> {
-    validate_string_receiver_args("replace", args)?;
-    let pattern = expect_string_arg(&args[0]);
-    let replacement = expect_string_arg(&args[1]);
-    let value = match args.get(2).map(expect_int_arg) {
-        Some(count) if count < 0 => target.replace(pattern, replacement),
-        Some(count) => target.replacen(pattern, replacement, count as usize),
-        None => target.replace(pattern, replacement),
-    };
-    Ok(Value::String(value))
-}
-
-fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
-    validate_string_receiver_args("split", args)?;
-    let separator = expect_string_arg(&args[0]);
-    let limit = args.get(1).map(expect_int_arg).unwrap_or(-1);
-    let parts = if limit == 0 {
-        Vec::new()
-    } else if limit < 0 {
-        target.split(separator).collect::<Vec<_>>()
-    } else {
-        target.splitn(limit as usize, separator).collect::<Vec<_>>()
-    };
-    Ok(Value::List(
-        parts
-            .into_iter()
-            .map(|part| Value::String(part.to_owned()))
-            .collect(),
-    ))
-}
-
-fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
-    // Negative indices are out of range regardless of length, so reject them
-    // before any traversal. The original validated `start` first, then `end`,
-    // so preserve that order for byte-identical error messages.
-    if start < 0 {
-        return Err(ErrorSet::eval(format!("index out of range: {start}")));
-    }
-    if let Some(end) = end {
-        if end < 0 {
-            return Err(ErrorSet::eval(format!("index out of range: {end}")));
-        }
-    }
-
-    // A single `char_indices` walk resolves the byte offsets for both the start
-    // and end scalar boundaries and yields the total scalar count, replacing the
-    // previous count-plus-two-rescans pattern. `start` and `end` index scalar
-    // values and are valid in `[0, char_count]` (an index equal to the count
-    // maps to the end of the string).
-    //
-    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
-    // larger than `usize::MAX` would truncate and could alias a valid in-range
-    // index. Any index that does not fit a `usize` is out of range; report it
-    // with the same message the past-the-end path produces.
-    let Ok(start) = usize::try_from(start) else {
-        return Err(ErrorSet::eval(format!("index out of range: {start}")));
-    };
-    let end = match end {
-        Some(end) => Some(
-            usize::try_from(end)
-                .map_err(|_| ErrorSet::eval(format!("index out of range: {end}")))?,
-        ),
-        None => None,
-    };
-    let mut char_count = 0usize;
-    let mut start_byte: Option<usize> = None;
-    let mut end_byte: Option<usize> = None;
-    for (byte_index, _) in target.char_indices() {
-        if char_count == start {
-            start_byte = Some(byte_index);
-        }
-        if Some(char_count) == end {
-            end_byte = Some(byte_index);
-        }
-        char_count += 1;
-    }
-    // The boundary at `char_count` (one past the last scalar) maps to the end of
-    // the string; `char_indices` never yields it, so fill it in explicitly.
-    if start == char_count {
-        start_byte = Some(target.len());
-    }
-    let end_index = end.unwrap_or(char_count);
-    if end_index == char_count {
-        end_byte = Some(target.len());
-    }
-
-    let Some(start_byte) = start_byte else {
-        return Err(ErrorSet::eval(format!("index out of range: {start}")));
-    };
-    let Some(end_byte) = end_byte else {
-        return Err(ErrorSet::eval(format!("index out of range: {end_index}")));
-    };
-    if end_index < start {
-        return Err(ErrorSet::eval(format!(
-            "invalid substring range. start: {start}, end: {end_index}"
-        )));
-    }
-    Ok(Value::String(target[start_byte..end_byte].to_owned()))
-}
-
-fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {
-    if index < 0 || index > char_count {
-        return Err(ErrorSet::eval(format!("index out of range: {index}")));
-    }
-    Ok(index as usize)
-}
-
 fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> Result<Value> {
     validate_list_receiver_args(name, args)?;
     match name {
@@ -5942,218 +5727,6 @@ fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> 
         "sort" => sort_list_values(target),
         _ => unreachable!("list receiver method is known before evaluation"),
     }
-}
-
-fn eval_lists_range(value: Value) -> Result<Value> {
-    let Value::Int(end) = value else {
-        return Err(no_overload(format!(
-            "lists.range argument must be an int, got {value:?}"
-        )));
-    };
-    if end <= 0 {
-        return Ok(Value::List(Vec::new()));
-    }
-    let len = usize::try_from(end)
-        .map_err(|_| ErrorSet::eval("range error: lists.range argument is too large"))?;
-    let mut values = Vec::new();
-    values
-        .try_reserve(len)
-        .map_err(|_| ErrorSet::eval("range error: lists.range result is too large"))?;
-    for index in 0..end {
-        values.push(Value::Int(index));
-    }
-    Ok(Value::List(values))
-}
-
-fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Result<Value> {
-    if start < 0 || end < 0 {
-        return Err(ErrorSet::eval(format!(
-            "cannot slice({start}, {end}), negative indexes not supported"
-        )));
-    }
-    if start > end {
-        return Err(ErrorSet::eval(format!(
-            "cannot slice({start}, {end}), start index must be less than or equal to end index"
-        )));
-    }
-    let list_len = i64::try_from(target.len())
-        .map_err(|_| ErrorSet::eval("range error: list length does not fit int"))?;
-    if end > list_len {
-        return Err(ErrorSet::eval(format!(
-            "cannot slice({start}, {end}), list is length {list_len}"
-        )));
-    }
-    let start = usize::try_from(start)
-        .map_err(|_| ErrorSet::eval("range error: slice start does not fit usize"))?;
-    let end = usize::try_from(end)
-        .map_err(|_| ErrorSet::eval("range error: slice end does not fit usize"))?;
-    Ok(Value::List(target[start..end].to_vec()))
-}
-
-fn eval_list_flatten(target: Vec<Value>, depth: i64) -> Result<Value> {
-    if depth < 0 {
-        return Err(ErrorSet::eval("level must be non-negative"));
-    }
-    Ok(Value::List(flatten_list_values(target, depth)?))
-}
-
-fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
-    let mut flattened = Vec::new();
-    for value in target {
-        match value {
-            Value::List(values) if depth > 0 => {
-                flattened.extend(flatten_list_values(values, depth - 1)?);
-            }
-            other => flattened.push(other),
-        }
-    }
-    Ok(flattened)
-}
-
-fn distinct_list_values(target: Vec<Value>) -> Vec<Value> {
-    // CEL distinct() uses runtime equality, not Rust structural equality:
-    // numeric domains can compare equal and map/object order does not matter.
-    let mut distinct = Vec::new();
-    for value in target {
-        if !distinct
-            .iter()
-            .any(|existing| values_equal(existing, &value))
-        {
-            distinct.push(value);
-        }
-    }
-    distinct
-}
-
-fn sort_list_values(target: Vec<Value>) -> Result<Value> {
-    sort_list_by_associated_keys(target.clone(), target)
-}
-
-fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>) -> Result<Value> {
-    if values.len() != keys.len() {
-        return Err(ErrorSet::eval(format!(
-            "@sortByAssociatedKeys() expected a list of the same size as the associated keys list, but got {} and {} elements respectively",
-            values.len(),
-            keys.len()
-        )));
-    }
-    let Some(first_key) = keys.first() else {
-        return Ok(Value::List(values));
-    };
-    let key_kind = comparable_sort_key_kind(first_key)?;
-    for key in &keys[1..] {
-        let next_kind = comparable_sort_key_kind(key)?;
-        if next_kind != key_kind {
-            return Err(ErrorSet::eval("list elements must have the same type"));
-        }
-    }
-
-    let mut indexed = values.into_iter().zip(keys).collect::<Vec<_>>();
-    indexed.sort_by(|(_, left_key), (_, right_key)| {
-        sort_key_ordering(left_key, right_key, key_kind)
-            .expect("sort keys were validated before sorting")
-    });
-    Ok(Value::List(
-        indexed.into_iter().map(|(value, _)| value).collect(),
-    ))
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum SortKeyKind {
-    Numeric,
-    Bool,
-    String,
-    Bytes,
-    Timestamp,
-    Duration,
-}
-
-fn comparable_sort_key_kind(value: &Value) -> Result<SortKeyKind> {
-    match value {
-        Value::Int(_) | Value::Uint(_) | Value::Double(_) => Ok(SortKeyKind::Numeric),
-        Value::Bool(_) => Ok(SortKeyKind::Bool),
-        Value::String(_) => Ok(SortKeyKind::String),
-        Value::Bytes(_) => Ok(SortKeyKind::Bytes),
-        Value::Timestamp { .. } => Ok(SortKeyKind::Timestamp),
-        Value::Duration { .. } => Ok(SortKeyKind::Duration),
-        _ => Err(ErrorSet::eval("list elements must be comparable")),
-    }
-}
-
-fn sort_key_ordering(left: &Value, right: &Value, kind: SortKeyKind) -> Result<Ordering> {
-    match kind {
-        SortKeyKind::Numeric => numeric_sort_ordering(left, right),
-        SortKeyKind::Bool => match (left, right) {
-            (Value::Bool(left), Value::Bool(right)) => Ok(left.cmp(right)),
-            _ => Err(ErrorSet::eval("list elements must have the same type")),
-        },
-        SortKeyKind::String => match (left, right) {
-            (Value::String(left), Value::String(right)) => Ok(left.cmp(right)),
-            _ => Err(ErrorSet::eval("list elements must have the same type")),
-        },
-        SortKeyKind::Bytes => match (left, right) {
-            (Value::Bytes(left), Value::Bytes(right)) => Ok(left.cmp(right)),
-            _ => Err(ErrorSet::eval("list elements must have the same type")),
-        },
-        SortKeyKind::Timestamp => match (left, right) {
-            (
-                Value::Timestamp {
-                    seconds: left_seconds,
-                    nanos: left_nanos,
-                },
-                Value::Timestamp {
-                    seconds: right_seconds,
-                    nanos: right_nanos,
-                },
-            ) => Ok(timestamp_total_nanos(*left_seconds, *left_nanos)
-                .cmp(&timestamp_total_nanos(*right_seconds, *right_nanos))),
-            _ => Err(ErrorSet::eval("list elements must have the same type")),
-        },
-        SortKeyKind::Duration => match (left, right) {
-            (
-                Value::Duration {
-                    seconds: left_seconds,
-                    nanos: left_nanos,
-                },
-                Value::Duration {
-                    seconds: right_seconds,
-                    nanos: right_nanos,
-                },
-            ) => Ok(duration_total_nanos(*left_seconds, *left_nanos)
-                .cmp(&duration_total_nanos(*right_seconds, *right_nanos))),
-            _ => Err(ErrorSet::eval("list elements must have the same type")),
-        },
-    }
-}
-
-fn numeric_sort_ordering(left: &Value, right: &Value) -> Result<Ordering> {
-    let ordering = match (left, right) {
-        (Value::Int(left), Value::Int(right)) => left.cmp(right),
-        (Value::Uint(left), Value::Uint(right)) => left.cmp(right),
-        (Value::Double(left), Value::Double(right)) => left
-            .partial_cmp(right)
-            .ok_or_else(|| ErrorSet::eval("list elements must be comparable"))?,
-        _ => numeric_ordering(left, right)
-            .ok_or_else(|| ErrorSet::eval("list elements must have the same type"))?,
-    };
-    Ok(ordering)
-}
-
-fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {
-    validate_receiver_args("join", args)?;
-    let separator = args.first().map(expect_string_arg).unwrap_or("");
-    let mut parts = Vec::with_capacity(target.len());
-    for value in target {
-        match value {
-            Value::String(value) => parts.push(value),
-            other => {
-                return Err(no_overload(format!(
-                    "join receiver must be a list of strings, got element {other:?}"
-                )));
-            }
-        }
-    }
-    Ok(Value::String(parts.join(separator)))
 }
 
 fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
@@ -6433,21 +6006,21 @@ fn cel_format_type_name(value: &Value) -> String {
 /// `char_index` (counting scalar values, not bytes), or `None` if the index is
 /// past the end of `value`. A single `char_indices` walk yields the byte span
 /// directly, avoiding both an intermediate `char` allocation and a second scan.
-fn char_at_scalar_index(value: &str, char_index: usize) -> Option<&str> {
+pub(crate) fn char_at_scalar_index(value: &str, char_index: usize) -> Option<&str> {
     let mut iter = value.char_indices();
     let (start, ch) = iter.nth(char_index)?;
     let end = start + ch.len_utf8();
     Some(&value[start..end])
 }
 
-fn expect_string_arg(value: &Value) -> &str {
+pub(crate) fn expect_string_arg(value: &Value) -> &str {
     match value {
         Value::String(value) => value,
         _ => unreachable!("string receiver arguments are validated before evaluation"),
     }
 }
 
-fn expect_int_arg(value: &Value) -> i64 {
+pub(crate) fn expect_int_arg(value: &Value) -> i64 {
     match value {
         Value::Int(value) => *value,
         _ => unreachable!("string receiver arguments are validated before evaluation"),
@@ -6646,20 +6219,6 @@ fn eval_sets_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
     }
 }
 
-fn sets_contains(left: &[Value], right: &[Value]) -> bool {
-    right
-        .iter()
-        .all(|needle| left.iter().any(|candidate| values_equal(candidate, needle)))
-}
-
-fn sets_intersects(left: &[Value], right: &[Value]) -> bool {
-    left.iter().any(|needle| {
-        right
-            .iter()
-            .any(|candidate| values_equal(candidate, needle))
-    })
-}
-
 fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let values = match eval_function_args(args, context) {
         Ok(FunctionArgs::Values(values)) => values,
@@ -6823,64 +6382,6 @@ fn expand_regex_replacement(
     Ok(output)
 }
 
-fn eval_math_abs(value: Value) -> Result<Value> {
-    match value {
-        Value::Int(value) => value
-            .checked_abs()
-            .map(Value::Int)
-            .ok_or_else(|| ErrorSet::eval("integer overflow during abs")),
-        Value::Uint(value) => Ok(Value::Uint(value)),
-        Value::Double(value) => Ok(Value::Double(value.abs())),
-        other => Err(no_overload(format!("math.abs cannot accept {other:?}"))),
-    }
-}
-
-fn eval_math_sign(value: Value) -> Result<Value> {
-    match value {
-        Value::Int(value) => Ok(Value::Int(value.signum())),
-        Value::Uint(0) => Ok(Value::Uint(0)),
-        Value::Uint(_) => Ok(Value::Uint(1)),
-        // Reference CEL math extensions preserve NaN through sign() so callers
-        // can detect it with math.isNaN(math.sign(...)).
-        Value::Double(value) if value.is_nan() => Ok(Value::Double(f64::NAN)),
-        Value::Double(value) if value > 0.0 => Ok(Value::Double(1.0)),
-        Value::Double(value) if value < 0.0 => Ok(Value::Double(-1.0)),
-        Value::Double(_) => Ok(Value::Double(0.0)),
-        other => Err(no_overload(format!("math.sign cannot accept {other:?}"))),
-    }
-}
-
-fn eval_math_sqrt(value: Value) -> Result<Value> {
-    match value {
-        Value::Int(value) => Ok(Value::Double((value as f64).sqrt())),
-        Value::Uint(value) => Ok(Value::Double((value as f64).sqrt())),
-        Value::Double(value) => Ok(Value::Double(value.sqrt())),
-        other => Err(no_overload(format!("math.sqrt cannot accept {other:?}"))),
-    }
-}
-
-fn eval_math_double_unary(
-    name: &str,
-    value: Value,
-    function: impl FnOnce(f64) -> f64,
-) -> Result<Value> {
-    match value {
-        Value::Double(value) => Ok(Value::Double(function(value))),
-        other => Err(no_overload(format!("math.{name} cannot accept {other:?}"))),
-    }
-}
-
-fn eval_math_double_predicate(
-    name: &str,
-    value: Value,
-    predicate: impl FnOnce(f64) -> bool,
-) -> Result<Value> {
-    match value {
-        Value::Double(value) => Ok(Value::Bool(predicate(value))),
-        other => Err(no_overload(format!("math.{name} cannot accept {other:?}"))),
-    }
-}
-
 fn eval_math_binary_bit(
     name: &str,
     args: &[Expr],
@@ -6902,22 +6403,6 @@ fn eval_math_binary_bit(
             "{name} requires homogeneous int or uint arguments, got {left:?} and {right:?}"
         ))),
     }
-}
-
-fn eval_math_bit_not(value: Value) -> Result<Value> {
-    match value {
-        Value::Int(value) => Ok(Value::Int(!value)),
-        Value::Uint(value) => Ok(Value::Uint(!value)),
-        other => Err(no_overload(format!(
-            "math.bitNot requires int or uint, got {other:?}"
-        ))),
-    }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum ShiftDirection {
-    Left,
-    Right,
 }
 
 fn eval_math_shift(
@@ -6953,28 +6438,6 @@ fn eval_math_shift(
     }
 }
 
-fn apply_i64_shift(value: i64, offset: u32, direction: ShiftDirection) -> i64 {
-    if offset >= u64::BITS {
-        return 0;
-    }
-    match direction {
-        ShiftDirection::Left => value.wrapping_shl(offset),
-        // CEL's math bit extension uses logical right shift even for signed
-        // integers, so reinterpret the bits as u64 before shifting.
-        ShiftDirection::Right => ((value as u64) >> offset) as i64,
-    }
-}
-
-fn apply_u64_shift(value: u64, offset: u32, direction: ShiftDirection) -> u64 {
-    if offset >= u64::BITS {
-        return 0;
-    }
-    match direction {
-        ShiftDirection::Left => value.wrapping_shl(offset),
-        ShiftDirection::Right => value >> offset,
-    }
-}
-
 fn eval_exactly_two_math_args(
     name: &str,
     args: &[Expr],
@@ -6991,12 +6454,6 @@ fn eval_exactly_two_math_args(
         Ok(FunctionArgs::Unknown(unknown)) => Err(EvalResult::Unknown(unknown)),
         Err(error) => Err(EvalResult::Error(error)),
     }
-}
-
-#[derive(Debug, Clone, Copy)]
-enum Extremum {
-    Greatest,
-    Least,
 }
 
 fn eval_math_extremum(
@@ -7016,197 +6473,6 @@ fn eval_math_extremum(
         Ok(value) => EvalResult::Value(value),
         Err(error) => EvalResult::Error(error),
     }
-}
-
-fn flatten_extremum_args(name: &str, values: Vec<Value>) -> Result<Vec<Value>> {
-    match values.as_slice() {
-        [Value::List(values)] => Ok(values.clone()),
-        [] => Err(ErrorSet::eval(format!(
-            "{name} expects at least one argument"
-        ))),
-        _ => Ok(values),
-    }
-}
-
-fn select_extremum(name: &str, values: Vec<Value>, extremum: Extremum) -> Result<Value> {
-    let mut values = values.into_iter();
-    let Some(mut selected) = values.next() else {
-        return Err(ErrorSet::eval(format!("{name} expects at least one value")));
-    };
-    ensure_numeric_extremum_arg(name, &selected)?;
-    for candidate in values {
-        ensure_numeric_extremum_arg(name, &candidate)?;
-        // least/greatest compare across CEL numeric domains but return the
-        // original selected operand so the result type follows the chosen
-        // argument rather than the comparison's widened representation.
-        let ordering = numeric_ordering_or_same_type(&candidate, &selected).ok_or_else(|| {
-            no_overload(format!(
-                "{name} cannot compare {candidate:?} with {selected:?}"
-            ))
-        })?;
-        let replace = match extremum {
-            Extremum::Greatest => ordering.is_gt(),
-            Extremum::Least => ordering.is_lt(),
-        };
-        if replace {
-            selected = candidate;
-        }
-    }
-    Ok(selected)
-}
-
-fn ensure_numeric_extremum_arg(name: &str, value: &Value) -> Result<()> {
-    if matches!(value, Value::Int(_) | Value::Uint(_) | Value::Double(_)) {
-        Ok(())
-    } else {
-        Err(no_overload(format!(
-            "{name} requires numeric values, got {value:?}"
-        )))
-    }
-}
-
-fn numeric_ordering_or_same_type(left: &Value, right: &Value) -> Option<std::cmp::Ordering> {
-    match (left, right) {
-        (Value::Int(left), Value::Int(right)) => Some(left.cmp(right)),
-        (Value::Uint(left), Value::Uint(right)) => Some(left.cmp(right)),
-        (Value::Double(left), Value::Double(right)) => left.partial_cmp(right),
-        _ => numeric_ordering(left, right),
-    }
-}
-
-fn eval_int_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Int(value) => Ok(Value::Int(value)),
-        Value::Enum { value, .. } => Ok(Value::Int(i64::from(value))),
-        Value::Uint(value) => i64::try_from(value)
-            .map(Value::Int)
-            .map_err(|_| ErrorSet::eval("range error: uint value does not fit int")),
-        Value::Double(value) if double_fits_i64(value) => Ok(Value::Int(value as i64)),
-        Value::Double(_) => Err(ErrorSet::eval("range error: double value does not fit int")),
-        Value::String(value) => value
-            .parse::<i64>()
-            .map(Value::Int)
-            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
-        Value::Timestamp { seconds, .. } => Ok(Value::Int(seconds)),
-        other => Err(no_overload(format!("cannot convert {other:?} to int"))),
-    }
-}
-
-fn eval_uint_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Uint(value) => Ok(Value::Uint(value)),
-        Value::Int(value) => u64::try_from(value)
-            .map(Value::Uint)
-            .map_err(|_| ErrorSet::eval("range error: negative int value does not fit uint")),
-        Value::Double(value) if double_fits_u64(value) => Ok(Value::Uint(value as u64)),
-        Value::Double(_) => Err(ErrorSet::eval(
-            "range error: double value does not fit uint",
-        )),
-        Value::String(value) => value
-            .parse::<u64>()
-            .map(Value::Uint)
-            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
-        other => Err(no_overload(format!("cannot convert {other:?} to uint"))),
-    }
-}
-
-// Primitive conversion functions mirror CEL's standard-library constructors:
-// identity on their own type, parse from strings where the spec allows it, and
-// raise value errors for range or encoding failures instead of no-overload.
-fn eval_bool_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Bool(value) => Ok(Value::Bool(value)),
-        Value::String(value) => match value.as_str() {
-            "1" | "t" | "T" | "true" | "TRUE" | "True" => Ok(Value::Bool(true)),
-            "0" | "f" | "F" | "false" | "FALSE" | "False" => Ok(Value::Bool(false)),
-            _ => Err(ErrorSet::eval(format!(
-                "Type conversion error: cannot convert string {value:?} to bool"
-            ))),
-        },
-        other => Err(no_overload(format!("cannot convert {other:?} to bool"))),
-    }
-}
-
-fn eval_bytes_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Bytes(value) => Ok(Value::Bytes(value)),
-        Value::String(value) => Ok(Value::Bytes(value.into_bytes())),
-        other => Err(no_overload(format!("cannot convert {other:?} to bytes"))),
-    }
-}
-
-fn eval_double_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Double(value) => Ok(Value::Double(value)),
-        Value::Int(value) => Ok(Value::Double(value as f64)),
-        Value::Uint(value) => Ok(Value::Double(value as f64)),
-        Value::String(value) => value
-            .parse::<f64>()
-            .map(Value::Double)
-            .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
-        other => Err(no_overload(format!("cannot convert {other:?} to double"))),
-    }
-}
-
-fn eval_string_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::String(value) => Ok(Value::String(value)),
-        Value::Bool(value) => Ok(Value::String(value.to_string())),
-        Value::Int(value) => Ok(Value::String(value.to_string())),
-        Value::Uint(value) => Ok(Value::String(value.to_string())),
-        Value::Double(value) => Ok(Value::String(value.to_string())),
-        Value::Bytes(value) => String::from_utf8(value)
-            .map(Value::String)
-            .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
-        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
-        Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
-        Value::Ip(value) => Ok(Value::String(format_ip(value))),
-        Value::Cidr(value) => Ok(Value::String(format_cidr(&value))),
-        other => Err(no_overload(format!("cannot convert {other:?} to string"))),
-    }
-}
-
-fn eval_timestamp_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Timestamp { seconds, nanos } => Ok(Value::Timestamp { seconds, nanos }),
-        Value::Int(seconds) => make_timestamp(seconds, 0),
-        Value::String(value) => parse_timestamp(&value),
-        other => Err(no_overload(format!(
-            "cannot convert {other:?} to timestamp"
-        ))),
-    }
-}
-
-fn eval_duration_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Duration { seconds, nanos } => Ok(Value::Duration { seconds, nanos }),
-        Value::String(value) => parse_duration(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to duration"))),
-    }
-}
-
-fn eval_ip_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Ip(value) => Ok(Value::Ip(value)),
-        Value::String(value) => parse_ip_value(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to net.IP"))),
-    }
-}
-
-fn eval_cidr_conversion(value: Value) -> Result<Value> {
-    match value {
-        Value::Cidr(value) => Ok(Value::Cidr(value)),
-        Value::String(value) => parse_cidr_value(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to net.CIDR"))),
-    }
-}
-
-fn eval_ip_is_canonical(value: Value) -> Result<Value> {
-    let Value::String(input) = value else {
-        return Err(no_overload("ip.isCanonical expects a string"));
-    };
-    let parsed = parse_ip_addr_for_cel(&input)?;
-    Ok(Value::Bool(input == format_ip(parsed)))
 }
 
 fn eval_is_ip(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
@@ -7231,688 +6497,7 @@ fn eval_is_ip(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-fn parse_ip_value(input: &str) -> Result<Value> {
-    parse_ip_addr_for_cel(input).map(Value::Ip)
-}
-
-fn parse_cidr_value(input: &str) -> Result<Value> {
-    parse_cidr_for_cel(input).map(Value::Cidr)
-}
-
-fn validate_network_receiver_args(name: &str, args: &[Value]) -> Result<()> {
-    match name {
-        "family"
-        | "isUnspecified"
-        | "isLoopback"
-        | "isGlobalUnicast"
-        | "isLinkLocalMulticast"
-        | "isLinkLocalUnicast"
-        | "ip"
-        | "masked"
-        | "prefixLength" => match args {
-            [] => Ok(()),
-            _ => Err(no_overload(format!("{name} expects no arguments"))),
-        },
-        "containsIP" => match args {
-            [Value::Ip(_) | Value::String(_)] => Ok(()),
-            [other] => Err(no_overload(format!(
-                "containsIP argument must be net.IP or string, got {other:?}"
-            ))),
-            _ => Err(no_overload("containsIP expects exactly one argument")),
-        },
-        "containsCIDR" => match args {
-            [Value::Cidr(_) | Value::String(_)] => Ok(()),
-            [other] => Err(no_overload(format!(
-                "containsCIDR argument must be net.CIDR or string, got {other:?}"
-            ))),
-            _ => Err(no_overload("containsCIDR expects exactly one argument")),
-        },
-        _ => unreachable!("network receiver method is known before validation"),
-    }
-}
-
-fn eval_network_receiver_method(target: Value, name: &str, args: &[Value]) -> Result<Value> {
-    validate_network_receiver_args(name, args)?;
-    match (target, name) {
-        (Value::Ip(ip), "family") => Ok(Value::Int(ip_family(ip))),
-        (Value::Ip(ip), "isUnspecified") => Ok(Value::Bool(ip_is_unspecified(ip))),
-        (Value::Ip(ip), "isLoopback") => Ok(Value::Bool(ip_is_loopback(ip))),
-        (Value::Ip(ip), "isGlobalUnicast") => Ok(Value::Bool(ip_is_global_unicast(ip))),
-        (Value::Ip(ip), "isLinkLocalMulticast") => Ok(Value::Bool(ip_is_link_local_multicast(ip))),
-        (Value::Ip(ip), "isLinkLocalUnicast") => Ok(Value::Bool(ip_is_link_local_unicast(ip))),
-        (Value::Cidr(cidr), "containsIP") => {
-            let ip = network_ip_arg(&args[0])?;
-            Ok(Value::Bool(cidr_contains_ip(&cidr, ip)))
-        }
-        (Value::Cidr(cidr), "containsCIDR") => {
-            let other = network_cidr_arg(&args[0])?;
-            Ok(Value::Bool(cidr_contains_cidr(&cidr, &other)))
-        }
-        (Value::Cidr(cidr), "ip") => Ok(Value::Ip(cidr.ip())),
-        (Value::Cidr(cidr), "masked") => Ok(Value::Cidr(mask_cidr(&cidr))),
-        (Value::Cidr(cidr), "prefixLength") => Ok(Value::Int(i64::from(cidr.prefix_len()))),
-        (target, name) => Err(no_overload(format!(
-            "{name} receiver is not supported on {target:?}"
-        ))),
-    }
-}
-
-fn network_ip_arg(value: &Value) -> Result<IpAddr> {
-    match value {
-        Value::Ip(value) => Ok(*value),
-        Value::String(value) => parse_ip_addr_for_cel(value),
-        other => Err(no_overload(format!(
-            "containsIP argument must be net.IP or string, got {other:?}"
-        ))),
-    }
-}
-
-fn network_cidr_arg(value: &Value) -> Result<Cidr> {
-    match value {
-        Value::Cidr(value) => Ok(value.clone()),
-        Value::String(value) => parse_cidr_for_cel(value),
-        other => Err(no_overload(format!(
-            "containsCIDR argument must be net.CIDR or string, got {other:?}"
-        ))),
-    }
-}
-
-fn parse_ip_addr_for_cel(input: &str) -> Result<IpAddr> {
-    // CEL's network extension accepts canonical Rust/Go-style IP strings, but
-    // the conformance corpus rejects scoped-zone input and dotted IPv4-mapped
-    // IPv6 spellings while still treating hex IPv4-mapped IPv6 as equal to
-    // the corresponding IPv4 address.
-    if input.contains('%') {
-        return Err(ErrorSet::eval("IP Address with zone value is not allowed"));
-    }
-    let parsed = input.parse::<IpAddr>().map_err(|_| ip_parse_error(input))?;
-    if is_dotted_ipv4_mapped_ipv6(input, parsed) {
-        return Err(ErrorSet::eval("IPv4-mapped IPv6 address is not allowed"));
-    }
-    Ok(canonical_ip(parsed))
-}
-
-fn parse_cidr_for_cel(input: &str) -> Result<Cidr> {
-    // CIDR parsing keeps the address bits as written so `.ip()` can expose the
-    // address component and `.masked()` can explicitly normalize host bits.
-    if input.contains('%') {
-        return Err(ErrorSet::eval("CIDR with zone value is not allowed"));
-    }
-    let Some((ip, prefix)) = input.split_once('/') else {
-        return Err(cidr_parse_error());
-    };
-    if prefix.is_empty() || prefix.contains('/') {
-        return Err(cidr_parse_error());
-    }
-    let parsed = ip.parse::<IpAddr>().map_err(|_| cidr_parse_error())?;
-    if is_dotted_ipv4_mapped_ipv6(ip, parsed) {
-        return Err(ErrorSet::eval("IPv4-mapped IPv6 address is not allowed"));
-    }
-    let parsed = canonical_ip(parsed);
-    let prefix_len = prefix.parse::<u8>().map_err(|_| cidr_parse_error())?;
-    let max_prefix = match parsed {
-        IpAddr::V4(_) => 32,
-        IpAddr::V6(_) => 128,
-    };
-    if prefix_len > max_prefix {
-        return Err(cidr_parse_error());
-    }
-    Ok(Cidr::new(parsed, prefix_len))
-}
-
-fn ip_parse_error(input: &str) -> ErrorSet {
-    let suffix = if input.contains(':') {
-        "parse error"
-    } else {
-        "parse error during conversion from string"
-    };
-    ErrorSet::eval(format!("IP Address '{input}' {suffix}"))
-}
-
-fn cidr_parse_error() -> ErrorSet {
-    ErrorSet::eval("network address parse error during conversion from string")
-}
-
-fn is_dotted_ipv4_mapped_ipv6(input: &str, parsed: IpAddr) -> bool {
-    input.contains('.') && matches!(parsed, IpAddr::V6(value) if ipv4_mapped(value).is_some())
-}
-
-fn canonical_ip(value: IpAddr) -> IpAddr {
-    match value {
-        IpAddr::V6(value) => ipv4_mapped(value)
-            .map(IpAddr::V4)
-            .unwrap_or(IpAddr::V6(value)),
-        value => value,
-    }
-}
-
-fn ipv4_mapped(value: Ipv6Addr) -> Option<Ipv4Addr> {
-    let octets = value.octets();
-    (octets[..10] == [0; 10] && octets[10] == 0xff && octets[11] == 0xff)
-        .then(|| Ipv4Addr::new(octets[12], octets[13], octets[14], octets[15]))
-}
-
-fn format_ip(value: IpAddr) -> String {
-    canonical_ip(value).to_string()
-}
-
-fn format_cidr(value: &Cidr) -> String {
-    format!("{}/{}", format_ip(value.ip()), value.prefix_len())
-}
-
-fn ip_family(value: IpAddr) -> i64 {
-    match value {
-        IpAddr::V4(_) => 4,
-        IpAddr::V6(_) => 6,
-    }
-}
-
-fn ip_is_unspecified(value: IpAddr) -> bool {
-    match value {
-        IpAddr::V4(value) => value.octets() == [0, 0, 0, 0],
-        IpAddr::V6(value) => value.octets() == [0; 16],
-    }
-}
-
-fn ip_is_loopback(value: IpAddr) -> bool {
-    match value {
-        IpAddr::V4(value) => value.octets()[0] == 127,
-        IpAddr::V6(value) => {
-            value.octets() == {
-                let mut loopback = [0; 16];
-                loopback[15] = 1;
-                loopback
-            }
-        }
-    }
-}
-
-fn ip_is_global_unicast(value: IpAddr) -> bool {
-    match value {
-        IpAddr::V4(value) => {
-            let octets = value.octets();
-            octets != [0, 0, 0, 0]
-                && octets != [255, 255, 255, 255]
-                && !(224..=239).contains(&octets[0])
-        }
-        IpAddr::V6(value) => {
-            let octets = value.octets();
-            octets != [0; 16] && octets[0] != 0xff
-        }
-    }
-}
-
-fn ip_is_link_local_multicast(value: IpAddr) -> bool {
-    match value {
-        IpAddr::V4(value) => {
-            let octets = value.octets();
-            octets[0] == 224 && octets[1] == 0 && octets[2] == 0
-        }
-        IpAddr::V6(value) => {
-            let octets = value.octets();
-            octets[0] == 0xff && octets[1] == 0x02
-        }
-    }
-}
-
-fn ip_is_link_local_unicast(value: IpAddr) -> bool {
-    match value {
-        IpAddr::V4(value) => {
-            let octets = value.octets();
-            octets[0] == 169 && octets[1] == 254
-        }
-        IpAddr::V6(value) => {
-            let octets = value.octets();
-            octets[0] == 0xfe && (octets[1] & 0xc0) == 0x80
-        }
-    }
-}
-
-fn cidr_contains_ip(cidr: &Cidr, ip: IpAddr) -> bool {
-    // Containment is computed against the masked network portion, even when
-    // the CIDR value was constructed from an address with host bits set.
-    match (canonical_ip(cidr.ip()), canonical_ip(ip)) {
-        (IpAddr::V4(network), IpAddr::V4(ip)) if cidr.prefix_len() <= 32 => {
-            masked_ipv4(network, cidr.prefix_len()) == masked_ipv4(ip, cidr.prefix_len())
-        }
-        (IpAddr::V6(network), IpAddr::V6(ip)) if cidr.prefix_len() <= 128 => {
-            masked_ipv6(network, cidr.prefix_len()) == masked_ipv6(ip, cidr.prefix_len())
-        }
-        _ => false,
-    }
-}
-
-fn cidr_contains_cidr(left: &Cidr, right: &Cidr) -> bool {
-    match (canonical_ip(left.ip()), canonical_ip(right.ip())) {
-        (IpAddr::V4(_), IpAddr::V4(_)) | (IpAddr::V6(_), IpAddr::V6(_)) => {
-            left.prefix_len() <= right.prefix_len() && cidr_contains_ip(left, right.ip())
-        }
-        _ => false,
-    }
-}
-
-fn mask_cidr(value: &Cidr) -> Cidr {
-    let ip = match canonical_ip(value.ip()) {
-        IpAddr::V4(value_ip) if value.prefix_len() <= 32 => {
-            IpAddr::V4(masked_ipv4(value_ip, value.prefix_len()))
-        }
-        IpAddr::V6(value_ip) if value.prefix_len() <= 128 => {
-            IpAddr::V6(masked_ipv6(value_ip, value.prefix_len()))
-        }
-        value_ip => value_ip,
-    };
-    Cidr::new(ip, value.prefix_len())
-}
-
-fn masked_ipv4(value: Ipv4Addr, prefix_len: u8) -> Ipv4Addr {
-    let bits = u32::from_be_bytes(value.octets());
-    let mask = if prefix_len == 0 {
-        0
-    } else {
-        u32::MAX << (32 - prefix_len)
-    };
-    Ipv4Addr::from(bits & mask)
-}
-
-fn masked_ipv6(value: Ipv6Addr, prefix_len: u8) -> Ipv6Addr {
-    let bits = u128::from_be_bytes(value.octets());
-    let mask = if prefix_len == 0 {
-        0
-    } else {
-        u128::MAX << (128 - prefix_len)
-    };
-    Ipv6Addr::from(bits & mask)
-}
-
-fn parse_timestamp(value: &str) -> Result<Value> {
-    let parsed = DateTime::parse_from_rfc3339(value)
-        .map_err(|_| ErrorSet::eval("range error: timestamp is outside the supported range"))?;
-    let utc = parsed.with_timezone(&Utc);
-    make_timestamp(utc.timestamp(), utc.timestamp_subsec_nanos())
-}
-
-fn parse_duration(value: &str) -> Result<Value> {
-    let mut input = value.trim();
-    if input.is_empty() {
-        return Err(ErrorSet::eval("duration parse error: empty duration"));
-    }
-
-    let sign = if let Some(rest) = input.strip_prefix('-') {
-        input = rest;
-        -1
-    } else if let Some(rest) = input.strip_prefix('+') {
-        input = rest;
-        1
-    } else {
-        1
-    };
-    if input.is_empty() {
-        return Err(ErrorSet::eval(
-            "duration parse error: missing duration body",
-        ));
-    }
-
-    let mut total = 0i128;
-    let mut index = 0usize;
-    while index < input.len() {
-        let (whole, fraction, next_index) = parse_duration_number(input, index)?;
-        index = next_index;
-        let (unit_nanos, next_index) = parse_duration_unit(input, index)?;
-        index = next_index;
-        let part = whole
-            .checked_mul(unit_nanos)
-            .and_then(|value| value.checked_add(fraction_to_nanos(fraction, unit_nanos)?))
-            .ok_or_else(|| {
-                ErrorSet::eval("range error: duration is outside the supported range")
-            })?;
-        total = total.checked_add(part).ok_or_else(|| {
-            ErrorSet::eval("range error: duration is outside the supported range")
-        })?;
-    }
-
-    make_duration_total(total * sign)
-}
-
-fn parse_duration_number(input: &str, start: usize) -> Result<(i128, Option<&str>, usize)> {
-    let mut index = start;
-    while input[index..]
-        .chars()
-        .next()
-        .is_some_and(|ch| ch.is_ascii_digit())
-    {
-        index += input[index..]
-            .chars()
-            .next()
-            .expect("peeked digit exists")
-            .len_utf8();
-    }
-    if index == start {
-        return Err(ErrorSet::eval("duration parse error: expected digits"));
-    }
-    let whole = input[start..index]
-        .parse::<i128>()
-        .map_err(|_| ErrorSet::eval("range error: duration is outside the supported range"))?;
-    let fraction = if input[index..].starts_with('.') {
-        let fraction_start = index + 1;
-        index = fraction_start;
-        while index < input.len()
-            && input[index..]
-                .chars()
-                .next()
-                .is_some_and(|ch| ch.is_ascii_digit())
-        {
-            index += input[index..]
-                .chars()
-                .next()
-                .expect("peeked digit exists")
-                .len_utf8();
-        }
-        if index == fraction_start {
-            return Err(ErrorSet::eval(
-                "duration parse error: expected fractional digits",
-            ));
-        }
-        Some(&input[fraction_start..index])
-    } else {
-        None
-    };
-    Ok((whole, fraction, index))
-}
-
-fn parse_duration_unit(input: &str, start: usize) -> Result<(i128, usize)> {
-    for (unit, nanos) in [
-        ("ns", 1),
-        ("us", 1_000),
-        ("\u{00b5}s", 1_000),
-        ("ms", 1_000_000),
-        ("s", 1_000_000_000),
-        ("m", 60_000_000_000),
-        ("h", 3_600_000_000_000),
-    ] {
-        if input[start..].starts_with(unit) {
-            return Ok((nanos, start + unit.len()));
-        }
-    }
-    Err(ErrorSet::eval(
-        "duration parse error: expected duration unit",
-    ))
-}
-
-fn fraction_to_nanos(fraction: Option<&str>, unit_nanos: i128) -> Option<i128> {
-    let Some(fraction) = fraction else {
-        return Some(0);
-    };
-    let mut numerator = fraction.parse::<i128>().ok()?;
-    let mut denominator = 10i128.checked_pow(fraction.len() as u32)?;
-    while numerator != 0 && numerator % 10 == 0 {
-        numerator /= 10;
-        denominator /= 10;
-    }
-    numerator.checked_mul(unit_nanos)?.checked_div(denominator)
-}
-
-fn make_timestamp(seconds: i64, nanos: u32) -> Result<Value> {
-    let total = timestamp_total_nanos(seconds, nanos);
-    let min = (TIMESTAMP_MIN_SECONDS as i128) * NANOS_PER_SECOND;
-    let max = (TIMESTAMP_MAX_SECONDS as i128) * NANOS_PER_SECOND + (NANOS_PER_SECOND - 1);
-    if !(min..=max).contains(&total) || timestamp_datetime(seconds, nanos).is_err() {
-        return Err(ErrorSet::eval(
-            "range error: timestamp is outside the supported range",
-        ));
-    }
-    Ok(Value::Timestamp { seconds, nanos })
-}
-
-fn make_timestamp_total(total_nanos: i128) -> Result<Value> {
-    let seconds = total_nanos.div_euclid(NANOS_PER_SECOND);
-    let nanos = total_nanos.rem_euclid(NANOS_PER_SECOND);
-    let seconds = i64::try_from(seconds)
-        .map_err(|_| ErrorSet::eval("range error: timestamp is outside the supported range"))?;
-    let nanos = u32::try_from(nanos).expect("euclidean timestamp nanos remainder fits u32");
-    make_timestamp(seconds, nanos)
-}
-
-fn make_duration_total(total_nanos: i128) -> Result<Value> {
-    let max = (DURATION_MAX_SECONDS as i128) * NANOS_PER_SECOND;
-    if !(-max..=max).contains(&total_nanos) {
-        return Err(ErrorSet::eval(
-            "range error: duration is outside the supported range",
-        ));
-    }
-    let seconds = total_nanos / NANOS_PER_SECOND;
-    let nanos = total_nanos % NANOS_PER_SECOND;
-    Ok(Value::Duration {
-        seconds: i64::try_from(seconds)
-            .map_err(|_| ErrorSet::eval("range error: duration is outside the supported range"))?,
-        nanos: i32::try_from(nanos).expect("duration nanos remainder fits i32"),
-    })
-}
-
-fn timestamp_total_nanos(seconds: i64, nanos: u32) -> i128 {
-    (seconds as i128) * NANOS_PER_SECOND + nanos as i128
-}
-
-fn duration_total_nanos(seconds: i64, nanos: i32) -> i128 {
-    (seconds as i128) * NANOS_PER_SECOND + nanos as i128
-}
-
-fn timestamp_datetime(seconds: i64, nanos: u32) -> Result<DateTime<Utc>> {
-    DateTime::<Utc>::from_timestamp(seconds, nanos)
-        .ok_or_else(|| ErrorSet::eval("range error: timestamp is outside the supported range"))
-}
-
-fn format_timestamp(seconds: i64, nanos: u32) -> Result<String> {
-    Ok(timestamp_datetime(seconds, nanos)?.to_rfc3339_opts(SecondsFormat::AutoSi, true))
-}
-
-fn format_duration(seconds: i64, nanos: i32) -> String {
-    let total = duration_total_nanos(seconds, nanos);
-    let sign = if total < 0 { "-" } else { "" };
-    let absolute = total.abs();
-    let whole = absolute / NANOS_PER_SECOND;
-    let fraction = absolute % NANOS_PER_SECOND;
-    if fraction == 0 {
-        return format!("{sign}{whole}s");
-    }
-
-    let mut fraction = format!("{fraction:09}");
-    while fraction.ends_with('0') {
-        fraction.pop();
-    }
-    format!("{sign}{whole}.{fraction}s")
-}
-
-#[derive(Debug, Clone, Copy)]
-struct TimestampParts {
-    year: i32,
-    month: u32,
-    day: u32,
-    ordinal: u32,
-    weekday_sunday0: u32,
-    hour: u32,
-    minute: u32,
-    second: u32,
-    millisecond: u32,
-}
-
-fn timestamp_parts<Z: chrono::TimeZone>(datetime: DateTime<Z>) -> TimestampParts {
-    TimestampParts {
-        year: datetime.year(),
-        month: datetime.month(),
-        day: datetime.day(),
-        ordinal: datetime.ordinal(),
-        weekday_sunday0: datetime.weekday().num_days_from_sunday(),
-        hour: datetime.hour(),
-        minute: datetime.minute(),
-        second: datetime.second(),
-        millisecond: datetime.timestamp_subsec_millis(),
-    }
-}
-
-fn timestamp_parts_with_timezone(
-    datetime: DateTime<Utc>,
-    timezone: &str,
-) -> Result<TimestampParts> {
-    if let Some(offset) = parse_fixed_timezone(timezone) {
-        return Ok(timestamp_parts(datetime.with_timezone(&offset)));
-    }
-    // "UTC" is the one named zone CEL must support without the IANA timezone
-    // database (it is a fixed zero offset), so it is handled directly. All
-    // other named zones require the `timezones` feature.
-    if timezone == "UTC" {
-        return Ok(timestamp_parts(datetime.with_timezone(&Utc)));
-    }
-    timestamp_parts_with_named_timezone(datetime, timezone)
-}
-
-#[cfg(feature = "timezones")]
-fn timestamp_parts_with_named_timezone(
-    datetime: DateTime<Utc>,
-    timezone: &str,
-) -> Result<TimestampParts> {
-    let tz = timezone
-        .parse::<ChronoTz>()
-        .map_err(|_| ErrorSet::eval(format!("invalid timezone: {timezone}")))?;
-    let local = datetime.with_timezone(&tz);
-    Ok(TimestampParts {
-        year: local.year(),
-        month: local.month(),
-        day: local.day(),
-        ordinal: local.ordinal(),
-        weekday_sunday0: local.weekday().num_days_from_sunday(),
-        hour: local.hour(),
-        minute: local.minute(),
-        second: local.second(),
-        millisecond: local.timestamp_subsec_millis(),
-    })
-}
-
-#[cfg(not(feature = "timezones"))]
-fn timestamp_parts_with_named_timezone(
-    _datetime: DateTime<Utc>,
-    timezone: &str,
-) -> Result<TimestampParts> {
-    // The IANA timezone database is compiled out (the `timezones` feature is
-    // disabled). Fixed-offset zones and UTC are handled before reaching here;
-    // any other named zone cannot be resolved.
-    Err(ErrorSet::eval(format!(
-        "timezone database support disabled: cannot resolve named timezone '{timezone}' \
-         (enable the `timezones` feature for IANA zone support)"
-    )))
-}
-
-fn parse_fixed_timezone(timezone: &str) -> Option<FixedOffset> {
-    let (sign, rest) = if let Some(rest) = timezone.strip_prefix('-') {
-        (-1, rest)
-    } else if let Some(rest) = timezone.strip_prefix('+') {
-        (1, rest)
-    } else {
-        (1, timezone)
-    };
-    let (hours, minutes) = rest.split_once(':')?;
-    if hours.len() != 2 || minutes.len() != 2 {
-        return None;
-    }
-    let hours = hours.parse::<i32>().ok()?;
-    let minutes = minutes.parse::<i32>().ok()?;
-    if hours > 23 || minutes > 59 {
-        return None;
-    }
-    FixedOffset::east_opt(sign * (hours * 3_600 + minutes * 60))
-}
-
-fn eval_base64_encode(value: Value) -> Result<Value> {
-    match value {
-        Value::Bytes(value) => Ok(Value::String(general_purpose::STANDARD.encode(value))),
-        other => Err(no_overload(format!("cannot base64 encode {other:?}"))),
-    }
-}
-
-fn eval_base64_decode(value: Value) -> Result<Value> {
-    match value {
-        Value::String(value) => decode_base64_string(&value).map(Value::Bytes),
-        other => Err(no_overload(format!("cannot base64 decode {other:?}"))),
-    }
-}
-
-fn eval_strings_quote(value: Value) -> Result<Value> {
-    match value {
-        Value::String(value) => Ok(Value::String(quote_cel_string_literal(&value))),
-        other => Err(no_overload(format!(
-            "cannot quote {other:?} as a CEL string"
-        ))),
-    }
-}
-
-// CEL's strings.quote extension returns the spelling of a double-quoted CEL
-// string literal, preserving printable Unicode while escaping the control and
-// delimiter characters named by the conformance corpus.
-fn quote_cel_string_literal(value: &str) -> String {
-    let mut quoted = String::with_capacity(value.len() + 2);
-    quoted.push('"');
-    for ch in value.chars() {
-        match ch {
-            '\u{0007}' => quoted.push_str("\\a"),
-            '\u{0008}' => quoted.push_str("\\b"),
-            '\u{000c}' => quoted.push_str("\\f"),
-            '\n' => quoted.push_str("\\n"),
-            '\r' => quoted.push_str("\\r"),
-            '\t' => quoted.push_str("\\t"),
-            '\u{000b}' => quoted.push_str("\\v"),
-            '"' => quoted.push_str("\\\""),
-            '\\' => quoted.push_str("\\\\"),
-            ch if ch.is_control() => quoted.push_str(&format!("\\u{:04x}", ch as u32)),
-            ch => quoted.push(ch),
-        }
-    }
-    quoted.push('"');
-    quoted
-}
-
-fn eval_type_reflect(value: Value) -> Result<Value> {
-    // CEL runtime type values are intentionally monomorphic for lists and maps:
-    // element and key/value parameterization belongs to checker metadata, not
-    // the value-level `type(...)` result used by these conformance fixtures.
-    let type_name = match value {
-        Value::Null => "null_type",
-        Value::Bool(_) => "bool",
-        Value::Int(_) => "int",
-        Value::Uint(_) => "uint",
-        Value::Double(_) => "double",
-        Value::String(_) => "string",
-        Value::Bytes(_) => "bytes",
-        Value::Enum { type_name, .. } => return Ok(Value::Type(type_name)),
-        Value::Timestamp { .. } => "google.protobuf.Timestamp",
-        Value::Duration { .. } => "google.protobuf.Duration",
-        Value::Ip(_) => "net.IP",
-        Value::Cidr(_) => "net.CIDR",
-        Value::List(_) => "list",
-        Value::Map(_) => "map",
-        Value::Object { type_name, .. } => return Ok(Value::Type(type_name)),
-        Value::Optional(_) => "optional_type",
-        Value::Type(_) => "type",
-    };
-    Ok(Value::Type(type_name.to_owned()))
-}
-
-fn decode_base64_string(value: &str) -> Result<Vec<u8>> {
-    // The encoders extension accepts both canonical padded base64 and the
-    // unpadded form used by the conformance corpus.
-    general_purpose::STANDARD
-        .decode(value)
-        .or_else(|_| general_purpose::STANDARD_NO_PAD.decode(value))
-        .map_err(|error| ErrorSet::eval(format!("base64 decode error: {error}")))
-}
-
-fn double_fits_i64(value: f64) -> bool {
-    value.is_finite() && value > i64::MIN as f64 && value < 9_223_372_036_854_775_808.0
-}
-
-fn double_fits_u64(value: f64) -> bool {
-    value.is_finite() && (0.0..18_446_744_073_709_551_616.0).contains(&value)
-}
-
-fn no_overload(message: impl Into<String>) -> ErrorSet {
+pub(crate) fn no_overload(message: impl Into<String>) -> ErrorSet {
     ErrorSet::eval(format!(
         "no_such_overload: no_matching_overload: no such overload: no matching overload: {}",
         message.into()
