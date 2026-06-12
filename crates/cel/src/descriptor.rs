@@ -60,6 +60,27 @@ pub enum FieldPresenceRule {
 /// This trait covers exactly the queries the CEL evaluator and checker make
 /// against descriptor metadata — no more, no less.  Implementations must
 /// be `Send + Sync` so they can be shared across threads via `Arc`.
+///
+/// # Implementing a custom provider
+///
+/// Embedders that hold their own protobuf descriptor metadata (for example a
+/// decoded `FileDescriptorSet`, or a hand-rolled table for a synthetic message
+/// type) can implement this trait and install it via
+/// [`EnvBuilder::with_descriptor_provider`](crate::EnvBuilder::with_descriptor_provider).
+/// Once installed, the checker resolves field-selection types and the evaluator
+/// resolves field presence/defaults entirely through these methods.
+///
+/// At minimum a provider must answer the per-type queries
+/// ([`field_type`](DescriptorProvider::field_type),
+/// [`message_fields`](DescriptorProvider::message_fields),
+/// [`has_message_type`](DescriptorProvider::has_message_type),
+/// [`field_presence_rule`](DescriptorProvider::field_presence_rule)) and return
+/// owned maps from the `all_*` accessors that the checker and JSON-field-name
+/// resolution borrow.  The `all_*` accessors return references, so an
+/// implementation must own (or eagerly cache) those maps rather than computing
+/// them on the fly.  [`FlatMapDescriptorProvider`] is a ready-made
+/// implementation that stores the maps directly; custom providers can embed one
+/// for the `all_*` accessors and delegate to it.
 pub trait DescriptorProvider: fmt::Debug + Send + Sync {
     /// Returns the declared CEL [`Type`] for `field` on message `type_name`,
     /// or `None` if the type or field is not registered.
@@ -149,6 +170,35 @@ pub struct FlatMapDescriptorProvider {
     pub(crate) descriptor_proto2_fields: BTreeMap<String, BTreeSet<String>>,
     /// Fully-qualified CEL name → enum constant metadata.
     pub(crate) proto_enum_constants: BTreeMap<String, ProtoEnumConstant>,
+}
+
+impl FlatMapDescriptorProvider {
+    /// Builds a flat-map provider by snapshotting every map exposed by another
+    /// provider through its `all_*` trait accessors.
+    ///
+    /// This is used by the post-build `Env::with_message_type_*` convenience
+    /// mutators to obtain an owned, mutable copy of the descriptor metadata.
+    /// For a provider that is itself a `FlatMapDescriptorProvider` the snapshot
+    /// is a faithful deep copy; the mutators reject custom providers before
+    /// calling this, so no descriptor data is silently lost.
+    pub(crate) fn from_provider(provider: &dyn DescriptorProvider) -> Self {
+        Self {
+            message_fields: provider.all_message_fields().clone(),
+            message_field_defaults: provider.all_field_defaults().clone(),
+            descriptor_oneof_fields: provider.all_oneof_fields().clone(),
+            descriptor_proto2_fields: provider.all_proto2_fields().clone(),
+            proto_enum_constants: provider.proto_enum_constants().clone(),
+        }
+    }
+
+    /// Returns true if this provider holds no descriptor metadata at all.
+    pub(crate) fn is_empty(&self) -> bool {
+        self.message_fields.is_empty()
+            && self.message_field_defaults.is_empty()
+            && self.descriptor_oneof_fields.is_empty()
+            && self.descriptor_proto2_fields.is_empty()
+            && self.proto_enum_constants.is_empty()
+    }
 }
 
 impl DescriptorProvider for FlatMapDescriptorProvider {
