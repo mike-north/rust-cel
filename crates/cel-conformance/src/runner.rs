@@ -1,7 +1,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
-use cel::ast::{BinaryOp, Expr, UnaryOp};
+use cel::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use cel::proto::FileDescriptorSetProvider;
 use cel::{Activation, Env, ErrorSet, EvalResult, ParsedAst, ProtoEnumSemantics, Type, Value};
 use chrono::{DateTime, Utc};
@@ -279,29 +279,29 @@ fn validate_stdlib_subset_expr(
     stdlib: &StdlibSubset,
     env: &Env,
 ) -> Result<(), String> {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_stdlib_subset_exprs(values, stdlib, env),
-        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
+        ExprKind::List(values) => validate_stdlib_subset_exprs(values, stdlib, env),
+        ExprKind::OptionalListElement(value) | ExprKind::OptionalMapEntryKey(value) => {
             validate_stdlib_subset_expr(value, stdlib, env)
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (key, value) in entries {
                 validate_stdlib_subset_expr(key, stdlib, env)?;
                 validate_stdlib_subset_expr(value, stdlib, env)?;
             }
             Ok(())
         }
-        Expr::Message { fields, .. } => {
+        ExprKind::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_stdlib_subset_expr(value, stdlib, env)?;
             }
             Ok(())
         }
-        Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
+        ExprKind::OptionalMessageField(value) | ExprKind::OptionalIndexSelector(value) => {
             validate_stdlib_subset_expr(value, stdlib, env)
         }
-        Expr::Unary { op, expr } => {
+        ExprKind::Unary { op, expr } => {
             let function = unary_operator_name(*op);
             validate_stdlib_function_allowed(
                 function,
@@ -310,7 +310,7 @@ fn validate_stdlib_subset_expr(
             )?;
             validate_stdlib_subset_expr(expr, stdlib, env)
         }
-        Expr::Binary { op, left, right } => {
+        ExprKind::Binary { op, left, right } => {
             let function = binary_operator_name(*op);
             validate_stdlib_function_allowed(
                 function,
@@ -326,7 +326,7 @@ fn validate_stdlib_subset_expr(
             validate_stdlib_subset_expr(left, stdlib, env)?;
             validate_stdlib_subset_expr(right, stdlib, env)
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -346,7 +346,7 @@ fn validate_stdlib_subset_expr(
             validate_stdlib_subset_expr(then_expr, stdlib, env)?;
             validate_stdlib_subset_expr(else_expr, stdlib, env)
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             validate_stdlib_function_allowed(
                 "_[_]",
                 resolve_stdlib_overload_id(
@@ -361,10 +361,10 @@ fn validate_stdlib_subset_expr(
             validate_stdlib_subset_expr(target, stdlib, env)?;
             validate_stdlib_subset_expr(index, stdlib, env)
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             validate_stdlib_subset_expr(target, stdlib, env)
         }
-        Expr::Call { name, args } => {
+        ExprKind::Call { name, args } => {
             if name == "has" {
                 validate_stdlib_macro_allowed("has", stdlib)?;
             } else {
@@ -372,7 +372,7 @@ fn validate_stdlib_subset_expr(
             }
             validate_stdlib_subset_exprs(args, stdlib, env)
         }
-        Expr::ReceiverCall { target, name, args } => {
+        ExprKind::ReceiverCall { target, name, args } => {
             if is_standard_receiver_macro_name(name) {
                 validate_stdlib_macro_allowed(name, stdlib)?;
             } else {
@@ -385,7 +385,7 @@ fn validate_stdlib_subset_expr(
             validate_stdlib_subset_expr(target, stdlib, env)?;
             validate_stdlib_subset_exprs(args, stdlib, env)
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -701,20 +701,20 @@ fn minimum_numeric_suite_extension_version(extensions: &[String], name: &str) ->
 }
 
 fn optional_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
-    match expr {
-        Expr::Call { name, .. } if name == "optional.unwrap" => Some(("optional.unwrap", 2)),
-        Expr::ReceiverCall { target, name, .. }
-            if matches!(target.as_ref(), Expr::Ident(namespace) if namespace == "optional")
+    match &expr.kind {
+        ExprKind::Call { name, .. } if name == "optional.unwrap" => Some(("optional.unwrap", 2)),
+        ExprKind::ReceiverCall { target, name, .. }
+            if matches!(&target.kind, ExprKind::Ident(namespace) if namespace == "optional")
                 && name == "unwrap" =>
         {
             Some(("optional.unwrap", 2))
         }
-        Expr::ReceiverCall { name, .. }
+        ExprKind::ReceiverCall { name, .. }
             if matches!(name.as_str(), "first" | "last" | "unwrapOpt") =>
         {
             Some((optional_v2_helper_static_name(name), 2))
         }
-        Expr::ReceiverCall { name, .. } if matches!(name.as_str(), "optFlatMap" | "optMap") => {
+        ExprKind::ReceiverCall { name, .. } if matches!(name.as_str(), "optFlatMap" | "optMap") => {
             Some((optional_v1_helper_static_name(name), 1))
         }
         _ => None,
@@ -739,12 +739,12 @@ fn optional_v1_helper_static_name(name: &str) -> &'static str {
 }
 
 fn bindings_helper_introduced_version(expr: &Expr) -> Option<(&'static str, u32)> {
-    match expr {
-        Expr::Call { name, .. } if matches!(name.as_str(), "cel.block" | "cel.@block") => {
+    match &expr.kind {
+        ExprKind::Call { name, .. } if matches!(name.as_str(), "cel.block" | "cel.@block") => {
             Some(("cel.block", 1))
         }
-        Expr::ReceiverCall { target, name, .. }
-            if matches!(target.as_ref(), Expr::Ident(namespace) if namespace == "cel")
+        ExprKind::ReceiverCall { target, name, .. }
+            if matches!(&target.kind, ExprKind::Ident(namespace) if namespace == "cel")
                 && matches!(name.as_str(), "block" | "@block") =>
         {
             Some(("cel.block", 1))
@@ -797,9 +797,9 @@ fn strings_helper_introduced_version(
             return Some(("strings.quote", 1));
         }
     }
-    match expr {
-        Expr::ReceiverCall { name, .. } if name == "format" => Some(("format", 1)),
-        Expr::ReceiverCall { target, name, .. } if name == "join" => {
+    match &expr.kind {
+        ExprKind::ReceiverCall { name, .. } if name == "format" => Some(("format", 1)),
+        ExprKind::ReceiverCall { target, name, .. } if name == "join" => {
             // `join` is a strings-library helper on list receivers. Keep the
             // version preflight tied to static list receivers so unrelated
             // receiver errors still come from the native checker/evaluator.
@@ -808,7 +808,7 @@ fn strings_helper_introduced_version(
                 Some(_) => None,
             }
         }
-        Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
+        ExprKind::ReceiverCall { target, name, .. } if name == "reverse" => {
             match static_expr_type(target, type_env) {
                 Some(Type::List(_)) => None,
                 _ => Some(("reverse", 3)),
@@ -824,12 +824,12 @@ fn lists_helper_introduced_version(expr: &Expr, type_env: &TypeEnv) -> Option<(&
             return Some(("lists.range", 2));
         }
     }
-    match expr {
-        Expr::ReceiverCall { name, .. } if name == "flatten" => Some(("flatten", 1)),
-        Expr::ReceiverCall { name, .. } if name == "distinct" => Some(("distinct", 2)),
-        Expr::ReceiverCall { name, .. } if name == "sort" => Some(("sort", 2)),
-        Expr::ReceiverCall { name, .. } if name == "sortBy" => Some(("sortBy", 2)),
-        Expr::ReceiverCall { target, name, .. } if name == "reverse" => {
+    match &expr.kind {
+        ExprKind::ReceiverCall { name, .. } if name == "flatten" => Some(("flatten", 1)),
+        ExprKind::ReceiverCall { name, .. } if name == "distinct" => Some(("distinct", 2)),
+        ExprKind::ReceiverCall { name, .. } if name == "sort" => Some(("sort", 2)),
+        ExprKind::ReceiverCall { name, .. } if name == "sortBy" => Some(("sortBy", 2)),
+        ExprKind::ReceiverCall { target, name, .. } if name == "reverse" => {
             match static_expr_type(target, type_env) {
                 Some(Type::String) => None,
                 Some(Type::List(_)) | None => Some(("reverse", 2)),
@@ -841,18 +841,20 @@ fn lists_helper_introduced_version(expr: &Expr, type_env: &TypeEnv) -> Option<(&
 }
 
 fn static_expr_type(expr: &Expr, type_env: &TypeEnv) -> Option<Type> {
-    match expr {
-        Expr::Literal(Value::String(_)) => Some(Type::String),
-        Expr::List(_) => Some(Type::List(Box::new(Type::Dyn))),
-        Expr::Ident(name) => type_env.variables.get(name).cloned(),
+    match &expr.kind {
+        ExprKind::Literal(Value::String(_)) => Some(Type::String),
+        ExprKind::List(_) => Some(Type::List(Box::new(Type::Dyn))),
+        ExprKind::Ident(name) => type_env.variables.get(name).cloned(),
         _ => None,
     }
 }
 
 fn qualified_extension_call_name(expr: &Expr, namespace: &str) -> Option<String> {
-    match expr {
-        Expr::Call { name, .. } if name.starts_with(&format!("{namespace}.")) => Some(name.clone()),
-        Expr::ReceiverCall { target, name, .. } if matches!(target.as_ref(), Expr::Ident(target) if target == namespace) => {
+    match &expr.kind {
+        ExprKind::Call { name, .. } if name.starts_with(&format!("{namespace}.")) => {
+            Some(name.clone())
+        }
+        ExprKind::ReceiverCall { target, name, .. } if matches!(&target.kind, ExprKind::Ident(target) if target == namespace) => {
             Some(format!("{namespace}.{name}"))
         }
         _ => None,
@@ -861,17 +863,17 @@ fn qualified_extension_call_name(expr: &Expr, namespace: &str) -> Option<String>
 
 fn validate_timestamp_literals(expr: &Expr) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
-        if let Expr::Call { name, args } = expr {
+        if let ExprKind::Call { name, args } = &expr.kind {
             if name == "timestamp" && args.len() == 1 {
-                match &args[0] {
-                    Expr::Literal(Value::String(value))
+                match &args[0].kind {
+                    ExprKind::Literal(Value::String(value))
                         if DateTime::parse_from_rfc3339(value).is_err() =>
                     {
                         return Err(format!(
                             "{TIMESTAMP_VALIDATOR} rejects invalid timestamp literal {value:?}"
                         ));
                     }
-                    Expr::Literal(Value::Int(seconds))
+                    ExprKind::Literal(Value::Int(seconds))
                         if DateTime::<Utc>::from_timestamp(*seconds, 0).is_none() =>
                     {
                         return Err(format!(
@@ -888,9 +890,9 @@ fn validate_timestamp_literals(expr: &Expr) -> Result<(), String> {
 
 fn validate_duration_literals(expr: &Expr) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
-        if let Expr::Call { name, args } = expr {
+        if let ExprKind::Call { name, args } = &expr.kind {
             if name == "duration" && args.len() == 1 {
-                if let Expr::Literal(Value::String(value)) = &args[0] {
+                if let ExprKind::Literal(Value::String(value)) = &args[0].kind {
                     if !is_valid_duration_literal(value) {
                         return Err(format!(
                             "{DURATION_VALIDATOR} rejects invalid duration literal {value:?}"
@@ -905,14 +907,14 @@ fn validate_duration_literals(expr: &Expr) -> Result<(), String> {
 
 fn validate_regex_literals(expr: &Expr) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
-        let pattern = match expr {
-            Expr::ReceiverCall { name, args, .. } if name == "matches" && args.len() == 1 => {
+        let pattern = match &expr.kind {
+            ExprKind::ReceiverCall { name, args, .. } if name == "matches" && args.len() == 1 => {
                 args.first()
             }
-            Expr::Call { name, args } if name == "matches" && args.len() == 2 => args.get(1),
+            ExprKind::Call { name, args } if name == "matches" && args.len() == 2 => args.get(1),
             _ => None,
         };
-        if let Some(Expr::Literal(Value::String(pattern))) = pattern {
+        if let Some(ExprKind::Literal(Value::String(pattern))) = pattern.map(|e| &e.kind) {
             if Regex::new(pattern).is_err() {
                 return Err(format!(
                     "{REGEX_VALIDATOR} rejects invalid regex literal {pattern:?}"
@@ -925,9 +927,9 @@ fn validate_regex_literals(expr: &Expr) -> Result<(), String> {
 
 fn validate_homogeneous_aggregate_literals(expr: &Expr) -> Result<(), String> {
     visit_expr(expr, &mut |expr| {
-        match expr {
-            Expr::List(values) => validate_homogeneous_exprs(values, "list values")?,
-            Expr::Map(entries) => {
+        match &expr.kind {
+            ExprKind::List(values) => validate_homogeneous_exprs(values, "list values")?,
+            ExprKind::Map(entries) => {
                 let keys = entries
                     .iter()
                     .map(|(key, _)| key.clone())
@@ -965,25 +967,25 @@ fn validate_homogeneous_exprs(exprs: &[Expr], label: &str) -> Result<(), String>
 }
 
 fn literal_type_key(expr: &Expr) -> Option<String> {
-    match expr {
-        Expr::Literal(Value::Null) => Some("null".to_owned()),
-        Expr::Literal(Value::Bool(_)) => Some("bool".to_owned()),
-        Expr::Literal(Value::Int(_)) => Some("int".to_owned()),
-        Expr::Literal(Value::Uint(_)) => Some("uint".to_owned()),
-        Expr::Literal(Value::Double(_)) => Some("double".to_owned()),
-        Expr::Literal(Value::String(_)) => Some("string".to_owned()),
-        Expr::Literal(Value::Bytes(_)) => Some("bytes".to_owned()),
-        Expr::Literal(Value::Timestamp { .. }) => Some("timestamp".to_owned()),
-        Expr::Literal(Value::Duration { .. }) => Some("duration".to_owned()),
-        Expr::Literal(Value::Enum { type_name, .. }) => Some(format!("enum:{type_name}")),
-        Expr::Literal(Value::Ip(_)) => Some("net.IP".to_owned()),
-        Expr::Literal(Value::Cidr(_)) => Some("net.CIDR".to_owned()),
-        Expr::Literal(Value::Type(value)) => Some(format!("type:{value}")),
-        Expr::Literal(Value::List(_)) => Some("list".to_owned()),
-        Expr::Literal(Value::Map(_)) => Some("map".to_owned()),
-        Expr::Literal(Value::Object { type_name, .. }) => Some(format!("object:{type_name}")),
-        Expr::Literal(Value::Optional(_)) => Some("optional".to_owned()),
-        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+    match &expr.kind {
+        ExprKind::Literal(Value::Null) => Some("null".to_owned()),
+        ExprKind::Literal(Value::Bool(_)) => Some("bool".to_owned()),
+        ExprKind::Literal(Value::Int(_)) => Some("int".to_owned()),
+        ExprKind::Literal(Value::Uint(_)) => Some("uint".to_owned()),
+        ExprKind::Literal(Value::Double(_)) => Some("double".to_owned()),
+        ExprKind::Literal(Value::String(_)) => Some("string".to_owned()),
+        ExprKind::Literal(Value::Bytes(_)) => Some("bytes".to_owned()),
+        ExprKind::Literal(Value::Timestamp { .. }) => Some("timestamp".to_owned()),
+        ExprKind::Literal(Value::Duration { .. }) => Some("duration".to_owned()),
+        ExprKind::Literal(Value::Enum { type_name, .. }) => Some(format!("enum:{type_name}")),
+        ExprKind::Literal(Value::Ip(_)) => Some("net.IP".to_owned()),
+        ExprKind::Literal(Value::Cidr(_)) => Some("net.CIDR".to_owned()),
+        ExprKind::Literal(Value::Type(value)) => Some(format!("type:{value}")),
+        ExprKind::Literal(Value::List(_)) => Some("list".to_owned()),
+        ExprKind::Literal(Value::Map(_)) => Some("map".to_owned()),
+        ExprKind::Literal(Value::Object { type_name, .. }) => Some(format!("object:{type_name}")),
+        ExprKind::Literal(Value::Optional(_)) => Some("optional".to_owned()),
+        ExprKind::OptionalListElement(value) | ExprKind::OptionalMapEntryKey(value) => {
             literal_type_key(value)
         }
         _ => None,
@@ -1012,7 +1014,7 @@ fn validate_comprehension_nesting_limit(
 }
 
 fn max_comprehension_depth(expr: &Expr, current: usize) -> usize {
-    let current = if matches!(expr, Expr::Comprehension { .. }) {
+    let current = if matches!(expr.kind, ExprKind::Comprehension { .. }) {
         current + 1
     } else {
         current
@@ -1085,37 +1087,37 @@ fn visit_expr(
 }
 
 fn expr_children(expr: &Expr) -> Vec<&Expr> {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Vec::new(),
-        Expr::List(values) => values.iter().collect(),
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => vec![value.as_ref()],
-        Expr::Map(entries) => entries
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Vec::new(),
+        ExprKind::List(values) => values.iter().collect(),
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => vec![value.as_ref()],
+        ExprKind::Map(entries) => entries
             .iter()
             .flat_map(|(key, value)| [key, value])
             .collect(),
-        Expr::Message { fields, .. } => fields.iter().map(|(_, value)| value).collect(),
-        Expr::Unary { expr, .. } => vec![expr.as_ref()],
-        Expr::Binary { left, right, .. } => vec![left.as_ref(), right.as_ref()],
-        Expr::Conditional {
+        ExprKind::Message { fields, .. } => fields.iter().map(|(_, value)| value).collect(),
+        ExprKind::Unary { expr, .. } => vec![expr.as_ref()],
+        ExprKind::Binary { left, right, .. } => vec![left.as_ref(), right.as_ref()],
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
         } => vec![condition.as_ref(), then_expr.as_ref(), else_expr.as_ref()],
-        Expr::Index { target, index } => vec![target.as_ref(), index.as_ref()],
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Index { target, index } => vec![target.as_ref(), index.as_ref()],
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             vec![target.as_ref()]
         }
-        Expr::Call { args, .. } => args.iter().collect(),
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::Call { args, .. } => args.iter().collect(),
+        ExprKind::ReceiverCall { target, args, .. } => {
             let mut children = Vec::with_capacity(args.len() + 1);
             children.push(target.as_ref());
             children.extend(args);
             children
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -1177,33 +1179,35 @@ fn validate_no_std_env_expr(
     container: &str,
     locals: &[String],
 ) -> Result<(), String> {
-    match expr {
-        Expr::Literal(_) => Ok(()),
-        Expr::Ident(name) => validate_no_std_env_ident(name, false, type_env, container, locals),
-        Expr::AbsoluteIdent(name) => {
+    match &expr.kind {
+        ExprKind::Literal(_) => Ok(()),
+        ExprKind::Ident(name) => {
+            validate_no_std_env_ident(name, false, type_env, container, locals)
+        }
+        ExprKind::AbsoluteIdent(name) => {
             validate_no_std_env_ident(name, true, type_env, container, locals)
         }
-        Expr::List(values) => validate_no_std_env_exprs(values, type_env, container, locals),
-        Expr::OptionalListElement(value) | Expr::OptionalMapEntryKey(value) => {
+        ExprKind::List(values) => validate_no_std_env_exprs(values, type_env, container, locals),
+        ExprKind::OptionalListElement(value) | ExprKind::OptionalMapEntryKey(value) => {
             validate_no_std_env_expr(value, type_env, container, locals)
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (key, value) in entries {
                 validate_no_std_env_expr(key, type_env, container, locals)?;
                 validate_no_std_env_expr(value, type_env, container, locals)?;
             }
             Ok(())
         }
-        Expr::Message { fields, .. } => {
+        ExprKind::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_no_std_env_expr(value, type_env, container, locals)?;
             }
             Ok(())
         }
-        Expr::OptionalMessageField(value) | Expr::OptionalIndexSelector(value) => {
+        ExprKind::OptionalMessageField(value) | ExprKind::OptionalIndexSelector(value) => {
             validate_no_std_env_expr(value, type_env, container, locals)
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             if let Some((absolute, path)) = expr_select_path(expr) {
                 if resolve_declared_reference_name(&path, absolute, container, type_env).is_some()
                     || resolve_descriptor_enum_constant_name(&path, absolute, container, type_env)
@@ -1214,16 +1218,16 @@ fn validate_no_std_env_expr(
             }
             validate_no_std_env_expr(target, type_env, container, locals)
         }
-        Expr::Unary { op, expr } => {
+        ExprKind::Unary { op, expr } => {
             validate_no_std_env_function(unary_operator_name(*op), type_env)?;
             validate_no_std_env_expr(expr, type_env, container, locals)
         }
-        Expr::Binary { op, left, right } => {
+        ExprKind::Binary { op, left, right } => {
             validate_no_std_env_function(binary_operator_name(*op), type_env)?;
             validate_no_std_env_expr(left, type_env, container, locals)?;
             validate_no_std_env_expr(right, type_env, container, locals)
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -1233,21 +1237,21 @@ fn validate_no_std_env_expr(
             validate_no_std_env_expr(then_expr, type_env, container, locals)?;
             validate_no_std_env_expr(else_expr, type_env, container, locals)
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             validate_no_std_env_function("_[_]", type_env)?;
             validate_no_std_env_expr(target, type_env, container, locals)?;
             validate_no_std_env_expr(index, type_env, container, locals)
         }
-        Expr::Call { name, args } => {
+        ExprKind::Call { name, args } => {
             validate_no_std_env_function(name, type_env)?;
             validate_no_std_env_exprs(args, type_env, container, locals)
         }
-        Expr::ReceiverCall { target, name, args } => {
+        ExprKind::ReceiverCall { target, name, args } => {
             validate_no_std_env_function(name, type_env)?;
             validate_no_std_env_expr(target, type_env, container, locals)?;
             validate_no_std_env_exprs(args, type_env, container, locals)
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -1356,10 +1360,10 @@ fn resolve_descriptor_enum_constant_name(
 }
 
 fn expr_select_path(expr: &Expr) -> Option<(bool, String)> {
-    match expr {
-        Expr::Ident(name) => Some((false, name.clone())),
-        Expr::AbsoluteIdent(name) => Some((true, name.clone())),
-        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+    match &expr.kind {
+        ExprKind::Ident(name) => Some((false, name.clone())),
+        ExprKind::AbsoluteIdent(name) => Some((true, name.clone())),
+        ExprKind::Select { target, field } | ExprKind::OptionalSelect { target, field } => {
             let (absolute, mut path) = expr_select_path(target)?;
             path.push('.');
             path.push_str(field);

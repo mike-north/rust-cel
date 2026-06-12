@@ -53,93 +53,91 @@ impl<T> core::clone::CloneToUninit for cel::ast::BinaryOp where T: core::clone::
 pub unsafe fn cel::ast::BinaryOp::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::ast::BinaryOp
 pub fn cel::ast::BinaryOp::from(T) -> T
-#[non_exhaustive] pub enum cel::ast::Expr
-pub cel::ast::Expr::AbsoluteIdent(alloc::string::String)
-pub cel::ast::Expr::Binary
-pub cel::ast::Expr::Binary::left: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Binary::op: cel::ast::BinaryOp
-pub cel::ast::Expr::Binary::right: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Call
-pub cel::ast::Expr::Call::args: alloc::vec::Vec<cel::ast::Expr>
-pub cel::ast::Expr::Call::name: alloc::string::String
-pub cel::ast::Expr::Comprehension
-pub cel::ast::Expr::Comprehension::accu_init: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Comprehension::accu_var: alloc::string::String
-pub cel::ast::Expr::Comprehension::iter_range: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Comprehension::iter_var: alloc::string::String
-pub cel::ast::Expr::Comprehension::iter_var2: core::option::Option<alloc::string::String>
-pub cel::ast::Expr::Comprehension::loop_condition: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Comprehension::loop_step: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Comprehension::result: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Conditional
-pub cel::ast::Expr::Conditional::condition: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Conditional::else_expr: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Conditional::then_expr: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Ident(alloc::string::String)
-pub cel::ast::Expr::Index
-pub cel::ast::Expr::Index::index: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Index::target: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::List(alloc::vec::Vec<cel::ast::Expr>)
-pub cel::ast::Expr::Literal(cel::Value)
-pub cel::ast::Expr::Map(alloc::vec::Vec<(cel::ast::Expr, cel::ast::Expr)>)
-pub cel::ast::Expr::Message
-pub cel::ast::Expr::Message::fields: alloc::vec::Vec<(alloc::string::String, cel::ast::Expr)>
-pub cel::ast::Expr::Message::type_name: alloc::string::String
-pub cel::ast::Expr::OptionalIndexSelector(alloc::boxed::Box<cel::ast::Expr>)
-pub cel::ast::Expr::OptionalListElement(alloc::boxed::Box<cel::ast::Expr>)
-pub cel::ast::Expr::OptionalMapEntryKey(alloc::boxed::Box<cel::ast::Expr>)
-pub cel::ast::Expr::OptionalMessageField(alloc::boxed::Box<cel::ast::Expr>)
-pub cel::ast::Expr::OptionalSelect
-pub cel::ast::Expr::OptionalSelect::field: alloc::string::String
-pub cel::ast::Expr::OptionalSelect::target: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::ReceiverCall
-pub cel::ast::Expr::ReceiverCall::args: alloc::vec::Vec<cel::ast::Expr>
-pub cel::ast::Expr::ReceiverCall::name: alloc::string::String
-pub cel::ast::Expr::ReceiverCall::target: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Select
-pub cel::ast::Expr::Select::field: alloc::string::String
-pub cel::ast::Expr::Select::target: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Unary
-pub cel::ast::Expr::Unary::expr: alloc::boxed::Box<cel::ast::Expr>
-pub cel::ast::Expr::Unary::op: cel::ast::UnaryOp
-impl core::clone::Clone for cel::ast::Expr
-pub fn cel::ast::Expr::clone(&self) -> cel::ast::Expr
-impl core::cmp::PartialEq for cel::ast::Expr
-pub fn cel::ast::Expr::eq(&self, &cel::ast::Expr) -> bool
-impl core::fmt::Debug for cel::ast::Expr
-pub fn cel::ast::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
-impl core::marker::StructuralPartialEq for cel::ast::Expr
-impl core::ops::drop::Drop for cel::ast::Expr
-pub fn cel::ast::Expr::drop(&mut self)
-impl core::marker::Freeze for cel::ast::Expr
-impl core::marker::Send for cel::ast::Expr
-impl core::marker::Sync for cel::ast::Expr
-impl core::marker::Unpin for cel::ast::Expr
-impl core::marker::UnsafeUnpin for cel::ast::Expr
-impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::Expr
-impl core::panic::unwind_safe::UnwindSafe for cel::ast::Expr
-impl<T, U> core::convert::Into<U> for cel::ast::Expr where U: core::convert::From<T>
-pub fn cel::ast::Expr::into(self) -> U
-impl<T, U> core::convert::TryFrom<U> for cel::ast::Expr where U: core::convert::Into<T>
-pub type cel::ast::Expr::Error = core::convert::Infallible
-pub fn cel::ast::Expr::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
-impl<T, U> core::convert::TryInto<U> for cel::ast::Expr where U: core::convert::TryFrom<T>
-pub type cel::ast::Expr::Error = <U as core::convert::TryFrom<T>>::Error
-pub fn cel::ast::Expr::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
-impl<T> alloc::borrow::ToOwned for cel::ast::Expr where T: core::clone::Clone
-pub type cel::ast::Expr::Owned = T
-pub fn cel::ast::Expr::clone_into(&self, &mut T)
-pub fn cel::ast::Expr::to_owned(&self) -> T
-impl<T> core::any::Any for cel::ast::Expr where T: 'static + ?core::marker::Sized
-pub fn cel::ast::Expr::type_id(&self) -> core::any::TypeId
-impl<T> core::borrow::Borrow<T> for cel::ast::Expr where T: ?core::marker::Sized
-pub fn cel::ast::Expr::borrow(&self) -> &T
-impl<T> core::borrow::BorrowMut<T> for cel::ast::Expr where T: ?core::marker::Sized
-pub fn cel::ast::Expr::borrow_mut(&mut self) -> &mut T
-impl<T> core::clone::CloneToUninit for cel::ast::Expr where T: core::clone::Clone
-pub unsafe fn cel::ast::Expr::clone_to_uninit(&self, *mut u8)
-impl<T> core::convert::From<T> for cel::ast::Expr
-pub fn cel::ast::Expr::from(T) -> T
+#[non_exhaustive] pub enum cel::ast::ExprKind
+pub cel::ast::ExprKind::AbsoluteIdent(alloc::string::String)
+pub cel::ast::ExprKind::Binary
+pub cel::ast::ExprKind::Binary::left: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Binary::op: cel::ast::BinaryOp
+pub cel::ast::ExprKind::Binary::right: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Call
+pub cel::ast::ExprKind::Call::args: alloc::vec::Vec<cel::ast::Expr>
+pub cel::ast::ExprKind::Call::name: alloc::string::String
+pub cel::ast::ExprKind::Comprehension
+pub cel::ast::ExprKind::Comprehension::accu_init: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Comprehension::accu_var: alloc::string::String
+pub cel::ast::ExprKind::Comprehension::iter_range: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Comprehension::iter_var: alloc::string::String
+pub cel::ast::ExprKind::Comprehension::iter_var2: core::option::Option<alloc::string::String>
+pub cel::ast::ExprKind::Comprehension::loop_condition: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Comprehension::loop_step: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Comprehension::result: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Conditional
+pub cel::ast::ExprKind::Conditional::condition: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Conditional::else_expr: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Conditional::then_expr: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Ident(alloc::string::String)
+pub cel::ast::ExprKind::Index
+pub cel::ast::ExprKind::Index::index: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Index::target: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::List(alloc::vec::Vec<cel::ast::Expr>)
+pub cel::ast::ExprKind::Literal(cel::Value)
+pub cel::ast::ExprKind::Map(alloc::vec::Vec<(cel::ast::Expr, cel::ast::Expr)>)
+pub cel::ast::ExprKind::Message
+pub cel::ast::ExprKind::Message::fields: alloc::vec::Vec<(alloc::string::String, cel::ast::Expr)>
+pub cel::ast::ExprKind::Message::type_name: alloc::string::String
+pub cel::ast::ExprKind::OptionalIndexSelector(alloc::boxed::Box<cel::ast::Expr>)
+pub cel::ast::ExprKind::OptionalListElement(alloc::boxed::Box<cel::ast::Expr>)
+pub cel::ast::ExprKind::OptionalMapEntryKey(alloc::boxed::Box<cel::ast::Expr>)
+pub cel::ast::ExprKind::OptionalMessageField(alloc::boxed::Box<cel::ast::Expr>)
+pub cel::ast::ExprKind::OptionalSelect
+pub cel::ast::ExprKind::OptionalSelect::field: alloc::string::String
+pub cel::ast::ExprKind::OptionalSelect::target: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::ReceiverCall
+pub cel::ast::ExprKind::ReceiverCall::args: alloc::vec::Vec<cel::ast::Expr>
+pub cel::ast::ExprKind::ReceiverCall::name: alloc::string::String
+pub cel::ast::ExprKind::ReceiverCall::target: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Select
+pub cel::ast::ExprKind::Select::field: alloc::string::String
+pub cel::ast::ExprKind::Select::target: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Unary
+pub cel::ast::ExprKind::Unary::expr: alloc::boxed::Box<cel::ast::Expr>
+pub cel::ast::ExprKind::Unary::op: cel::ast::UnaryOp
+impl core::clone::Clone for cel::ast::ExprKind
+pub fn cel::ast::ExprKind::clone(&self) -> cel::ast::ExprKind
+impl core::cmp::PartialEq for cel::ast::ExprKind
+pub fn cel::ast::ExprKind::eq(&self, &cel::ast::ExprKind) -> bool
+impl core::fmt::Debug for cel::ast::ExprKind
+pub fn cel::ast::ExprKind::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::StructuralPartialEq for cel::ast::ExprKind
+impl core::marker::Freeze for cel::ast::ExprKind
+impl core::marker::Send for cel::ast::ExprKind
+impl core::marker::Sync for cel::ast::ExprKind
+impl core::marker::Unpin for cel::ast::ExprKind
+impl core::marker::UnsafeUnpin for cel::ast::ExprKind
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::ExprKind
+impl core::panic::unwind_safe::UnwindSafe for cel::ast::ExprKind
+impl<T, U> core::convert::Into<U> for cel::ast::ExprKind where U: core::convert::From<T>
+pub fn cel::ast::ExprKind::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ast::ExprKind where U: core::convert::Into<T>
+pub type cel::ast::ExprKind::Error = core::convert::Infallible
+pub fn cel::ast::ExprKind::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ast::ExprKind where U: core::convert::TryFrom<T>
+pub type cel::ast::ExprKind::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ast::ExprKind::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ast::ExprKind where T: core::clone::Clone
+pub type cel::ast::ExprKind::Owned = T
+pub fn cel::ast::ExprKind::clone_into(&self, &mut T)
+pub fn cel::ast::ExprKind::to_owned(&self) -> T
+impl<T> core::any::Any for cel::ast::ExprKind where T: 'static + ?core::marker::Sized
+pub fn cel::ast::ExprKind::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ast::ExprKind where T: ?core::marker::Sized
+pub fn cel::ast::ExprKind::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ast::ExprKind where T: ?core::marker::Sized
+pub fn cel::ast::ExprKind::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ast::ExprKind where T: core::clone::Clone
+pub unsafe fn cel::ast::ExprKind::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ast::ExprKind
+pub fn cel::ast::ExprKind::from(T) -> T
 pub enum cel::ast::UnaryOp
 pub cel::ast::UnaryOp::Neg
 pub cel::ast::UnaryOp::Not
@@ -181,6 +179,202 @@ impl<T> core::clone::CloneToUninit for cel::ast::UnaryOp where T: core::clone::C
 pub unsafe fn cel::ast::UnaryOp::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::ast::UnaryOp
 pub fn cel::ast::UnaryOp::from(T) -> T
+pub struct cel::ast::Expr
+pub cel::ast::Expr::id: cel::ast::NodeId
+pub cel::ast::Expr::kind: cel::ast::ExprKind
+pub cel::ast::Expr::span: cel::ast::Span
+impl cel::ast::Expr
+pub fn cel::ast::Expr::kind(&self) -> &cel::ast::ExprKind
+pub fn cel::ast::Expr::new(cel::ast::NodeId, cel::ast::Span, cel::ast::ExprKind) -> Self
+pub fn cel::ast::Expr::synthetic(cel::ast::ExprKind) -> Self
+impl core::clone::Clone for cel::ast::Expr
+pub fn cel::ast::Expr::clone(&self) -> cel::ast::Expr
+impl core::cmp::PartialEq for cel::ast::Expr
+pub fn cel::ast::Expr::eq(&self, &Self) -> bool
+impl core::fmt::Debug for cel::ast::Expr
+pub fn cel::ast::Expr::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::ops::drop::Drop for cel::ast::Expr
+pub fn cel::ast::Expr::drop(&mut self)
+impl core::marker::Freeze for cel::ast::Expr
+impl core::marker::Send for cel::ast::Expr
+impl core::marker::Sync for cel::ast::Expr
+impl core::marker::Unpin for cel::ast::Expr
+impl core::marker::UnsafeUnpin for cel::ast::Expr
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::Expr
+impl core::panic::unwind_safe::UnwindSafe for cel::ast::Expr
+impl<T, U> core::convert::Into<U> for cel::ast::Expr where U: core::convert::From<T>
+pub fn cel::ast::Expr::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ast::Expr where U: core::convert::Into<T>
+pub type cel::ast::Expr::Error = core::convert::Infallible
+pub fn cel::ast::Expr::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ast::Expr where U: core::convert::TryFrom<T>
+pub type cel::ast::Expr::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ast::Expr::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ast::Expr where T: core::clone::Clone
+pub type cel::ast::Expr::Owned = T
+pub fn cel::ast::Expr::clone_into(&self, &mut T)
+pub fn cel::ast::Expr::to_owned(&self) -> T
+impl<T> core::any::Any for cel::ast::Expr where T: 'static + ?core::marker::Sized
+pub fn cel::ast::Expr::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ast::Expr where T: ?core::marker::Sized
+pub fn cel::ast::Expr::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ast::Expr where T: ?core::marker::Sized
+pub fn cel::ast::Expr::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ast::Expr where T: core::clone::Clone
+pub unsafe fn cel::ast::Expr::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ast::Expr
+pub fn cel::ast::Expr::from(T) -> T
+pub struct cel::ast::NodeId(pub u64)
+impl cel::ast::NodeId
+pub const cel::ast::NodeId::SYNTHETIC: cel::ast::NodeId
+pub fn cel::ast::NodeId::get(self) -> u64
+impl core::clone::Clone for cel::ast::NodeId
+pub fn cel::ast::NodeId::clone(&self) -> cel::ast::NodeId
+impl core::cmp::Eq for cel::ast::NodeId
+impl core::cmp::Ord for cel::ast::NodeId
+pub fn cel::ast::NodeId::cmp(&self, &cel::ast::NodeId) -> core::cmp::Ordering
+impl core::cmp::PartialEq for cel::ast::NodeId
+pub fn cel::ast::NodeId::eq(&self, &cel::ast::NodeId) -> bool
+impl core::cmp::PartialOrd for cel::ast::NodeId
+pub fn cel::ast::NodeId::partial_cmp(&self, &cel::ast::NodeId) -> core::option::Option<core::cmp::Ordering>
+impl core::fmt::Debug for cel::ast::NodeId
+pub fn cel::ast::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for cel::ast::NodeId
+pub fn cel::ast::NodeId::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for cel::ast::NodeId
+pub fn cel::ast::NodeId::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for cel::ast::NodeId
+impl core::marker::StructuralPartialEq for cel::ast::NodeId
+impl core::marker::Freeze for cel::ast::NodeId
+impl core::marker::Send for cel::ast::NodeId
+impl core::marker::Sync for cel::ast::NodeId
+impl core::marker::Unpin for cel::ast::NodeId
+impl core::marker::UnsafeUnpin for cel::ast::NodeId
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::NodeId
+impl core::panic::unwind_safe::UnwindSafe for cel::ast::NodeId
+impl<T, U> core::convert::Into<U> for cel::ast::NodeId where U: core::convert::From<T>
+pub fn cel::ast::NodeId::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ast::NodeId where U: core::convert::Into<T>
+pub type cel::ast::NodeId::Error = core::convert::Infallible
+pub fn cel::ast::NodeId::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ast::NodeId where U: core::convert::TryFrom<T>
+pub type cel::ast::NodeId::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ast::NodeId::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ast::NodeId where T: core::clone::Clone
+pub type cel::ast::NodeId::Owned = T
+pub fn cel::ast::NodeId::clone_into(&self, &mut T)
+pub fn cel::ast::NodeId::to_owned(&self) -> T
+impl<T> alloc::string::ToString for cel::ast::NodeId where T: core::fmt::Display + ?core::marker::Sized
+pub fn cel::ast::NodeId::to_string(&self) -> alloc::string::String
+impl<T> core::any::Any for cel::ast::NodeId where T: 'static + ?core::marker::Sized
+pub fn cel::ast::NodeId::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ast::NodeId where T: ?core::marker::Sized
+pub fn cel::ast::NodeId::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ast::NodeId where T: ?core::marker::Sized
+pub fn cel::ast::NodeId::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ast::NodeId where T: core::clone::Clone
+pub unsafe fn cel::ast::NodeId::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ast::NodeId
+pub fn cel::ast::NodeId::from(T) -> T
+pub struct cel::ast::Position
+pub cel::ast::Position::col: u32
+pub cel::ast::Position::line: u32
+impl core::clone::Clone for cel::ast::Position
+pub fn cel::ast::Position::clone(&self) -> cel::ast::Position
+impl core::cmp::Eq for cel::ast::Position
+impl core::cmp::PartialEq for cel::ast::Position
+pub fn cel::ast::Position::eq(&self, &cel::ast::Position) -> bool
+impl core::fmt::Debug for cel::ast::Position
+pub fn cel::ast::Position::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::fmt::Display for cel::ast::Position
+pub fn cel::ast::Position::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for cel::ast::Position
+pub fn cel::ast::Position::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for cel::ast::Position
+impl core::marker::StructuralPartialEq for cel::ast::Position
+impl core::marker::Freeze for cel::ast::Position
+impl core::marker::Send for cel::ast::Position
+impl core::marker::Sync for cel::ast::Position
+impl core::marker::Unpin for cel::ast::Position
+impl core::marker::UnsafeUnpin for cel::ast::Position
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::Position
+impl core::panic::unwind_safe::UnwindSafe for cel::ast::Position
+impl<T, U> core::convert::Into<U> for cel::ast::Position where U: core::convert::From<T>
+pub fn cel::ast::Position::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ast::Position where U: core::convert::Into<T>
+pub type cel::ast::Position::Error = core::convert::Infallible
+pub fn cel::ast::Position::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ast::Position where U: core::convert::TryFrom<T>
+pub type cel::ast::Position::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ast::Position::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ast::Position where T: core::clone::Clone
+pub type cel::ast::Position::Owned = T
+pub fn cel::ast::Position::clone_into(&self, &mut T)
+pub fn cel::ast::Position::to_owned(&self) -> T
+impl<T> alloc::string::ToString for cel::ast::Position where T: core::fmt::Display + ?core::marker::Sized
+pub fn cel::ast::Position::to_string(&self) -> alloc::string::String
+impl<T> core::any::Any for cel::ast::Position where T: 'static + ?core::marker::Sized
+pub fn cel::ast::Position::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ast::Position where T: ?core::marker::Sized
+pub fn cel::ast::Position::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ast::Position where T: ?core::marker::Sized
+pub fn cel::ast::Position::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ast::Position where T: core::clone::Clone
+pub unsafe fn cel::ast::Position::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ast::Position
+pub fn cel::ast::Position::from(T) -> T
+pub struct cel::ast::Span
+pub cel::ast::Span::end: u32
+pub cel::ast::Span::start: u32
+impl cel::ast::Span
+pub const cel::ast::Span::EMPTY: cel::ast::Span
+pub fn cel::ast::Span::end_byte(self) -> usize
+pub fn cel::ast::Span::from_byte_range(usize, usize) -> Self
+pub fn cel::ast::Span::is_empty(self) -> bool
+pub fn cel::ast::Span::new(u32, u32) -> Self
+pub fn cel::ast::Span::start_byte(self) -> usize
+pub fn cel::ast::Span::start_position(self, &str) -> cel::ast::Position
+impl core::clone::Clone for cel::ast::Span
+pub fn cel::ast::Span::clone(&self) -> cel::ast::Span
+impl core::cmp::Eq for cel::ast::Span
+impl core::cmp::PartialEq for cel::ast::Span
+pub fn cel::ast::Span::eq(&self, &cel::ast::Span) -> bool
+impl core::fmt::Debug for cel::ast::Span
+pub fn cel::ast::Span::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::hash::Hash for cel::ast::Span
+pub fn cel::ast::Span::hash<__H: core::hash::Hasher>(&self, &mut __H)
+impl core::marker::Copy for cel::ast::Span
+impl core::marker::StructuralPartialEq for cel::ast::Span
+impl core::marker::Freeze for cel::ast::Span
+impl core::marker::Send for cel::ast::Span
+impl core::marker::Sync for cel::ast::Span
+impl core::marker::Unpin for cel::ast::Span
+impl core::marker::UnsafeUnpin for cel::ast::Span
+impl core::panic::unwind_safe::RefUnwindSafe for cel::ast::Span
+impl core::panic::unwind_safe::UnwindSafe for cel::ast::Span
+impl<T, U> core::convert::Into<U> for cel::ast::Span where U: core::convert::From<T>
+pub fn cel::ast::Span::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::ast::Span where U: core::convert::Into<T>
+pub type cel::ast::Span::Error = core::convert::Infallible
+pub fn cel::ast::Span::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::ast::Span where U: core::convert::TryFrom<T>
+pub type cel::ast::Span::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::ast::Span::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::ast::Span where T: core::clone::Clone
+pub type cel::ast::Span::Owned = T
+pub fn cel::ast::Span::clone_into(&self, &mut T)
+pub fn cel::ast::Span::to_owned(&self) -> T
+impl<T> core::any::Any for cel::ast::Span where T: 'static + ?core::marker::Sized
+pub fn cel::ast::Span::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::ast::Span where T: ?core::marker::Sized
+pub fn cel::ast::Span::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::ast::Span where T: ?core::marker::Sized
+pub fn cel::ast::Span::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::ast::Span where T: core::clone::Clone
+pub unsafe fn cel::ast::Span::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::ast::Span
+pub fn cel::ast::Span::from(T) -> T
+pub fn cel::ast::byte_offset_to_position(&str, usize) -> cel::ast::Position
 pub mod cel::convert
 #[non_exhaustive] pub enum cel::convert::ValueKind
 pub cel::convert::ValueKind::Bool
@@ -965,6 +1159,7 @@ impl cel::CelError
 pub fn cel::CelError::kind(&self) -> cel::CelErrorKind
 pub fn cel::CelError::message(&self) -> &str
 pub fn cel::CelError::new(cel::CelErrorKind, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn cel::CelError::span(&self) -> core::option::Option<cel::ast::Span>
 impl core::clone::Clone for cel::CelError
 pub fn cel::CelError::clone(&self) -> cel::CelError
 impl core::cmp::Eq for cel::CelError
@@ -1211,11 +1406,13 @@ impl<T> core::convert::From<T> for cel::EnvBuilder
 pub fn cel::EnvBuilder::from(T) -> T
 pub struct cel::ErrorSet
 impl cel::ErrorSet
+pub const cel::ErrorSet::SOURCE_LABEL: &'static str
 pub fn cel::ErrorSet::check(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn cel::ErrorSet::errors(&self) -> &[cel::CelError]
 pub fn cel::ErrorSet::eval(impl core::convert::Into<alloc::string::String>) -> Self
 pub fn cel::ErrorSet::is_empty(&self) -> bool
 pub fn cel::ErrorSet::parse(impl core::convert::Into<alloc::string::String>) -> Self
+pub fn cel::ErrorSet::source(&self) -> core::option::Option<&str>
 pub fn cel::ErrorSet::unsupported(impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for cel::ErrorSet
 pub fn cel::ErrorSet::clone(&self) -> cel::ErrorSet

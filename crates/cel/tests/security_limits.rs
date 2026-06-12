@@ -11,7 +11,7 @@
 //! @see https://github.com/google/cel-go (default `MaxRecursionDepth` = 32)
 //! @see https://github.com/google/cel-spec/blob/master/doc/langdef.md
 
-use cel::ast::{Expr, UnaryOp};
+use cel::ast::{Expr, ExprKind, UnaryOp};
 use cel::{
     Activation, Env, EnvBuilder, EvalOptions, ParsedAst, Value, DEFAULT_MAX_EVALUATION_DEPTH,
     MAX_CHECKER_AST_DEPTH,
@@ -160,12 +160,12 @@ fn s1_lower_parse_recursion_depth_rejects_sooner() {
 /// constructing, type-checking, evaluating, and dropping the tree never itself
 /// overflows the native stack.
 fn deep_neg_program(env: &Env, depth: usize) -> cel::Program {
-    let mut expr = Expr::Literal(Value::Int(0));
+    let mut expr = Expr::synthetic(ExprKind::Literal(Value::Int(0)));
     for _ in 0..depth {
-        expr = Expr::Unary {
+        expr = Expr::synthetic(ExprKind::Unary {
             op: UnaryOp::Neg,
             expr: Box::new(expr),
-        };
+        });
     }
     // Use the unchecked compile path so the deep tree becomes a Program without
     // routing back through the source parser. `depth` stays below
@@ -455,12 +455,12 @@ fn s5_hardened_preset_evaluates_ordinary_expressions() {
 /// going through the source parser, so the depth is not constrained by the
 /// parser's own cap.
 fn deep_neg_ast(depth: u32) -> Expr {
-    let mut expr = Expr::Literal(Value::Int(0));
+    let mut expr = Expr::synthetic(ExprKind::Literal(Value::Int(0)));
     for _ in 0..depth {
-        expr = Expr::Unary {
+        expr = Expr::synthetic(ExprKind::Unary {
             op: UnaryOp::Neg,
             expr: Box::new(expr),
-        };
+        });
     }
     expr
 }

@@ -1,7 +1,7 @@
 //! Comprehension macros and macro-expansion behavior
 //! (map/filter/exists/all, transform macros, cel.bind, cel.block, optional extension).
 
-use cel::ast::{BinaryOp, Expr, UnaryOp};
+use cel::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use cel::{Activation, Env, Value};
 
 mod common;
@@ -108,7 +108,7 @@ fn parse_expands_standard_receiver_macros_to_comprehensions() {
     let env = Env::default();
     let parsed = env.parse("[1, 2].exists(x, x > 1)").unwrap();
 
-    let Expr::Comprehension {
+    let ExprKind::Comprehension {
         iter_var,
         iter_var2,
         iter_range,
@@ -117,7 +117,7 @@ fn parse_expands_standard_receiver_macros_to_comprehensions() {
         loop_condition,
         loop_step,
         result,
-    } = parsed.expr()
+    } = &parsed.expr().kind
     else {
         panic!(
             "expected parser-owned exists macro expansion, got {:?}",
@@ -128,29 +128,37 @@ fn parse_expands_standard_receiver_macros_to_comprehensions() {
     assert_eq!(iter_var, "x");
     assert_eq!(iter_var2, &None);
     assert_eq!(accu_var, "__result__");
+    // Structural equality ignores ids/spans (see `Expr` docs), so synthetic
+    // comparison trees built with `Expr::synthetic` match the parsed nodes.
     assert_eq!(
         iter_range.as_ref(),
-        &Expr::List(vec![
-            Expr::Literal(Value::Int(1)),
-            Expr::Literal(Value::Int(2)),
-        ])
+        &Expr::synthetic(ExprKind::List(vec![
+            Expr::synthetic(ExprKind::Literal(Value::Int(1))),
+            Expr::synthetic(ExprKind::Literal(Value::Int(2))),
+        ]))
     );
-    assert_eq!(accu_init.as_ref(), &Expr::Literal(Value::Bool(false)));
+    assert_eq!(
+        accu_init.as_ref(),
+        &Expr::synthetic(ExprKind::Literal(Value::Bool(false)))
+    );
     assert_eq!(
         loop_condition.as_ref(),
-        &Expr::Unary {
+        &Expr::synthetic(ExprKind::Unary {
             op: UnaryOp::Not,
-            expr: Box::new(Expr::Ident("__result__".to_owned())),
-        }
+            expr: Box::new(Expr::synthetic(ExprKind::Ident("__result__".to_owned()))),
+        })
     );
     assert!(matches!(
-        loop_step.as_ref(),
-        Expr::Binary {
+        loop_step.as_ref().kind,
+        ExprKind::Binary {
             op: BinaryOp::Or,
             ..
         }
     ));
-    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+    assert_eq!(
+        result.as_ref(),
+        &Expr::synthetic(ExprKind::Ident("__result__".to_owned()))
+    );
 }
 
 #[test]
@@ -160,7 +168,7 @@ fn parse_expands_transform_map_to_map_insert_comprehension() {
         .parse("{'foo': 'bar'}.transformMap(k, v, k + v)")
         .unwrap();
 
-    let Expr::Comprehension {
+    let ExprKind::Comprehension {
         iter_var,
         iter_var2,
         iter_range,
@@ -169,7 +177,7 @@ fn parse_expands_transform_map_to_map_insert_comprehension() {
         loop_condition,
         loop_step,
         result,
-    } = parsed.expr()
+    } = &parsed.expr().kind
     else {
         panic!(
             "expected parser-owned transformMap macro expansion, got {:?}",
@@ -180,25 +188,35 @@ fn parse_expands_transform_map_to_map_insert_comprehension() {
     assert_eq!(iter_var, "k");
     assert_eq!(iter_var2.as_deref(), Some("v"));
     assert_eq!(accu_var, "__result__");
-    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
-    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
-    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
-    let Expr::Call { name, args } = loop_step.as_ref() else {
+    assert!(matches!(&iter_range.as_ref().kind, ExprKind::Map(entries) if entries.len() == 1));
+    assert_eq!(
+        accu_init.as_ref(),
+        &Expr::synthetic(ExprKind::Map(Vec::new()))
+    );
+    assert_eq!(
+        loop_condition.as_ref(),
+        &Expr::synthetic(ExprKind::Literal(Value::Bool(true)))
+    );
+    let ExprKind::Call { name, args } = &loop_step.as_ref().kind else {
         panic!("expected transformMap loop step to call cel.@mapInsert");
     };
     assert_eq!(name, "cel.@mapInsert");
+    let arg_kinds = args.iter().map(|a| &a.kind).collect::<Vec<_>>();
     assert!(matches!(
-        args.as_slice(),
+        arg_kinds.as_slice(),
         [
-            Expr::Ident(accu),
-            Expr::Ident(key),
-            Expr::Binary {
+            ExprKind::Ident(accu),
+            ExprKind::Ident(key),
+            ExprKind::Binary {
                 op: BinaryOp::Add,
                 ..
             }
-        ] if accu == "__result__" && key == "k"
+        ] if *accu == "__result__" && *key == "k"
     ));
-    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+    assert_eq!(
+        result.as_ref(),
+        &Expr::synthetic(ExprKind::Ident("__result__".to_owned()))
+    );
 }
 
 #[test]
@@ -208,7 +226,7 @@ fn parse_expands_transform_map_entry_to_map_merge_comprehension() {
         .parse("{'foo': 'bar'}.transformMapEntry(k, v, {v: k})")
         .unwrap();
 
-    let Expr::Comprehension {
+    let ExprKind::Comprehension {
         iter_var,
         iter_var2,
         iter_range,
@@ -217,7 +235,7 @@ fn parse_expands_transform_map_entry_to_map_merge_comprehension() {
         loop_condition,
         loop_step,
         result,
-    } = parsed.expr()
+    } = &parsed.expr().kind
     else {
         panic!(
             "expected parser-owned transformMapEntry macro expansion, got {:?}",
@@ -228,18 +246,28 @@ fn parse_expands_transform_map_entry_to_map_merge_comprehension() {
     assert_eq!(iter_var, "k");
     assert_eq!(iter_var2.as_deref(), Some("v"));
     assert_eq!(accu_var, "__result__");
-    assert!(matches!(iter_range.as_ref(), Expr::Map(entries) if entries.len() == 1));
-    assert_eq!(accu_init.as_ref(), &Expr::Map(Vec::new()));
-    assert_eq!(loop_condition.as_ref(), &Expr::Literal(Value::Bool(true)));
-    let Expr::Call { name, args } = loop_step.as_ref() else {
+    assert!(matches!(&iter_range.as_ref().kind, ExprKind::Map(entries) if entries.len() == 1));
+    assert_eq!(
+        accu_init.as_ref(),
+        &Expr::synthetic(ExprKind::Map(Vec::new()))
+    );
+    assert_eq!(
+        loop_condition.as_ref(),
+        &Expr::synthetic(ExprKind::Literal(Value::Bool(true)))
+    );
+    let ExprKind::Call { name, args } = &loop_step.as_ref().kind else {
         panic!("expected transformMapEntry loop step to call cel.@mapInsert");
     };
     assert_eq!(name, "cel.@mapInsert");
+    let arg_kinds = args.iter().map(|a| &a.kind).collect::<Vec<_>>();
     assert!(matches!(
-        args.as_slice(),
-        [Expr::Ident(accu), Expr::Map(entries)] if accu == "__result__" && entries.len() == 1
+        arg_kinds.as_slice(),
+        [ExprKind::Ident(accu), ExprKind::Map(entries)] if *accu == "__result__" && entries.len() == 1
     ));
-    assert_eq!(result.as_ref(), &Expr::Ident("__result__".to_owned()));
+    assert_eq!(
+        result.as_ref(),
+        &Expr::synthetic(ExprKind::Ident("__result__".to_owned()))
+    );
 }
 
 #[test]
@@ -249,18 +277,18 @@ fn parse_with_macros_disabled_preserves_source_level_macro_calls() {
         .parse_with_macros("[1, 2].exists(x, x > 1)", false)
         .unwrap();
 
-    let Expr::ReceiverCall { target, name, args } = parsed.expr() else {
+    let ExprKind::ReceiverCall { target, name, args } = &parsed.expr().kind else {
         panic!(
             "expected raw parser shape for disabled receiver macros, got {:?}",
             parsed.expr()
         );
     };
-    assert!(matches!(target.as_ref(), Expr::List(elements) if elements.len() == 2));
+    assert!(matches!(&target.as_ref().kind, ExprKind::List(elements) if elements.len() == 2));
     assert_eq!(name, "exists");
     assert_eq!(args.len(), 2);
 
     let parsed = env.parse_with_macros("has(msg.field)", false).unwrap();
-    let Expr::Call { name, args } = parsed.expr() else {
+    let ExprKind::Call { name, args } = &parsed.expr().kind else {
         panic!(
             "expected has() to remain a call when macros are disabled, got {:?}",
             parsed.expr()

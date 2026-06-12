@@ -18,7 +18,7 @@ use std::time::Instant;
 use base64::{engine::general_purpose, Engine as _};
 use regex::{Regex, RegexBuilder};
 
-use crate::ast::{BinaryOp, Expr, UnaryOp};
+use crate::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use crate::descriptor::{DescriptorProvider, ProtoScalarKind};
 use crate::value::{numeric_ordering, values_equal};
 use crate::{
@@ -997,41 +997,41 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
         return EvalResult::Error(error);
     }
 
-    match expr {
-        Expr::Literal(value) => EvalResult::Value(value.clone()),
-        Expr::Ident(name) => eval_identifier(name, context),
-        Expr::AbsoluteIdent(name) => eval_global_identifier(name, context),
-        Expr::List(values) => eval_list(values, context),
-        Expr::OptionalListElement(_) => EvalResult::Error(ErrorSet::eval(
+    match &expr.kind {
+        ExprKind::Literal(value) => EvalResult::Value(value.clone()),
+        ExprKind::Ident(name) => eval_identifier(name, context),
+        ExprKind::AbsoluteIdent(name) => eval_global_identifier(name, context),
+        ExprKind::List(values) => eval_list(values, context),
+        ExprKind::OptionalListElement(_) => EvalResult::Error(ErrorSet::eval(
             "optional list element marker is only valid inside list literals",
         )),
-        Expr::Map(entries) => eval_map(entries, context),
-        Expr::OptionalMapEntryKey(_) => EvalResult::Error(ErrorSet::eval(
+        ExprKind::Map(entries) => eval_map(entries, context),
+        ExprKind::OptionalMapEntryKey(_) => EvalResult::Error(ErrorSet::eval(
             "optional map entry marker is only valid inside map literals",
         )),
-        Expr::Message { type_name, fields } => eval_message(type_name, fields, context),
-        Expr::OptionalMessageField(_) => EvalResult::Error(ErrorSet::eval(
+        ExprKind::Message { type_name, fields } => eval_message(type_name, fields, context),
+        ExprKind::OptionalMessageField(_) => EvalResult::Error(ErrorSet::eval(
             "optional message field marker is only valid inside message literals",
         )),
-        Expr::Unary { op, expr } => {
+        ExprKind::Unary { op, expr } => {
             eval_outcome(expr, context).and_then_value(|value| eval_unary(*op, value))
         }
-        Expr::Binary {
+        ExprKind::Binary {
             op: BinaryOp::And,
             left,
             right,
         } => eval_logical_and(left, right, context),
-        Expr::Binary {
+        ExprKind::Binary {
             op: BinaryOp::Or,
             left,
             right,
         } => eval_logical_or(left, right, context),
-        Expr::Binary { op, left, right } => eval_binary_outcome(
+        ExprKind::Binary { op, left, right } => eval_binary_outcome(
             *op,
             eval_outcome(left, context),
             eval_outcome(right, context),
         ),
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -1041,16 +1041,16 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             BoolOutcome::Error(error) => EvalResult::Error(error),
             BoolOutcome::Unknown(unknown) => EvalResult::Unknown(unknown),
         },
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             if let Some(unknown) = unknown_for_expr(expr, context) {
                 return EvalResult::Unknown(unknown);
             }
             eval_index_expr(target, index, context)
         }
-        Expr::OptionalIndexSelector(_) => EvalResult::Error(ErrorSet::eval(
+        ExprKind::OptionalIndexSelector(_) => EvalResult::Error(ErrorSet::eval(
             "optional index marker is only valid inside index expressions",
         )),
-        Expr::Select { target, field } => {
+        ExprKind::Select { target, field } => {
             if let Some(unknown) = unknown_for_expr(expr, context) {
                 return EvalResult::Unknown(unknown);
             }
@@ -1066,7 +1066,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     )
                 })
         }
-        Expr::OptionalSelect { target, field } => {
+        ExprKind::OptionalSelect { target, field } => {
             if let Some(unknown) = unknown_for_expr(expr, context) {
                 return EvalResult::Unknown(unknown);
             }
@@ -1078,13 +1078,13 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 context.proto_enum_semantics,
             )
         }
-        Expr::Call { name, args } => eval_call(name, args, context),
-        Expr::ReceiverCall { target, name, args } => {
+        ExprKind::Call { name, args } => eval_call(name, args, context),
+        ExprKind::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
                 eval_receiver_call_outcome(eval_outcome(target, context), name, args, context)
             })
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -1173,12 +1173,12 @@ fn attribute_for_expr(expr: &Expr, context: EvalContext<'_>) -> Option<Attribute
 }
 
 fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
-    match expr {
-        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+    match &expr.kind {
+        ExprKind::Ident(name) | ExprKind::AbsoluteIdent(name) => {
             attribute.root = name.clone();
             true
         }
-        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+        ExprKind::Select { target, field } | ExprKind::OptionalSelect { target, field } => {
             if !collect_attribute(target, attribute) {
                 return false;
             }
@@ -1189,13 +1189,13 @@ fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
                 .push(AttributeQualifier::String(field.clone()));
             true
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             if !collect_attribute(target, attribute) {
                 return false;
             }
-            let index = match index.as_ref() {
-                Expr::OptionalIndexSelector(index) => index.as_ref(),
-                index => index,
+            let index = match &index.kind {
+                ExprKind::OptionalIndexSelector(index) => index.as_ref(),
+                _ => index.as_ref(),
             };
             let Some(qualifier) = attribute_qualifier_from_expr(index) else {
                 return false;
@@ -1208,11 +1208,11 @@ fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
 }
 
 fn attribute_qualifier_from_expr(expr: &Expr) -> Option<AttributeQualifier> {
-    match expr {
-        Expr::Literal(Value::String(value)) => Some(AttributeQualifier::String(value.clone())),
-        Expr::Literal(Value::Int(value)) => Some(AttributeQualifier::Int(*value)),
-        Expr::Literal(Value::Uint(value)) => Some(AttributeQualifier::Uint(*value)),
-        Expr::Literal(Value::Bool(value)) => Some(AttributeQualifier::Bool(*value)),
+    match &expr.kind {
+        ExprKind::Literal(Value::String(value)) => Some(AttributeQualifier::String(value.clone())),
+        ExprKind::Literal(Value::Int(value)) => Some(AttributeQualifier::Int(*value)),
+        ExprKind::Literal(Value::Uint(value)) => Some(AttributeQualifier::Uint(*value)),
+        ExprKind::Literal(Value::Bool(value)) => Some(AttributeQualifier::Bool(*value)),
         _ => None,
     }
 }
@@ -1291,8 +1291,8 @@ fn eval_list(values: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let mut evaluated = Vec::with_capacity(values.len());
     let mut unknown = None;
     for value in values {
-        let (optional, value) = match value {
-            Expr::OptionalListElement(value) => (true, value.as_ref()),
+        let (optional, value) = match &value.kind {
+            ExprKind::OptionalListElement(inner) => (true, inner.as_ref()),
             _ => (false, value),
         };
         match eval_outcome(value, context) {
@@ -1481,8 +1481,8 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
     let mut evaluated = Vec::with_capacity(entries.len());
     let mut unknown = None;
     for (key, value) in entries {
-        let (optional, key_expr) = match key {
-            Expr::OptionalMapEntryKey(key) => (true, key.as_ref()),
+        let (optional, key_expr) = match &key.kind {
+            ExprKind::OptionalMapEntryKey(inner) => (true, inner.as_ref()),
             _ => (false, key),
         };
         let value = eval_outcome(value, context);
@@ -1548,8 +1548,8 @@ fn eval_message(
             evaluated.push((field.clone(), Value::Null));
             continue;
         }
-        let (optional, value_expr) = match value {
-            Expr::OptionalMessageField(value) => (true, value.as_ref()),
+        let (optional, value_expr) = match &value.kind {
+            ExprKind::OptionalMessageField(inner) => (true, inner.as_ref()),
             _ => (false, value),
         };
         match eval_outcome(value_expr, context) {
@@ -1631,7 +1631,7 @@ fn eval_well_known_internal_field_select(
     field: &str,
     context: EvalContext<'_>,
 ) -> Option<EvalResult> {
-    let Expr::Message { type_name, .. } = target else {
+    let ExprKind::Message { type_name, .. } = &target.kind else {
         return None;
     };
     let type_name = qualified_message_type_name(type_name, context.container);
@@ -2473,7 +2473,7 @@ fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
 fn eval_index_expr(target: &Expr, index: &Expr, context: EvalContext<'_>) -> EvalResult {
     let target_attribute = attribute_for_expr(target, context);
     let target_context = attribute_target_context(target, context);
-    if let Expr::OptionalIndexSelector(index) = index {
+    if let ExprKind::OptionalIndexSelector(index) = &index.kind {
         let target = eval_outcome(target, target_context);
         let index = eval_outcome(index, context);
         if let Some(unknown) = unknown_for_dynamic_index(target_attribute.as_ref(), &index, context)
@@ -2780,9 +2780,9 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
 }
 
 fn select_path_starts_absolute(expr: &Expr) -> bool {
-    match expr {
-        Expr::AbsoluteIdent(_) => true,
-        Expr::Select { target, .. } => select_path_starts_absolute(target),
+    match &expr.kind {
+        ExprKind::AbsoluteIdent(_) => true,
+        ExprKind::Select { target, .. } => select_path_starts_absolute(target),
         _ => false,
     }
 }
@@ -2793,16 +2793,16 @@ fn select_path(expr: &Expr) -> Option<Vec<String>> {
 }
 
 fn collect_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
-    match expr {
-        Expr::Ident(name) => {
+    match &expr.kind {
+        ExprKind::Ident(name) => {
             path.push(name.clone());
             true
         }
-        Expr::AbsoluteIdent(name) => {
+        ExprKind::AbsoluteIdent(name) => {
             path.push(name.clone());
             true
         }
-        Expr::Select { target, field } => {
+        ExprKind::Select { target, field } => {
             if !collect_select_path(target, path) {
                 return false;
             }
@@ -3123,7 +3123,12 @@ fn construct_descriptor_enum_value(
 }
 
 fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
-    let [Expr::List(slots), body] = args else {
+    let [slots_expr, body] = args else {
+        return EvalResult::Error(ErrorSet::eval(
+            "cel.block expects a list literal and a result expression",
+        ));
+    };
+    let ExprKind::List(slots) = &slots_expr.kind else {
         return EvalResult::Error(ErrorSet::eval(
             "cel.block expects a list literal and a result expression",
         ));
@@ -3233,7 +3238,7 @@ fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let [name, init, body] = args else {
         return EvalResult::Error(ErrorSet::eval("cel.bind expects exactly three arguments"));
     };
-    let Expr::Ident(name) = name else {
+    let ExprKind::Ident(name) = &name.kind else {
         return EvalResult::Error(ErrorSet::eval(
             "cel.bind variable argument must be an identifier",
         ));
@@ -3305,8 +3310,8 @@ fn nonnegative_int_macro_arg(
 }
 
 fn nonnegative_int_literal(expr: &Expr, function_name: &str) -> Result<i64> {
-    match expr {
-        Expr::Literal(Value::Int(value)) if *value >= 0 => Ok(*value),
+    match &expr.kind {
+        ExprKind::Literal(Value::Int(value)) if *value >= 0 => Ok(*value),
         _ => Err(ErrorSet::eval(format!(
             "{function_name} requires non-negative int constant args"
         ))),
@@ -3559,7 +3564,12 @@ fn is_zero_value(value: &Value) -> bool {
 
 fn eval_has(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match args {
-        [expr @ (Expr::Select { .. } | Expr::OptionalSelect { .. })] => {
+        [expr]
+            if matches!(
+                &expr.kind,
+                ExprKind::Select { .. } | ExprKind::OptionalSelect { .. }
+            ) =>
+        {
             eval_presence(expr, context)
         }
         [_] => EvalResult::Error(ErrorSet::eval("has() requires a field selection")),
@@ -3571,8 +3581,8 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     if let Some(unknown) = unknown_for_expr(expr, context) {
         return EvalResult::Unknown(unknown);
     }
-    match expr {
-        Expr::Select { target, field } => {
+    match &expr.kind {
+        ExprKind::Select { target, field } => {
             match eval_outcome(target, attribute_target_context(target, context)) {
                 EvalResult::Value(target) => presence_for_field(
                     target,
@@ -3584,7 +3594,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
             }
         }
-        Expr::OptionalSelect { target, field } => {
+        ExprKind::OptionalSelect { target, field } => {
             match eval_optional_select_outcome(
                 eval_outcome(target, attribute_target_context(target, context)),
                 field,
@@ -3870,7 +3880,7 @@ fn eval_optional_map(
     let Some(value) = target else {
         return EvalResult::Value(optional_none());
     };
-    let Expr::Ident(name) = &args[0] else {
+    let ExprKind::Ident(name) = &args[0].kind else {
         unreachable!("optional map args are validated before evaluation")
     };
     let locals = merged_locals(context, &[(name.clone(), *value)]);
@@ -3907,7 +3917,7 @@ fn validate_optional_receiver_expr_args(name: &str, args: &[Expr]) -> Result<()>
 
 fn validate_optional_map_args(args: &[Expr]) -> Result<()> {
     match args {
-        [Expr::Ident(_), _] => Ok(()),
+        [first, _] if matches!(first.kind, ExprKind::Ident(_)) => Ok(()),
         [_, _] => Err(no_overload(
             "optional map variable argument must be an identifier",
         )),
@@ -4087,9 +4097,9 @@ fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<Comprehe
 }
 
 fn macro_variable_name(expr: &Expr) -> Result<Cow<'_, str>> {
-    match expr {
-        Expr::Ident(name) => Ok(Cow::Borrowed(name)),
-        Expr::ReceiverCall { target, name, args } if is_cel_namespace(target) => {
+    match &expr.kind {
+        ExprKind::Ident(name) => Ok(Cow::Borrowed(name)),
+        ExprKind::ReceiverCall { target, name, args } if is_cel_namespace(target) => {
             match name.as_str() {
                 "iterVar" => synthetic_comprehension_variable_name("cel.iterVar", "@it", args)
                     .map(Cow::Owned),
@@ -4107,7 +4117,7 @@ fn macro_variable_name(expr: &Expr) -> Result<Cow<'_, str>> {
 }
 
 fn is_cel_namespace(expr: &Expr) -> bool {
-    matches!(expr, Expr::Ident(name) if name == "cel")
+    matches!(&expr.kind, ExprKind::Ident(name) if name == "cel")
 }
 
 fn eval_comprehension_receiver(
@@ -4512,14 +4522,18 @@ fn canonical_quantifier_macro<'a>(
         return canonical_exists_one_macro(parts);
     }
 
-    match (parts.accu_init, parts.loop_condition, parts.loop_step) {
+    match (
+        &parts.accu_init.kind,
+        &parts.loop_condition.kind,
+        &parts.loop_step.kind,
+    ) {
         (
-            Expr::Literal(Value::Bool(false)),
-            Expr::Unary {
+            ExprKind::Literal(Value::Bool(false)),
+            ExprKind::Unary {
                 op: UnaryOp::Not,
                 expr,
             },
-            Expr::Binary {
+            ExprKind::Binary {
                 op: BinaryOp::Or,
                 left,
                 right,
@@ -4527,23 +4541,23 @@ fn canonical_quantifier_macro<'a>(
         ) if is_accu_ident(expr, parts.accu_var) && is_accu_ident(left, parts.accu_var) => {
             Some(CanonicalQuantifier {
                 kind: QuantifierKind::Exists,
-                predicate: right,
+                predicate: right.as_ref(),
             })
         }
         (
-            Expr::Literal(Value::Bool(true)),
-            loop_condition,
-            Expr::Binary {
+            ExprKind::Literal(Value::Bool(true)),
+            _,
+            ExprKind::Binary {
                 op: BinaryOp::And,
                 left,
                 right,
             },
-        ) if is_accu_ident(loop_condition, parts.accu_var)
+        ) if is_accu_ident(parts.loop_condition, parts.accu_var)
             && is_accu_ident(left, parts.accu_var) =>
         {
             Some(CanonicalQuantifier {
                 kind: QuantifierKind::All,
-                predicate: right,
+                predicate: right.as_ref(),
             })
         }
         _ => None,
@@ -4554,23 +4568,23 @@ fn canonical_exists_one_macro<'a>(
     parts: &ComprehensionEval<'a>,
 ) -> Option<CanonicalQuantifier<'a>> {
     let (
-        Expr::Literal(Value::Int(0)),
-        Expr::Literal(Value::Bool(true)),
-        Expr::Conditional {
+        ExprKind::Literal(Value::Int(0)),
+        ExprKind::Literal(Value::Bool(true)),
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
         },
-        Expr::Binary {
+        ExprKind::Binary {
             op: BinaryOp::Eq,
             left,
             right,
         },
     ) = (
-        parts.accu_init,
-        parts.loop_condition,
-        parts.loop_step,
-        parts.result,
+        &parts.accu_init.kind,
+        &parts.loop_condition.kind,
+        &parts.loop_step.kind,
+        &parts.result.kind,
     )
     else {
         return None;
@@ -4579,11 +4593,11 @@ fn canonical_exists_one_macro<'a>(
     if is_accu_increment(then_expr, parts.accu_var)
         && is_accu_ident(else_expr, parts.accu_var)
         && is_accu_ident(left, parts.accu_var)
-        && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+        && matches!(right.as_ref().kind, ExprKind::Literal(Value::Int(1)))
     {
         Some(CanonicalQuantifier {
             kind: QuantifierKind::ExistsOne,
-            predicate: condition,
+            predicate: condition.as_ref(),
         })
     } else {
         None
@@ -4592,18 +4606,18 @@ fn canonical_exists_one_macro<'a>(
 
 fn is_accu_increment(expr: &Expr, accu_var: &str) -> bool {
     matches!(
-        expr,
-        Expr::Binary {
+        &expr.kind,
+        ExprKind::Binary {
             op: BinaryOp::Add,
             left,
             right,
         } if is_accu_ident(left, accu_var)
-            && matches!(right.as_ref(), Expr::Literal(Value::Int(1)))
+            && matches!(right.as_ref().kind, ExprKind::Literal(Value::Int(1)))
     )
 }
 
 fn is_accu_ident(expr: &Expr, accu_var: &str) -> bool {
-    matches!(expr, Expr::Ident(name) if name == accu_var)
+    matches!(&expr.kind, ExprKind::Ident(name) if name == accu_var)
 }
 
 fn macro_filter_allows(
@@ -4733,10 +4747,12 @@ fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>)
 
 fn validate_sort_by_args(args: &[Expr]) -> Result<&str> {
     match args {
-        [Expr::Ident(var), _] => Ok(var),
-        [_, _] => Err(no_overload(
-            "sortBy variable name must be a simple identifier",
-        )),
+        [first, _] => match &first.kind {
+            ExprKind::Ident(var) => Ok(var),
+            _ => Err(no_overload(
+                "sortBy variable name must be a simple identifier",
+            )),
+        },
         _ => Err(no_overload("sortBy expects two macro arguments")),
     }
 }
@@ -5947,13 +5963,13 @@ pub(in crate::eval) fn no_overload(message: impl Into<String>) -> ErrorSet {
 /// Returns true when every [`Value`] in `items` is itself scalar, recursively.
 ///
 /// Used by [`is_scalar_value`] to decide whether a `List` or `Map` aggregate
-/// can be safely collapsed into an `Expr::Literal` by the prune pass.
+/// can be safely collapsed into an `ExprKind::Literal` by the prune pass.
 fn all_scalar(items: impl IntoIterator<Item = impl std::borrow::Borrow<Value>>) -> bool {
     items.into_iter().all(|v| is_scalar_value(v.borrow()))
 }
 
 /// Returns true for [`Value`] variants that are safe to fold directly into an
-/// [`Expr::Literal`] node without losing unknown information.
+/// [`ExprKind::Literal`] node without losing unknown information.
 ///
 /// Primitives are always scalar. A `List` is scalar when all its elements are
 /// scalar (recursively), and a `Map` is scalar when all its keys and values are
@@ -5991,7 +6007,7 @@ fn is_scalar_value(value: &Value) -> bool {
 /// This is the tracing entry point for [`crate::Program::eval_residual`].  The folding
 /// algorithm is identical to the plain prune pass:
 ///
-/// - Scalar-valued nodes are replaced by `Expr::Literal(v)`.
+/// - Scalar-valued nodes are replaced by `ExprKind::Literal(v)`.
 /// - Aggregate-valued and unknown nodes are recursed into via [`prune_node_traced`].
 /// - Error nodes are preserved unchanged.
 ///
@@ -6010,7 +6026,11 @@ pub(crate) fn prune_expr_traced(
     trace.push(format!("{expr:?}"), outcome.clone());
 
     match outcome {
-        EvalResult::Value(value) if is_scalar_value(&value) => Expr::Literal(value),
+        // A folded scalar replaces this node, inheriting its id and span so the
+        // residual still maps back to the original source location.
+        EvalResult::Value(value) if is_scalar_value(&value) => {
+            Expr::new(expr.id, expr.span, ExprKind::Literal(value))
+        }
         EvalResult::Value(_) => prune_node_traced(expr, activation, deps, trace),
         EvalResult::Error(_) => expr.clone(),
         EvalResult::Unknown(_) => prune_node_traced(expr, activation, deps, trace),
@@ -6029,21 +6049,28 @@ fn prune_node_traced(
     deps: EvalDeps<'_>,
     trace: &mut EvalTrace,
 ) -> Expr {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr.clone(),
+    // Rebuilds preserve the original node's id and span so the residual still
+    // maps back to source. Folded sub-expressions (And/Or short-circuits,
+    // resolved conditionals) inherit the id and span of the node they replace.
+    let rebuild = |kind: ExprKind| Expr::new(expr.id, expr.span, kind);
+    let fold_bool =
+        |value: bool| Expr::new(expr.id, expr.span, ExprKind::Literal(Value::Bool(value)));
 
-        Expr::List(elems) => Expr::List(
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => expr.clone(),
+
+        ExprKind::List(elems) => rebuild(ExprKind::List(
             elems
                 .iter()
                 .map(|e| prune_expr_traced(e, activation, deps, trace))
                 .collect(),
-        ),
+        )),
 
-        Expr::OptionalListElement(inner) => {
-            Expr::OptionalListElement(Box::new(prune_expr_traced(inner, activation, deps, trace)))
-        }
+        ExprKind::OptionalListElement(inner) => rebuild(ExprKind::OptionalListElement(Box::new(
+            prune_expr_traced(inner, activation, deps, trace),
+        ))),
 
-        Expr::Map(entries) => Expr::Map(
+        ExprKind::Map(entries) => rebuild(ExprKind::Map(
             entries
                 .iter()
                 .map(|(k, v)| {
@@ -6053,125 +6080,125 @@ fn prune_node_traced(
                     )
                 })
                 .collect(),
-        ),
+        )),
 
-        Expr::OptionalMapEntryKey(inner) => {
-            Expr::OptionalMapEntryKey(Box::new(prune_expr_traced(inner, activation, deps, trace)))
-        }
+        ExprKind::OptionalMapEntryKey(inner) => rebuild(ExprKind::OptionalMapEntryKey(Box::new(
+            prune_expr_traced(inner, activation, deps, trace),
+        ))),
 
-        Expr::Message { type_name, fields } => Expr::Message {
+        ExprKind::Message { type_name, fields } => rebuild(ExprKind::Message {
             type_name: type_name.clone(),
             fields: fields
                 .iter()
                 .map(|(name, e)| (name.clone(), prune_expr_traced(e, activation, deps, trace)))
                 .collect(),
-        },
+        }),
 
-        Expr::OptionalMessageField(inner) => {
-            Expr::OptionalMessageField(Box::new(prune_expr_traced(inner, activation, deps, trace)))
-        }
+        ExprKind::OptionalMessageField(inner) => rebuild(ExprKind::OptionalMessageField(Box::new(
+            prune_expr_traced(inner, activation, deps, trace),
+        ))),
 
-        Expr::Unary { op, expr } => Expr::Unary {
+        ExprKind::Unary { op, expr: operand } => rebuild(ExprKind::Unary {
             op: *op,
-            expr: Box::new(prune_expr_traced(expr, activation, deps, trace)),
-        },
+            expr: Box::new(prune_expr_traced(operand, activation, deps, trace)),
+        }),
 
-        Expr::Binary { op, left, right } => match op {
+        ExprKind::Binary { op, left, right } => match op {
             BinaryOp::And => {
                 let pruned_left = prune_expr_traced(left, activation, deps, trace);
                 let pruned_right = prune_expr_traced(right, activation, deps, trace);
-                if matches!(&pruned_left, Expr::Literal(Value::Bool(false)))
-                    || matches!(&pruned_right, Expr::Literal(Value::Bool(false)))
+                if matches!(&pruned_left.kind, ExprKind::Literal(Value::Bool(false)))
+                    || matches!(&pruned_right.kind, ExprKind::Literal(Value::Bool(false)))
                 {
-                    Expr::Literal(Value::Bool(false))
+                    fold_bool(false)
                 } else {
-                    Expr::Binary {
+                    rebuild(ExprKind::Binary {
                         op: *op,
                         left: Box::new(pruned_left),
                         right: Box::new(pruned_right),
-                    }
+                    })
                 }
             }
             BinaryOp::Or => {
                 let pruned_left = prune_expr_traced(left, activation, deps, trace);
                 let pruned_right = prune_expr_traced(right, activation, deps, trace);
-                if matches!(&pruned_left, Expr::Literal(Value::Bool(true)))
-                    || matches!(&pruned_right, Expr::Literal(Value::Bool(true)))
+                if matches!(&pruned_left.kind, ExprKind::Literal(Value::Bool(true)))
+                    || matches!(&pruned_right.kind, ExprKind::Literal(Value::Bool(true)))
                 {
-                    Expr::Literal(Value::Bool(true))
+                    fold_bool(true)
                 } else {
-                    Expr::Binary {
+                    rebuild(ExprKind::Binary {
                         op: *op,
                         left: Box::new(pruned_left),
                         right: Box::new(pruned_right),
-                    }
+                    })
                 }
             }
-            _ => Expr::Binary {
+            _ => rebuild(ExprKind::Binary {
                 op: *op,
                 left: Box::new(prune_expr_traced(left, activation, deps, trace)),
                 right: Box::new(prune_expr_traced(right, activation, deps, trace)),
-            },
+            }),
         },
 
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
             let pruned_cond = prune_expr_traced(condition, activation, deps, trace);
-            if let Expr::Literal(Value::Bool(b)) = &pruned_cond {
+            if let ExprKind::Literal(Value::Bool(b)) = &pruned_cond.kind {
                 if *b {
                     prune_expr_traced(then_expr, activation, deps, trace)
                 } else {
                     prune_expr_traced(else_expr, activation, deps, trace)
                 }
             } else {
-                Expr::Conditional {
+                rebuild(ExprKind::Conditional {
                     condition: Box::new(pruned_cond),
                     then_expr: Box::new(prune_expr_traced(then_expr, activation, deps, trace)),
                     else_expr: Box::new(prune_expr_traced(else_expr, activation, deps, trace)),
-                }
+                })
             }
         }
 
-        Expr::Index { target, index } => Expr::Index {
+        ExprKind::Index { target, index } => rebuild(ExprKind::Index {
             target: Box::new(prune_expr_traced(target, activation, deps, trace)),
             index: Box::new(prune_expr_traced(index, activation, deps, trace)),
-        },
+        }),
 
-        Expr::OptionalIndexSelector(inner) => {
-            Expr::OptionalIndexSelector(Box::new(prune_expr_traced(inner, activation, deps, trace)))
-        }
+        ExprKind::OptionalIndexSelector(inner) => rebuild(ExprKind::OptionalIndexSelector(
+            Box::new(prune_expr_traced(inner, activation, deps, trace)),
+        )),
 
-        Expr::Select { target, field } => Expr::Select {
+        ExprKind::Select { target, field } => rebuild(ExprKind::Select {
             target: Box::new(prune_expr_traced(target, activation, deps, trace)),
             field: field.clone(),
-        },
+        }),
 
-        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
+        ExprKind::OptionalSelect { target, field } => rebuild(ExprKind::OptionalSelect {
             target: Box::new(prune_expr_traced(target, activation, deps, trace)),
             field: field.clone(),
-        },
+        }),
 
-        Expr::Call { name, args } => Expr::Call {
+        ExprKind::Call { name, args } => rebuild(ExprKind::Call {
             name: name.clone(),
             args: args
                 .iter()
                 .map(|a| prune_expr_traced(a, activation, deps, trace))
                 .collect(),
-        },
+        }),
 
-        Expr::ReceiverCall { target, name, args } => Expr::ReceiverCall {
+        ExprKind::ReceiverCall { target, name, args } => rebuild(ExprKind::ReceiverCall {
             target: Box::new(prune_expr_traced(target, activation, deps, trace)),
             name: name.clone(),
             args: args
                 .iter()
                 .map(|a| prune_expr_traced(a, activation, deps, trace))
                 .collect(),
-        },
+        }),
 
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -6180,7 +6207,7 @@ fn prune_node_traced(
             loop_condition,
             loop_step,
             result,
-        } => Expr::Comprehension {
+        } => rebuild(ExprKind::Comprehension {
             iter_var: iter_var.clone(),
             iter_var2: iter_var2.clone(),
             iter_range: Box::new(prune_expr_traced(iter_range, activation, deps, trace)),
@@ -6189,7 +6216,7 @@ fn prune_node_traced(
             loop_condition: Box::new(prune_expr_traced(loop_condition, activation, deps, trace)),
             loop_step: Box::new(prune_expr_traced(loop_step, activation, deps, trace)),
             result: Box::new(prune_expr_traced(result, activation, deps, trace)),
-        },
+        }),
     }
 }
 

@@ -58,7 +58,7 @@ pub mod proto;
 mod types;
 mod value;
 
-use ast::{BinaryOp, Expr};
+use ast::{BinaryOp, Expr, ExprKind};
 
 pub use convert::{IntoMapKey, ValueConversionError, ValueKind};
 pub use decls::{
@@ -85,34 +85,49 @@ pub type ErrorKind = CelErrorKind;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ErrorSet {
     errors: Vec<CelError>,
+    /// Source text the diagnostics refer to, when known. Retained so
+    /// [`ErrorSet`]'s `Display` can render cel-go-style positioned diagnostics
+    /// (`ERROR: <source-label>:line:col: message`). Parse diagnostics carry a
+    /// byte [`Span`] into this text; the line/col is computed lazily for
+    /// display.
+    source: Option<String>,
 }
 
 impl ErrorSet {
+    /// Source label used in positioned diagnostics when the originating source
+    /// text is known. Matches cel-go's default of `<input>`.
+    pub const SOURCE_LABEL: &'static str = "<input>";
+
     /// Creates an error set from a single unsupported-operation diagnostic.
     pub fn unsupported(message: impl Into<String>) -> Self {
-        Self {
-            errors: vec![CelError::new(CelErrorKind::Unsupported, message)],
-        }
+        Self::single(CelError::new(CelErrorKind::Unsupported, message))
     }
 
     /// Creates an error set from a single parse diagnostic.
     pub fn parse(message: impl Into<String>) -> Self {
-        Self {
-            errors: vec![CelError::new(CelErrorKind::Parse, message)],
-        }
+        Self::single(CelError::new(CelErrorKind::Parse, message))
+    }
+
+    /// Creates an error set from a single parse diagnostic anchored at a source
+    /// byte span.
+    pub(crate) fn parse_at(message: impl Into<String>, span: ast::Span) -> Self {
+        Self::single(CelError::new(CelErrorKind::Parse, message).with_span(span))
     }
 
     /// Creates an error set from a single static checking diagnostic.
     pub fn check(message: impl Into<String>) -> Self {
-        Self {
-            errors: vec![CelError::new(CelErrorKind::Check, message)],
-        }
+        Self::single(CelError::new(CelErrorKind::Check, message))
     }
 
     /// Creates an error set from a single evaluation diagnostic.
     pub fn eval(message: impl Into<String>) -> Self {
+        Self::single(CelError::new(CelErrorKind::Eval, message))
+    }
+
+    fn single(error: CelError) -> Self {
         Self {
-            errors: vec![CelError::new(CelErrorKind::Eval, message)],
+            errors: vec![error],
+            source: None,
         }
     }
 
@@ -121,9 +136,47 @@ impl ErrorSet {
         &self.errors
     }
 
+    /// Returns the source text the diagnostics refer to, when known.
+    ///
+    /// Used to render positioned (`line:col`) diagnostics; the per-error byte
+    /// [`CelError::span`] indexes into this text.
+    pub fn source(&self) -> Option<&str> {
+        self.source.as_deref()
+    }
+
+    /// Attaches source text so diagnostics can be rendered with `line:col`
+    /// positions, returning the modified set.
+    ///
+    /// Each contained error's [`CelError::span`] indexes into this text. This
+    /// is a no-op for diagnostics without a span.
+    #[must_use]
+    pub(crate) fn with_source(mut self, source: impl Into<String>) -> Self {
+        self.source = Some(source.into());
+        self
+    }
+
     /// Returns true when the set contains no diagnostics.
     pub fn is_empty(&self) -> bool {
         self.errors.is_empty()
+    }
+
+    /// Renders one contained diagnostic, prefixing a cel-go-style position
+    /// (`ERROR: <input>:line:col: `) when both source text and the diagnostic's
+    /// byte span are available. The message text itself is rendered byte for
+    /// byte as produced, so substring-based matchers that compare against
+    /// [`CelError::message`] are unaffected.
+    fn fmt_diagnostic(
+        &self,
+        error: &CelError,
+        f: &mut std::fmt::Formatter<'_>,
+    ) -> std::fmt::Result {
+        match (self.source.as_deref(), error.span) {
+            (Some(source), Some(span)) => {
+                let position = span.start_position(source);
+                write!(f, "ERROR: {}:{position}: {error}", Self::SOURCE_LABEL)
+            }
+            _ => std::fmt::Display::fmt(error, f),
+        }
     }
 }
 
@@ -131,12 +184,13 @@ impl std::fmt::Display for ErrorSet {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self.errors.as_slice() {
             [] => f.write_str("no CEL diagnostics"),
-            [single] => std::fmt::Display::fmt(single, f),
+            [single] => self.fmt_diagnostic(single, f),
             [first, rest @ ..] => {
                 // Render the first diagnostic in full and summarize the count of
                 // the remaining ones so the message stays readable for large
                 // sets while still surfacing the leading error.
-                write!(f, "{first} (and {} more error(s))", rest.len())
+                self.fmt_diagnostic(first, f)?;
+                write!(f, " (and {} more error(s))", rest.len())
             }
         }
     }
@@ -158,6 +212,10 @@ impl std::error::Error for ErrorSet {
 pub struct CelError {
     kind: CelErrorKind,
     message: String,
+    /// Byte span in the originating source text, when the diagnostic can be
+    /// anchored to a source location. The owning [`ErrorSet`] holds the source
+    /// text and resolves this to a `line:col` position for display.
+    span: Option<ast::Span>,
 }
 
 impl CelError {
@@ -166,7 +224,15 @@ impl CelError {
         Self {
             kind,
             message: message.into(),
+            span: None,
         }
+    }
+
+    /// Attaches a source byte span, returning the modified diagnostic.
+    #[must_use]
+    pub(crate) fn with_span(mut self, span: ast::Span) -> Self {
+        self.span = Some(span);
+        self
     }
 
     /// Returns the diagnostic category.
@@ -175,8 +241,18 @@ impl CelError {
     }
 
     /// Returns the diagnostic message.
+    ///
+    /// This is the unpositioned message text. Positioned rendering
+    /// (`ERROR: <input>:line:col: …`) is produced by the owning
+    /// [`ErrorSet`]'s `Display`, so consumers that compare against this string
+    /// (such as substring-based conformance matchers) see no position prefix.
     pub fn message(&self) -> &str {
         &self.message
+    }
+
+    /// Returns the source byte span this diagnostic is anchored to, when known.
+    pub fn span(&self) -> Option<ast::Span> {
+        self.span
     }
 }
 
@@ -674,7 +750,11 @@ impl Env {
     ) -> Result<ParsedAst> {
         let _ = (&self.variables, &self.functions, &self.container);
         let source = source.into();
-        let mut expr = parser::parse_with_max_depth(&source, self.max_parse_recursion_depth)?;
+        // Attach the source text to any parse diagnostic so its byte span can be
+        // rendered as a `line:col` position. The message text is unchanged, so
+        // substring-based matchers comparing `CelError::message` are unaffected.
+        let mut expr = parser::parse_with_max_depth(&source, self.max_parse_recursion_depth)
+            .map_err(|error| error.with_source(source.clone()))?;
         if expand_macros {
             expr = macro_expand::expand_receiver_macros(expr);
         }
@@ -1126,26 +1206,26 @@ fn resolve_type_imports(mut expr: Expr, type_imports: &BTreeMap<String, String>)
 /// Resolves type import aliases throughout `expr` in place to avoid moving out
 /// of `Expr` (which is disallowed because `Expr: Drop`).
 fn resolve_type_imports_in_place(expr: &mut Expr, type_imports: &BTreeMap<String, String>) {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
-        Expr::List(values) => {
+    match &mut expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
+        ExprKind::List(values) => {
             for v in values.iter_mut() {
                 resolve_type_imports_in_place(v, type_imports);
             }
         }
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => {
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => {
             resolve_type_imports_in_place(value, type_imports);
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (k, v) in entries.iter_mut() {
                 resolve_type_imports_in_place(k, type_imports);
                 resolve_type_imports_in_place(v, type_imports);
             }
         }
-        Expr::Message { type_name, fields } => {
+        ExprKind::Message { type_name, fields } => {
             if let Some(resolved) = type_imports.get(type_name.as_str()) {
                 *type_name = resolved.clone();
             }
@@ -1153,14 +1233,14 @@ fn resolve_type_imports_in_place(expr: &mut Expr, type_imports: &BTreeMap<String
                 resolve_type_imports_in_place(v, type_imports);
             }
         }
-        Expr::Unary { expr: child, .. } => {
+        ExprKind::Unary { expr: child, .. } => {
             resolve_type_imports_in_place(child, type_imports);
         }
-        Expr::Binary { left, right, .. } => {
+        ExprKind::Binary { left, right, .. } => {
             resolve_type_imports_in_place(left, type_imports);
             resolve_type_imports_in_place(right, type_imports);
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -1169,25 +1249,25 @@ fn resolve_type_imports_in_place(expr: &mut Expr, type_imports: &BTreeMap<String
             resolve_type_imports_in_place(then_expr, type_imports);
             resolve_type_imports_in_place(else_expr, type_imports);
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             resolve_type_imports_in_place(target, type_imports);
             resolve_type_imports_in_place(index, type_imports);
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             resolve_type_imports_in_place(target, type_imports);
         }
-        Expr::Call { args, .. } => {
+        ExprKind::Call { args, .. } => {
             for a in args.iter_mut() {
                 resolve_type_imports_in_place(a, type_imports);
             }
         }
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::ReceiverCall { target, args, .. } => {
             resolve_type_imports_in_place(target, type_imports);
             for a in args.iter_mut() {
                 resolve_type_imports_in_place(a, type_imports);
             }
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -1228,9 +1308,9 @@ fn resolve_json_field_names_in_place(
     functions: &BTreeMap<String, FunctionDecl>,
     descriptor: &dyn DescriptorProvider,
 ) {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
-        Expr::Message { type_name, fields } => {
+    match &mut expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
+        ExprKind::Message { type_name, fields } => {
             let qualified_type_name = qualify_type_name(type_name, container);
             for (field, value) in fields.iter_mut() {
                 if let Some(canonical) =
@@ -1243,7 +1323,7 @@ fn resolve_json_field_names_in_place(
                 );
             }
         }
-        Expr::Select { target, field } => {
+        ExprKind::Select { target, field } => {
             resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
             let target_type = infer_type(target, container, variables, functions, descriptor);
             if let Some(canonical) =
@@ -1252,7 +1332,7 @@ fn resolve_json_field_names_in_place(
                 *field = canonical;
             }
         }
-        Expr::OptionalSelect { target, field } => {
+        ExprKind::OptionalSelect { target, field } => {
             resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
             let target_type = infer_type(target, container, variables, functions, descriptor);
             if let Some(canonical) =
@@ -1261,31 +1341,31 @@ fn resolve_json_field_names_in_place(
                 *field = canonical;
             }
         }
-        Expr::List(values) => {
+        ExprKind::List(values) => {
             for v in values.iter_mut() {
                 resolve_json_field_names_in_place(v, container, variables, functions, descriptor);
             }
         }
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => {
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => {
             resolve_json_field_names_in_place(value, container, variables, functions, descriptor);
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (k, v) in entries.iter_mut() {
                 resolve_json_field_names_in_place(k, container, variables, functions, descriptor);
                 resolve_json_field_names_in_place(v, container, variables, functions, descriptor);
             }
         }
-        Expr::Unary { expr: child, .. } => {
+        ExprKind::Unary { expr: child, .. } => {
             resolve_json_field_names_in_place(child, container, variables, functions, descriptor);
         }
-        Expr::Binary { left, right, .. } => {
+        ExprKind::Binary { left, right, .. } => {
             resolve_json_field_names_in_place(left, container, variables, functions, descriptor);
             resolve_json_field_names_in_place(right, container, variables, functions, descriptor);
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -1300,22 +1380,22 @@ fn resolve_json_field_names_in_place(
                 else_expr, container, variables, functions, descriptor,
             );
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
             resolve_json_field_names_in_place(index, container, variables, functions, descriptor);
         }
-        Expr::Call { args, .. } => {
+        ExprKind::Call { args, .. } => {
             for a in args.iter_mut() {
                 resolve_json_field_names_in_place(a, container, variables, functions, descriptor);
             }
         }
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::ReceiverCall { target, args, .. } => {
             resolve_json_field_names_in_place(target, container, variables, functions, descriptor);
             for a in args.iter_mut() {
                 resolve_json_field_names_in_place(a, container, variables, functions, descriptor);
             }
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -1418,37 +1498,37 @@ fn validate_checker_ast_depth(expr: &Expr, depth: u32) -> Result<()> {
         )));
     }
     let next = depth + 1;
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => {
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
+        ExprKind::List(values) => {
             for v in values {
                 validate_checker_ast_depth(v, next)?;
             }
             Ok(())
         }
-        Expr::OptionalListElement(v)
-        | Expr::OptionalMapEntryKey(v)
-        | Expr::OptionalMessageField(v)
-        | Expr::OptionalIndexSelector(v) => validate_checker_ast_depth(v, next),
-        Expr::Map(entries) => {
+        ExprKind::OptionalListElement(v)
+        | ExprKind::OptionalMapEntryKey(v)
+        | ExprKind::OptionalMessageField(v)
+        | ExprKind::OptionalIndexSelector(v) => validate_checker_ast_depth(v, next),
+        ExprKind::Map(entries) => {
             for (k, v) in entries {
                 validate_checker_ast_depth(k, next)?;
                 validate_checker_ast_depth(v, next)?;
             }
             Ok(())
         }
-        Expr::Message { fields, .. } => {
+        ExprKind::Message { fields, .. } => {
             for (_, v) in fields {
                 validate_checker_ast_depth(v, next)?;
             }
             Ok(())
         }
-        Expr::Unary { expr, .. } => validate_checker_ast_depth(expr, next),
-        Expr::Binary { left, right, .. } => {
+        ExprKind::Unary { expr, .. } => validate_checker_ast_depth(expr, next),
+        ExprKind::Binary { left, right, .. } => {
             validate_checker_ast_depth(left, next)?;
             validate_checker_ast_depth(right, next)
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -1457,27 +1537,27 @@ fn validate_checker_ast_depth(expr: &Expr, depth: u32) -> Result<()> {
             validate_checker_ast_depth(then_expr, next)?;
             validate_checker_ast_depth(else_expr, next)
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             validate_checker_ast_depth(target, next)?;
             validate_checker_ast_depth(index, next)
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             validate_checker_ast_depth(target, next)
         }
-        Expr::Call { args, .. } => {
+        ExprKind::Call { args, .. } => {
             for a in args {
                 validate_checker_ast_depth(a, next)?;
             }
             Ok(())
         }
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::ReceiverCall { target, args, .. } => {
             validate_checker_ast_depth(target, next)?;
             for a in args {
                 validate_checker_ast_depth(a, next)?;
             }
             Ok(())
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -1522,23 +1602,25 @@ fn infer_type(
         return ty;
     }
 
-    match expr {
-        Expr::Literal(value) => infer_value_type(value),
-        Expr::List(values) => infer_list_type(values, container, variables, functions, descriptor),
-        Expr::Map(entries) if entries.is_empty() => Type::Map(
+    match &expr.kind {
+        ExprKind::Literal(value) => infer_value_type(value),
+        ExprKind::List(values) => {
+            infer_list_type(values, container, variables, functions, descriptor)
+        }
+        ExprKind::Map(entries) if entries.is_empty() => Type::Map(
             Box::new(Type::TypeParam("_empty_map_key".to_owned())),
             Box::new(Type::TypeParam("_empty_map_value".to_owned())),
         ),
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             let key_type = infer_homogeneous_type(entries.iter().map(|(key, _)| {
-                let key = match key {
-                    Expr::OptionalMapEntryKey(key) => key.as_ref(),
-                    key => key,
+                let key = match &key.kind {
+                    ExprKind::OptionalMapEntryKey(inner) => inner.as_ref(),
+                    _ => key,
                 };
                 infer_type(key, container, variables, functions, descriptor)
             }));
             let value_type = infer_homogeneous_type(entries.iter().map(|(key, value)| {
-                if matches!(key, Expr::OptionalMapEntryKey(_)) {
+                if matches!(key.kind, ExprKind::OptionalMapEntryKey(_)) {
                     infer_optional_aggregate_value_type(
                         value, container, variables, functions, descriptor,
                     )
@@ -1548,29 +1630,31 @@ fn infer_type(
             }));
             Type::Map(Box::new(key_type), Box::new(value_type))
         }
-        Expr::Message { type_name, .. } => Type::Message(qualify_type_name(type_name, container)),
-        Expr::Select { target, field } | Expr::OptionalSelect { target, field } => {
+        ExprKind::Message { type_name, .. } => {
+            Type::Message(qualify_type_name(type_name, container))
+        }
+        ExprKind::Select { target, field } | ExprKind::OptionalSelect { target, field } => {
             infer_select_type(
                 &infer_type(target, container, variables, functions, descriptor),
                 field,
                 descriptor,
             )
         }
-        Expr::Index { target, .. } => {
+        ExprKind::Index { target, .. } => {
             match infer_type(target, container, variables, functions, descriptor) {
                 Type::List(element) => *element,
                 Type::Map(_, value) => *value,
                 _ => Type::Dyn,
             }
         }
-        Expr::Unary { op, expr } => match op {
+        ExprKind::Unary { op, expr } => match op {
             ast::UnaryOp::Not => Type::Bool,
             ast::UnaryOp::Neg => infer_type(expr, container, variables, functions, descriptor),
         },
-        Expr::Binary { op, left, right } => infer_binary_type(
+        ExprKind::Binary { op, left, right } => infer_binary_type(
             *op, left, right, container, variables, functions, descriptor,
         ),
-        Expr::Conditional {
+        ExprKind::Conditional {
             then_expr,
             else_expr,
             ..
@@ -1578,15 +1662,15 @@ fn infer_type(
             infer_type(then_expr, container, variables, functions, descriptor),
             infer_type(else_expr, container, variables, functions, descriptor),
         ),
-        Expr::ReceiverCall { target, name, args }
-            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+        ExprKind::ReceiverCall { target, name, args }
+            if matches!(&target.kind, ExprKind::Ident(qualifier) if qualifier == "optional")
                 && name == "none"
                 && args.is_empty() =>
         {
             optional_type(Type::TypeParam("_optional_none".to_owned()))
         }
-        Expr::ReceiverCall { target, name, args }
-            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+        ExprKind::ReceiverCall { target, name, args }
+            if matches!(&target.kind, ExprKind::Ident(qualifier) if qualifier == "optional")
                 && matches!(name.as_str(), "of" | "ofNonZeroValue")
                 && args.len() == 1 =>
         {
@@ -1594,8 +1678,8 @@ fn infer_type(
                 &args[0], container, variables, functions, descriptor,
             ))
         }
-        Expr::ReceiverCall { target, name, args }
-            if matches!(target.as_ref(), Expr::Ident(qualifier) if qualifier == "optional")
+        ExprKind::ReceiverCall { target, name, args }
+            if matches!(&target.kind, ExprKind::Ident(qualifier) if qualifier == "optional")
                 && name == "unwrap"
                 && args.len() == 1 =>
         {
@@ -1603,10 +1687,10 @@ fn infer_type(
                 &args[0], container, variables, functions, descriptor,
             ))
         }
-        Expr::ReceiverCall { target, name, args } => infer_receiver_call_type(
+        ExprKind::ReceiverCall { target, name, args } => infer_receiver_call_type(
             target, name, args, container, variables, functions, descriptor,
         ),
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -1630,15 +1714,15 @@ fn infer_type(
             functions,
             descriptor,
         ),
-        Expr::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
-        Expr::Call { name, args } if name == "type" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "dyn" && args.len() == 1 => Type::Dyn,
+        ExprKind::Call { name, args } if name == "type" && args.len() == 1 => {
             // checked.proto models type values as `type<T>`, where `T` is the
             // statically inferred type of the argument passed to `type(...)`.
             Type::Type(Box::new(infer_type(
                 &args[0], container, variables, functions, descriptor,
             )))
         }
-        Expr::Call { name, args }
+        ExprKind::Call { name, args }
             if args.len() == 1 && standard_conversion_result_type(name).is_some() =>
         {
             infer_declared_call_type(name, args, container, variables, functions, descriptor)
@@ -1646,21 +1730,21 @@ fn infer_type(
                     standard_conversion_result_type(name).expect("guard checked conversion name")
                 })
         }
-        Expr::Call { name, args } if name == "has" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "has" && args.len() == 1 => {
             // CEL lowers `has(select)` to a presence test in canonical ASTs.
             // Its result type is bool regardless of the selected field type.
             Type::Bool
         }
-        Expr::Call { name, args } if name == "size" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "size" && args.len() == 1 => {
             // CEL's standard `size` overloads all return int for strings,
             // bytes, lists, and maps. Static argument validation lives in the
             // checker-owned standard overload helper below.
             Type::Int
         }
-        Expr::Call { name, args } if name == "cel.@mapInsert" => {
+        ExprKind::Call { name, args } if name == "cel.@mapInsert" => {
             infer_map_insert_type(args, container, variables, functions, descriptor)
         }
-        Expr::Call { name, args } if name == "cidr" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "cidr" && args.len() == 1 => {
             infer_network_constructor_type(
                 &args[0],
                 &network_cidr_type(),
@@ -1670,7 +1754,7 @@ fn infer_type(
                 descriptor,
             )
         }
-        Expr::Call { name, args } if name == "ip" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "ip" && args.len() == 1 => {
             infer_network_constructor_type(
                 &args[0],
                 &network_ip_type(),
@@ -1680,15 +1764,15 @@ fn infer_type(
                 descriptor,
             )
         }
-        Expr::Call { name, args }
+        ExprKind::Call { name, args }
             if matches!(name.as_str(), "ip.isCanonical" | "isIP") && args.len() == 1 =>
         {
             Type::Bool
         }
-        Expr::Call { name, args } if name == "optional.none" && args.is_empty() => {
+        ExprKind::Call { name, args } if name == "optional.none" && args.is_empty() => {
             optional_type(Type::TypeParam("_optional_none".to_owned()))
         }
-        Expr::Call { name, args }
+        ExprKind::Call { name, args }
             if matches!(name.as_str(), "optional.of" | "optional.ofNonZeroValue")
                 && args.len() == 1 =>
         {
@@ -1696,20 +1780,20 @@ fn infer_type(
                 &args[0], container, variables, functions, descriptor,
             ))
         }
-        Expr::Call { name, args } if name == "optional.unwrap" && args.len() == 1 => {
+        ExprKind::Call { name, args } if name == "optional.unwrap" && args.len() == 1 => {
             infer_optional_unwrap_result(infer_type(
                 &args[0], container, variables, functions, descriptor,
             ))
         }
-        Expr::Call { name, args } => {
+        ExprKind::Call { name, args } => {
             infer_declared_call_type(name, args, container, variables, functions, descriptor)
                 .unwrap_or(Type::Dyn)
         }
-        Expr::Ident(_) | Expr::AbsoluteIdent(_) => Type::Dyn,
-        Expr::OptionalListElement(_)
-        | Expr::OptionalMapEntryKey(_)
-        | Expr::OptionalMessageField(_)
-        | Expr::OptionalIndexSelector(_) => Type::Dyn,
+        ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Type::Dyn,
+        ExprKind::OptionalListElement(_)
+        | ExprKind::OptionalMapEntryKey(_)
+        | ExprKind::OptionalMessageField(_)
+        | ExprKind::OptionalIndexSelector(_) => Type::Dyn,
     }
 }
 
@@ -1809,10 +1893,10 @@ fn infer_proto_enum_constant_type(
 }
 
 fn declared_path(expr: &Expr) -> Option<(bool, String)> {
-    match expr {
-        Expr::Ident(name) => Some((false, name.clone())),
-        Expr::AbsoluteIdent(name) => Some((true, name.clone())),
-        Expr::Select { target, field } => {
+    match &expr.kind {
+        ExprKind::Ident(name) => Some((false, name.clone())),
+        ExprKind::AbsoluteIdent(name) => Some((true, name.clone())),
+        ExprKind::Select { target, field } => {
             let (absolute, mut path) = declared_path(target)?;
             path.push('.');
             path.push_str(field);
@@ -1842,11 +1926,11 @@ fn infer_list_type(
 ) -> Type {
     let mut element_types = values
         .iter()
-        .map(|expr| match expr {
-            Expr::OptionalListElement(value) => infer_optional_aggregate_value_type(
+        .map(|expr| match &expr.kind {
+            ExprKind::OptionalListElement(value) => infer_optional_aggregate_value_type(
                 value, container, variables, functions, descriptor,
             ),
-            expr => infer_type(expr, container, variables, functions, descriptor),
+            _ => infer_type(expr, container, variables, functions, descriptor),
         })
         .peekable();
     let element_type = if element_types.peek().is_some() {
@@ -2106,8 +2190,10 @@ fn infer_receiver_call_type(
 fn infer_flattened_list_type(element: &Type, args: &[Expr]) -> Type {
     let depth = match args {
         [] => Some(1),
-        [Expr::Literal(Value::Int(depth))] if *depth >= 0 => Some(*depth),
-        [_] => None,
+        [arg] => match &arg.kind {
+            ExprKind::Literal(Value::Int(depth)) if *depth >= 0 => Some(*depth),
+            _ => None,
+        },
         _ => return Type::Dyn,
     };
     let Some(depth) = depth else {
@@ -2144,7 +2230,12 @@ fn infer_optional_map_receiver_type(
     flat_map: bool,
 ) -> Type {
     let (var, body) = match args {
-        [Expr::Ident(var), body] => (var, body),
+        [first, body] if matches!(&first.kind, ExprKind::Ident(_)) => {
+            let ExprKind::Ident(var) = &first.kind else {
+                unreachable!("guarded by matches! above")
+            };
+            (var, body)
+        }
         _ => return Type::Dyn,
     };
     let Some(parameter) = optional_parameter(target_type) else {
@@ -2325,8 +2416,8 @@ fn infer_map_macro_type(
 }
 
 fn macro_variable_name(expr: &Expr) -> Option<&str> {
-    match expr {
-        Expr::Ident(name) => Some(name),
+    match &expr.kind {
+        ExprKind::Ident(name) => Some(name),
         _ => None,
     }
 }
@@ -2719,23 +2810,23 @@ fn validate_message_literal_fields(
     container: &str,
     descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_message_literal_exprs(values, container, descriptor),
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => {
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
+        ExprKind::List(values) => validate_message_literal_exprs(values, container, descriptor),
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => {
             validate_message_literal_fields(value, container, descriptor)
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (key, value) in entries {
                 validate_message_literal_fields(key, container, descriptor)?;
                 validate_message_literal_fields(value, container, descriptor)?;
             }
             Ok(())
         }
-        Expr::Message { type_name, fields } => {
+        ExprKind::Message { type_name, fields } => {
             let qualified_type_name = qualify_type_name(type_name, container);
             for (field, value) in fields {
                 if message_literal_type_has_known_fields(&qualified_type_name, descriptor)
@@ -2747,12 +2838,14 @@ fn validate_message_literal_fields(
             }
             Ok(())
         }
-        Expr::Unary { expr, .. } => validate_message_literal_fields(expr, container, descriptor),
-        Expr::Binary { left, right, .. } => {
+        ExprKind::Unary { expr, .. } => {
+            validate_message_literal_fields(expr, container, descriptor)
+        }
+        ExprKind::Binary { left, right, .. } => {
             validate_message_literal_fields(left, container, descriptor)?;
             validate_message_literal_fields(right, container, descriptor)
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -2761,19 +2854,19 @@ fn validate_message_literal_fields(
             validate_message_literal_fields(then_expr, container, descriptor)?;
             validate_message_literal_fields(else_expr, container, descriptor)
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             validate_message_literal_fields(target, container, descriptor)?;
             validate_message_literal_fields(index, container, descriptor)
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             validate_message_literal_fields(target, container, descriptor)
         }
-        Expr::Call { args, .. } => validate_message_literal_exprs(args, container, descriptor),
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::Call { args, .. } => validate_message_literal_exprs(args, container, descriptor),
+        ExprKind::ReceiverCall { target, args, .. } => {
             validate_message_literal_fields(target, container, descriptor)?;
             validate_message_literal_exprs(args, container, descriptor)
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -2815,18 +2908,18 @@ fn validate_declared_function_calls(
     functions: &BTreeMap<String, FunctionDecl>,
     descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => {
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
+        ExprKind::List(values) => {
             validate_declared_function_exprs(values, container, variables, functions, descriptor)
         }
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => {
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => {
             validate_declared_function_calls(value, container, variables, functions, descriptor)
         }
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (key, value) in entries {
                 validate_declared_function_calls(key, container, variables, functions, descriptor)?;
                 validate_declared_function_calls(
@@ -2835,7 +2928,7 @@ fn validate_declared_function_calls(
             }
             Ok(())
         }
-        Expr::Message { fields, .. } => {
+        ExprKind::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_declared_function_calls(
                     value, container, variables, functions, descriptor,
@@ -2843,7 +2936,7 @@ fn validate_declared_function_calls(
             }
             Ok(())
         }
-        Expr::Unary { op, expr } => {
+        ExprKind::Unary { op, expr } => {
             validate_declared_function_calls(expr, container, variables, functions, descriptor)?;
             if let Some(function) = logical_unary_operator_function_name(*op)
                 .or_else(|| arithmetic_unary_operator_function_name(*op))
@@ -2855,7 +2948,7 @@ fn validate_declared_function_calls(
             }
             Ok(())
         }
-        Expr::Binary { op, left, right } => {
+        ExprKind::Binary { op, left, right } => {
             validate_declared_function_calls(left, container, variables, functions, descriptor)?;
             validate_declared_function_calls(right, container, variables, functions, descriptor)?;
             if let Some(function) = arithmetic_operator_function_name(*op)
@@ -2878,7 +2971,7 @@ fn validate_declared_function_calls(
             }
             Ok(())
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -2902,7 +2995,7 @@ fn validate_declared_function_calls(
                 false,
             )
         }
-        Expr::Index { target, index } => {
+        ExprKind::Index { target, index } => {
             validate_declared_function_exprs(
                 [target.as_ref(), index.as_ref()],
                 container,
@@ -2916,10 +3009,10 @@ fn validate_declared_function_calls(
             ];
             validate_function_overload("_[_]", &actual_types, functions, false)
         }
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             validate_declared_function_calls(target, container, variables, functions, descriptor)
         }
-        Expr::Call { name, args } => {
+        ExprKind::Call { name, args } => {
             validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
             let actual_types = args
                 .iter()
@@ -2927,7 +3020,7 @@ fn validate_declared_function_calls(
                 .collect::<Vec<_>>();
             validate_function_overload(name, &actual_types, functions, false)
         }
-        Expr::ReceiverCall { target, name, args } => {
+        ExprKind::ReceiverCall { target, name, args } => {
             validate_declared_function_calls(target, container, variables, functions, descriptor)?;
             validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
             let mut actual_types = Vec::with_capacity(args.len() + 1);
@@ -2949,7 +3042,7 @@ fn validate_declared_function_calls(
             }
             validate_function_overload(name, &actual_types, functions, true)
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_var,
             iter_var2,
             iter_range,
@@ -3911,18 +4004,18 @@ fn validate_static_cross_type_numeric_comparisons(
     functions: &BTreeMap<String, FunctionDecl>,
     descriptor: &dyn DescriptorProvider,
 ) -> Result<()> {
-    match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => Ok(()),
-        Expr::List(values) => validate_static_cross_type_numeric_exprs(
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
+        ExprKind::List(values) => validate_static_cross_type_numeric_exprs(
             values, container, variables, functions, descriptor,
         ),
-        Expr::OptionalListElement(value)
-        | Expr::OptionalMapEntryKey(value)
-        | Expr::OptionalMessageField(value)
-        | Expr::OptionalIndexSelector(value) => validate_static_cross_type_numeric_comparisons(
+        ExprKind::OptionalListElement(value)
+        | ExprKind::OptionalMapEntryKey(value)
+        | ExprKind::OptionalMessageField(value)
+        | ExprKind::OptionalIndexSelector(value) => validate_static_cross_type_numeric_comparisons(
             value, container, variables, functions, descriptor,
         ),
-        Expr::Map(entries) => {
+        ExprKind::Map(entries) => {
             for (key, value) in entries {
                 validate_static_cross_type_numeric_comparisons(
                     key, container, variables, functions, descriptor,
@@ -3933,7 +4026,7 @@ fn validate_static_cross_type_numeric_comparisons(
             }
             Ok(())
         }
-        Expr::Message { fields, .. } => {
+        ExprKind::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_static_cross_type_numeric_comparisons(
                     value, container, variables, functions, descriptor,
@@ -3941,10 +4034,10 @@ fn validate_static_cross_type_numeric_comparisons(
             }
             Ok(())
         }
-        Expr::Unary { expr, .. } => validate_static_cross_type_numeric_comparisons(
+        ExprKind::Unary { expr, .. } => validate_static_cross_type_numeric_comparisons(
             expr, container, variables, functions, descriptor,
         ),
-        Expr::Binary { op, left, right } => {
+        ExprKind::Binary { op, left, right } => {
             validate_static_cross_type_numeric_comparisons(
                 left, container, variables, functions, descriptor,
             )?;
@@ -3966,7 +4059,7 @@ fn validate_static_cross_type_numeric_comparisons(
             }
             Ok(())
         }
-        Expr::Conditional {
+        ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
@@ -3977,22 +4070,22 @@ fn validate_static_cross_type_numeric_comparisons(
             functions,
             descriptor,
         ),
-        Expr::Index { target, index } => validate_static_cross_type_numeric_exprs(
+        ExprKind::Index { target, index } => validate_static_cross_type_numeric_exprs(
             [target.as_ref(), index.as_ref()],
             container,
             variables,
             functions,
             descriptor,
         ),
-        Expr::Select { target, .. } | Expr::OptionalSelect { target, .. } => {
+        ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
             validate_static_cross_type_numeric_comparisons(
                 target, container, variables, functions, descriptor,
             )
         }
-        Expr::Call { args, .. } => validate_static_cross_type_numeric_exprs(
+        ExprKind::Call { args, .. } => validate_static_cross_type_numeric_exprs(
             args, container, variables, functions, descriptor,
         ),
-        Expr::ReceiverCall { target, args, .. } => {
+        ExprKind::ReceiverCall { target, args, .. } => {
             validate_static_cross_type_numeric_comparisons(
                 target, container, variables, functions, descriptor,
             )?;
@@ -4000,7 +4093,7 @@ fn validate_static_cross_type_numeric_comparisons(
                 args, container, variables, functions, descriptor,
             )
         }
-        Expr::Comprehension {
+        ExprKind::Comprehension {
             iter_range,
             accu_init,
             loop_condition,
@@ -4488,7 +4581,7 @@ impl Program {
     ///
     /// Scalar values (`null`, `bool`, `int`, `uint`, `double`, `string`,
     /// `bytes`, timestamps, durations, enums, and extension types) are folded
-    /// to `Expr::Literal` nodes.  Fully-known lists and maps whose elements are
+    /// to `ExprKind::Literal` nodes.  Fully-known lists and maps whose elements are
     /// all scalar are also folded.  Partially-known aggregates and objects are
     /// recursed-into so that any fully-known sub-expressions within them are
     /// still folded.  Short-circuit logical operators (`&&`, `||`) are pruned

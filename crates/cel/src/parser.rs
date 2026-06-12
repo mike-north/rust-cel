@@ -5,7 +5,7 @@
 //! separate post-parse pass when standard receiver macros should lower to
 //! canonical comprehensions.
 
-use crate::ast::{BinaryOp, Expr, UnaryOp};
+use crate::ast::{BinaryOp, Expr, ExprKind, NodeId, Span, UnaryOp};
 use crate::{ErrorSet, Result, Value};
 
 /// Default maximum expression nesting depth accepted by the parser.
@@ -26,6 +26,12 @@ pub(crate) fn parse_with_max_depth(source: &str, max_depth: usize) -> Result<Exp
 struct Parser<'a> {
     source: &'a str,
     cursor: usize,
+    /// Monotonic source-node id counter. Ids start at 1 (so `0` stays reserved
+    /// for [`NodeId::SYNTHETIC`]) and are handed out in construction order,
+    /// which for this recursive-descent parser is deterministic for identical
+    /// input and unique within a parse. Every node the parser builds reaches
+    /// the root, so the assignment is root-reachable by construction.
+    next_id: u64,
     /// Current expression nesting depth — equal to the depth of the AST node
     /// currently being built. Charged both by recursive grammar rules (one
     /// level per nesting) and by the iterative binary-operator loops (one level
@@ -72,9 +78,39 @@ impl<'a> Parser<'a> {
         Self {
             source,
             cursor: 0,
+            next_id: 1,
             depth: 0,
             max_depth,
         }
+    }
+
+    /// Allocates the next stable [`NodeId`].
+    fn next_id(&mut self) -> NodeId {
+        let id = self.next_id;
+        self.next_id += 1;
+        NodeId(id)
+    }
+
+    /// Builds an [`Expr`] from a kind, assigning a fresh id and a span that
+    /// covers `[start, self.cursor)` — the source byte range consumed since the
+    /// node began parsing. Trailing whitespace is *not* trimmed; spans favor
+    /// covering the full consumed text so parent spans always contain their
+    /// children.
+    fn node(&mut self, start: usize, kind: ExprKind) -> Expr {
+        let span = Span::from_byte_range(start, self.cursor);
+        Expr::new(self.next_id(), span, kind)
+    }
+
+    /// Builds an [`Expr`] from a kind and an explicit span, assigning a fresh
+    /// id. Used where the span must be derived from child spans rather than the
+    /// cursor (binary-operator chains).
+    fn node_spanned(&mut self, span: Span, kind: ExprKind) -> Expr {
+        Expr::new(self.next_id(), span, kind)
+    }
+
+    /// Builds a parse error anchored at the current cursor position.
+    fn error_here(&self, message: impl Into<String>) -> ErrorSet {
+        ErrorSet::parse_at(message, Span::from_byte_range(self.cursor, self.cursor))
     }
 
     /// Enters one level of expression nesting, returning a guard that restores
@@ -98,7 +134,7 @@ impl<'a> Parser<'a> {
     fn charge_depth(&mut self) -> Result<()> {
         let next = self.depth + 1;
         if next > self.max_depth {
-            return Err(ErrorSet::parse(format!(
+            return Err(self.error_here(format!(
                 "expression recursion limit exceeded: {next} exceeds max {}",
                 self.max_depth
             )));
@@ -118,10 +154,7 @@ impl<'a> Parser<'a> {
         if self.is_eof() {
             Ok(expr)
         } else {
-            Err(ErrorSet::parse(format!(
-                "unexpected input at byte {}",
-                self.cursor
-            )))
+            Err(self.error_here(format!("unexpected input at byte {}", self.cursor)))
         }
     }
 
@@ -144,11 +177,29 @@ impl<'a> Parser<'a> {
         self.skip_ws();
         self.expect_char(':')?;
         let else_expr = self.parse_expr()?;
-        Ok(Expr::Conditional {
-            condition: Box::new(condition),
-            then_expr: Box::new(then_expr),
-            else_expr: Box::new(else_expr),
-        })
+        let span = Span::new(condition.span.start, else_expr.span.end);
+        Ok(self.node_spanned(
+            span,
+            ExprKind::Conditional {
+                condition: Box::new(condition),
+                then_expr: Box::new(then_expr),
+                else_expr: Box::new(else_expr),
+            },
+        ))
+    }
+
+    /// Combines `left` and `right` into a binary node whose span covers both
+    /// operands, so parent spans contain their children.
+    fn binary_node(&mut self, op: BinaryOp, left: Expr, right: Expr) -> Expr {
+        let span = Span::new(left.span.start, right.span.end);
+        self.node_spanned(
+            span,
+            ExprKind::Binary {
+                op,
+                left: Box::new(left),
+                right: Box::new(right),
+            },
+        )
     }
 
     fn parse_or(&mut self) -> Result<Expr> {
@@ -159,11 +210,8 @@ impl<'a> Parser<'a> {
             // rejected before it can build (and later recurse through) an
             // unbounded AST.
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op: BinaryOp::Or,
-                left: Box::new(expr),
-                right: Box::new(self.parse_and()?),
-            };
+            let right = self.parse_and()?;
+            expr = self.binary_node(BinaryOp::Or, expr, right);
         }
         Ok(expr)
     }
@@ -172,11 +220,8 @@ impl<'a> Parser<'a> {
         let mut expr = self.parse_equality()?;
         while self.consume_operator("&&") {
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op: BinaryOp::And,
-                left: Box::new(expr),
-                right: Box::new(self.parse_equality()?),
-            };
+            let right = self.parse_equality()?;
+            expr = self.binary_node(BinaryOp::And, expr, right);
         }
         Ok(expr)
     }
@@ -192,11 +237,8 @@ impl<'a> Parser<'a> {
                 break;
             };
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op,
-                left: Box::new(expr),
-                right: Box::new(self.parse_relation()?),
-            };
+            let right = self.parse_relation()?;
+            expr = self.binary_node(op, expr, right);
         }
         Ok(expr)
     }
@@ -218,11 +260,8 @@ impl<'a> Parser<'a> {
                 break;
             };
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op,
-                left: Box::new(expr),
-                right: Box::new(self.parse_add()?),
-            };
+            let right = self.parse_add()?;
+            expr = self.binary_node(op, expr, right);
         }
         Ok(expr)
     }
@@ -238,11 +277,8 @@ impl<'a> Parser<'a> {
                 break;
             };
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op,
-                left: Box::new(expr),
-                right: Box::new(self.parse_mul()?),
-            };
+            let right = self.parse_mul()?;
+            expr = self.binary_node(op, expr, right);
         }
         Ok(expr)
     }
@@ -260,61 +296,76 @@ impl<'a> Parser<'a> {
                 break;
             };
             self.charge_depth()?;
-            expr = Expr::Binary {
-                op,
-                left: Box::new(expr),
-                right: Box::new(self.parse_unary()?),
-            };
+            let right = self.parse_unary()?;
+            expr = self.binary_node(op, expr, right);
         }
         Ok(expr)
     }
 
     fn parse_unary(&mut self) -> Result<Expr> {
         self.skip_ws();
+        let start = self.cursor;
         if self.consume_char('-') {
             self.skip_ws();
             if self.peek().is_some_and(|ch| ch.is_ascii_digit()) {
-                return self.parse_number(true);
+                return self.parse_number(true, start);
             }
             // Prefix-operator chains such as `----1` or `!!!true` recurse
             // directly through `parse_unary` without re-entering `parse_expr`,
             // so each operator must charge its own recursion level to bound the
             // native stack.
             let mut guard = self.enter_recursion()?;
-            return Ok(Expr::Unary {
-                op: UnaryOp::Neg,
-                expr: Box::new(guard.parse_unary()?),
-            });
+            let operand = guard.parse_unary()?;
+            return Ok(guard.node(
+                start,
+                ExprKind::Unary {
+                    op: UnaryOp::Neg,
+                    expr: Box::new(operand),
+                },
+            ));
         }
         if self.consume_char('!') {
             let mut guard = self.enter_recursion()?;
-            return Ok(Expr::Unary {
-                op: UnaryOp::Not,
-                expr: Box::new(guard.parse_unary()?),
-            });
+            let operand = guard.parse_unary()?;
+            return Ok(guard.node(
+                start,
+                ExprKind::Unary {
+                    op: UnaryOp::Not,
+                    expr: Box::new(operand),
+                },
+            ));
         }
         self.parse_member()
     }
 
     fn parse_member(&mut self) -> Result<Expr> {
+        self.skip_ws();
+        let start = self.cursor;
         let mut expr = self.parse_primary()?;
         loop {
             self.skip_ws();
             if self.consume_char('[') {
                 self.skip_ws();
+                let index_start = self.cursor;
                 let optional = self.consume_char('?');
                 let index = self.parse_expr()?;
                 self.skip_ws();
                 self.expect_char(']')?;
                 let index = if optional {
-                    Expr::OptionalIndexSelector(Box::new(index))
+                    self.node(
+                        index_start,
+                        ExprKind::OptionalIndexSelector(Box::new(index)),
+                    )
                 } else {
                     index
                 };
-                expr = Expr::Index {
-                    target: Box::new(expr),
-                    index: Box::new(index),
-                };
+                expr = self.node(
+                    start,
+                    ExprKind::Index {
+                        target: Box::new(expr),
+                        index: Box::new(index),
+                    },
+                );
                 continue;
             }
             if self.consume_char('(') {
@@ -322,12 +373,12 @@ impl<'a> Parser<'a> {
                 // a field out of a `Drop` type is forbidden (E0509). We clone the
                 // identifier name, then reassign `expr` (which drops the old
                 // value) below.
-                let Expr::Ident(name) = &expr else {
+                let ExprKind::Ident(name) = &expr.kind else {
                     return Err(ErrorSet::parse("only identifier calls are supported"));
                 };
                 let name = name.clone();
                 let args = self.parse_call_args()?;
-                expr = Expr::Call { name, args };
+                expr = self.node(start, ExprKind::Call { name, args });
                 continue;
             }
             if self.consume_char('{') {
@@ -337,32 +388,41 @@ impl<'a> Parser<'a> {
                 // expressions; descriptor validation is a checker slice.
                 let type_name = message_type_name(&expr)?;
                 let fields = self.parse_message_fields()?;
-                expr = Expr::Message { type_name, fields };
+                expr = self.node(start, ExprKind::Message { type_name, fields });
                 continue;
             }
             if self.consume_char('.') {
                 self.skip_ws();
                 if self.consume_char('?') {
                     let field = self.parse_field_name()?;
-                    expr = Expr::OptionalSelect {
-                        target: Box::new(expr),
-                        field,
-                    };
+                    expr = self.node(
+                        start,
+                        ExprKind::OptionalSelect {
+                            target: Box::new(expr),
+                            field,
+                        },
+                    );
                     continue;
                 }
                 let field = self.parse_field_name()?;
                 if self.consume_char('(') {
                     let args = self.parse_call_args()?;
-                    expr = Expr::ReceiverCall {
-                        target: Box::new(expr),
-                        name: field,
-                        args,
-                    };
+                    expr = self.node(
+                        start,
+                        ExprKind::ReceiverCall {
+                            target: Box::new(expr),
+                            name: field,
+                            args,
+                        },
+                    );
                 } else {
-                    expr = Expr::Select {
-                        target: Box::new(expr),
-                        field,
-                    };
+                    expr = self.node(
+                        start,
+                        ExprKind::Select {
+                            target: Box::new(expr),
+                            field,
+                        },
+                    );
                 }
                 continue;
             }
@@ -373,22 +433,23 @@ impl<'a> Parser<'a> {
 
     fn parse_primary(&mut self) -> Result<Expr> {
         self.skip_ws();
+        let start = self.cursor;
         if let Some((bytes, raw, prefix_len)) = self.string_literal_prefix() {
             self.cursor += prefix_len;
-            return self.parse_string_or_bytes(bytes, raw);
+            return self.parse_string_or_bytes(bytes, raw, start);
         }
         match self.peek() {
             Some('[') => self.parse_list(),
             Some('{') => self.parse_map(),
             Some('(') => self.parse_parenthesized(),
-            Some(ch) if ch.is_ascii_digit() => self.parse_number(false),
+            Some(ch) if ch.is_ascii_digit() => self.parse_number(false, start),
             Some('.') if self.peek_n(1).is_some_and(|ch| ch.is_ascii_digit()) => {
-                self.parse_number(false)
+                self.parse_number(false, start)
             }
             Some('.') => self.parse_absolute_ident(),
             Some(ch) if is_ident_start(ch) => self.parse_ident_or_reserved(),
-            Some(ch) => Err(ErrorSet::parse(format!("unexpected character {ch:?}"))),
-            None => Err(ErrorSet::parse("expected expression")),
+            Some(ch) => Err(self.error_here(format!("unexpected character {ch:?}"))),
+            None => Err(self.error_here("expected expression")),
         }
     }
 
@@ -419,6 +480,7 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_list(&mut self) -> Result<Expr> {
+        let start = self.cursor;
         self.expect_char('[')?;
         let mut values = Vec::new();
         loop {
@@ -426,10 +488,14 @@ impl<'a> Parser<'a> {
             if self.consume_char(']') {
                 break;
             }
+            let element_start = self.cursor;
             let optional = self.consume_char('?');
             let value = self.parse_expr()?;
             values.push(if optional {
-                Expr::OptionalListElement(Box::new(value))
+                self.node(
+                    element_start,
+                    ExprKind::OptionalListElement(Box::new(value)),
+                )
             } else {
                 value
             });
@@ -440,10 +506,11 @@ impl<'a> Parser<'a> {
             self.expect_char(']')?;
             break;
         }
-        Ok(Expr::List(values))
+        Ok(self.node(start, ExprKind::List(values)))
     }
 
     fn parse_map(&mut self) -> Result<Expr> {
+        let start = self.cursor;
         self.expect_char('{')?;
         let mut entries = Vec::new();
         loop {
@@ -451,10 +518,11 @@ impl<'a> Parser<'a> {
             if self.consume_char('}') {
                 break;
             }
+            let key_start = self.cursor;
             let optional = self.consume_char('?');
             let key = self.parse_expr()?;
             let key = if optional {
-                Expr::OptionalMapEntryKey(Box::new(key))
+                self.node(key_start, ExprKind::OptionalMapEntryKey(Box::new(key)))
             } else {
                 key
             };
@@ -469,7 +537,7 @@ impl<'a> Parser<'a> {
             self.expect_char('}')?;
             break;
         }
-        Ok(Expr::Map(entries))
+        Ok(self.node(start, ExprKind::Map(entries)))
     }
 
     fn parse_message_fields(&mut self) -> Result<Vec<(String, Expr)>> {
@@ -479,13 +547,14 @@ impl<'a> Parser<'a> {
             if self.consume_char('}') {
                 break;
             }
+            let value_start = self.cursor;
             let optional = self.consume_char('?');
             let field = self.parse_field_name()?;
             self.skip_ws();
             self.expect_char(':')?;
             let value = self.parse_expr()?;
             let value = if optional {
-                Expr::OptionalMessageField(Box::new(value))
+                self.node(value_start, ExprKind::OptionalMessageField(Box::new(value)))
             } else {
                 value
             };
@@ -501,30 +570,39 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_ident_or_reserved(&mut self) -> Result<Expr> {
+        let start = self.cursor;
         let ident = self.parse_raw_ident()?;
-        match ident.as_str() {
-            "true" => Ok(Expr::Literal(Value::Bool(true))),
-            "false" => Ok(Expr::Literal(Value::Bool(false))),
-            "null" => Ok(Expr::Literal(Value::Null)),
-            _ => Ok(Expr::Ident(ident)),
-        }
+        let kind = match ident.as_str() {
+            "true" => ExprKind::Literal(Value::Bool(true)),
+            "false" => ExprKind::Literal(Value::Bool(false)),
+            "null" => ExprKind::Literal(Value::Null),
+            _ => ExprKind::Ident(ident),
+        };
+        Ok(self.node(start, kind))
     }
 
     fn parse_absolute_ident(&mut self) -> Result<Expr> {
         // CEL uses a leading dot to anchor name resolution at the global
         // namespace. The member parser will attach any following `.field`
         // selectors to this absolute root.
+        let start = self.cursor;
         self.expect_char('.')?;
         self.skip_ws();
-        Ok(Expr::AbsoluteIdent(self.parse_raw_ident()?))
+        let name = self.parse_raw_ident()?;
+        Ok(self.node(start, ExprKind::AbsoluteIdent(name)))
     }
 
     fn parse_raw_ident(&mut self) -> Result<String> {
         let start = self.cursor;
         match self.bump() {
             Some(ch) if is_ident_start(ch) => {}
-            Some(ch) => return Err(ErrorSet::parse(format!("expected identifier, got {ch:?}"))),
-            None => return Err(ErrorSet::parse("expected identifier")),
+            Some(ch) => {
+                return Err(ErrorSet::parse_at(
+                    format!("expected identifier, got {ch:?}"),
+                    Span::from_byte_range(start, self.cursor),
+                ))
+            }
+            None => return Err(self.error_here("expected identifier")),
         }
         while self.peek().is_some_and(is_ident_continue) {
             self.bump();
@@ -554,7 +632,7 @@ impl<'a> Parser<'a> {
         Err(ErrorSet::parse("unterminated quoted field name"))
     }
 
-    fn parse_number(&mut self, negative: bool) -> Result<Expr> {
+    fn parse_number(&mut self, negative: bool, node_start: usize) -> Result<Expr> {
         let start = self.cursor;
         if self.consume_str("0x") || self.consume_str("0X") {
             while self.peek().is_some_and(|ch| ch.is_ascii_hexdigit()) {
@@ -564,21 +642,21 @@ impl<'a> Parser<'a> {
             let digits = &self.source[start + 2..self.cursor - usize::from(suffix)];
             let parsed = u64::from_str_radix(digits, 16)
                 .map_err(|_| ErrorSet::parse("invalid hexadecimal literal"))?;
-            return if suffix {
+            let kind = if suffix {
                 if negative {
-                    Err(ErrorSet::parse("unsigned literal cannot be negative"))
-                } else {
-                    Ok(Expr::Literal(Value::Uint(parsed)))
+                    return Err(ErrorSet::parse("unsigned literal cannot be negative"));
                 }
+                ExprKind::Literal(Value::Uint(parsed))
             } else if negative {
                 let signed = i64::try_from(parsed)
                     .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
-                Ok(Expr::Literal(Value::Int(-signed)))
+                ExprKind::Literal(Value::Int(-signed))
             } else {
                 let signed = i64::try_from(parsed)
                     .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
-                Ok(Expr::Literal(Value::Int(signed)))
+                ExprKind::Literal(Value::Int(signed))
             };
+            return Ok(self.node(node_start, kind));
         }
 
         while self.peek().is_some_and(|ch| ch.is_ascii_digit()) {
@@ -610,11 +688,8 @@ impl<'a> Parser<'a> {
             let value = literal
                 .parse::<f64>()
                 .map_err(|_| ErrorSet::parse("invalid double literal"))?;
-            return Ok(Expr::Literal(Value::Double(if negative {
-                -value
-            } else {
-                value
-            })));
+            let value = if negative { -value } else { value };
+            return Ok(self.node(node_start, ExprKind::Literal(Value::Double(value))));
         }
 
         let suffix = self.consume_uint_suffix();
@@ -626,7 +701,7 @@ impl<'a> Parser<'a> {
             let value = digits
                 .parse::<u64>()
                 .map_err(|_| ErrorSet::parse("invalid unsigned integer literal"))?;
-            return Ok(Expr::Literal(Value::Uint(value)));
+            return Ok(self.node(node_start, ExprKind::Literal(Value::Uint(value))));
         }
         let signed = if negative {
             format!("-{digits}")
@@ -635,10 +710,10 @@ impl<'a> Parser<'a> {
         }
         .parse::<i64>()
         .map_err(|_| ErrorSet::parse("integer literal out of range"))?;
-        Ok(Expr::Literal(Value::Int(signed)))
+        Ok(self.node(node_start, ExprKind::Literal(Value::Int(signed))))
     }
 
-    fn parse_string_or_bytes(&mut self, bytes: bool, raw: bool) -> Result<Expr> {
+    fn parse_string_or_bytes(&mut self, bytes: bool, raw: bool, node_start: usize) -> Result<Expr> {
         let quote = self
             .bump()
             .ok_or_else(|| ErrorSet::parse("expected string literal"))?;
@@ -682,11 +757,12 @@ impl<'a> Parser<'a> {
             }
         }
 
-        if bytes {
-            Ok(Expr::Literal(Value::Bytes(byte_values)))
+        let kind = if bytes {
+            ExprKind::Literal(Value::Bytes(byte_values))
         } else {
-            Ok(Expr::Literal(Value::String(string)))
-        }
+            ExprKind::Literal(Value::String(string))
+        };
+        Ok(self.node(node_start, kind))
     }
 
     fn parse_string_escape(&mut self) -> Result<char> {
@@ -834,7 +910,7 @@ impl<'a> Parser<'a> {
         if self.consume_char(expected) {
             Ok(())
         } else {
-            Err(ErrorSet::parse(format!("expected {expected:?}")))
+            Err(self.error_here(format!("expected {expected:?}")))
         }
     }
 
@@ -911,12 +987,12 @@ fn message_type_name(expr: &Expr) -> Result<String> {
 }
 
 fn collect_message_type_path(expr: &Expr, path: &mut Vec<String>) -> bool {
-    match expr {
-        Expr::Ident(name) | Expr::AbsoluteIdent(name) => {
+    match &expr.kind {
+        ExprKind::Ident(name) | ExprKind::AbsoluteIdent(name) => {
             path.push(name.clone());
             true
         }
-        Expr::Select { target, field } => {
+        ExprKind::Select { target, field } => {
             if !collect_message_type_path(target, path) {
                 return false;
             }

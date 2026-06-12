@@ -1,7 +1,7 @@
 //! Core CEL evaluation: literals, parsing, identifier/namespace resolution,
 //! equality, comparison, indexing, size, membership, and basic message/map literals.
 
-use cel::ast::{BinaryOp, Expr};
+use cel::ast::{BinaryOp, Expr, ExprKind};
 use cel::{Activation, Env, ErrorKind, ParsedAst, Value};
 
 mod common;
@@ -84,11 +84,11 @@ fn compiles_native_parsed_ast_without_source_text() {
     let env = Env::default();
     let parsed = ParsedAst::from_expr(
         "",
-        Expr::Binary {
+        Expr::synthetic(ExprKind::Binary {
             op: BinaryOp::Add,
-            left: Box::new(Expr::Ident("x".to_owned())),
-            right: Box::new(Expr::Literal(Value::Int(2))),
-        },
+            left: Box::new(Expr::synthetic(ExprKind::Ident("x".to_owned()))),
+            right: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(2)))),
+        }),
     );
     let mut activation = Activation::new();
     activation.insert("x", Value::Int(3));
