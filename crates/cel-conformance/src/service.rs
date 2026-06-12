@@ -2681,8 +2681,34 @@ fn binary_operator_name(op: BinaryOp) -> &'static str {
 // inbound EvalRequest path. This intentionally mirrors `ProtoAstBuilder` for
 // syntax-level forms while accepting canonical comprehension nodes that the
 // native parser does not emit yet.
+/// Maximum nesting depth accepted when converting a protobuf AST into the
+/// native CEL AST.
+///
+/// The conformance check/eval handlers convert attacker-influenced
+/// `cel.expr.Expr` protobufs, and `expr_from_proto` recurses through the
+/// select/call/list/struct/comprehension arms. Without a bound a deeply nested
+/// protobuf AST would overflow the native stack. rust-protobuf's
+/// `CodedInputStream` enforces its own recursion limit (default 100) while
+/// *decoding* the wire format, but that does not protect this post-decode walk
+/// over an in-memory message, so the conversion enforces its own limit. It is
+/// set comfortably above the parser's expression recursion limit so any
+/// expression the native parser would accept also round-trips through the proto
+/// path.
+const MAX_PROTO_AST_DEPTH: usize = 200;
+
 fn expr_from_proto(expr: &pb::syntax::Expr) -> Result<Expr, String> {
+    expr_from_proto_at_depth(expr, 0)
+}
+
+fn expr_from_proto_at_depth(expr: &pb::syntax::Expr, depth: usize) -> Result<Expr, String> {
     use pb::syntax::expr::Expr_kind;
+
+    if depth >= MAX_PROTO_AST_DEPTH {
+        return Err(format!(
+            "protobuf AST nesting exceeds limit {MAX_PROTO_AST_DEPTH}"
+        ));
+    }
+    let depth = depth + 1;
 
     match expr
         .expr_kind
@@ -2691,11 +2717,13 @@ fn expr_from_proto(expr: &pb::syntax::Expr) -> Result<Expr, String> {
     {
         Expr_kind::ConstExpr(constant) => constant_from_proto(constant).map(Expr::Literal),
         Expr_kind::IdentExpr(ident) => Ok(ident_from_proto(&ident.name)),
-        Expr_kind::SelectExpr(select) => select_from_proto(select),
-        Expr_kind::CallExpr(call) => call_from_proto(call),
-        Expr_kind::ListExpr(list) => list_from_proto(list),
-        Expr_kind::StructExpr(value) => struct_from_proto(value),
-        Expr_kind::ComprehensionExpr(comprehension) => comprehension_from_proto(comprehension),
+        Expr_kind::SelectExpr(select) => select_from_proto(select, depth),
+        Expr_kind::CallExpr(call) => call_from_proto(call, depth),
+        Expr_kind::ListExpr(list) => list_from_proto(list, depth),
+        Expr_kind::StructExpr(value) => struct_from_proto(value, depth),
+        Expr_kind::ComprehensionExpr(comprehension) => {
+            comprehension_from_proto(comprehension, depth)
+        }
     }
 }
 
@@ -2734,8 +2762,9 @@ fn ident_from_proto(name: &str) -> Expr {
         .unwrap_or_else(|| Expr::Ident(name.to_owned()))
 }
 
-fn select_from_proto(select: &pb::syntax::expr::Select) -> Result<Expr, String> {
-    let target = expr_from_proto(required_expr(&select.operand, "select operand")?)?;
+fn select_from_proto(select: &pb::syntax::expr::Select, depth: usize) -> Result<Expr, String> {
+    let target =
+        expr_from_proto_at_depth(required_expr(&select.operand, "select operand")?, depth)?;
     let test_only = select.test_only;
     let select = Expr::Select {
         target: Box::new(target),
@@ -2751,17 +2780,17 @@ fn select_from_proto(select: &pb::syntax::expr::Select) -> Result<Expr, String> 
     }
 }
 
-fn call_from_proto(call: &pb::syntax::expr::Call) -> Result<Expr, String> {
+fn call_from_proto(call: &pb::syntax::expr::Call, depth: usize) -> Result<Expr, String> {
     let target = call
         .target
         .as_ref()
-        .map(expr_from_proto)
+        .map(|target| expr_from_proto_at_depth(target, depth))
         .transpose()?
         .map(Box::new);
     let args = call
         .args
         .iter()
-        .map(expr_from_proto)
+        .map(|arg| expr_from_proto_at_depth(arg, depth))
         .collect::<Result<Vec<_>, _>>()?;
 
     if target.is_none() {
@@ -2869,10 +2898,10 @@ fn string_literal_from_expr(expr: &Expr) -> Option<&str> {
     }
 }
 
-fn list_from_proto(list: &pb::syntax::expr::CreateList) -> Result<Expr, String> {
+fn list_from_proto(list: &pb::syntax::expr::CreateList, depth: usize) -> Result<Expr, String> {
     let mut elements = Vec::with_capacity(list.elements.len());
     for (index, element) in list.elements.iter().enumerate() {
-        let mut element = expr_from_proto(element)?;
+        let mut element = expr_from_proto_at_depth(element, depth)?;
         let index = i32::try_from(index)
             .map_err(|_| format!("list index {index} does not fit protobuf int32"))?;
         if list.optional_indices.contains(&index) {
@@ -2883,15 +2912,15 @@ fn list_from_proto(list: &pb::syntax::expr::CreateList) -> Result<Expr, String> 
     Ok(Expr::List(elements))
 }
 
-fn struct_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, String> {
+fn struct_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Result<Expr, String> {
     if value.message_name.is_empty() {
-        map_from_proto(value)
+        map_from_proto(value, depth)
     } else {
-        message_from_proto(value)
+        message_from_proto(value, depth)
     }
 }
 
-fn map_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, String> {
+fn map_from_proto(value: &pb::syntax::expr::CreateStruct, depth: usize) -> Result<Expr, String> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
 
     let mut entries = Vec::with_capacity(value.entries.len());
@@ -2901,7 +2930,7 @@ fn map_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, String
             .as_ref()
             .ok_or_else(|| format!("map entry {} has no key", entry.id))?
         {
-            Key_kind::MapKey(key) => expr_from_proto(key)?,
+            Key_kind::MapKey(key) => expr_from_proto_at_depth(key, depth)?,
             Key_kind::FieldKey(_) => {
                 return Err(format!(
                     "map entry {} unexpectedly has a field key",
@@ -2916,13 +2945,16 @@ fn map_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, String
         };
         entries.push((
             key,
-            expr_from_proto(required_expr(&entry.value, "map entry value")?)?,
+            expr_from_proto_at_depth(required_expr(&entry.value, "map entry value")?, depth)?,
         ));
     }
     Ok(Expr::Map(entries))
 }
 
-fn message_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, String> {
+fn message_from_proto(
+    value: &pb::syntax::expr::CreateStruct,
+    depth: usize,
+) -> Result<Expr, String> {
     use pb::syntax::expr::create_struct::entry::Key_kind;
 
     let mut fields = Vec::with_capacity(value.entries.len());
@@ -2940,7 +2972,8 @@ fn message_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, St
                 ));
             }
         };
-        let mut field_value = expr_from_proto(required_expr(&entry.value, "message field value")?)?;
+        let mut field_value =
+            expr_from_proto_at_depth(required_expr(&entry.value, "message field value")?, depth)?;
         if entry.optional_entry {
             field_value = Expr::OptionalMessageField(Box::new(field_value));
         }
@@ -2954,6 +2987,7 @@ fn message_from_proto(value: &pb::syntax::expr::CreateStruct) -> Result<Expr, St
 
 fn comprehension_from_proto(
     comprehension: &pb::syntax::expr::Comprehension,
+    depth: usize,
 ) -> Result<Expr, String> {
     if comprehension.iter_var.is_empty() {
         return Err("protobuf comprehension iter_var is required".to_owned());
@@ -2965,27 +2999,30 @@ fn comprehension_from_proto(
     Ok(Expr::Comprehension {
         iter_var: comprehension.iter_var.clone(),
         iter_var2: (!comprehension.iter_var2.is_empty()).then(|| comprehension.iter_var2.clone()),
-        iter_range: Box::new(expr_from_proto(required_expr(
-            &comprehension.iter_range,
-            "comprehension iter_range",
-        )?)?),
+        iter_range: Box::new(expr_from_proto_at_depth(
+            required_expr(&comprehension.iter_range, "comprehension iter_range")?,
+            depth,
+        )?),
         accu_var: comprehension.accu_var.clone(),
-        accu_init: Box::new(expr_from_proto(required_expr(
-            &comprehension.accu_init,
-            "comprehension accu_init",
-        )?)?),
-        loop_condition: Box::new(expr_from_proto(required_expr(
-            &comprehension.loop_condition,
-            "comprehension loop_condition",
-        )?)?),
-        loop_step: Box::new(expr_from_proto(required_expr(
-            &comprehension.loop_step,
-            "comprehension loop_step",
-        )?)?),
-        result: Box::new(expr_from_proto(required_expr(
-            &comprehension.result,
-            "comprehension result",
-        )?)?),
+        accu_init: Box::new(expr_from_proto_at_depth(
+            required_expr(&comprehension.accu_init, "comprehension accu_init")?,
+            depth,
+        )?),
+        loop_condition: Box::new(expr_from_proto_at_depth(
+            required_expr(
+                &comprehension.loop_condition,
+                "comprehension loop_condition",
+            )?,
+            depth,
+        )?),
+        loop_step: Box::new(expr_from_proto_at_depth(
+            required_expr(&comprehension.loop_step, "comprehension loop_step")?,
+            depth,
+        )?),
+        result: Box::new(expr_from_proto_at_depth(
+            required_expr(&comprehension.result, "comprehension result")?,
+            depth,
+        )?),
     })
 }
 

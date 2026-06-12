@@ -9,6 +9,7 @@
 use std::io::{Read, Write};
 use std::process::ExitCode;
 
+use cel::EvalOptions;
 use cel_conformance::{pb, NativeConformanceService};
 use protobuf::Message;
 
@@ -31,7 +32,12 @@ fn run() -> Result<(), String> {
         .read_to_end(&mut request)
         .map_err(|error| format!("failed to read protobuf request from stdin: {error}"))?;
 
-    let service = NativeConformanceService::new();
+    // This binary handles requests from untrusted drivers across a process
+    // boundary, so apply the fully bounded resource preset rather than the
+    // library's unbounded `EvalOptions::default()`. The always-on parser and
+    // evaluator recursion-depth limits guard the stack regardless; the preset
+    // additionally bounds steps, cost, and comprehension iterations.
+    let service = NativeConformanceService::new().with_eval_options(EvalOptions::hardened());
     let response = match method.as_str() {
         "parse" => handle_parse(&service, &request)?,
         "check" => handle_check(&service, &request)?,

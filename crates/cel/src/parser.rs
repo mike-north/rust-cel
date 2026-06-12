@@ -8,22 +8,112 @@
 use crate::ast::{BinaryOp, Expr, UnaryOp};
 use crate::{ErrorSet, Result, Value};
 
-pub(crate) fn parse(source: &str) -> Result<Expr> {
-    Parser::new(source).parse()
+/// Default maximum expression nesting depth accepted by the parser.
+///
+/// CEL is routinely embedded for untrusted expressions, and the recursive
+/// descent parser would otherwise overflow the native stack on adversarial
+/// inputs such as deeply nested parentheses, lists, or unary chains. This
+/// matches cel-go's default `MaxRecursionDepth` of 32, which is sufficient for
+/// the upstream conformance suite. The bound is always enforced; embedders that
+/// need deeper expressions can raise it via
+/// [`crate::EnvBuilder::with_max_parse_recursion_depth`].
+pub(crate) const DEFAULT_MAX_PARSE_RECURSION_DEPTH: usize = 32;
+
+pub(crate) fn parse_with_max_depth(source: &str, max_depth: usize) -> Result<Expr> {
+    Parser::new(source, max_depth.max(1)).parse()
 }
 
 struct Parser<'a> {
     source: &'a str,
     cursor: usize,
+    /// Current expression nesting depth — equal to the depth of the AST node
+    /// currently being built. Charged both by recursive grammar rules (one
+    /// level per nesting) and by the iterative binary-operator loops (one level
+    /// per operator, because a left-associative chain `a op b op c …` produces a
+    /// correspondingly deep left-nested tree). Bounding this value protects
+    /// every later recursive walk of the AST — macro expansion, type checking,
+    /// evaluation, and even the recursive `Drop` of the boxed tree — from
+    /// overflowing the native stack.
+    depth: usize,
+    max_depth: usize,
+}
+
+/// RAII guard that restores [`Parser::depth`] to the value captured when the
+/// guard was created. Using save/restore (rather than a fixed decrement) lets a
+/// single guard roll back *all* depth charged within its scope, including the
+/// per-operator charges accumulated by the iterative binary-chain loops.
+struct DepthGuard<'p, 'a> {
+    parser: &'p mut Parser<'a>,
+    saved_depth: usize,
+}
+
+impl<'p, 'a> Drop for DepthGuard<'p, 'a> {
+    fn drop(&mut self) {
+        self.parser.depth = self.saved_depth;
+    }
+}
+
+impl<'p, 'a> std::ops::Deref for DepthGuard<'p, 'a> {
+    type Target = Parser<'a>;
+
+    fn deref(&self) -> &Self::Target {
+        self.parser
+    }
+}
+
+impl<'p, 'a> std::ops::DerefMut for DepthGuard<'p, 'a> {
+    fn deref_mut(&mut self) -> &mut Self::Target {
+        self.parser
+    }
 }
 
 impl<'a> Parser<'a> {
-    fn new(source: &'a str) -> Self {
-        Self { source, cursor: 0 }
+    fn new(source: &'a str, max_depth: usize) -> Self {
+        Self {
+            source,
+            cursor: 0,
+            depth: 0,
+            max_depth,
+        }
+    }
+
+    /// Enters one level of expression nesting, returning a guard that restores
+    /// the previous depth on drop. Returns a parse error *before* recursing when
+    /// the configured limit would be exceeded, so an adversarial input can never
+    /// drive the native call stack past the bound.
+    fn enter_recursion(&mut self) -> Result<DepthGuard<'_, 'a>> {
+        let saved_depth = self.depth;
+        self.charge_depth()?;
+        Ok(DepthGuard {
+            parser: self,
+            saved_depth,
+        })
+    }
+
+    /// Charges one unit of AST depth, returning a parse error before exceeding
+    /// the bound. Used by the iterative binary-operator loops, where each
+    /// operator deepens the left-nested tree by one level. The charged depth is
+    /// rolled back by the [`DepthGuard`] of the enclosing expression, so sibling
+    /// sub-expressions do not accumulate one another's chain depth.
+    fn charge_depth(&mut self) -> Result<()> {
+        let next = self.depth + 1;
+        if next > self.max_depth {
+            return Err(ErrorSet::parse(format!(
+                "expression recursion limit exceeded: {next} exceeds max {}",
+                self.max_depth
+            )));
+        }
+        self.depth = next;
+        Ok(())
     }
 
     fn parse(mut self) -> Result<Expr> {
-        let expr = self.parse_expr()?;
+        // The root expression occupies recursion level 0 (it is always present),
+        // so it is parsed without charging the depth budget. Only *nested*
+        // sub-expressions consume levels. This makes `max_depth` count nesting
+        // depth the same way cel-go's `MaxRecursionDepth` does, so a value of 32
+        // admits the upstream suite's 32-deep `(((…7…)))` "must support" case.
+        let expr = self.parse_conditional()?;
         self.skip_ws();
         if self.is_eof() {
             Ok(expr)
@@ -36,7 +126,12 @@ impl<'a> Parser<'a> {
     }
 
     fn parse_expr(&mut self) -> Result<Expr> {
-        self.parse_conditional()
+        // Every nested sub-expression (parentheses, list/map elements, call
+        // arguments, index expressions, conditional branches) re-enters through
+        // `parse_expr`, so charging one recursion level here bounds the live
+        // stack depth of the whole grammar against adversarial nesting.
+        let mut guard = self.enter_recursion()?;
+        guard.parse_conditional()
     }
 
     fn parse_conditional(&mut self) -> Result<Expr> {
@@ -59,6 +154,11 @@ impl<'a> Parser<'a> {
     fn parse_or(&mut self) -> Result<Expr> {
         let mut expr = self.parse_and()?;
         while self.consume_operator("||") {
+            // Each operator deepens the left-nested tree by one level; charge it
+            // before parsing the right operand so a long `a || a || …` chain is
+            // rejected before it can build (and later recurse through) an
+            // unbounded AST.
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op: BinaryOp::Or,
                 left: Box::new(expr),
@@ -71,6 +171,7 @@ impl<'a> Parser<'a> {
     fn parse_and(&mut self) -> Result<Expr> {
         let mut expr = self.parse_equality()?;
         while self.consume_operator("&&") {
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op: BinaryOp::And,
                 left: Box::new(expr),
@@ -90,6 +191,7 @@ impl<'a> Parser<'a> {
             } else {
                 break;
             };
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op,
                 left: Box::new(expr),
@@ -115,6 +217,7 @@ impl<'a> Parser<'a> {
             } else {
                 break;
             };
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op,
                 left: Box::new(expr),
@@ -134,6 +237,7 @@ impl<'a> Parser<'a> {
             } else {
                 break;
             };
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op,
                 left: Box::new(expr),
@@ -155,6 +259,7 @@ impl<'a> Parser<'a> {
             } else {
                 break;
             };
+            self.charge_depth()?;
             expr = Expr::Binary {
                 op,
                 left: Box::new(expr),
@@ -171,15 +276,21 @@ impl<'a> Parser<'a> {
             if self.peek().is_some_and(|ch| ch.is_ascii_digit()) {
                 return self.parse_number(true);
             }
+            // Prefix-operator chains such as `----1` or `!!!true` recurse
+            // directly through `parse_unary` without re-entering `parse_expr`,
+            // so each operator must charge its own recursion level to bound the
+            // native stack.
+            let mut guard = self.enter_recursion()?;
             return Ok(Expr::Unary {
                 op: UnaryOp::Neg,
-                expr: Box::new(self.parse_unary()?),
+                expr: Box::new(guard.parse_unary()?),
             });
         }
         if self.consume_char('!') {
+            let mut guard = self.enter_recursion()?;
             return Ok(Expr::Unary {
                 op: UnaryOp::Not,
-                expr: Box::new(self.parse_unary()?),
+                expr: Box::new(guard.parse_unary()?),
             });
         }
         self.parse_member()

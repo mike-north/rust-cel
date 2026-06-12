@@ -18,7 +18,10 @@ mod value;
 use ast::{BinaryOp, Expr};
 
 pub use descriptor::{DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider};
-pub use eval::{Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr};
+pub use eval::{
+    Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr,
+    DEFAULT_MAX_EVALUATION_DEPTH,
+};
 pub use value::{Cidr, Value};
 
 /// Result alias used by the CEL API.
@@ -668,7 +671,7 @@ impl HostFunctionOverload {
 }
 
 /// Builder for CEL environments.
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct EnvBuilder {
     variables: BTreeMap<String, Type>,
     functions: BTreeMap<String, FunctionDecl>,
@@ -681,6 +684,24 @@ pub struct EnvBuilder {
     proto_enum_semantics: ProtoEnumSemantics,
     cross_type_numeric_comparisons: bool,
     json_field_names: bool,
+    max_parse_recursion_depth: usize,
+}
+
+impl Default for EnvBuilder {
+    fn default() -> Self {
+        Self {
+            variables: BTreeMap::new(),
+            functions: BTreeMap::new(),
+            host_functions: BTreeMap::new(),
+            descriptor: FlatMapDescriptorProvider::default(),
+            type_imports: BTreeMap::new(),
+            container: String::new(),
+            proto_enum_semantics: ProtoEnumSemantics::default(),
+            cross_type_numeric_comparisons: false,
+            json_field_names: false,
+            max_parse_recursion_depth: parser::DEFAULT_MAX_PARSE_RECURSION_DEPTH,
+        }
+    }
 }
 
 impl EnvBuilder {
@@ -871,6 +892,30 @@ impl EnvBuilder {
         self
     }
 
+    /// Sets the maximum expression nesting depth accepted by the parser.
+    ///
+    /// CEL is frequently embedded to evaluate untrusted expressions. The
+    /// recursive-descent parser would otherwise overflow the native stack on
+    /// adversarial inputs such as `((((…))))`, `[[[[…]]]]`, or long prefix
+    /// chains like `!!!…true`. Exceeding the limit produces an ordinary parse
+    /// error (`expression recursion limit exceeded`) *before* the parser
+    /// recurses, so the process can never be aborted by deep nesting.
+    ///
+    /// The default is `32`, matching cel-go's `MaxRecursionDepth` and sufficient
+    /// for the upstream conformance suite. Raise it only when an embedder must
+    /// accept legitimately deeper expressions; doing so re-exposes the stack to
+    /// proportionally deeper inputs. A value of `0` is treated as `1` so at
+    /// least a single (non-nested) expression always parses.
+    pub fn with_max_parse_recursion_depth(mut self, max_depth: usize) -> Self {
+        self.max_parse_recursion_depth = max_depth.max(1);
+        self
+    }
+
+    /// Returns the configured maximum parser recursion depth.
+    pub fn max_parse_recursion_depth(&self) -> usize {
+        self.max_parse_recursion_depth
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         Env {
@@ -883,6 +928,7 @@ impl EnvBuilder {
             proto_enum_semantics: self.proto_enum_semantics,
             cross_type_numeric_comparisons: self.cross_type_numeric_comparisons,
             json_field_names: self.json_field_names,
+            max_parse_recursion_depth: self.max_parse_recursion_depth,
         }
     }
 }
@@ -921,6 +967,7 @@ pub struct Env {
     proto_enum_semantics: ProtoEnumSemantics,
     cross_type_numeric_comparisons: bool,
     json_field_names: bool,
+    max_parse_recursion_depth: usize,
 }
 
 impl Env {
@@ -949,7 +996,7 @@ impl Env {
     ) -> Result<ParsedAst> {
         let _ = (&self.variables, &self.functions, &self.container);
         let source = source.into();
-        let mut expr = parser::parse(&source)?;
+        let mut expr = parser::parse_with_max_depth(&source, self.max_parse_recursion_depth)?;
         if expand_macros {
             expr = macro_expand::expand_receiver_macros(expr);
         }
