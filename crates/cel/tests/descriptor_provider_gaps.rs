@@ -230,7 +230,9 @@ fn enum_value(type_name: &str, value: i32, semantics: ProtoEnumSemantics) -> Val
             type_name: type_name.to_owned(),
             value,
         },
-        _ => unreachable!("ProtoEnumSemantics is exhaustive for the two known modes"),
+        other => panic!(
+            "unhandled ProtoEnumSemantics variant added after this test was written: {other:?}"
+        ),
     }
 }
 
@@ -726,4 +728,245 @@ fn flat_map_extended_queries_without_data_default_to_none() {
         None
     );
     assert_eq!(provider.field_by_json_name(GADGET, "displayName"), None);
+}
+
+// ===========================================================================
+// Enum-metadata trait defaults DERIVE from `proto_enum_constants`/`enum_constant`.
+//
+// The eval call sites consult `has_enum_type` / `enum_value_by_label` /
+// `enum_label_by_value` provider-first. A pre-existing third-party provider that
+// only populates the enum-constant map (and does NOT override the three derived
+// queries) must keep working: the defaults answer those queries from the
+// constant data, so enum construction and label rendering still function.
+// ===========================================================================
+
+/// A provider that registers `shop.Color` constants through ONLY
+/// `proto_enum_constants` / `enum_constant`, and deliberately does NOT override
+/// `has_enum_type`, `enum_value_by_label`, or `enum_label_by_value`. It exercises
+/// the trait defaults that derive those answers from the constant data.
+#[derive(Debug)]
+struct EnumConstantsOnlyProvider {
+    fields: BTreeMap<String, BTreeMap<String, Type>>,
+    empty_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    empty_oneof: BTreeMap<String, BTreeSet<String>>,
+    empty_proto2: BTreeMap<String, BTreeSet<String>>,
+    enum_constants: BTreeMap<String, ProtoEnumConstant>,
+}
+
+impl EnumConstantsOnlyProvider {
+    fn new() -> Self {
+        let mut enum_constants = BTreeMap::new();
+        enum_constants.insert(format!("{COLOR}.RED"), ProtoEnumConstant::new(COLOR, 0));
+        enum_constants.insert(format!("{COLOR}.GREEN"), ProtoEnumConstant::new(COLOR, 1));
+        enum_constants.insert(format!("{COLOR}.BLUE"), ProtoEnumConstant::new(COLOR, 2));
+        Self {
+            fields: BTreeMap::new(),
+            empty_defaults: BTreeMap::new(),
+            empty_oneof: BTreeMap::new(),
+            empty_proto2: BTreeMap::new(),
+            enum_constants,
+        }
+    }
+}
+
+impl DescriptorProvider for EnumConstantsOnlyProvider {
+    fn field_type(&self, _type_name: &str, _field: &str) -> Option<Type> {
+        None
+    }
+    fn message_fields(&self, _type_name: &str) -> Option<&BTreeMap<String, Type>> {
+        None
+    }
+    fn has_message_type(&self, _type_name: &str) -> bool {
+        false
+    }
+    fn field_default(&self, _type_name: &str, _field: &str) -> Option<&Value> {
+        None
+    }
+    fn field_presence_rule(&self, _type_name: &str, _field: &str) -> FieldPresenceRule {
+        FieldPresenceRule::Unknown
+    }
+    fn enum_constant(&self, fq_name: &str) -> Option<&ProtoEnumConstant> {
+        self.enum_constants.get(fq_name)
+    }
+    fn proto_enum_constants(&self) -> &BTreeMap<String, ProtoEnumConstant> {
+        &self.enum_constants
+    }
+    fn all_message_fields(&self) -> &BTreeMap<String, BTreeMap<String, Type>> {
+        &self.fields
+    }
+    fn all_field_defaults(&self) -> &BTreeMap<String, BTreeMap<String, Value>> {
+        &self.empty_defaults
+    }
+    fn all_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.empty_oneof
+    }
+    fn all_proto2_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.empty_proto2
+    }
+    // NOTE: deliberately no override of has_enum_type / enum_value_by_label /
+    // enum_label_by_value — those are the methods under test.
+}
+
+#[test]
+fn constants_only_provider_derives_has_enum_type() {
+    // The default `has_enum_type` scans the registered constants.
+    let provider = EnumConstantsOnlyProvider::new();
+    assert!(provider.has_enum_type(COLOR));
+    assert!(!provider.has_enum_type("shop.Unknown"));
+}
+
+#[test]
+fn constants_only_provider_derives_enum_value_by_label() {
+    // The default `enum_value_by_label` looks the constant up by
+    // "{enum_type}.{label}" and confirms the enum type.
+    let provider = EnumConstantsOnlyProvider::new();
+    assert_eq!(provider.enum_value_by_label(COLOR, "GREEN"), Some(1));
+    assert_eq!(provider.enum_value_by_label(COLOR, "BLUE"), Some(2));
+    // Unknown label and unknown enum type both return None.
+    assert_eq!(provider.enum_value_by_label(COLOR, "MAUVE"), None);
+    assert_eq!(provider.enum_value_by_label("shop.Unknown", "RED"), None);
+}
+
+#[test]
+fn constants_only_provider_derives_enum_label_by_value() {
+    // The default `enum_label_by_value` scans for the matching (enum_type, value)
+    // constant and recovers its label from the fully-qualified key. This is the
+    // "label rendering" path.
+    let provider = EnumConstantsOnlyProvider::new();
+    assert_eq!(
+        provider.enum_label_by_value(COLOR, 0),
+        Some("RED".to_owned())
+    );
+    assert_eq!(
+        provider.enum_label_by_value(COLOR, 2),
+        Some("BLUE".to_owned())
+    );
+    // No constant with value 9 → None; unknown enum type → None.
+    assert_eq!(provider.enum_label_by_value(COLOR, 9), None);
+    assert_eq!(provider.enum_label_by_value("shop.Unknown", 0), None);
+}
+
+#[test]
+fn constants_only_provider_drives_enum_constructor_end_to_end() {
+    // End-to-end: a provider that ONLY registers enum constants still drives the
+    // string-label enum constructor, because the evaluator's provider-first
+    // `has_enum_type` + `enum_value_by_label` queries are answered by the trait
+    // defaults derived from the constant data.
+    let env = Env::builder()
+        .with_proto_enum_semantics(ProtoEnumSemantics::Strong)
+        .with_descriptor_provider(Arc::new(EnumConstantsOnlyProvider::new()))
+        .build();
+    let program = env
+        .compile("shop.Color(\"GREEN\")")
+        .expect("enum constructor must type-check");
+    assert_eq!(
+        program.eval(&Activation::new()).unwrap(),
+        Value::Enum {
+            type_name: COLOR.to_owned(),
+            value: 1,
+        }
+    );
+}
+
+// ===========================================================================
+// A provider-returned enum value outside int32 range surfaces a range error,
+// not an "invalid enum name" error.
+// ===========================================================================
+
+/// A provider whose `enum_value_by_label` maps a known label to a value far
+/// outside int32 range, to prove the constructor reports the int32 range error
+/// (the same one the integer constructor uses) rather than masking it as an
+/// unknown-name error.
+#[derive(Debug)]
+struct OutOfRangeEnumProvider {
+    fields: BTreeMap<String, BTreeMap<String, Type>>,
+    empty_defaults: BTreeMap<String, BTreeMap<String, Value>>,
+    empty_oneof: BTreeMap<String, BTreeSet<String>>,
+    empty_proto2: BTreeMap<String, BTreeSet<String>>,
+    enum_constants: BTreeMap<String, ProtoEnumConstant>,
+}
+
+impl OutOfRangeEnumProvider {
+    fn new() -> Self {
+        Self {
+            fields: BTreeMap::new(),
+            empty_defaults: BTreeMap::new(),
+            empty_oneof: BTreeMap::new(),
+            empty_proto2: BTreeMap::new(),
+            enum_constants: BTreeMap::new(),
+        }
+    }
+}
+
+impl DescriptorProvider for OutOfRangeEnumProvider {
+    fn field_type(&self, _type_name: &str, _field: &str) -> Option<Type> {
+        None
+    }
+    fn message_fields(&self, _type_name: &str) -> Option<&BTreeMap<String, Type>> {
+        None
+    }
+    fn has_message_type(&self, _type_name: &str) -> bool {
+        false
+    }
+    fn field_default(&self, _type_name: &str, _field: &str) -> Option<&Value> {
+        None
+    }
+    fn field_presence_rule(&self, _type_name: &str, _field: &str) -> FieldPresenceRule {
+        FieldPresenceRule::Unknown
+    }
+    fn enum_constant(&self, _fq_name: &str) -> Option<&ProtoEnumConstant> {
+        None
+    }
+    fn proto_enum_constants(&self) -> &BTreeMap<String, ProtoEnumConstant> {
+        &self.enum_constants
+    }
+    fn all_message_fields(&self) -> &BTreeMap<String, BTreeMap<String, Type>> {
+        &self.fields
+    }
+    fn all_field_defaults(&self) -> &BTreeMap<String, BTreeMap<String, Value>> {
+        &self.empty_defaults
+    }
+    fn all_oneof_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.empty_oneof
+    }
+    fn all_proto2_fields(&self) -> &BTreeMap<String, BTreeSet<String>> {
+        &self.empty_proto2
+    }
+
+    fn has_enum_type(&self, enum_type: &str) -> bool {
+        enum_type == COLOR
+    }
+
+    fn enum_value_by_label(&self, enum_type: &str, label: &str) -> Option<i64> {
+        // "HUGE" resolves to a value beyond int32 range; every other label is
+        // unknown.
+        (enum_type == COLOR && label == "HUGE").then_some(i64::from(i32::MAX) + 1)
+    }
+}
+
+#[test]
+fn provider_enum_label_out_of_int32_range_is_range_error() {
+    // The provider knows the label "HUGE" but maps it to a value beyond int32
+    // range. The constructor must surface the int32 range error — the same one
+    // the integer enum constructor reports — not an "invalid enum name" error
+    // (which would mask the real cause).
+    let env = Env::builder()
+        .with_proto_enum_semantics(ProtoEnumSemantics::Strong)
+        .with_descriptor_provider(Arc::new(OutOfRangeEnumProvider::new()))
+        .build();
+    let program = env
+        .compile("shop.Color(\"HUGE\")")
+        .expect("enum constructor must type-check");
+    let error = program
+        .eval(&Activation::new())
+        .expect_err("an out-of-int32-range enum value must be an eval error");
+    let message = error.to_string();
+    assert!(
+        message.contains("range error") && message.contains("int32"),
+        "expected an int32 range error, got: {message}"
+    );
+    assert!(
+        !message.contains("invalid enum name"),
+        "range error must not be masked as an invalid-enum-name error, got: {message}"
+    );
 }

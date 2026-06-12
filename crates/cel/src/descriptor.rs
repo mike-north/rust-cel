@@ -222,9 +222,16 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
     /// CEL uses this to decide whether an enum constructor or strong-typed enum
     /// field should be resolved through the provider rather than the built-in
     /// conformance enum table.
+    ///
+    /// The default implementation derives the answer from the registered
+    /// [`proto_enum_constants`](DescriptorProvider::proto_enum_constants): the
+    /// enum is known when any registered constant belongs to it.  Providers that
+    /// can answer more cheaply (for example [`FlatMapDescriptorProvider`]) may
+    /// override it.
     fn has_enum_type(&self, enum_type: &str) -> bool {
-        let _ = enum_type;
-        false
+        self.proto_enum_constants()
+            .values()
+            .any(|constant| constant.enum_type() == enum_type)
     }
 
     /// Maps a label (constant name, e.g. `"BAR"`) of enum `enum_type` to its
@@ -233,9 +240,15 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
     /// CEL uses this for the string-label enum constructor form
     /// (`MyEnum("BAR")`).  Returns `None` when `enum_type` is unknown or has no
     /// constant named `label`.
+    ///
+    /// The default implementation derives the answer from the registered enum
+    /// constants: constants are keyed by their fully-qualified value name
+    /// (`"{enum_type}.{label}"`), so it looks the constant up via
+    /// [`enum_constant`](DescriptorProvider::enum_constant) and confirms the
+    /// enum type matches.
     fn enum_value_by_label(&self, enum_type: &str, label: &str) -> Option<i64> {
-        let _ = (enum_type, label);
-        None
+        let constant = self.enum_constant(&format!("{enum_type}.{label}"))?;
+        (constant.enum_type() == enum_type).then(|| i64::from(constant.value()))
     }
 
     /// Maps a numeric value of enum `enum_type` back to its label (constant
@@ -244,9 +257,24 @@ pub trait DescriptorProvider: fmt::Debug + Send + Sync {
     /// CEL uses this when rendering or describing strong-typed enum values.
     /// Returns `None` when `enum_type` is unknown or has no constant with that
     /// value.
+    ///
+    /// The default implementation derives the answer from the registered
+    /// [`proto_enum_constants`](DescriptorProvider::proto_enum_constants),
+    /// scanning for the constant of `enum_type` whose value matches and
+    /// recovering its label from the fully-qualified key.
     fn enum_label_by_value(&self, enum_type: &str, value: i64) -> Option<String> {
-        let _ = (enum_type, value);
-        None
+        let value = i32::try_from(value).ok()?;
+        self.proto_enum_constants()
+            .iter()
+            .find_map(|(fq_name, constant)| {
+                (constant.enum_type() == enum_type && constant.value() == value)
+                    .then(|| {
+                        fq_name
+                            .strip_prefix(&format!("{enum_type}."))
+                            .map(str::to_owned)
+                    })
+                    .flatten()
+            })
     }
 
     /// Returns the fully-qualified enum type name of `field` on message
@@ -430,10 +458,13 @@ impl DescriptorProvider for FlatMapDescriptorProvider {
     // The flat maps answer the three enum-metadata queries directly: enum
     // constants are registered by fully-qualified value name with their enum
     // type and number, so the type/label/value lookups are pure scans over
-    // `proto_enum_constants`.  The remaining extended queries (wire
-    // decode/encode, field→enum-type, extension types, derived defaults, and
-    // explicit JSON-name overrides) cannot be answered from these five maps, so
-    // they keep the trait's default `None`/`false` and the caller's built-in
+    // `proto_enum_constants`.  These overrides match the trait defaults (which
+    // derive the same answers from `proto_enum_constants()`) but reach the field
+    // directly, avoiding a virtual call through the trait accessor — they are the
+    // efficient path, retained deliberately.  The remaining extended queries
+    // (wire decode/encode, field→enum-type, extension types, derived defaults,
+    // and explicit JSON-name overrides) cannot be answered from these five maps,
+    // so they keep the trait's default `None`/`false` and the caller's built-in
     // conformance fallback continues to serve until a descriptor-set-backed
     // provider exists.
 

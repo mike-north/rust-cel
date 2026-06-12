@@ -3556,11 +3556,18 @@ fn construct_descriptor_enum_value(
                 conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
             })
             .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
-        Value::String(label) => descriptor_enum_number_by_label(enum_type, &label, descriptor)
-            .map(|value| {
-                conformance_enum_value_for_semantics(enum_type, value, proto_enum_semantics)
-            })
-            .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}"))),
+        Value::String(label) => {
+            // `None` => unknown label (a name error); `Some(Err)` => a known
+            // label whose value is outside int32 range (a range error, matching
+            // the integer constructor above); `Some(Ok)` => a valid number.
+            let value = descriptor_enum_number_by_label(enum_type, &label, descriptor)
+                .ok_or_else(|| ErrorSet::eval(format!("invalid enum name {label:?}")))??;
+            Ok(conformance_enum_value_for_semantics(
+                enum_type,
+                value,
+                proto_enum_semantics,
+            ))
+        }
         Value::Enum { type_name, value } if type_name == enum_type => Ok(
             conformance_enum_value_for_semantics(&type_name, value, proto_enum_semantics),
         ),
@@ -3890,12 +3897,20 @@ fn descriptor_enum_number_by_label(
     enum_type: &str,
     label: &str,
     descriptor: &dyn DescriptorProvider,
-) -> Option<i32> {
+) -> Option<Result<i32>> {
     // The provider maps a label to its numeric value directly; it carries
     // descriptor-backed enum constants so this supports CEL's string-label enum
     // constructor form without the evaluator inspecting the raw constant map.
+    //
+    // `None` distinguishes an unknown label (which the caller surfaces as
+    // "invalid enum name") from a known label whose value falls outside int32
+    // range, which is a genuine int32 range error — the same one the integer
+    // enum constructor reports — rather than a name error.
     let value = descriptor.enum_value_by_label(enum_type, label)?;
-    i32::try_from(value).ok()
+    Some(
+        i32::try_from(value)
+            .map_err(|_| ErrorSet::eval("range error: enum conversion out of int32 range")),
+    )
 }
 
 fn conformance_enum_constant_denotation(name: &str) -> Option<(String, i32)> {
