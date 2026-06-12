@@ -188,6 +188,66 @@ fn provider() -> Arc<FileDescriptorSetProvider> {
     Arc::new(FileDescriptorSetProvider::new(&fds).expect("descriptor set should link"))
 }
 
+/// Builds a proto3 file whose `Envelope` message contains a
+/// `google.protobuf.Any` field and a `google.protobuf.StringValue` wrapper
+/// field:
+///
+/// ```text
+/// package envelopes;
+/// import "google/protobuf/any.proto";
+/// import "google/protobuf/wrappers.proto";
+/// message Envelope {
+///   google.protobuf.Any   payload = 1;
+///   google.protobuf.StringValue label = 2;
+/// }
+/// ```
+fn envelope_file() -> FileDescriptorProto {
+    let mut file = FileDescriptorProto::new();
+    file.set_name("envelopes/envelope.proto".to_owned());
+    file.set_package("envelopes".to_owned());
+    file.set_syntax("proto3".to_owned());
+    file.dependency.push("google/protobuf/any.proto".to_owned());
+    file.dependency
+        .push("google/protobuf/wrappers.proto".to_owned());
+
+    let mut msg = DescriptorProto::new();
+    msg.set_name("Envelope".to_owned());
+    msg.field
+        .push(message_field("payload", 1, ".google.protobuf.Any"));
+    msg.field
+        .push(message_field("label", 2, ".google.protobuf.StringValue"));
+    file.message_type.push(msg);
+    file
+}
+
+/// Builds a provider that covers `envelopes.Envelope` (with `any` and wrapper
+/// fields) in addition to the baseline example messages.
+fn provider_with_any() -> Arc<FileDescriptorSetProvider> {
+    let mut fds = FileDescriptorSet::new();
+    // Include the WKT descriptors required by envelope_file.
+    fds.file.push(
+        protobuf::well_known_types::any::file_descriptor()
+            .proto()
+            .clone(),
+    );
+    fds.file.push(
+        protobuf::well_known_types::wrappers::file_descriptor()
+            .proto()
+            .clone(),
+    );
+    fds.file.push(proto3_file());
+    fds.file.push(proto2_file());
+    fds.file.push(envelope_file());
+    Arc::new(FileDescriptorSetProvider::new(&fds).expect("descriptor set should link"))
+}
+
+fn env_with_envelope() -> Env {
+    Env::builder()
+        .with_variable("e", Type::Message("envelopes.Envelope".to_owned()))
+        .with_descriptor_provider(provider_with_any())
+        .build()
+}
+
 fn env_with_widget() -> Env {
     Env::builder()
         .with_variable("w", Type::Message("example.Widget".to_owned()))
@@ -530,4 +590,75 @@ fn provider_returns_none_for_unregistered_decode_type() {
     // Unknown type: the provider declines (None) so the caller can fall back.
     assert!(provider.decode_message("example.Unknown", &[]).is_none());
     assert!(provider.encode_message("example.Unknown", &[]).is_none());
+}
+
+// ---------------------------------------------------------------------------
+// Regression: absent `google.protobuf.Any` field must default to null
+//
+// Before the fix, `default_value_for_type` returned
+// `Value::Object { type_name: "google.protobuf.Any", fields: [] }` for an
+// absent Any field. Selecting that default value then triggered
+// `adapt_google_protobuf_any` → "google.protobuf.Any is empty" eval error.
+// After the fix, absent Any fields return `Value::Null` — matching both the
+// flat-metadata path and the historical evaluator behavior.
+// ---------------------------------------------------------------------------
+
+fn empty_envelope() -> Activation {
+    let mut activation = Activation::new();
+    activation.insert(
+        "e",
+        Value::Object {
+            type_name: "envelopes.Envelope".to_owned(),
+            fields: Vec::new(),
+        },
+    );
+    activation
+}
+
+#[test]
+fn absent_any_field_defaults_to_null() {
+    // Regression guard: selecting an absent google.protobuf.Any field must
+    // yield Null, not an error from adapt_google_protobuf_any.
+    let env = env_with_envelope();
+    let activation = empty_envelope();
+    assert_eq!(
+        env.compile("e.payload")
+            .expect("e.payload must type-check")
+            .eval(&activation)
+            .expect("selecting an absent Any field must succeed (not error)"),
+        Value::Null,
+        "absent google.protobuf.Any field must default to null"
+    );
+}
+
+#[test]
+fn absent_any_field_has_is_false() {
+    // has() on an absent Any field must report false (not error).
+    let env = env_with_envelope();
+    let activation = empty_envelope();
+    assert_eq!(
+        env.compile("has(e.payload)")
+            .expect("has(e.payload) must type-check")
+            .eval(&activation)
+            .expect("has() on an absent Any field must succeed"),
+        Value::Bool(false),
+        "has() on an absent google.protobuf.Any field must be false"
+    );
+}
+
+#[test]
+fn absent_wrapper_field_defaults_to_null() {
+    // Wrapper fields (e.g. google.protobuf.StringValue) must also default to
+    // null when absent — verify the existing Type::Wrapper(_) => Value::Null
+    // mapping is correct and not broken by the Any fix.
+    let env = env_with_envelope();
+    let activation = empty_envelope();
+    assert_eq!(
+        env.compile("e.label")
+            .expect("e.label must type-check")
+            .eval(&activation)
+            .expect("selecting an absent wrapper field must succeed"),
+        Value::Null,
+        "absent google.protobuf.StringValue (wrapper) field must default to null"
+    );
 }

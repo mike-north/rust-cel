@@ -402,7 +402,7 @@ impl FileDescriptorSetProvider {
             }
         }
 
-        default_value_for_type(&descriptor.ty, descriptor.message_type.as_deref())
+        default_value_for_type(&descriptor.ty)
     }
 }
 
@@ -520,7 +520,7 @@ impl DescriptorProvider for FileDescriptorSetProvider {
         // The flat path has no descriptor for `any` payload typing, matching the
         // evaluator's prior `default_value_for_descriptor_type` (which returned
         // null for an absent `any` field).
-        Some(default_value_for_type(field_type, None))
+        Some(default_value_for_type(field_type))
     }
 
     fn field_by_json_name(&self, type_name: &str, json_name: &str) -> Option<String> {
@@ -558,8 +558,10 @@ impl DescriptorProvider for FileDescriptorSetProvider {
     ) -> Option<Result<Vec<u8>, String>> {
         let descriptor = self.message_descriptor(type_name)?;
         Some(
-            encode_message_dyn(&descriptor, fields).map(|message: Box<dyn MessageDyn>| {
-                message.write_to_bytes_dyn().unwrap_or_default()
+            encode_message_dyn(&descriptor, fields).and_then(|message: Box<dyn MessageDyn>| {
+                message
+                    .write_to_bytes_dyn()
+                    .map_err(|e| format!("serialization error: failed to encode {type_name}: {e}"))
             }),
         )
     }
@@ -668,7 +670,7 @@ fn parse_float_default(raw: &str, narrow_to_float: bool) -> Option<f64> {
 ///
 /// Mirrors the evaluator's previous `default_value_for_descriptor_type` so that
 /// descriptor-set-backed defaults match the historical conformance behavior.
-fn default_value_for_type(ty: &Type, message_type: Option<&str>) -> Value {
+fn default_value_for_type(ty: &Type) -> Value {
     match ty {
         Type::Bool => Value::Bool(false),
         Type::Int => Value::Int(0),
@@ -699,12 +701,12 @@ fn default_value_for_type(ty: &Type, message_type: Option<&str>) -> Value {
             type_name: "google.protobuf.Empty".to_owned(),
             fields: Vec::new(),
         },
-        Type::WellKnown(name) if name == "any" => message_type
-            .map(|type_name| Value::Object {
-                type_name: type_name.to_owned(),
-                fields: Vec::new(),
-            })
-            .unwrap_or(Value::Null),
+        // Absent `google.protobuf.Any` fields default to null. Returning an
+        // empty Any object would cause `adapt_google_protobuf_any` to error
+        // ("google.protobuf.Any is empty") when the absent field is selected.
+        // The flat-metadata path and the historical evaluator behavior both use
+        // null for an absent Any field, so this matches that contract.
+        Type::WellKnown(name) if name == "any" => Value::Null,
         _ => Value::Null,
     }
 }
