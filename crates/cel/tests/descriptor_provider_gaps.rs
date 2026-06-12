@@ -374,7 +374,9 @@ fn provider_returns_none_default_falls_back_to_no_such_field() {
     activation.insert("g", gadget(vec![]));
 
     let parsed = env.parse("g.absent").expect("parse must succeed");
-    let program = env.compile_unchecked_ast(parsed);
+    let program = env
+        .compile_unchecked_ast(parsed)
+        .expect("unchecked compile should succeed for shallow test AST");
     let error = program
         .eval(&activation)
         .expect_err("selecting an undeclared field must be a graceful eval error");
@@ -400,7 +402,9 @@ fn provider_extension_field_type_resolves_has_ext() {
     let parsed = env
         .parse("proto.hasExt(g, shop.priority_ext)")
         .expect("parse must succeed");
-    let program = env.compile_unchecked_ast(parsed);
+    let program = env
+        .compile_unchecked_ast(parsed)
+        .expect("unchecked compile should succeed for shallow test AST");
     assert_eq!(program.eval(&activation).unwrap(), Value::Bool(true));
 }
 
@@ -416,7 +420,9 @@ fn provider_unknown_extension_is_eval_error() {
     let parsed = env
         .parse("proto.hasExt(g, shop.missing_ext)")
         .expect("parse must succeed");
-    let program = env.compile_unchecked_ast(parsed);
+    let program = env
+        .compile_unchecked_ast(parsed)
+        .expect("unchecked compile should succeed for shallow test AST");
     let error = program
         .eval(&activation)
         .expect_err("an unregistered extension must be an eval error");
