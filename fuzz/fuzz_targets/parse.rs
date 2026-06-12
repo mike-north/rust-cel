@@ -6,11 +6,11 @@
 //! overflow the stack. This target asserts nothing about the result; the
 //! libFuzzer harness treats any crash as a finding.
 //!
-//! KNOWN ISSUE: the parser currently stack-overflows on deeply nested input
-//! (e.g. thousands of `(` or `[`), because recursive-descent parsing recurses
-//! once per nesting level. This target will surface that crash almost
-//! immediately. Depth-limiting work is in progress separately; do not treat the
-//! resulting finding as a bug in this harness.
+//! Deeply nested input (e.g. many `(` or `[`) is bounded: the parser caps
+//! recursion depth (`DEFAULT_MAX_PARSE_RECURSION_DEPTH`) and returns a
+//! recoverable parse error instead of recursing without limit. The target is
+//! therefore expected to run cleanly; any stack overflow the fuzzer finds is a
+//! real bug to report, not an expected limitation.
 
 #![no_main]
 

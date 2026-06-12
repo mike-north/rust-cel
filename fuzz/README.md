@@ -43,14 +43,13 @@ cargo +nightly fuzz run parse -- -max_total_time=60
 Seed inputs live in `corpus/parse/`; libFuzzer expands that corpus as it
 discovers new coverage. Crash reproducers are written to `artifacts/parse/`.
 
-## Known issue: parser stack overflow on deep nesting
+## Deep nesting is bounded
 
-The parser currently uses unbounded recursive descent, so deeply nested input
-(thousands of `(`, `[`, `{`, or unary operators) overflows the stack. Running
-`cargo +nightly fuzz run parse` today will surface this crash almost
-immediately. A depth-limit fix is being developed separately — this is a known
-parser limitation, **not** a defect in the fuzz harness. Once the depth guard
-lands, the target should run cleanly.
+The parser caps recursion depth (`DEFAULT_MAX_PARSE_RECURSION_DEPTH`, 32 by
+default), so deeply nested input (many `(`, `[`, `{`, or unary operators) now
+returns a recoverable parse error rather than overflowing the stack. The target
+is therefore expected to run cleanly. Any stack overflow the fuzzer does surface
+is a **real bug** to report — the depth guard is meant to make that impossible.
 
 ## CI
 
