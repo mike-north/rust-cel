@@ -318,9 +318,14 @@ impl<'a> Parser<'a> {
                 continue;
             }
             if self.consume_char('(') {
-                let Expr::Ident(name) = expr else {
+                // Match on `&expr` so `expr` is borrowed, not moved out — moving
+                // a field out of a `Drop` type is forbidden (E0509). We clone the
+                // identifier name, then reassign `expr` (which drops the old
+                // value) below.
+                let Expr::Ident(name) = &expr else {
                     return Err(ErrorSet::parse("only identifier calls are supported"));
                 };
+                let name = name.clone();
                 let args = self.parse_call_args()?;
                 expr = Expr::Call { name, args };
                 continue;

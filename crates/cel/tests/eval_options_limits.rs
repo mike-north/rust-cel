@@ -245,7 +245,7 @@ fn eval_options_deadline_bounds_evaluation() {
 fn unchecked_compile_preserves_disable_check_runtime_errors() {
     let env = Env::default();
     let parsed = env.parse("[0] < [1]").unwrap();
-    let program = env.compile_unchecked_ast(parsed);
+    let program = env.compile_unchecked_ast(parsed).unwrap();
     let error = program.eval(&Activation::new()).unwrap_err();
 
     assert!(

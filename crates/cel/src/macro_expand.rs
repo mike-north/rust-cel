@@ -10,101 +10,102 @@ use crate::Value;
 
 /// Expands standard receiver macros throughout an expression tree.
 pub(crate) fn expand_receiver_macros(expr: Expr) -> Expr {
+    let mut expr = expr;
+    expand_receiver_macros_in_place(&mut expr);
+    expr
+}
+
+/// Recursively expands receiver macros in place, avoiding moves out of `Expr`
+/// (which are disallowed because `Expr: Drop`).
+fn expand_receiver_macros_in_place(expr: &mut Expr) {
     match expr {
-        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => expr,
+        Expr::Literal(_) | Expr::Ident(_) | Expr::AbsoluteIdent(_) => {}
         Expr::List(elements) => {
-            Expr::List(elements.into_iter().map(expand_receiver_macros).collect())
+            for e in elements.iter_mut() {
+                expand_receiver_macros_in_place(e);
+            }
         }
         Expr::OptionalListElement(element) => {
-            Expr::OptionalListElement(Box::new(expand_receiver_macros(*element)))
+            expand_receiver_macros_in_place(element);
         }
-        Expr::Map(entries) => Expr::Map(
-            entries
-                .into_iter()
-                .map(|(key, value)| (expand_receiver_macros(key), expand_receiver_macros(value)))
-                .collect(),
-        ),
+        Expr::Map(entries) => {
+            for (key, value) in entries.iter_mut() {
+                expand_receiver_macros_in_place(key);
+                expand_receiver_macros_in_place(value);
+            }
+        }
         Expr::OptionalMapEntryKey(key) => {
-            Expr::OptionalMapEntryKey(Box::new(expand_receiver_macros(*key)))
+            expand_receiver_macros_in_place(key);
         }
-        Expr::Message { type_name, fields } => Expr::Message {
-            type_name,
-            fields: fields
-                .into_iter()
-                .map(|(field, value)| (field, expand_receiver_macros(value)))
-                .collect(),
-        },
+        Expr::Message { fields, .. } => {
+            for (_, value) in fields.iter_mut() {
+                expand_receiver_macros_in_place(value);
+            }
+        }
         Expr::OptionalMessageField(value) => {
-            Expr::OptionalMessageField(Box::new(expand_receiver_macros(*value)))
+            expand_receiver_macros_in_place(value);
         }
-        Expr::Unary { op, expr } => Expr::Unary {
-            op,
-            expr: Box::new(expand_receiver_macros(*expr)),
-        },
-        Expr::Binary { op, left, right } => Expr::Binary {
-            op,
-            left: Box::new(expand_receiver_macros(*left)),
-            right: Box::new(expand_receiver_macros(*right)),
-        },
+        Expr::Unary { expr: child, .. } => {
+            expand_receiver_macros_in_place(child);
+        }
+        Expr::Binary { left, right, .. } => {
+            expand_receiver_macros_in_place(left);
+            expand_receiver_macros_in_place(right);
+        }
         Expr::Conditional {
             condition,
             then_expr,
             else_expr,
-        } => Expr::Conditional {
-            condition: Box::new(expand_receiver_macros(*condition)),
-            then_expr: Box::new(expand_receiver_macros(*then_expr)),
-            else_expr: Box::new(expand_receiver_macros(*else_expr)),
-        },
-        Expr::Index { target, index } => Expr::Index {
-            target: Box::new(expand_receiver_macros(*target)),
-            index: Box::new(expand_receiver_macros(*index)),
-        },
-        Expr::OptionalIndexSelector(index) => {
-            Expr::OptionalIndexSelector(Box::new(expand_receiver_macros(*index)))
+        } => {
+            expand_receiver_macros_in_place(condition);
+            expand_receiver_macros_in_place(then_expr);
+            expand_receiver_macros_in_place(else_expr);
         }
-        Expr::Select { target, field } => Expr::Select {
-            target: Box::new(expand_receiver_macros(*target)),
-            field,
-        },
-        Expr::OptionalSelect { target, field } => Expr::OptionalSelect {
-            target: Box::new(expand_receiver_macros(*target)),
-            field,
-        },
-        Expr::Call { name, args } => Expr::Call {
-            name,
-            args: args.into_iter().map(expand_receiver_macros).collect(),
-        },
+        Expr::Index { target, index } => {
+            expand_receiver_macros_in_place(target);
+            expand_receiver_macros_in_place(index);
+        }
+        Expr::OptionalIndexSelector(index) => {
+            expand_receiver_macros_in_place(index);
+        }
+        Expr::Select { target, .. } => {
+            expand_receiver_macros_in_place(target);
+        }
+        Expr::OptionalSelect { target, .. } => {
+            expand_receiver_macros_in_place(target);
+        }
+        Expr::Call { args, .. } => {
+            for a in args.iter_mut() {
+                expand_receiver_macros_in_place(a);
+            }
+        }
         Expr::ReceiverCall { target, name, args } => {
-            let target = expand_receiver_macros(*target);
-            let args = args
-                .into_iter()
-                .map(expand_receiver_macros)
-                .collect::<Vec<_>>();
-            receiver_macro_comprehension_expr(&target, &name, &args).unwrap_or(Expr::ReceiverCall {
-                target: Box::new(target),
-                name,
-                args,
-            })
+            // First recursively expand children.
+            expand_receiver_macros_in_place(target);
+            for a in args.iter_mut() {
+                expand_receiver_macros_in_place(a);
+            }
+            // Then try to lower to a comprehension. The helper reads target/name/args
+            // by reference and clones what it needs.
+            if let Some(comprehension) = receiver_macro_comprehension_expr(target, name, args) {
+                // Replacing *expr drops the old ReceiverCall via our iterative Drop.
+                *expr = comprehension;
+            }
         }
         Expr::Comprehension {
-            iter_var,
-            iter_var2,
             iter_range,
-            accu_var,
             accu_init,
             loop_condition,
             loop_step,
             result,
-        } => Expr::Comprehension {
-            iter_var,
-            iter_var2,
-            iter_range: Box::new(expand_receiver_macros(*iter_range)),
-            accu_var,
-            accu_init: Box::new(expand_receiver_macros(*accu_init)),
-            loop_condition: Box::new(expand_receiver_macros(*loop_condition)),
-            loop_step: Box::new(expand_receiver_macros(*loop_step)),
-            result: Box::new(expand_receiver_macros(*result)),
-        },
+            ..
+        } => {
+            expand_receiver_macros_in_place(iter_range);
+            expand_receiver_macros_in_place(accu_init);
+            expand_receiver_macros_in_place(loop_condition);
+            expand_receiver_macros_in_place(loop_step);
+            expand_receiver_macros_in_place(result);
+        }
     }
 }
 
