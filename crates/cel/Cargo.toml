@@ -19,11 +19,17 @@ timezones = ["dep:chrono-tz"]
 # Optional `serde` Serialize/Deserialize support for `Value`. Not enabled by
 # default. Serialize covers all variants; Deserialize covers CEL's JSON subset.
 serde = ["dep:serde"]
+# `FileDescriptorSet`-backed descriptor provider (see `cel::proto`). Pulls in the
+# `protobuf` crate's reflection runtime so a decoded descriptor set can drive
+# message/field/enum metadata and dynamic `Any` wire decode/encode. Not enabled
+# by default.
+proto = ["dep:protobuf"]
 
 [dependencies]
 base64.workspace = true
 chrono.workspace = true
 chrono-tz = { workspace = true, optional = true }
+protobuf = { workspace = true, optional = true }
 regex.workspace = true
 serde = { workspace = true, optional = true }
 

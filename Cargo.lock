@@ -61,6 +61,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "criterion",
+ "protobuf",
  "regex",
  "serde",
  "serde_json",

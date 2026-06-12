@@ -53,6 +53,8 @@ mod descriptor;
 mod eval;
 mod macro_expand;
 mod parser;
+#[cfg(feature = "proto")]
+pub mod proto;
 mod types;
 mod value;
 
