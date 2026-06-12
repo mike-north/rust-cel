@@ -2406,7 +2406,12 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
             .find_map(|(key, value)| values_equal(&key, &index).then_some(value))
             .ok_or_else(|| ErrorSet::eval("no such key")),
         (Value::String(value), Value::Int(index)) if index >= 0 => {
-            char_at_scalar_index(&value, index as usize)
+            // `try_from` rather than `as`: on a 32-bit target a large i64 index
+            // would truncate and could alias a valid scalar position, returning
+            // the wrong character instead of an out-of-range error.
+            usize::try_from(index)
+                .ok()
+                .and_then(|index| char_at_scalar_index(&value, index))
                 .map(|ch| Value::String(ch.to_owned()))
                 .ok_or_else(|| ErrorSet::eval("string index out of range"))
         }
@@ -5739,7 +5744,14 @@ fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
     // `char_indices` walk both validates the index and locates the scalar's
     // byte span: an index equal to the string length is a successful
     // empty-string result, anything beyond it is an out-of-range error.
-    let index = index as usize;
+    //
+    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
+    // larger than `usize::MAX` would truncate and could alias a valid in-range
+    // index, silently returning the wrong scalar instead of erroring. Any index
+    // that does not fit a `usize` is necessarily out of range.
+    let Ok(index) = usize::try_from(index) else {
+        return Err(ErrorSet::eval(format!("index out of range: {index}")));
+    };
     if let Some(scalar) = char_at_scalar_index(target, index) {
         return Ok(Value::String(scalar.to_owned()));
     }
@@ -5802,8 +5814,21 @@ fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<V
     // previous count-plus-two-rescans pattern. `start` and `end` index scalar
     // values and are valid in `[0, char_count]` (an index equal to the count
     // maps to the end of the string).
-    let start = start as usize;
-    let end = end.map(|end| end as usize);
+    //
+    // Convert with `try_from` rather than `as`: on a 32-bit target an i64 index
+    // larger than `usize::MAX` would truncate and could alias a valid in-range
+    // index. Any index that does not fit a `usize` is out of range; report it
+    // with the same message the past-the-end path produces.
+    let Ok(start) = usize::try_from(start) else {
+        return Err(ErrorSet::eval(format!("index out of range: {start}")));
+    };
+    let end = match end {
+        Some(end) => Some(
+            usize::try_from(end)
+                .map_err(|_| ErrorSet::eval(format!("index out of range: {end}")))?,
+        ),
+        None => None,
+    };
     let mut char_count = 0usize;
     let mut start_byte: Option<usize> = None;
     let mut end_byte: Option<usize> = None;
@@ -6469,9 +6494,13 @@ fn regex_cache() -> &'static Mutex<RegexCache> {
 /// successful compilations are cached — error formatting is unchanged so the
 /// conformance error strings stay byte-identical.
 fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
+    // Recover from a poisoned lock rather than panicking: the cache holds only a
+    // bounded map of already-compiled regexes, so a panic in another thread
+    // while holding the lock leaves it in a perfectly usable state. Recovering
+    // keeps evaluation non-panicking even after an unrelated thread panicked.
     if let Some(regex) = regex_cache()
         .lock()
-        .expect("regex cache mutex poisoned")
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
         .get(pattern)
     {
         return Ok(regex);
@@ -6482,7 +6511,9 @@ fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
         .build()
         .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))?;
     let regex = Arc::new(regex);
-    let mut cache = regex_cache().lock().expect("regex cache mutex poisoned");
+    let mut cache = regex_cache()
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(existing) = cache.get(pattern) {
         return Ok(existing);
     }
@@ -8059,5 +8090,44 @@ fn prune_node_traced(
             loop_step: Box::new(prune_expr_traced(loop_step, activation, deps, trace)),
             result: Box::new(prune_expr_traced(result, activation, deps, trace)),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Regression: the regex cache lock previously `.expect(...)`ed and panicked
+    /// if the mutex was poisoned. A panic in any thread while holding the lock
+    /// would then poison it and turn every subsequent regex compilation into a
+    /// panic, making evaluation non-recoverable. The lock now recovers the inner
+    /// value via `PoisonError::into_inner`, so compilation keeps working after a
+    /// poison. The cache state (a bounded map of compiled regexes) is unaffected
+    /// by the unrelated panic, so the recovered value is safe to use.
+    #[test]
+    fn regex_cache_recovers_from_poisoned_lock() {
+        // Poison the cache mutex by panicking while it is held, in a child
+        // thread so the panic does not abort this test.
+        let poisoned = std::thread::spawn(|| {
+            let _guard = regex_cache().lock().expect("first lock should succeed");
+            panic!("intentionally poison the regex cache mutex");
+        })
+        .join();
+        assert!(poisoned.is_err(), "child thread should have panicked");
+        assert!(
+            regex_cache().lock().is_err(),
+            "the mutex should now be poisoned"
+        );
+
+        // Despite the poison, compilation must still succeed (recovering the
+        // inner cache) rather than panicking.
+        let regex = compile_bounded_regex("matches()", "a.c")
+            .expect("compilation should recover from a poisoned cache lock");
+        assert!(regex.is_match("abc"));
+
+        // And a cache hit on the same pattern must also recover and succeed.
+        let again = compile_bounded_regex("matches()", "a.c")
+            .expect("cache hit should also recover from poison");
+        assert!(again.is_match("axc"));
     }
 }
