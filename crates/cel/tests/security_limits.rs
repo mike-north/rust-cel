@@ -343,22 +343,28 @@ fn s4_boundary_small_precision_still_formats() {
 #[test]
 fn s6_oversized_regex_program_errors_gracefully() {
     let env = Env::default();
-    // Bounded counted repetitions multiply out to a very large compiled NFA,
-    // exceeding the size limit. The exact pattern is bounded so the regex crate
-    // rejects it at *compile* time with a "compiled program too large" style
-    // error rather than allocating unbounded memory.
+    // Nested bounded repetitions: the pattern is syntactically valid and parses
+    // cleanly, but the counted repetitions multiply out (100^3 = 1_000_000
+    // copies of `a`) to a compiled program far larger than the 10 MiB size
+    // limit. The failure therefore exercises the *size-limit* path
+    // ("Compiled regex exceeds size limit ..."), not a syntax/parse rejection —
+    // confirming the bound on compiled regex memory rather than merely
+    // re-testing the regex crate's parser.
     let program = env
-        .compile(r#"'aaaa'.matches('(a{1000}){1000}{1000}')"#)
+        .compile(r#"'aaaa'.matches('((a{100}){100}){100}')"#)
         .expect("compiles");
     let error = program
         .eval(&Activation::new())
         .expect_err("oversized regex should error");
+    let message = error.errors()[0].message();
     assert!(
-        error.errors()[0]
-            .message()
-            .contains("invalid regex for matches()"),
-        "expected a matches() regex error, got: {}",
-        error.errors()[0].message()
+        message.contains("invalid regex for matches()"),
+        "expected a matches() regex error, got: {message}"
+    );
+    // Assert the specific failure path: the compiled-size cap, not a parse error.
+    assert!(
+        message.contains("exceeds size limit"),
+        "expected the compiled-size-limit error path, got: {message}"
     );
 }
 

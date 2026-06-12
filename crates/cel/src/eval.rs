@@ -238,10 +238,22 @@ impl EvalOptions {
     ///
     /// The recursive evaluator descends one frame per nested AST node. Without
     /// a bound, a deeply nested AST overflows the native stack and aborts the
-    /// process. This affects not only parser-produced trees but also ASTs that
-    /// arrive through the protobuf conversion path and left-nested operator
-    /// chains (`1 + 1 + … + 1`) that parse iteratively yet evaluate
-    /// recursively. Exceeding the depth yields a CEL evaluation error.
+    /// process. This cap bounds *evaluation* recursion: it protects against
+    /// parser-produced trees, against left-nested operator chains
+    /// (`1 + 1 + … + 1`) that parse iteratively yet evaluate recursively, and
+    /// against ASTs supplied directly through the protobuf conversion path.
+    /// Exceeding the depth yields a CEL evaluation error.
+    ///
+    /// Scope: this cap does *not* guard the type-checker. A deeply nested AST
+    /// supplied directly to
+    /// [`Env::compile_unchecked_ast`](crate::Env::compile_unchecked_ast)
+    /// (bypassing the parser) is still walked recursively by `infer_type`
+    /// during compilation, with no depth guard. Embedders that feed untrusted,
+    /// pre-built ASTs should bound their depth upstream before compiling. (The
+    /// conformance proto path already does, capping at 200.)
+    ///
+    // TODO: a checker-side depth guard would close the compilation-time
+    // recursion gap; deferred here to keep this change doc-only.
     ///
     /// The limit is always finite; a value of `0` is treated as `1` so a
     /// non-nested expression always evaluates. Defaults to
