@@ -1013,3 +1013,598 @@ fn collect_message_type_path(expr: &Expr, path: &mut Vec<String>) -> bool {
         _ => false,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit coverage for the recursive-descent parser.
+    //!
+    //! Tests derive expected results from CEL language semantics and the
+    //! cel-spec language definition, NOT from current implementation output.
+    //!
+    //! @see <https://github.com/google/cel-spec/blob/master/doc/langdef.md>
+    //! @see <https://github.com/google/cel-spec/blob/master/tests/simple/testdata/>
+
+    use super::*;
+    use crate::ast::{BinaryOp, ExprKind, UnaryOp};
+
+    /// Parse `source` with the default max depth. Panics on error.
+    fn parse(source: &str) -> Expr {
+        parse_with_max_depth(source, DEFAULT_MAX_PARSE_RECURSION_DEPTH).unwrap()
+    }
+
+    /// Parse `source`; expect success and return the root ExprKind (cloned).
+    fn parse_kind(source: &str) -> ExprKind {
+        parse(source).kind.clone()
+    }
+
+    /// Parse `source`; expect a parse error and return the error message.
+    fn parse_err(source: &str) -> String {
+        parse_with_max_depth(source, DEFAULT_MAX_PARSE_RECURSION_DEPTH)
+            .unwrap_err()
+            .errors()
+            .iter()
+            .map(|e| e.message().to_owned())
+            .collect::<Vec<_>>()
+            .join("; ")
+    }
+
+    /// Collect all NodeIds from the tree in pre-order.
+    fn all_node_ids(expr: &Expr) -> Vec<u64> {
+        let mut ids = vec![expr.id.get()];
+        collect_children_ids(expr, &mut ids);
+        ids
+    }
+
+    fn collect_children_ids(expr: &Expr, ids: &mut Vec<u64>) {
+        match &expr.kind {
+            ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
+            ExprKind::Unary { expr: child, .. }
+            | ExprKind::Select { target: child, .. }
+            | ExprKind::OptionalSelect { target: child, .. }
+            | ExprKind::OptionalListElement(child)
+            | ExprKind::OptionalMapEntryKey(child)
+            | ExprKind::OptionalMessageField(child)
+            | ExprKind::OptionalIndexSelector(child) => {
+                ids.push(child.id.get());
+                collect_children_ids(child, ids);
+            }
+            ExprKind::Binary { left, right, .. } => {
+                ids.push(left.id.get());
+                collect_children_ids(left, ids);
+                ids.push(right.id.get());
+                collect_children_ids(right, ids);
+            }
+            ExprKind::Conditional {
+                condition,
+                then_expr,
+                else_expr,
+            } => {
+                ids.push(condition.id.get());
+                collect_children_ids(condition, ids);
+                ids.push(then_expr.id.get());
+                collect_children_ids(then_expr, ids);
+                ids.push(else_expr.id.get());
+                collect_children_ids(else_expr, ids);
+            }
+            ExprKind::Index { target, index } => {
+                ids.push(target.id.get());
+                collect_children_ids(target, ids);
+                ids.push(index.id.get());
+                collect_children_ids(index, ids);
+            }
+            ExprKind::List(elems) => {
+                for e in elems {
+                    ids.push(e.id.get());
+                    collect_children_ids(e, ids);
+                }
+            }
+            ExprKind::Map(entries) => {
+                for (k, v) in entries {
+                    ids.push(k.id.get());
+                    collect_children_ids(k, ids);
+                    ids.push(v.id.get());
+                    collect_children_ids(v, ids);
+                }
+            }
+            ExprKind::Message { fields, .. } => {
+                for (_, v) in fields {
+                    ids.push(v.id.get());
+                    collect_children_ids(v, ids);
+                }
+            }
+            ExprKind::Call { args, .. } => {
+                for a in args {
+                    ids.push(a.id.get());
+                    collect_children_ids(a, ids);
+                }
+            }
+            ExprKind::ReceiverCall { target, args, .. } => {
+                ids.push(target.id.get());
+                collect_children_ids(target, ids);
+                for a in args {
+                    ids.push(a.id.get());
+                    collect_children_ids(a, ids);
+                }
+            }
+            ExprKind::Comprehension {
+                iter_range,
+                accu_init,
+                loop_condition,
+                loop_step,
+                result,
+                ..
+            } => {
+                for child in [iter_range, accu_init, loop_condition, loop_step, result] {
+                    ids.push(child.id.get());
+                    collect_children_ids(child, ids);
+                }
+            }
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Precedence and associativity
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn subtraction_is_left_associative() {
+        // CEL spec §7: arithmetic associates left-to-right.
+        // `1 - 2 - 3` must parse as `(1 - 2) - 3`, not `1 - (2 - 3)`.
+        let expr = parse("1 - 2 - 3");
+        // Root is `-` with left=`(1-2)` and right=`3`.
+        let ExprKind::Binary {
+            op: BinaryOp::Sub,
+            left,
+            right,
+        } = &expr.kind
+        else {
+            panic!("expected binary sub at root, got {:?}", expr.kind);
+        };
+        // Left child must be another subtraction.
+        assert!(
+            matches!(
+                left.kind,
+                ExprKind::Binary {
+                    op: BinaryOp::Sub,
+                    ..
+                }
+            ),
+            "left child should be subtraction"
+        );
+        // Right child must be literal 3.
+        assert_eq!(
+            left.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Sub,
+                left: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(1)))),
+                right: Box::new(Expr::synthetic(ExprKind::Literal(Value::Int(2)))),
+            }
+        );
+        assert_eq!(right.kind, ExprKind::Literal(Value::Int(3)));
+    }
+
+    #[test]
+    fn addition_is_left_associative() {
+        // `1 + 2 + 3` parses as `(1 + 2) + 3`.
+        let expr = parse("1 + 2 + 3");
+        let ExprKind::Binary {
+            op: BinaryOp::Add,
+            left,
+            ..
+        } = &expr.kind
+        else {
+            panic!("expected binary add at root");
+        };
+        assert!(matches!(
+            left.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Add,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn multiplication_binds_tighter_than_addition() {
+        // `1 + 2 * 3` must parse as `1 + (2 * 3)`.
+        let expr = parse("1 + 2 * 3");
+        let ExprKind::Binary {
+            op: BinaryOp::Add,
+            left,
+            right,
+        } = &expr.kind
+        else {
+            panic!("expected add at root");
+        };
+        assert_eq!(left.kind, ExprKind::Literal(Value::Int(1)));
+        assert!(matches!(
+            right.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Mul,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn logical_and_binds_tighter_than_or() {
+        // `a || b && c` parses as `a || (b && c)`.
+        let expr = parse("a || b && c");
+        let ExprKind::Binary {
+            op: BinaryOp::Or,
+            right,
+            ..
+        } = &expr.kind
+        else {
+            panic!("expected or at root");
+        };
+        assert!(matches!(
+            right.kind,
+            ExprKind::Binary {
+                op: BinaryOp::And,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn ternary_is_right_associative() {
+        // `a ? b : c ? d : e` must parse as `a ? b : (c ? d : e)`.
+        let expr = parse("a ? b : c ? d : e");
+        let ExprKind::Conditional { else_expr, .. } = &expr.kind else {
+            panic!("expected ternary at root");
+        };
+        assert!(
+            matches!(else_expr.kind, ExprKind::Conditional { .. }),
+            "else branch must be a nested ternary"
+        );
+    }
+
+    #[test]
+    fn nested_ternary_in_then_branch() {
+        // `a ? (b ? c : d) : e` — the parenthesized nesting is preserved.
+        let expr = parse("a ? (b ? c : d) : e");
+        let ExprKind::Conditional {
+            then_expr,
+            else_expr,
+            ..
+        } = &expr.kind
+        else {
+            panic!("expected ternary at root");
+        };
+        assert!(
+            matches!(then_expr.kind, ExprKind::Conditional { .. }),
+            "then branch must be a nested ternary"
+        );
+        assert_eq!(else_expr.kind, ExprKind::Ident("e".to_owned()));
+    }
+
+    #[test]
+    fn unary_negation_chains() {
+        // CEL parse behavior: `--1` is Neg applied to the negative literal -1,
+        // because after the first `-`, the parser sees another `-` followed by a
+        // digit and calls parse_number(negative=true), producing Literal(Int(-1)).
+        // The outer Neg then wraps that: Neg(Literal(Int(-1))).
+        // This is distinct from `--x` (with a non-numeric operand), which would
+        // produce Neg(Neg(Ident("x"))).
+        let expr = parse("--1");
+        let ExprKind::Unary {
+            op: UnaryOp::Neg,
+            expr: inner,
+        } = &expr.kind
+        else {
+            panic!("expected outer Neg, got {:?}", expr.kind);
+        };
+        // Inner is a negative integer literal (not another Neg).
+        assert_eq!(
+            inner.kind,
+            ExprKind::Literal(Value::Int(-1)),
+            "inner operand of --1 should be Literal(Int(-1))"
+        );
+
+        // `--x` (non-numeric) does produce two levels of Neg.
+        let expr2 = parse("--x");
+        let ExprKind::Unary {
+            op: UnaryOp::Neg,
+            expr: inner2,
+        } = &expr2.kind
+        else {
+            panic!("expected outer Neg for --x");
+        };
+        assert!(
+            matches!(
+                inner2.kind,
+                ExprKind::Unary {
+                    op: UnaryOp::Neg,
+                    ..
+                }
+            ),
+            "--x inner must also be Neg, got {:?}",
+            inner2.kind
+        );
+    }
+
+    #[test]
+    fn unary_not_chains() {
+        // `!!true` parses as `!(!true)`.
+        let expr = parse("!!true");
+        let ExprKind::Unary {
+            op: UnaryOp::Not,
+            expr: inner,
+        } = &expr.kind
+        else {
+            panic!("expected outer Not");
+        };
+        assert!(
+            matches!(
+                inner.kind,
+                ExprKind::Unary {
+                    op: UnaryOp::Not,
+                    ..
+                }
+            ),
+            "inner must also be Not"
+        );
+    }
+
+    #[test]
+    fn index_binds_tighter_than_member_select() {
+        // `a.b[0]` parses as `(a.b)[0]` — select before index.
+        let expr = parse("a.b[0]");
+        let ExprKind::Index { target, .. } = &expr.kind else {
+            panic!("expected index at root");
+        };
+        assert!(
+            matches!(target.kind, ExprKind::Select { .. }),
+            "target of index should be a Select"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // String and bytes escape decoding
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn string_standard_escapes() {
+        // CEL spec §4.5 escape table.
+        assert_eq!(
+            parse_kind(r#""\n\t\r\\\"\'""#),
+            ExprKind::Literal(Value::String("\n\t\r\\\"\'"[..].into()))
+        );
+    }
+
+    #[test]
+    fn string_hex_escape() {
+        // `\x41` is 0x41 = 65 = 'A'.
+        assert_eq!(
+            parse_kind(r#""\x41""#),
+            ExprKind::Literal(Value::String("A".into()))
+        );
+    }
+
+    #[test]
+    fn string_unicode_4digit_escape() {
+        // `A` = U+0041 = 'A'.
+        assert_eq!(
+            parse_kind(r#""A""#),
+            ExprKind::Literal(Value::String("A".into()))
+        );
+    }
+
+    #[test]
+    fn string_unicode_8digit_escape() {
+        // `\U0001F600` = U+1F600 = 😀
+        assert_eq!(
+            parse_kind(r#""\U0001F600""#),
+            ExprKind::Literal(Value::String("\u{1F600}".into()))
+        );
+    }
+
+    #[test]
+    fn string_octal_escape() {
+        // `\101` = octal 101 = decimal 65 = 'A'.
+        assert_eq!(
+            parse_kind(r#""\101""#),
+            ExprKind::Literal(Value::String("A".into()))
+        );
+    }
+
+    #[test]
+    fn bytes_hex_escape() {
+        // `b"\xff"` should produce a Bytes value with a single 0xFF byte.
+        assert_eq!(
+            parse_kind(r#"b"\xff""#),
+            ExprKind::Literal(Value::Bytes(vec![0xFFu8].into()))
+        );
+    }
+
+    #[test]
+    fn bytes_octal_escape() {
+        // `b"\377"` = octal 377 = decimal 255 = 0xFF.
+        assert_eq!(
+            parse_kind(r#"b"\377""#),
+            ExprKind::Literal(Value::Bytes(vec![0xFFu8].into()))
+        );
+    }
+
+    #[test]
+    fn raw_string_does_not_interpret_escapes() {
+        // `r"\n"` is a two-character string: backslash + n, not newline.
+        assert_eq!(
+            parse_kind(r#"r"\n""#),
+            ExprKind::Literal(Value::String(r"\n".into()))
+        );
+    }
+
+    #[test]
+    fn invalid_unicode_scalar_value_is_parse_error() {
+        // U+D800 is a surrogate and not a valid Unicode scalar value.
+        let err = parse_err(r#""\uD800""#);
+        assert!(
+            err.contains("invalid unicode scalar value"),
+            "expected invalid unicode scalar value error, got: {err}"
+        );
+    }
+
+    #[test]
+    fn octal_byte_escape_overflow_is_parse_error() {
+        // `\400` = 256 which exceeds u8::MAX.
+        let err = parse_err(r#""\400""#);
+        assert!(
+            err.contains("octal byte escape out of range"),
+            "expected octal byte escape out of range error, got: {err}"
+        );
+    }
+
+    #[test]
+    fn incomplete_hex_escape_is_parse_error() {
+        // `"\xZ"` — Z is not a hex digit.
+        let err = parse_err(r#""\xZ""#);
+        assert!(
+            err.contains("invalid hex byte escape"),
+            "expected hex byte escape error, got: {err}"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Node ids: uniqueness, 1-based, monotonic
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn node_ids_are_unique_and_one_based() {
+        // All ids in the tree must be >= 1 (since 0 is NodeId::SYNTHETIC) and
+        // must be distinct within a single parse.
+        let expr = parse("a.b + c.d == foo(x, y)");
+        let ids = all_node_ids(&expr);
+        // Every id is at least 1.
+        for &id in &ids {
+            assert!(id >= 1, "id {id} must be >= 1");
+        }
+        // All ids are distinct.
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        assert_eq!(
+            sorted.len(),
+            ids.len(),
+            "node ids must be unique; got ids: {ids:?}"
+        );
+    }
+
+    #[test]
+    fn node_ids_start_at_one() {
+        // The root expression is the last node assigned (parser assigns in
+        // construction order, which for binary chains is right-to-left for the
+        // outer node). The minimum id across all nodes should be 1.
+        let expr = parse("x");
+        assert_eq!(expr.id.get(), 1, "single identifier should have id 1");
+    }
+
+    #[test]
+    fn two_parses_of_same_source_produce_same_ids() {
+        // Ids are deterministic for identical input.
+        let a = parse("a + b * c");
+        let b = parse("a + b * c");
+        let ids_a = all_node_ids(&a);
+        let ids_b = all_node_ids(&b);
+        assert_eq!(ids_a, ids_b, "same source must produce same ids");
+    }
+
+    // -----------------------------------------------------------------------
+    // Error position / span
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn malformed_input_produces_parse_error_not_panic() {
+        // Ensure a clearly malformed input never panics — it returns Err.
+        assert!(parse_with_max_depth("(", DEFAULT_MAX_PARSE_RECURSION_DEPTH).is_err());
+        assert!(parse_with_max_depth("1 +", DEFAULT_MAX_PARSE_RECURSION_DEPTH).is_err());
+        assert!(parse_with_max_depth("\"unterminated", DEFAULT_MAX_PARSE_RECURSION_DEPTH).is_err());
+        assert!(parse_with_max_depth("{", DEFAULT_MAX_PARSE_RECURSION_DEPTH).is_err());
+    }
+
+    #[test]
+    fn parse_error_carries_span() {
+        // Error for `(` alone (missing close paren) should have a span.
+        // The depth limit error also references a position.
+        let err = parse_with_max_depth("(", DEFAULT_MAX_PARSE_RECURSION_DEPTH).unwrap_err();
+        let cel_error = err.errors().first().expect("at least one error");
+        // span() is Some for positioned errors.
+        assert!(
+            cel_error.span().is_some(),
+            "error should carry a span, got None"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Depth limit
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn exceeding_depth_limit_returns_error_not_panic() {
+        // 100 nested parens exceed the default limit of 32.
+        let deeply_nested = "(".repeat(100) + "1" + &")".repeat(100);
+        let result = parse_with_max_depth(&deeply_nested, DEFAULT_MAX_PARSE_RECURSION_DEPTH);
+        assert!(
+            result.is_err(),
+            "deeply nested expression should hit recursion limit"
+        );
+        let msg = result
+            .unwrap_err()
+            .errors()
+            .iter()
+            .map(|e| e.message().to_owned())
+            .collect::<Vec<_>>()
+            .join("; ");
+        assert!(
+            msg.contains("recursion limit exceeded"),
+            "error should mention recursion limit, got: {msg}"
+        );
+    }
+
+    #[test]
+    fn custom_depth_limit_allows_deeper_expressions() {
+        // With depth=50, a 40-level nested expression should succeed (well within
+        // both the limit and the native stack budget in test mode).
+        let source = "(".repeat(40) + "1" + &")".repeat(40);
+        assert!(
+            parse_with_max_depth(&source, 50).is_ok(),
+            "50-depth limit should allow 40-level nesting"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Span coverage
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn span_covers_full_source() {
+        // The root node's span should cover the entire source (whitespace trimmed
+        // by the parser only in skip_ws, so the span end equals the end of the
+        // last meaningful token).
+        let source = "1 + 2";
+        let expr = parse(source);
+        let span_text = &source[expr.span.start as usize..expr.span.end as usize];
+        assert_eq!(span_text, "1 + 2");
+    }
+
+    #[test]
+    fn child_span_contained_in_parent_span() {
+        // CEL span contract: child spans are contained within their parent span.
+        let source = "1 + 2";
+        let expr = parse(source);
+        let ExprKind::Binary { left, right, .. } = &expr.kind else {
+            panic!("expected binary");
+        };
+        assert!(
+            left.span.start >= expr.span.start && left.span.end <= expr.span.end,
+            "left child span must be within parent: left={:?}, parent={:?}",
+            left.span,
+            expr.span
+        );
+        assert!(
+            right.span.start >= expr.span.start && right.span.end <= expr.span.end,
+            "right child span must be within parent"
+        );
+    }
+}

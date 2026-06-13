@@ -241,3 +241,391 @@ pub(crate) fn sets_intersects(left: &[Value], right: &[Value]) -> bool {
             .any(|candidate| values_equal(candidate, needle))
     })
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit coverage for list/sets leaf functions.
+    //!
+    //! Expected values are derived from CEL spec semantics, NOT from current
+    //! implementation output.
+    //!
+    //! @see <https://github.com/google/cel-spec/blob/master/doc/langdef.md#list>
+    //! @see https://github.com/google/cel-spec/blob/master/tests/simple/testdata/lists.textproto
+
+    use std::sync::Arc;
+
+    use super::*;
+
+    // -----------------------------------------------------------------------
+    // eval_lists_range
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn range_zero_returns_empty_list() {
+        // lists.range(0) == []
+        let result = eval_lists_range(Value::Int(0)).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    #[test]
+    fn range_negative_returns_empty_list() {
+        // lists.range(-1) == [] (any non-positive int returns empty)
+        let result = eval_lists_range(Value::Int(-1)).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    #[test]
+    fn range_positive_returns_contiguous_ints() {
+        // lists.range(3) == [0, 1, 2]
+        let result = eval_lists_range(Value::Int(3)).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Int(0), Value::Int(1), Value::Int(2)].into())
+        );
+    }
+
+    #[test]
+    fn range_rejects_non_int_argument() {
+        // lists.range requires an int argument.
+        assert!(eval_lists_range(Value::Uint(3)).is_err());
+        assert!(eval_lists_range(Value::Double(3.0)).is_err());
+        assert!(eval_lists_range(Value::Bool(true)).is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // eval_list_slice
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn slice_full_list() {
+        let list = vec![Value::Int(1), Value::Int(2), Value::Int(3)];
+        let result = eval_list_slice(list.clone(), 0, 3).unwrap();
+        assert_eq!(result, Value::List(list.into()));
+    }
+
+    #[test]
+    fn slice_subset() {
+        let list = vec![
+            Value::Int(10),
+            Value::Int(20),
+            Value::Int(30),
+            Value::Int(40),
+        ];
+        let result = eval_list_slice(list, 1, 3).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Int(20), Value::Int(30)].into())
+        );
+    }
+
+    #[test]
+    fn slice_empty_range_returns_empty_list() {
+        let list = vec![Value::Int(1), Value::Int(2), Value::Int(3)];
+        let result = eval_list_slice(list, 1, 1).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    #[test]
+    fn slice_rejects_negative_start() {
+        let list = vec![Value::Int(1), Value::Int(2)];
+        assert!(eval_list_slice(list, -1, 1).is_err());
+    }
+
+    #[test]
+    fn slice_rejects_negative_end() {
+        let list = vec![Value::Int(1), Value::Int(2)];
+        assert!(eval_list_slice(list, 0, -1).is_err());
+    }
+
+    #[test]
+    fn slice_rejects_start_greater_than_end() {
+        let list = vec![Value::Int(1), Value::Int(2)];
+        assert!(eval_list_slice(list, 2, 1).is_err());
+    }
+
+    #[test]
+    fn slice_rejects_end_beyond_list_length() {
+        let list = vec![Value::Int(1), Value::Int(2)];
+        assert!(eval_list_slice(list, 0, 5).is_err());
+    }
+
+    #[test]
+    fn slice_empty_list_with_0_0_returns_empty() {
+        let result = eval_list_slice(vec![], 0, 0).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    // -----------------------------------------------------------------------
+    // eval_list_flatten
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn flatten_depth_zero_is_no_op() {
+        // flatten(depth=0) leaves nested lists intact.
+        let inner = Value::List(vec![Value::Int(1), Value::Int(2)].into());
+        let list = vec![inner.clone(), Value::Int(3)];
+        let result = eval_list_flatten(list, 0).unwrap();
+        assert_eq!(result, Value::List(vec![inner, Value::Int(3)].into()));
+    }
+
+    #[test]
+    fn flatten_depth_one_removes_one_level() {
+        // [[1, 2], [3]] -> [1, 2, 3]
+        let list = vec![
+            Value::List(vec![Value::Int(1), Value::Int(2)].into()),
+            Value::List(vec![Value::Int(3)].into()),
+        ];
+        let result = eval_list_flatten(list, 1).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into())
+        );
+    }
+
+    #[test]
+    fn flatten_depth_two_removes_two_levels() {
+        // [[[1]], [2]] -> [1, 2] with depth=2
+        let list = vec![
+            Value::List(vec![Value::List(vec![Value::Int(1)].into())].into()),
+            Value::List(vec![Value::Int(2)].into()),
+        ];
+        let result = eval_list_flatten(list, 2).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Int(1), Value::Int(2)].into())
+        );
+    }
+
+    #[test]
+    fn flatten_empty_list_returns_empty() {
+        let result = eval_list_flatten(vec![], 1).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    #[test]
+    fn flatten_rejects_negative_depth() {
+        assert!(eval_list_flatten(vec![], -1).is_err());
+    }
+
+    // -----------------------------------------------------------------------
+    // distinct_list_values
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn distinct_empty_list_is_empty() {
+        assert_eq!(distinct_list_values(vec![]), vec![]);
+    }
+
+    #[test]
+    fn distinct_single_element_unchanged() {
+        let result = distinct_list_values(vec![Value::Int(1)]);
+        assert_eq!(result, vec![Value::Int(1)]);
+    }
+
+    #[test]
+    fn distinct_removes_duplicates_preserving_order() {
+        // [1, 2, 1, 3, 2] -> [1, 2, 3] (first occurrence kept)
+        let result = distinct_list_values(vec![
+            Value::Int(1),
+            Value::Int(2),
+            Value::Int(1),
+            Value::Int(3),
+            Value::Int(2),
+        ]);
+        assert_eq!(result, vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    }
+
+    #[test]
+    fn distinct_uses_cel_equality_for_cross_numeric_dedup() {
+        // int(1) and double(1.0) are equal under CEL semantics; distinct
+        // should treat them as the same element and keep only the first.
+        let result = distinct_list_values(vec![Value::Int(1), Value::Double(1.0)]);
+        assert_eq!(
+            result.len(),
+            1,
+            "int(1) and double(1.0) are the same CEL value"
+        );
+        assert_eq!(result[0], Value::Int(1));
+    }
+
+    #[test]
+    fn distinct_all_unique_unchanged() {
+        let list = vec![Value::Int(1), Value::Int(2), Value::Int(3)];
+        let result = distinct_list_values(list.clone());
+        assert_eq!(result, list);
+    }
+
+    // -----------------------------------------------------------------------
+    // sort_list_values
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn sort_empty_list_returns_empty() {
+        let result = sort_list_values(vec![]).unwrap();
+        assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    #[test]
+    fn sort_integers_ascending() {
+        let list = vec![Value::Int(3), Value::Int(1), Value::Int(2)];
+        let result = sort_list_values(list).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into())
+        );
+    }
+
+    #[test]
+    fn sort_strings_lexicographic() {
+        let arc = |s: &str| Value::String(std::sync::Arc::from(s));
+        let list = vec![arc("banana"), arc("apple"), arc("cherry")];
+        let result = sort_list_values(list).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![arc("apple"), arc("banana"), arc("cherry")].into())
+        );
+    }
+
+    #[test]
+    fn sort_bools_false_before_true() {
+        let list = vec![Value::Bool(true), Value::Bool(false)];
+        let result = sort_list_values(list).unwrap();
+        assert_eq!(
+            result,
+            Value::List(vec![Value::Bool(false), Value::Bool(true)].into())
+        );
+    }
+
+    #[test]
+    fn sort_rejects_mixed_types() {
+        let list = vec![Value::Int(1), Value::String(std::sync::Arc::from("a"))];
+        assert!(
+            sort_list_values(list).is_err(),
+            "sorting mixed types should return an error"
+        );
+    }
+
+    #[test]
+    fn sort_rejects_non_comparable_types() {
+        let list = vec![Value::Null, Value::Null];
+        assert!(
+            sort_list_values(list).is_err(),
+            "null is not comparable, sort must fail"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // eval_list_join
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn join_empty_list_returns_empty_string() {
+        let result = eval_list_join(vec![], &[]).unwrap();
+        assert_eq!(result, Value::String(std::sync::Arc::from("")));
+    }
+
+    #[test]
+    fn join_with_no_separator() {
+        let arc = |s: &str| Value::String(std::sync::Arc::from(s));
+        let list = vec![arc("a"), arc("b"), arc("c")];
+        let result = eval_list_join(list, &[]).unwrap();
+        assert_eq!(result, Value::String(std::sync::Arc::from("abc")));
+    }
+
+    #[test]
+    fn join_with_separator() {
+        let arc_str = |s: &str| Value::String(std::sync::Arc::from(s));
+        let list = vec![arc_str("a"), arc_str("b"), arc_str("c")];
+        let sep = Value::String(std::sync::Arc::from(", "));
+        let result = eval_list_join(list, &[sep]).unwrap();
+        assert_eq!(result, Value::String(std::sync::Arc::from("a, b, c")));
+    }
+
+    #[test]
+    fn join_rejects_non_string_elements() {
+        let list = vec![Value::Int(1)];
+        assert!(eval_list_join(list, &[]).is_err());
+    }
+
+    #[test]
+    fn join_single_element_no_separator() {
+        let list = vec![Value::String(std::sync::Arc::from("hello"))];
+        let result = eval_list_join(list, &[]).unwrap();
+        assert_eq!(result, Value::String(std::sync::Arc::from("hello")));
+    }
+
+    // -----------------------------------------------------------------------
+    // sets_contains
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn sets_contains_empty_right_is_always_true() {
+        // The empty set is contained in any set.
+        assert!(sets_contains(&[Value::Int(1)], &[]));
+        assert!(sets_contains(&[], &[]));
+    }
+
+    #[test]
+    fn sets_contains_empty_left_non_empty_right_is_false() {
+        assert!(!sets_contains(&[], &[Value::Int(1)]));
+    }
+
+    #[test]
+    fn sets_contains_subset() {
+        let left = [Value::Int(1), Value::Int(2), Value::Int(3)];
+        let right = [Value::Int(1), Value::Int(3)];
+        assert!(sets_contains(&left, &right));
+    }
+
+    #[test]
+    fn sets_contains_not_subset() {
+        let left = [Value::Int(1), Value::Int(2)];
+        let right = [Value::Int(1), Value::Int(4)];
+        assert!(!sets_contains(&left, &right));
+    }
+
+    #[test]
+    fn sets_contains_cross_numeric_element_match() {
+        // int(1) in [uint(1)] is true under CEL equality.
+        let left = [Value::Uint(1), Value::Uint(2)];
+        let right = [Value::Int(1)];
+        assert!(sets_contains(&left, &right));
+    }
+
+    // -----------------------------------------------------------------------
+    // sets_intersects
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn sets_intersects_empty_sets_is_false() {
+        assert!(!sets_intersects(&[], &[]));
+    }
+
+    #[test]
+    fn sets_intersects_one_empty_is_false() {
+        assert!(!sets_intersects(&[Value::Int(1)], &[]));
+        assert!(!sets_intersects(&[], &[Value::Int(1)]));
+    }
+
+    #[test]
+    fn sets_intersects_with_common_element() {
+        let left = [Value::Int(1), Value::Int(2)];
+        let right = [Value::Int(3), Value::Int(2)];
+        assert!(sets_intersects(&left, &right));
+    }
+
+    #[test]
+    fn sets_intersects_disjoint_sets() {
+        let left = [Value::Int(1), Value::Int(2)];
+        let right = [Value::Int(3), Value::Int(4)];
+        assert!(!sets_intersects(&left, &right));
+    }
+
+    #[test]
+    fn sets_intersects_cross_numeric() {
+        // int(1) and double(1.0) intersect under CEL equality.
+        let left = [Value::Int(1)];
+        let right = [Value::Double(1.0)];
+        assert!(sets_intersects(&left, &right));
+    }
+}
