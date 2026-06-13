@@ -26,7 +26,7 @@ jobs:
       # The shim's Go module (tools/diffharness/go) vendors a pinned cel-go.
       - uses: actions/setup-go@v5
         with:
-          go-version: stable
+          go-version: "1.23.0" # matches tools/diffharness/go/go.mod `go` directive
       # Amortize Rust compile time across runs.
       - uses: Swatinem/rust-cache@v2
         with:

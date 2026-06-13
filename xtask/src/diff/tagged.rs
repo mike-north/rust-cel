@@ -31,8 +31,9 @@ pub enum TaggedValue {
     Int(i64),
     /// CEL `uint` (unsigned 64-bit).
     Uint(u64),
-    /// CEL `double`. Compared by IEEE-754 bit pattern so that `NaN == NaN`
-    /// and `+0.0 != -0.0` — both sides must agree on the exact double.
+    /// CEL `double`. Any two NaN values are considered equal (both engines
+    /// producing NaN is agreement regardless of bit-pattern differences), while
+    /// `+0.0` and `-0.0` remain distinct (a real divergence worth surfacing).
     Double(Double),
     /// CEL `string`.
     String(String),
@@ -58,17 +59,29 @@ pub enum TaggedValue {
 /// IEEE-754 double wrapper with total-equality and total-ordering semantics so
 /// `TaggedValue` can derive `PartialEq` and sort map keys deterministically.
 ///
-/// Equality is by raw bit pattern: this is intentional for a differential
-/// harness — if one engine yields `NaN` and the other `0.0`, that is a
-/// difference we want to surface, and if both yield `NaN` we want them to
-/// compare equal. (`f64`'s native `PartialEq` makes `NaN != NaN`, which would
-/// report a spurious DIFFER for any expression both engines evaluate to `NaN`.)
+/// Equality semantics for the differential harness:
+/// - **Any two NaN values are equal**: if both engines produce NaN (regardless
+///   of sign bit or payload), that is agreement, not a difference. Rust's
+///   `0.0 / 0.0` and Go's `math.NaN()` can have different bit patterns, so
+///   comparing by raw bits would produce a spurious DIFFER.
+/// - **`+0.0` and `-0.0` are distinct**: both engines producing signed zeros
+///   that differ is a real divergence; raw-bit comparison preserves this.
+/// - **A NaN and a non-NaN are always unequal**: if one engine returns NaN and
+///   the other returns any non-NaN, that is a real value divergence.
 #[derive(Debug, Clone, Copy)]
 pub struct Double(pub f64);
 
 impl PartialEq for Double {
     fn eq(&self, other: &Self) -> bool {
-        self.0.to_bits() == other.0.to_bits()
+        match (self.0.is_nan(), other.0.is_nan()) {
+            // Both NaN → agreement regardless of bit-pattern differences
+            // between engines (Rust's 0.0/0.0 vs Go's math.NaN() can differ).
+            (true, true) => true,
+            // One NaN, one non-NaN → genuine divergence.
+            (true, false) | (false, true) => false,
+            // Neither NaN → compare by raw bits so +0.0 ≠ -0.0.
+            (false, false) => self.0.to_bits() == other.0.to_bits(),
+        }
     }
 }
 
@@ -483,6 +496,43 @@ mod tests {
         let a = TaggedValue::from_cel_value(&Value::Double(f64::NAN));
         let b = TaggedValue::from_go_json(&json!({"double": "NaN"})).unwrap();
         assert_eq!(a, b, "both engines yielding NaN must compare equal");
+    }
+
+    /// NaN comparison: any two NaN bit patterns must be equal in the harness so
+    /// that `0.0 / 0.0` (which yields NaN in both rust-cel and cel-go) is
+    /// classified AGREE even when the two NaN bit patterns differ.
+    #[test]
+    fn double_any_nan_bit_pattern_equals_any_other_nan() {
+        // IEEE 754: any bit pattern with all exponent bits set and a nonzero
+        // mantissa is NaN. Use two distinct bit patterns to verify our harness
+        // equality treats them as the same (both engines producing NaN = AGREE).
+        //
+        // Positive quiet NaN (Rust's f64::NAN canonical bit pattern).
+        let pos_nan = Double(f64::NAN);
+        // Negative quiet NaN — sign bit set, otherwise same payload.
+        let neg_nan = Double(f64::from_bits(f64::NAN.to_bits() | (1u64 << 63)));
+        // Quiet NaN with a different mantissa payload.
+        let payload_nan = Double(f64::from_bits(f64::NAN.to_bits() | 0x0000_0000_0000_0001));
+
+        assert_eq!(
+            pos_nan, neg_nan,
+            "positive NaN and negative NaN must compare equal"
+        );
+        assert_eq!(
+            pos_nan, payload_nan,
+            "NaN values with different mantissa payloads must compare equal"
+        );
+    }
+
+    #[test]
+    fn double_nan_not_equal_to_non_nan() {
+        // A NaN from one engine and a finite value from the other is a genuine
+        // value divergence and must not be elided.
+        let nan = Double(f64::NAN);
+        let zero = Double(0.0);
+        let inf = Double(f64::INFINITY);
+        assert_ne!(nan, zero, "NaN must not equal 0.0");
+        assert_ne!(nan, inf, "NaN must not equal +Inf");
     }
 
     #[test]

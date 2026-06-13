@@ -2,7 +2,7 @@
 //! harness.
 //!
 //! These complement the vendored conformance corpus with expressions chosen to
-//! stress corners the spec simple-suite under-exercises: arithmetic boundaries
+//! stress corners that the spec simple-suite under-exercises: arithmetic boundaries
 //! and overflow, string/bytes operations and unicode, list/map/comprehension
 //! combinations, timestamp/duration arithmetic and time zones, optionals, the
 //! extension functions (strings/math/lists/sets/encoders/regex), type
@@ -189,7 +189,7 @@ const SEEDS: &[Seed] = &[
     seed(
         Arithmetic,
         "5.0 % 3.0 == 5.0 % 3.0",
-        "double has no modulo (self-compare avoids it)",
+        "double has no modulo -> both engines error (agrees on error)",
     ),
     seed(Arithmetic, "2.5 * 4.0", "double multiplication"),
     seed(Arithmetic, "-0.0", "negative zero literal"),
