@@ -1,7 +1,7 @@
 //! Unknown propagation and residual evaluation
 //! (unknown bindings, attribute-pattern unknowns, unknown precedence, eval_residual/trace).
 
-use cel::ast::{BinaryOp, Expr, ExprKind};
+use cel::ast::{BinaryOp, Expr, ExprKind, NodeId};
 use cel::{Activation, AttributePattern, Env, EvalResult, MapValue, Type, UnknownSet, Value};
 
 #[test]
@@ -775,9 +775,9 @@ fn residual_eval_trace_records_intermediate_results() {
     // Regression guard for the EvalTrace feature added to eval_residual.
     //
     // eval_residual now returns (ResidualExpr, EvalTrace). The trace records
-    // each Expr node visited by the prune pass, keyed by its Debug
-    // representation. The prune pass stops descending once a node folds to a
-    // scalar, so not every leaf-level sub-expression is necessarily recorded.
+    // each Expr node visited by the prune pass, keyed by its stable NodeId.
+    // The prune pass stops descending once a node folds to a scalar, so not
+    // every leaf-level sub-expression is necessarily recorded.
     //
     // Expression: `1 + 1 + x` with x unknown.
     // AST (left-associative): Binary{Add, Binary{Add, Lit(1), Lit(1)}, Ident("x")}
@@ -803,24 +803,104 @@ fn residual_eval_trace_records_intermediate_results() {
     );
 
     // The trace must contain an entry for the `1 + 1` sub-expression with value
-    // Int(2). The key is the `Debug` representation of the visited node, which
-    // now includes the node's stable id and span; rather than reconstruct those
-    // (which are parser-assigned and not known here), match on the structural
-    // signature embedded in the key — an `Add` binary that contains two `Int`
-    // literals of value `1` — together with the folded value `Int(2)`.
+    // Int(2), keyed by its stable NodeId.  We find it by result rather than by
+    // key, since the exact parser-assigned NodeId is an implementation detail.
     let traced_result = trace
         .entries()
         .iter()
-        .find(|(k, v)| {
-            *v == EvalResult::Value(Value::Int(2))
-                && k.contains("Add")
-                && k.matches("Literal(Int(1))").count() >= 2
-        })
-        .map(|(_, v)| v.clone());
+        .find(|(_, v)| *v == EvalResult::Value(Value::Int(2)))
+        .map(|(id, v)| (*id, v.clone()));
+    assert!(
+        traced_result.is_some(),
+        "trace must record the `1 + 1` sub-expression as Int(2); trace node ids: {:?}",
+        trace.entries().iter().map(|(id, _)| id).collect::<Vec<_>>()
+    );
+    let (inner_id, inner_result) = traced_result.unwrap();
+    assert_eq!(inner_result, EvalResult::Value(Value::Int(2)));
+    // The NodeId must be non-zero (a genuine parser-assigned id, not SYNTHETIC).
+    assert_ne!(
+        inner_id,
+        NodeId::SYNTHETIC,
+        "inner `1 + 1` must have a stable parser-assigned NodeId, not SYNTHETIC"
+    );
+}
+
+#[test]
+fn residual_eval_trace_keyed_by_node_id() {
+    // Verifies that EvalTrace entries use NodeId keys that correspond to nodes
+    // in the original parsed AST — i.e. that NodeIds from the trace are
+    // stable, parser-assigned integers.
+    //
+    // Expression: `x + 1` with x unknown.
+    //
+    // The prune pass visits all nodes it recurses into:
+    //   - outer Binary(Add, x, 1) → Unknown (x is unknown)
+    //   - Ident "x"               → Unknown
+    //   - Literal 1               → Value(Int(1)) (scalar, folds immediately)
+    //
+    // So the trace contains three entries: two Unknown and one Value(Int(1)).
+    let env = Env::default();
+    let parsed = env.parse("x + 1").unwrap();
+    let program = env.compile_unchecked_ast(parsed).unwrap();
+    let mut activation = Activation::new();
+    activation.insert_unknown("x", UnknownSet::new(vec![42]));
+
+    let (_residual, trace) = program.eval_residual(&activation);
+
+    // The trace is non-empty: at least the outer binary was visited.
+    assert!(
+        !trace.entries().is_empty(),
+        "trace must have at least one entry for `x + 1`"
+    );
+
+    // Every non-SYNTHETIC NodeId in the trace must be a positive integer.
+    for (id, _result) in trace.entries() {
+        // NodeId is u64; any parser-assigned id is >= 1.
+        if *id != NodeId::SYNTHETIC {
+            assert!(
+                id.get() >= 1,
+                "parser-assigned NodeId must be >= 1, got {id:?}"
+            );
+        }
+    }
+
+    // The trace must contain at least one Unknown entry (x is unknown).
+    let unknown_count = trace
+        .entries()
+        .iter()
+        .filter(|(_, r)| matches!(r, EvalResult::Unknown(_)))
+        .count();
+    assert!(
+        unknown_count >= 1,
+        "trace must have at least one Unknown entry for `x + 1` with x unknown; \
+         entries: {:?}",
+        trace.entries()
+    );
+
+    // The trace must contain exactly one Value(Int(1)) entry — the literal `1`.
+    let value_count = trace
+        .entries()
+        .iter()
+        .filter(|(_, r)| *r == EvalResult::Value(Value::Int(1)))
+        .count();
     assert_eq!(
-        traced_result,
-        Some(EvalResult::Value(Value::Int(2))),
-        "trace must record the `1 + 1` sub-expression as Int(2); trace keys: {:?}",
-        trace.entries().iter().map(|(k, _)| k).collect::<Vec<_>>()
+        value_count,
+        1,
+        "trace must contain exactly one Value(Int(1)) entry for the literal `1`; \
+         entries: {:?}",
+        trace.entries()
+    );
+
+    // The NodeId of the literal `1` entry must be non-SYNTHETIC (parser-assigned).
+    let literal_id = trace
+        .entries()
+        .iter()
+        .find(|(_, r)| *r == EvalResult::Value(Value::Int(1)))
+        .map(|(id, _)| *id)
+        .unwrap();
+    assert_ne!(
+        literal_id,
+        NodeId::SYNTHETIC,
+        "the literal `1` node must have a stable parser-assigned NodeId"
     );
 }

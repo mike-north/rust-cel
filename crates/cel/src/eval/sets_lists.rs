@@ -118,6 +118,11 @@ pub(crate) fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>)
 
     let mut indexed = values.into_iter().zip(keys).collect::<Vec<_>>();
     indexed.sort_by(|(_, left_key), (_, right_key)| {
+        // Safety: comparable_sort_key_kind validated every key above and
+        // confirmed they all share the same SortKeyKind.  sort_key_ordering
+        // only returns Err when the value type doesn't match the kind, which
+        // cannot happen because the homogeneity loop above already checked
+        // all keys against `key_kind`.
         sort_key_ordering(left_key, right_key, key_kind)
             .expect("sort keys were validated before sorting")
     });
