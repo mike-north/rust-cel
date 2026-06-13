@@ -1,0 +1,906 @@
+//! The `diff-conformance` xtask: a differential testing harness that evaluates
+//! the same CEL expressions through this Rust `cel` crate and Google's cel-go
+//! (via the [`celgo`] shim), normalizes both outcomes into the shared
+//! [`tagged`] value form, and diffs them.
+//!
+//! See `tools/diffharness/README.md` for the protocol, normalization rules,
+//! outcome classes, and how to run it.
+
+mod celgo;
+mod seeds;
+mod tagged;
+
+use std::collections::BTreeMap;
+use std::fmt::Write as _;
+use std::path::Path;
+use std::process::ExitCode;
+
+use cel::{Activation, CelErrorKind, Env, EvalResult};
+use serde::Serialize;
+
+use celgo::{CelGoResponse, CelGoShim};
+use tagged::TaggedValue;
+
+/// Outcome of comparing one expression across both engines.
+///
+/// The gating DIFFERs are [`Outcome::DifferValue`] and
+/// [`Outcome::DifferErrorVsValue`] — genuine semantic divergences. When both
+/// engines error, the outcome is [`Outcome::BothError`]: per the harness
+/// contract only the error *class* (parse/check/eval) is recorded, never the
+/// error text, and a differing class is an error-timing implementation
+/// difference rather than a correctness divergence, so it does not gate.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum Outcome {
+    /// Both engines produced the same normalized value.
+    Agree,
+    /// Both produced a value, but the normalized values differ. The most
+    /// valuable signal — a genuine semantic divergence.
+    DifferValue,
+    /// One engine produced a value and the other an error of any class.
+    DifferErrorVsValue,
+    /// Both engines errored. The recorded detail notes whether the error
+    /// classes matched; a class mismatch (e.g. check vs eval) is a timing
+    /// difference, not a gating divergence.
+    BothError,
+    /// The expression could not be compared faithfully (feature gap on one
+    /// side, an unrepresentable value, or a decode issue). Carries a reason.
+    Skip,
+}
+
+impl Outcome {
+    /// True for the gating divergences (genuine value disagreements). Note that
+    /// [`Outcome::BothError`] is *not* a gating DIFFER even when the error
+    /// classes differ.
+    fn is_differ(self) -> bool {
+        matches!(self, Outcome::DifferValue | Outcome::DifferErrorVsValue)
+    }
+
+    fn label(self) -> &'static str {
+        match self {
+            Outcome::Agree => "AGREE",
+            Outcome::DifferValue => "DIFFER(value)",
+            Outcome::DifferErrorVsValue => "DIFFER(error-vs-value)",
+            Outcome::BothError => "BOTH_ERROR",
+            Outcome::Skip => "SKIP",
+        }
+    }
+}
+
+/// The error class an engine assigned, when it errored. Error *text* is
+/// deliberately not compared — only the class.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+enum ErrorClass {
+    Parse,
+    Check,
+    Eval,
+}
+
+impl ErrorClass {
+    fn as_str(self) -> &'static str {
+        match self {
+            ErrorClass::Parse => "parse",
+            ErrorClass::Check => "check",
+            ErrorClass::Eval => "eval",
+        }
+    }
+}
+
+/// The CEL-spec-expected outcome for a corpus case, used to attribute a
+/// rust/cel-go disagreement to whichever engine deviates from the spec.
+#[derive(Debug, Clone)]
+enum SpecExpectation {
+    /// The spec expects this exact value (normalized for comparison).
+    Value(TaggedValue),
+    /// The spec expects a value but it could not be normalized for an exact
+    /// comparison (e.g. a constructed message); only the value-vs-error class
+    /// is known.
+    ValueClassOnly,
+    /// The spec expects an evaluation error.
+    Error,
+    /// The spec expectation is absent or not a value/error distinction (e.g.
+    /// a check-only typed result or an unknown-id result), or this is a seed
+    /// with no governing spec entry.
+    Unknown,
+}
+
+impl SpecExpectation {
+    /// Derives the expected outcome from a corpus case's
+    /// [`cel_conformance::matcher::ExpectedResult`].
+    fn from_case(case: &cel_conformance::SimpleTestCase) -> Self {
+        use cel_conformance::matcher::ExpectedResult;
+        match &case.expected {
+            Some(ExpectedResult::Value(value)) => Self::from_conformance_value(value),
+            Some(ExpectedResult::Typed(typed)) => Self::from_conformance_value(&typed.value),
+            Some(ExpectedResult::EvalError(_)) | Some(ExpectedResult::AnyEvalErrors(_)) => {
+                SpecExpectation::Error
+            }
+            // TypeOnly / Unknown-ids / absent are not a runtime value-vs-error
+            // distinction we can attribute on.
+            _ => SpecExpectation::Unknown,
+        }
+    }
+
+    /// Normalizes a spec [`cel_conformance::matcher::ConformanceValue`] into the
+    /// shared tagged form, degrading to a class-only expectation when the value
+    /// has no comparable encoding.
+    fn from_conformance_value(value: &cel_conformance::matcher::ConformanceValue) -> Self {
+        let tagged = TaggedValue::from_conformance_value(value);
+        if tagged.contains_unrepresentable().is_some() {
+            SpecExpectation::ValueClassOnly
+        } else {
+            SpecExpectation::Value(tagged)
+        }
+    }
+
+    /// The value-vs-error class this expectation represents, when known.
+    fn class(&self) -> Option<ValueErrorClass> {
+        match self {
+            SpecExpectation::Value(_) | SpecExpectation::ValueClassOnly => {
+                Some(ValueErrorClass::Value)
+            }
+            SpecExpectation::Error => Some(ValueErrorClass::Error),
+            SpecExpectation::Unknown => None,
+        }
+    }
+}
+
+/// A coarse value-vs-error classification used only for spec attribution.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum ValueErrorClass {
+    Value,
+    Error,
+}
+
+/// Normalized outcome from one engine for one expression.
+#[derive(Debug, Clone)]
+enum EngineOutcome {
+    /// A comparable value.
+    Value(TaggedValue),
+    /// An error of a known class, with the engine's diagnostic text retained
+    /// for report detail. The text is *not* used for classification — only the
+    /// class is compared — but it makes a DIFFER record actionable.
+    Error(ErrorClass, Option<String>),
+    /// The outcome cannot be compared; carries a reason for the SKIP.
+    Uncomparable(String),
+}
+
+/// A single expression's diff record, serialized into the JSON report.
+#[derive(Debug, Serialize)]
+struct CaseRecord {
+    /// `corpus` or `seed`.
+    source: &'static str,
+    /// Stable identifier (corpus case id or seed note).
+    id: String,
+    /// The CEL expression text.
+    expr: String,
+    /// The comparison outcome.
+    outcome: Outcome,
+    /// Human-readable detail: the divergence or the SKIP reason.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    detail: Option<String>,
+}
+
+/// The complete report written to `target/diffharness-report.json`.
+#[derive(Debug, Serialize)]
+struct Report {
+    /// Per-outcome counts.
+    counts: BTreeMap<String, usize>,
+    /// Total expressions compared.
+    total: usize,
+    /// Every gating DIFFER record (the most valuable output).
+    differs: Vec<CaseRecord>,
+    /// Both-error records whose error *class* differed (parse/check/eval).
+    /// Non-gating, retained for visibility into error-timing differences.
+    both_error_class_mismatches: Vec<CaseRecord>,
+    /// SKIP records grouped/summarized by reason.
+    skip_reasons: BTreeMap<String, usize>,
+}
+
+/// Entry point for `cargo run -p xtask -- diff-conformance`.
+pub fn run() -> ExitCode {
+    let root = cel_conformance::workspace_root();
+    match run_inner(&root) {
+        Ok(exit) => exit,
+        Err(message) => {
+            eprintln!("diff-conformance: {message}");
+            ExitCode::from(2)
+        }
+    }
+}
+
+fn run_inner(root: &Path) -> Result<ExitCode, String> {
+    eprintln!("diff-conformance: building and spawning the cel-go shim...");
+    let mut shim = CelGoShim::build_and_spawn(root).map_err(|e| e.to_string())?;
+
+    let env = Env::default();
+
+    let mut records: Vec<CaseRecord> = Vec::new();
+
+    // --- corpus expressions (no bindings, no type-env, no container) ---
+    let corpus = cel_conformance::load_corpus(root)
+        .map_err(|e| format!("failed to load conformance corpus: {e}"))?;
+    let mut corpus_considered = 0usize;
+    for file in &corpus.test_files {
+        for section in &file.sections {
+            for case in &section.tests {
+                let Some(reason) = corpus_skip_reason(case) else {
+                    let expr = case.expr.clone().expect("filtered cases carry an expr");
+                    corpus_considered += 1;
+                    let spec = SpecExpectation::from_case(case);
+                    records.push(compare_one(
+                        &env,
+                        &mut shim,
+                        "corpus",
+                        case.id.clone(),
+                        &expr,
+                        spec,
+                    )?);
+                    continue;
+                };
+                // Eligible-but-skipped corpus cases are recorded so the SKIP
+                // tally reflects the whole corpus surface, not just runnable
+                // cases. Cases with no expression at all are not counted.
+                if case.expr.is_some() {
+                    records.push(CaseRecord {
+                        source: "corpus",
+                        id: case.id.clone(),
+                        expr: case.expr.clone().unwrap_or_default(),
+                        outcome: Outcome::Skip,
+                        detail: Some(reason),
+                    });
+                }
+            }
+        }
+    }
+    eprintln!("diff-conformance: compared {corpus_considered} corpus expressions");
+
+    // --- hand-seeded edge cases ---
+    for seed in seeds::seed_expressions() {
+        records.push(compare_one(
+            &env,
+            &mut shim,
+            "seed",
+            seed.note.to_owned(),
+            seed.expr,
+            SpecExpectation::Unknown,
+        )?);
+    }
+    eprintln!(
+        "diff-conformance: compared {} seed expressions",
+        seeds::seed_expressions().len()
+    );
+
+    shim.shutdown().map_err(|e| e.to_string())?;
+
+    let report = build_report(records);
+    write_report(root, &report)?;
+    print_summary(&report);
+
+    let gating_differs = report.counts.get("differ_value").copied().unwrap_or(0)
+        + report
+            .counts
+            .get("differ_error_vs_value")
+            .copied()
+            .unwrap_or(0);
+    if gating_differs > 0 {
+        Ok(ExitCode::from(1))
+    } else {
+        Ok(ExitCode::SUCCESS)
+    }
+}
+
+/// Returns `Some(reason)` when a corpus case is not eligible for a clean
+/// `Env::default()` vs default-cel-go comparison, or `None` when it is runnable.
+///
+/// The harness intentionally limits itself to self-contained expressions: no
+/// activation bindings, no extra checker symbols, and no namespace container,
+/// because the cel-go shim evaluates against a fixed, binding-free environment.
+fn corpus_skip_reason(case: &cel_conformance::SimpleTestCase) -> Option<String> {
+    if case.expr.is_none() {
+        return Some("upstream file did not yield an expression".to_owned());
+    }
+    if !case.bindings.is_empty()
+        || !case.unknown_bindings.is_empty()
+        || !case.unsupported_bindings.is_empty()
+    {
+        return Some("case requires activation bindings".to_owned());
+    }
+    if case.has_type_env {
+        return Some("case declares a checker type-env".to_owned());
+    }
+    if case.container.is_some() {
+        return Some("case sets a namespace container".to_owned());
+    }
+    if case.check_only {
+        return Some("case is check-only (no evaluation outcome)".to_owned());
+    }
+    if case.disable_check {
+        // These cases intentionally exercise *unchecked* parse-plus-eval (e.g.
+        // unbound-variable lookups that the spec requires to surface as an
+        // eval-time error: see google/cel-go#154). rust-cel's permissive
+        // `Env::default()` reproduces that runtime-error behavior, but the
+        // cel-go shim always runs the checker, so it rejects the same
+        // expression at *check* time. The divergence is a fixed property of the
+        // shim's environment, not a semantic disagreement, so it is not
+        // comparable here.
+        return Some("case requires unchecked evaluation (disable_check)".to_owned());
+    }
+    if let Some(reason) = extension_gap_reason(case.expr.as_deref().unwrap_or("")) {
+        return Some(reason);
+    }
+    None
+}
+
+/// Detects expressions that exercise an extension library present in rust-cel's
+/// default environment but absent from the cel-go shim's, so they would
+/// otherwise surface as a one-sided cel-go check/parse error rather than a
+/// semantic disagreement.
+///
+/// The matching is on the internal function namespace each extension reserves,
+/// which is unambiguous: `cel.block` / `cel.index` / `cel.iterVar` belong to
+/// the block-optimizer extension, and `ip(` / `cidr(` to rust-cel's network
+/// extension. cel-go's shim enables neither (the block extension is an internal
+/// optimization rewrite, and cel-go has no first-party network extension), so
+/// these are extension-parity gaps recorded in the README's parity table.
+fn extension_gap_reason(expr: &str) -> Option<String> {
+    const BLOCK_MARKERS: [&str; 3] = ["cel.block(", "cel.index(", "cel.iterVar("];
+    if BLOCK_MARKERS.iter().any(|m| expr.contains(m)) {
+        return Some("uses the block-optimizer extension (cel.block/index/iterVar), absent from the cel-go shim".to_owned());
+    }
+    // The conformance message fixtures (TestAllTypes, NestedTestAllTypes, ...)
+    // are baked into rust-cel's environment but are not registered as protobuf
+    // descriptors in the cel-go shim, which declares no type env. cel-go
+    // therefore rejects a reference to them at check time while rust-cel
+    // evaluates the literal. This is a descriptor-availability gap, not a
+    // semantic disagreement. Match on a whitespace-stripped form because the
+    // parser-tolerance fixtures spell the type name with embedded spaces
+    // (e.g. ". cel. expr .conformance. proto3. TestAllTypes").
+    let despaced: String = expr.chars().filter(|c| !c.is_whitespace()).collect();
+    if despaced.contains("cel.expr.conformance.") {
+        return Some(
+            "constructs a conformance fixture message (cel.expr.conformance.*) that the cel-go shim has no descriptor for"
+                .to_owned(),
+        );
+    }
+    // Network functions are receiver-or-global calls on `ip`/`cidr` plus the
+    // `isIP`/`isCIDR` predicates. Match the call/selector forms the corpus uses
+    // to avoid skipping unrelated text.
+    const NETWORK_MARKERS: [&str; 6] = ["ip(", "ip.", "cidr(", "cidr.", "isIP(", "isCIDR("];
+    if NETWORK_MARKERS.iter().any(|m| expr.contains(m)) {
+        return Some(
+            "uses rust-cel's net.IP/net.CIDR extension, absent from the cel-go shim".to_owned(),
+        );
+    }
+    None
+}
+
+/// Evaluates one expression on both engines and classifies the comparison.
+fn compare_one(
+    env: &Env,
+    shim: &mut CelGoShim,
+    source: &'static str,
+    id: String,
+    expr: &str,
+    spec: SpecExpectation,
+) -> Result<CaseRecord, String> {
+    let rust = evaluate_rust(env, expr);
+    let go_response = shim.eval(expr).map_err(|e| e.to_string())?;
+    let go = interpret_go(&go_response);
+
+    let (outcome, detail) = classify(&rust, &go, &spec);
+    Ok(CaseRecord {
+        source,
+        id,
+        expr: expr.to_owned(),
+        outcome,
+        detail,
+    })
+}
+
+/// Evaluates an expression through rust-cel, normalizing the outcome.
+fn evaluate_rust(env: &Env, expr: &str) -> EngineOutcome {
+    let program = match env.compile(expr) {
+        Ok(program) => program,
+        Err(errors) => {
+            // Compile covers parse + check; map the leading diagnostic's kind
+            // to an error class. Parse errors take precedence when present.
+            return EngineOutcome::Error(rust_error_class(&errors), Some(errors.to_string()));
+        }
+    };
+    let activation = Activation::new();
+    match program.eval_result(&activation) {
+        EvalResult::Value(value) => {
+            let tagged = TaggedValue::from_cel_value(&value);
+            if let Some(reason) = tagged.contains_unrepresentable() {
+                EngineOutcome::Uncomparable(format!("rust value not comparable: {reason}"))
+            } else {
+                EngineOutcome::Value(tagged)
+            }
+        }
+        EvalResult::Error(errors) => {
+            EngineOutcome::Error(ErrorClass::Eval, Some(errors.to_string()))
+        }
+        EvalResult::Unknown(_) => {
+            EngineOutcome::Uncomparable("rust produced an unknown result".to_owned())
+        }
+        // `EvalResult` is `#[non_exhaustive]`: fail closed on any future variant.
+        other => {
+            EngineOutcome::Uncomparable(format!("rust produced an uncomparable result: {other:?}"))
+        }
+    }
+}
+
+/// Maps a rust-cel [`cel::ErrorSet`] to a single error class for comparison.
+///
+/// A compile failure can carry both parse and check diagnostics; parse is the
+/// earlier, more fundamental class, so it wins when any parse diagnostic is
+/// present. Otherwise the failure is a check error.
+fn rust_error_class(errors: &cel::ErrorSet) -> ErrorClass {
+    if errors
+        .errors()
+        .iter()
+        .any(|e| e.kind() == CelErrorKind::Parse)
+    {
+        ErrorClass::Parse
+    } else {
+        ErrorClass::Check
+    }
+}
+
+/// Interprets the cel-go shim's structured response into an [`EngineOutcome`].
+fn interpret_go(response: &CelGoResponse) -> EngineOutcome {
+    match response.outcome.as_str() {
+        "result" => match &response.value {
+            Some(json) => match TaggedValue::from_go_json(json) {
+                Ok(tagged) => {
+                    if let Some(reason) = tagged.contains_unrepresentable() {
+                        EngineOutcome::Uncomparable(format!("go value not comparable: {reason}"))
+                    } else {
+                        EngineOutcome::Value(tagged)
+                    }
+                }
+                Err(err) => EngineOutcome::Uncomparable(format!("go value decode: {err}")),
+            },
+            None => EngineOutcome::Uncomparable("go result outcome missing value".to_owned()),
+        },
+        "parse_error" => EngineOutcome::Error(ErrorClass::Parse, response.message.clone()),
+        "check_error" => EngineOutcome::Error(ErrorClass::Check, response.message.clone()),
+        "eval_error" => EngineOutcome::Error(ErrorClass::Eval, response.message.clone()),
+        other => EngineOutcome::Uncomparable(format!("unknown go outcome {other:?}")),
+    }
+}
+
+/// Classifies the pair of engine outcomes into an [`Outcome`] plus optional
+/// detail string.
+///
+/// When the raw comparison is a DIFFER and the governing CEL spec entry is
+/// available (`spec`), the result is *attributed*: if rust-cel matches the
+/// spec's expected outcome class and cel-go does not, the case is reclassified
+/// as a SKIP whose reason names it as a known cel-go deviation. This keeps the
+/// DIFFER gate focused on disagreements where rust-cel is (or might be) the one
+/// at fault, while still surfacing cel-go deviations in the SKIP tally.
+fn classify(
+    rust: &EngineOutcome,
+    go: &EngineOutcome,
+    spec: &SpecExpectation,
+) -> (Outcome, Option<String>) {
+    let (outcome, detail) = classify_raw(rust, go);
+    if !outcome.is_differ() {
+        return (outcome, detail);
+    }
+    attribute_with_spec(rust, go, spec, outcome, detail)
+}
+
+/// Raw value-vs-value / error-vs-error comparison, before spec attribution.
+fn classify_raw(rust: &EngineOutcome, go: &EngineOutcome) -> (Outcome, Option<String>) {
+    match (rust, go) {
+        // Either side declared the case uncomparable -> SKIP with both reasons.
+        (EngineOutcome::Uncomparable(r), EngineOutcome::Uncomparable(g)) => {
+            (Outcome::Skip, Some(format!("rust: {r}; go: {g}")))
+        }
+        (EngineOutcome::Uncomparable(r), _) => (Outcome::Skip, Some(r.clone())),
+        (_, EngineOutcome::Uncomparable(g)) => (Outcome::Skip, Some(g.clone())),
+
+        (EngineOutcome::Value(rv), EngineOutcome::Value(gv)) => {
+            if rv == gv {
+                (Outcome::Agree, None)
+            } else {
+                (Outcome::DifferValue, Some(format!("rust={rv:?} go={gv:?}")))
+            }
+        }
+        (EngineOutcome::Error(rc, rm), EngineOutcome::Error(gc, gm)) => {
+            if rc == gc {
+                // Both errored in the same class: full agreement on the
+                // error-or-not axis. Error text is intentionally not compared.
+                (Outcome::Agree, None)
+            } else {
+                // Both errored but at different stages (e.g. rust rejects at
+                // check time, cel-go at eval time). Recorded for visibility but
+                // not gated: it is an error-timing implementation difference,
+                // not a value divergence.
+                (
+                    Outcome::BothError,
+                    Some(format!(
+                        "both error, differing class: rust={} ({}) go={} ({})",
+                        rc.as_str(),
+                        rm.as_deref().unwrap_or(""),
+                        gc.as_str(),
+                        gm.as_deref().unwrap_or("")
+                    )),
+                )
+            }
+        }
+        (EngineOutcome::Value(rv), EngineOutcome::Error(gc, gm)) => (
+            Outcome::DifferErrorVsValue,
+            Some(format!(
+                "rust=value({rv:?}) go=error({}: {})",
+                gc.as_str(),
+                gm.as_deref().unwrap_or("")
+            )),
+        ),
+        (EngineOutcome::Error(rc, rm), EngineOutcome::Value(gv)) => (
+            Outcome::DifferErrorVsValue,
+            Some(format!(
+                "rust=error({}: {}) go=value({gv:?})",
+                rc.as_str(),
+                rm.as_deref().unwrap_or("")
+            )),
+        ),
+    }
+}
+
+/// The value-vs-error class an engine outcome falls into, for spec attribution.
+fn outcome_class(outcome: &EngineOutcome) -> Option<ValueErrorClass> {
+    match outcome {
+        EngineOutcome::Value(_) => Some(ValueErrorClass::Value),
+        EngineOutcome::Error(..) => Some(ValueErrorClass::Error),
+        EngineOutcome::Uncomparable(_) => None,
+    }
+}
+
+/// Reclassifies a DIFFER as a documented cel-go deviation (SKIP) when rust-cel
+/// matches the CEL spec and cel-go does not. Two attribution levels apply:
+///
+/// 1. **Exact value**: the spec expects a specific value, rust-cel produces
+///    exactly that value, and cel-go produces a different value or an error.
+/// 2. **Value-vs-error class**: the spec expects a value (resp. error),
+///    rust-cel's outcome is in that class, and cel-go's is not.
+///
+/// All other DIFFERs are returned unchanged so they keep gating: rust-cel
+/// deviating from the spec, neither engine matching, or no governing spec
+/// entry (seeds, type-only cases).
+fn attribute_with_spec(
+    rust: &EngineOutcome,
+    go: &EngineOutcome,
+    spec: &SpecExpectation,
+    outcome: Outcome,
+    detail: Option<String>,
+) -> (Outcome, Option<String>) {
+    // Level 1: exact-value attribution for value-vs-value disagreements.
+    if let (SpecExpectation::Value(expected), EngineOutcome::Value(rust_value)) = (spec, rust) {
+        let go_matches_exact = matches!(go, EngineOutcome::Value(gv) if gv == expected);
+        if rust_value == expected && !go_matches_exact {
+            return cel_go_deviation("the exact value", detail);
+        }
+    }
+
+    // Level 2: value-vs-error class attribution.
+    let Some(spec_class) = spec.class() else {
+        return (outcome, detail);
+    };
+    let (Some(rust_class), Some(go_class)) = (outcome_class(rust), outcome_class(go)) else {
+        return (outcome, detail);
+    };
+    if rust_class == spec_class && go_class != spec_class {
+        return cel_go_deviation(class_label(spec_class), detail);
+    }
+    (outcome, detail)
+}
+
+/// Builds the SKIP record for a confirmed cel-go-deviates-from-spec finding.
+fn cel_go_deviation(expectation: &str, detail: Option<String>) -> (Outcome, Option<String>) {
+    let detail = detail.unwrap_or_default();
+    (
+        Outcome::Skip,
+        Some(format!(
+            "cel-go deviates from CEL spec (rust-cel matches: spec expects {expectation}); {detail}"
+        )),
+    )
+}
+
+fn class_label(class: ValueErrorClass) -> &'static str {
+    match class {
+        ValueErrorClass::Value => "a value",
+        ValueErrorClass::Error => "an evaluation error",
+    }
+}
+
+/// Aggregates case records into the final report.
+fn build_report(records: Vec<CaseRecord>) -> Report {
+    let mut counts: BTreeMap<String, usize> = BTreeMap::new();
+    let mut skip_reasons: BTreeMap<String, usize> = BTreeMap::new();
+    let mut differs: Vec<CaseRecord> = Vec::new();
+    let mut both_error_class_mismatches: Vec<CaseRecord> = Vec::new();
+    let total = records.len();
+
+    for record in records {
+        *counts
+            .entry(outcome_key(record.outcome).to_owned())
+            .or_default() += 1;
+        match record.outcome {
+            Outcome::Skip => {
+                let reason = record
+                    .detail
+                    .clone()
+                    .unwrap_or_else(|| "unspecified".to_owned());
+                *skip_reasons.entry(reason).or_default() += 1;
+            }
+            Outcome::DifferValue | Outcome::DifferErrorVsValue => differs.push(record),
+            // Only both-error cases whose class differed carry a detail; the
+            // same-class ones are recorded as AGREE, so any BothError here is a
+            // class mismatch worth surfacing.
+            Outcome::BothError => both_error_class_mismatches.push(record),
+            Outcome::Agree => {}
+        }
+    }
+
+    Report {
+        counts,
+        total,
+        differs,
+        both_error_class_mismatches,
+        skip_reasons,
+    }
+}
+
+fn outcome_key(outcome: Outcome) -> &'static str {
+    match outcome {
+        Outcome::Agree => "agree",
+        Outcome::DifferValue => "differ_value",
+        Outcome::DifferErrorVsValue => "differ_error_vs_value",
+        Outcome::BothError => "both_error",
+        Outcome::Skip => "skip",
+    }
+}
+
+fn write_report(root: &Path, report: &Report) -> Result<(), String> {
+    let path = root.join("target/diffharness-report.json");
+    if let Some(parent) = path.parent() {
+        std::fs::create_dir_all(parent).map_err(|e| format!("create {}: {e}", parent.display()))?;
+    }
+    let json =
+        serde_json::to_string_pretty(report).map_err(|e| format!("serialize report: {e}"))?;
+    std::fs::write(&path, json).map_err(|e| format!("write {}: {e}", path.display()))?;
+    eprintln!(
+        "diff-conformance: detailed report written to {}",
+        path.display()
+    );
+    Ok(())
+}
+
+/// Prints the per-class summary and every DIFFER to stdout.
+fn print_summary(report: &Report) {
+    let mut summary = String::new();
+    let _ = writeln!(
+        summary,
+        "diff-conformance summary ({} expressions)",
+        report.total
+    );
+    for outcome in [
+        Outcome::Agree,
+        Outcome::DifferValue,
+        Outcome::DifferErrorVsValue,
+        Outcome::BothError,
+        Outcome::Skip,
+    ] {
+        let count = report
+            .counts
+            .get(outcome_key(outcome))
+            .copied()
+            .unwrap_or(0);
+        let _ = writeln!(summary, "  {:<24} {count}", outcome.label());
+    }
+
+    if report.differs.is_empty() {
+        let _ = writeln!(
+            summary,
+            "\nNo gating DIFFERs. rust-cel and cel-go agree on every comparable expression."
+        );
+    } else {
+        let _ = writeln!(
+            summary,
+            "\nDIFFERs (investigate — these are the most valuable output):"
+        );
+        for record in &report.differs {
+            let _ = writeln!(
+                summary,
+                "  [{}] {} :: {}\n      {} | {}",
+                record.outcome.label(),
+                record.source,
+                record.id,
+                record.expr,
+                record.detail.as_deref().unwrap_or("")
+            );
+        }
+    }
+
+    if !report.both_error_class_mismatches.is_empty() {
+        let _ = writeln!(
+            summary,
+            "\nBOTH_ERROR with differing class (non-gating; error-timing differences):"
+        );
+        for record in &report.both_error_class_mismatches {
+            let _ = writeln!(
+                summary,
+                "  {} :: {}\n      {} | {}",
+                record.source,
+                record.id,
+                record.expr,
+                record.detail.as_deref().unwrap_or("")
+            );
+        }
+    }
+
+    if !report.skip_reasons.is_empty() {
+        let _ = writeln!(summary, "\nSKIP reasons:");
+        let mut reasons: Vec<(&String, &usize)> = report.skip_reasons.iter().collect();
+        reasons.sort_by(|a, b| b.1.cmp(a.1));
+        for (reason, count) in reasons {
+            let _ = writeln!(summary, "  {count:>5}  {reason}");
+        }
+    }
+
+    print!("{summary}");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn val(v: TaggedValue) -> EngineOutcome {
+        EngineOutcome::Value(v)
+    }
+    fn err(c: ErrorClass) -> EngineOutcome {
+        EngineOutcome::Error(c, Some("msg".to_owned()))
+    }
+
+    #[test]
+    fn agree_on_equal_values() {
+        let (o, _) = classify(
+            &val(TaggedValue::Int(1)),
+            &val(TaggedValue::Int(1)),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::Agree);
+    }
+
+    #[test]
+    fn differ_on_unequal_values_without_spec() {
+        let (o, _) = classify(
+            &val(TaggedValue::Int(1)),
+            &val(TaggedValue::Int(2)),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::DifferValue, "a value mismatch must gate");
+    }
+
+    #[test]
+    fn both_error_same_class_is_agree() {
+        let (o, _) = classify(
+            &err(ErrorClass::Eval),
+            &err(ErrorClass::Eval),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::Agree);
+    }
+
+    #[test]
+    fn both_error_different_class_is_non_gating() {
+        let (o, detail) = classify(
+            &err(ErrorClass::Check),
+            &err(ErrorClass::Eval),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::BothError);
+        assert!(!o.is_differ(), "a both-error class mismatch must not gate");
+        assert!(detail.unwrap().contains("differing class"));
+    }
+
+    #[test]
+    fn value_vs_error_gates() {
+        let (o, _) = classify(
+            &val(TaggedValue::Int(1)),
+            &err(ErrorClass::Eval),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::DifferErrorVsValue);
+        assert!(o.is_differ());
+    }
+
+    #[test]
+    fn spec_attribution_demotes_celgo_value_deviation() {
+        // Spec expects an error, rust errors, cel-go returns a value: this is a
+        // cel-go deviation, demoted from a gating DIFFER to a documented SKIP.
+        let (o, detail) = classify(
+            &err(ErrorClass::Eval),
+            &val(TaggedValue::Bool(true)),
+            &SpecExpectation::Error,
+        );
+        assert_eq!(o, Outcome::Skip);
+        assert!(detail.unwrap().contains("cel-go deviates"));
+    }
+
+    #[test]
+    fn spec_attribution_keeps_rust_deviation_gating() {
+        // Spec expects an error, rust returns a value, cel-go errors: rust-cel
+        // deviates, so this MUST keep gating (not be excused).
+        let (o, _) = classify(
+            &val(TaggedValue::Int(0)),
+            &err(ErrorClass::Eval),
+            &SpecExpectation::Error,
+        );
+        assert_eq!(
+            o,
+            Outcome::DifferErrorVsValue,
+            "a rust-cel deviation from spec must keep gating"
+        );
+    }
+
+    #[test]
+    fn spec_exact_value_demotes_celgo_wrong_value() {
+        // Spec expects exactly 1.38e-23; rust matches, cel-go is one ULP off.
+        let expected = TaggedValue::Double(tagged::Double(1.38e-23));
+        let rust = val(expected.clone());
+        let go = val(TaggedValue::Double(tagged::Double(1.3799999999999998e-23)));
+        let (o, detail) = classify(&rust, &go, &SpecExpectation::Value(expected));
+        assert_eq!(o, Outcome::Skip);
+        assert!(detail.unwrap().contains("the exact value"));
+    }
+
+    #[test]
+    fn spec_exact_value_keeps_rust_wrong_value_gating() {
+        // Spec expects 5; cel-go matches it, rust does not -> rust deviates.
+        let expected = TaggedValue::Int(5);
+        let rust = val(TaggedValue::Int(6));
+        let go = val(TaggedValue::Int(5));
+        let (o, _) = classify(&rust, &go, &SpecExpectation::Value(expected));
+        assert_eq!(
+            o,
+            Outcome::DifferValue,
+            "rust-cel diverging from the spec value must keep gating"
+        );
+    }
+
+    #[test]
+    fn uncomparable_either_side_is_skip() {
+        let (o, _) = classify(
+            &EngineOutcome::Uncomparable("rust gap".to_owned()),
+            &val(TaggedValue::Int(1)),
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::Skip);
+    }
+
+    #[test]
+    fn block_ext_expression_is_extension_gap() {
+        assert!(extension_gap_reason("cel.block([1], cel.index(0))").is_some());
+        assert!(extension_gap_reason("cel.index(0)").is_some());
+    }
+
+    #[test]
+    fn network_ext_expression_is_extension_gap() {
+        assert!(extension_gap_reason("ip('1.2.3.4')").is_some());
+        assert!(extension_gap_reason("isIP('1.2.3.4')").is_some());
+        assert!(extension_gap_reason("'1.2.3.4'").is_none());
+    }
+
+    #[test]
+    fn conformance_message_with_whitespace_is_extension_gap() {
+        // Parser-tolerance fixtures spell the fixture type with embedded spaces.
+        assert!(
+            extension_gap_reason("[ . cel. expr .conformance. proto3. TestAllTypes {} ]").is_some()
+        );
+    }
+}
