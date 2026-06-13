@@ -49,9 +49,15 @@
 //!   `false && (1 / 0 > 0)` still short-circuits to `false` and `1 / 0` on its
 //!   own stays an (unfolded) division that errors only when actually evaluated.
 //! * **Short-circuit operators are preserved.** `&&`, `||`, and the ternary
-//!   `?:` collapse to their absorbing branch only via structural rules on
-//!   already-folded operands — `false && e` → `false`, `true || e` → `true`,
-//!   `true ? a : b` → `a` — without eagerly evaluating the dropped operand.
+//!   `?:` collapse only via structural rules on already-folded operands, and only
+//!   when doing so drops no evaluation the unoptimized program would have
+//!   performed. Because CEL's `&&`/`||` evaluate their **left** operand first and
+//!   short-circuit only on an absorbing *left* literal, only the left-absorbing
+//!   folds are applied — `false && e` → `false`, `true || e` → `true` — never the
+//!   right-absorbing `e && false` / `e || true` (those would skip `e`'s
+//!   evaluation, which may run a host function, error, or be unknown). The lazy
+//!   ternary collapses on a literal condition — `true ? a : b` → `a` — without
+//!   evaluating the untaken branch.
 //! * **Identifiers and variable-bearing subtrees are never folded.** An
 //!   identifier is not a literal, so any node that still references a variable
 //!   has a non-literal operand and is not foldable; `x + 1` keeps its `x`.
@@ -195,9 +201,12 @@ fn fold_expr(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
     // 4. Evaluate the candidate with the real evaluator against an empty
     //    activation and empty host functions. Reusing the evaluator is what
     //    keeps folding semantically exact — no arithmetic is reimplemented here.
-    //    Fold ONLY to a scalar literal value; errors, unknowns, and non-scalar
-    //    aggregates leave the rebuilt node untouched (so `1 / 0` and host calls
-    //    stay intact, and lists/maps keep their element nodes).
+    //    Fold ONLY to a value `is_scalar_value` accepts; errors and unknowns
+    //    leave the rebuilt node untouched (so `1 / 0` and host calls stay
+    //    intact). `is_scalar_value` treats a fully-constant List/Map as scalar,
+    //    so a constant aggregate like `[1, 2, 1 + 2]` folds into a single
+    //    `Literal(List/Map)`; an aggregate with any non-constant element (e.g.
+    //    `[1, x]`) is not a fold candidate and keeps its element nodes.
     let activation = Activation::new();
     match eval_expr_result_with_container(&rebuilt, &activation, deps) {
         EvalResult::Value(value) if is_scalar_value(&value) => {
@@ -266,10 +275,12 @@ fn rebuild_with_folded_children(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
             args: args.iter().map(fold).collect(),
         },
         // Comprehensions are not folded as a whole (the loop body references the
-        // iteration variable). Fold the iteration range and accumulator init —
-        // which may be closed and pure — but leave the loop pieces and result
-        // structurally intact so the iteration-variable references they contain
-        // are preserved.
+        // iteration/accumulator variables, which are never literals). But every
+        // child sub-expression is folded bottom-up with the same safe rules,
+        // mirroring how the residual-prune pass recurses into comprehension
+        // children. Any closed, pure subtree inside the loop pieces (e.g. a
+        // `1 + 1` constant within a `.map`/`.filter` body) folds, while
+        // iteration-variable references remain non-candidates and are preserved.
         ExprKind::Comprehension {
             iter_var,
             iter_var2,
@@ -285,9 +296,9 @@ fn rebuild_with_folded_children(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
             iter_range: boxed(iter_range),
             accu_var: accu_var.clone(),
             accu_init: boxed(accu_init),
-            loop_condition: loop_condition.clone(),
-            loop_step: loop_step.clone(),
-            result: result.clone(),
+            loop_condition: boxed(loop_condition),
+            loop_step: boxed(loop_step),
+            result: boxed(result),
         },
     };
     Expr::new(expr.id, expr.span, kind)
@@ -297,11 +308,30 @@ fn rebuild_with_folded_children(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
 /// whose children are already folded, returning the collapsed expression when a
 /// rule fires.
 ///
-/// These rules never evaluate the dropped operand, so they preserve CEL's lazy
-/// short-circuit semantics: a folded `false &&` / `true ||` operand collapses the
-/// operator regardless of whether the other operand would error or be unknown,
-/// and a literal-boolean ternary condition selects its branch verbatim (keeping
-/// that branch's own id and span).
+/// # Why only the *left* operand may be absorbing
+///
+/// The cardinal rule is that the optimizer must never drop the evaluation of a
+/// subexpression the unoptimized program would have evaluated. CEL's `&&` and
+/// `||` are **left-evaluated**: [`eval_logical_and`](crate::eval) /
+/// [`eval_logical_or`](crate::eval) always evaluate the left operand first, and
+/// only short-circuit (skipping the right) when the left is the absorbing literal
+/// — `false` for `&&`, `true` for `||`. They do *not* short-circuit on the right:
+/// when the left is an error or unknown they go on to evaluate the right
+/// (CEL's commutative error/unknown absorption). Therefore:
+///
+/// * `false && e` → `false` and `true || e` → `true` are safe: the unoptimized
+///   program evaluates the literal left, sees the absorbing value, and never
+///   evaluates `e`. Collapsing to the literal drops nothing.
+/// * `e && false` → `false` and `e || true` → `true` are **unsafe** and are
+///   *not* applied: the unoptimized program evaluates `e` first (it may run a
+///   host function, error, or be unknown), so collapsing to the literal would
+///   drop `e`'s evaluation and change observable behavior. These right-absorbing
+///   folds were removed for that reason.
+///
+/// The ternary `?:` is lazy (only the selected branch is evaluated, after the
+/// condition), and the condition here is already a boolean *literal* — evaluating
+/// it has no effect to drop — so selecting the taken branch verbatim is safe.
+/// The untaken branch was never going to be evaluated, so dropping it is correct.
 fn fold_short_circuit(expr: &Expr) -> Option<Expr> {
     let bool_literal = |e: &Expr| match &e.kind {
         ExprKind::Literal(crate::Value::Bool(b)) => Some(*b),
@@ -314,12 +344,12 @@ fn fold_short_circuit(expr: &Expr) -> Option<Expr> {
         ExprKind::Binary {
             op: crate::ast::BinaryOp::And,
             left,
-            right,
+            ..
         } => {
-            // `false && e` and `e && false` are both `false` (absorbing element),
-            // with the dropped operand never evaluated. Matches the residual
-            // prune path's commutative short-circuit.
-            if bool_literal(left) == Some(false) || bool_literal(right) == Some(false) {
+            // ONLY `false && e` → `false`. `e && false` is not folded: `&&`
+            // evaluates the left operand first, so dropping `e` would skip its
+            // (possibly side-effecting/erroring/unknown) evaluation.
+            if bool_literal(left) == Some(false) {
                 Some(fold_bool(false))
             } else {
                 None
@@ -328,9 +358,10 @@ fn fold_short_circuit(expr: &Expr) -> Option<Expr> {
         ExprKind::Binary {
             op: crate::ast::BinaryOp::Or,
             left,
-            right,
+            ..
         } => {
-            if bool_literal(left) == Some(true) || bool_literal(right) == Some(true) {
+            // ONLY `true || e` → `true`, for the symmetric reason.
+            if bool_literal(left) == Some(true) {
                 Some(fold_bool(true))
             } else {
                 None
@@ -341,8 +372,9 @@ fn fold_short_circuit(expr: &Expr) -> Option<Expr> {
             then_expr,
             else_expr,
         } => match bool_literal(condition) {
-            // Selecting a branch returns it as-is, keeping its own id/span (the
-            // most accurate provenance), exactly as the residual prune path does.
+            // The ternary is lazy and the condition is a literal: selecting a
+            // branch returns it as-is, keeping its own id/span (the most accurate
+            // provenance). The untaken branch is never evaluated either way.
             Some(true) => Some((**then_expr).clone()),
             Some(false) => Some((**else_expr).clone()),
             None => None,

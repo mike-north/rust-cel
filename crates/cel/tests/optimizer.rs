@@ -130,6 +130,14 @@ fn fold_is_eval_equivalent_across_a_battery_of_expressions() {
         "dyn(1) + dyn(2)",
         "[1, 2].map(x, x * 2)",
         "[1, 2, 3].filter(x, x > 1)",
+        // Short-circuit absorbed-operand cases (review 877/881). The left-absorbing
+        // forms fold; the right-absorbing forms must keep the (here pure) left
+        // operand's evaluation. Equivalence holds in every case.
+        "false && (1 > 0)",
+        "(1 > 0) && false",
+        "true || (1 > 0)",
+        "(1 > 0) || true",
+        "[10, 20].map(x, x + (1 + 1))",
     ];
     for source in battery {
         assert_eval_equivalent(&env, source, &activation);
@@ -431,6 +439,136 @@ fn does_not_fold_host_function_call_embedded_in_arithmetic() {
     );
 }
 
+/// Builds a `tick()` host function backed by `counter`: each call increments the
+/// counter and returns `true` as a `Bool` (so it composes with `&&`/`||`).
+/// Mirrors the stateful host-function pattern used by the existing host-call
+/// tests; the counter is the side channel proving the call actually ran.
+fn tick_env(counter: &Arc<AtomicUsize>) -> Env {
+    let counter_for_closure = Arc::clone(counter);
+    let decl = HostFunctionDecl::new(vec![HostFunctionOverload::new(
+        vec![],
+        Type::Bool,
+        move |_args: &[Value]| {
+            counter_for_closure.fetch_add(1, Ordering::SeqCst);
+            EvalResult::Value(Value::Bool(true))
+        },
+    )
+    .with_overload_id("tick_bool")]);
+    Env::builder().with_host_function("tick", decl).build()
+}
+
+#[test]
+fn does_not_drop_left_operand_of_right_absorbing_and() {
+    // Regression (review 877/881): `e && false` must NOT fold to `false`.
+    // CEL evaluates the LEFT operand of `&&` first and only short-circuits on a
+    // false LEFT — never a false right. `tick() && false` therefore evaluates
+    // `tick()` (a side-effecting host call) and yields `false`. An optimizer that
+    // collapsed `e && false` → `false` (the removed right-absorbing fold) would
+    // drop `tick()`'s evaluation: the counter would stay 0 and the side effect
+    // would vanish. This test fails against the pre-fix optimizer.
+    let counter = Arc::new(AtomicUsize::new(0));
+    let env = tick_env(&counter);
+
+    let folded_ast = {
+        let checked = env.check(env.parse("tick() && false").unwrap()).unwrap();
+        Optimizer::new().optimize(checked)
+    };
+    let folded = folded_ast.parsed().expr().clone();
+
+    // The whole expression must NOT have collapsed to the `false` literal — the
+    // `tick()` call must survive somewhere in the residual tree.
+    assert!(
+        as_literal(&folded).is_none(),
+        "tick() && false must NOT fold to a literal (would drop tick()); got {:?}",
+        as_literal(&folded)
+    );
+
+    // Evaluating the optimized program runs `tick()` exactly once and yields
+    // `false`, identical to the unoptimized program.
+    let program = env.program(folded_ast);
+    assert_eq!(
+        program.eval(&Activation::new()).unwrap(),
+        Value::Bool(false)
+    );
+    assert_eq!(
+        counter.load(Ordering::SeqCst),
+        1,
+        "the absorbed-but-left-evaluated operand `tick()` must still run once"
+    );
+
+    // And the optimized/unoptimized programs agree under a fresh counter.
+    let counter2 = Arc::new(AtomicUsize::new(0));
+    let env2 = tick_env(&counter2);
+    assert_eval_equivalent(&env2, "tick() && false", &Activation::new());
+}
+
+#[test]
+fn does_not_drop_left_operand_of_right_absorbing_or() {
+    // Symmetric regression: `e || true` must NOT fold to `true`. `||` evaluates
+    // the LEFT first and short-circuits only on a true LEFT. `tick() || true`
+    // evaluates `tick()` and yields `true`; the removed right-absorbing fold would
+    // have dropped the `tick()` evaluation. Fails against the pre-fix optimizer.
+    let counter = Arc::new(AtomicUsize::new(0));
+    let env = tick_env(&counter);
+
+    let folded_ast = {
+        let checked = env.check(env.parse("tick() || true").unwrap()).unwrap();
+        Optimizer::new().optimize(checked)
+    };
+    let folded = folded_ast.parsed().expr().clone();
+
+    assert!(
+        as_literal(&folded).is_none(),
+        "tick() || true must NOT fold to a literal (would drop tick()); got {:?}",
+        as_literal(&folded)
+    );
+
+    let program = env.program(folded_ast);
+    assert_eq!(program.eval(&Activation::new()).unwrap(), Value::Bool(true));
+    assert_eq!(
+        counter.load(Ordering::SeqCst),
+        1,
+        "the absorbed-but-left-evaluated operand `tick()` must still run once"
+    );
+
+    let counter2 = Arc::new(AtomicUsize::new(0));
+    let env2 = tick_env(&counter2);
+    assert_eval_equivalent(&env2, "tick() || true", &Activation::new());
+}
+
+#[test]
+fn left_absorbing_short_circuit_folds_are_kept() {
+    // The behavior-preserving direction IS still folded: CEL short-circuits on a
+    // literal LEFT operand without evaluating the right, so `false && tick()` and
+    // `true || tick()` collapse to a single boolean literal and never run
+    // `tick()` — at optimization OR eval time.
+    for (source, expected) in [("false && tick()", false), ("true || tick()", true)] {
+        let counter = Arc::new(AtomicUsize::new(0));
+        let env = tick_env(&counter);
+        let folded_ast = {
+            let checked = env.check(env.parse(source).unwrap()).unwrap();
+            Optimizer::new().optimize(checked)
+        };
+        let folded = folded_ast.parsed().expr().clone();
+        assert_eq!(
+            as_literal(&folded),
+            Some(&Value::Bool(expected)),
+            "{source} must fold to the literal {expected}"
+        );
+        // The absorbing LEFT means `tick()` is never reached, before or after.
+        let program = env.program(folded_ast);
+        assert_eq!(
+            program.eval(&Activation::new()).unwrap(),
+            Value::Bool(expected)
+        );
+        assert_eq!(
+            counter.load(Ordering::SeqCst),
+            0,
+            "{source} short-circuits on the literal left; tick() must never run"
+        );
+    }
+}
+
 #[test]
 fn preserves_unknown_semantics() {
     // CEL: a partial activation marks an attribute unknown. `unknownvar + 1`
@@ -460,6 +598,139 @@ fn constant_aggregates_remain_eval_equivalent() {
     for source in ["[1, 2, 3]", "{\"k\": 1 + 1}", "[1 + 1, 2 * 2]"] {
         assert_eval_equivalent(&env, source, &activation);
     }
+}
+
+#[test]
+fn folds_constant_aggregate_into_a_single_literal() {
+    // `is_scalar_value` treats a fully-constant list/map as scalar, so a constant
+    // aggregate collapses into one `Literal(List)` node. The inner `1 + 2` folds
+    // to `3` (spec: int `+`), giving the literal list `[1, 2, 3]`.
+    let folded = fold("[1, 2, 1 + 2]");
+    match as_literal(&folded) {
+        Some(Value::List(items)) => {
+            assert_eq!(
+                items.as_ref(),
+                &[Value::Int(1), Value::Int(2), Value::Int(3)],
+                "[1, 2, 1 + 2] must fold to the literal list [1, 2, 3]"
+            );
+        }
+        other => panic!("expected a folded Literal(List), got {other:?}"),
+    }
+}
+
+#[test]
+fn does_not_fold_aggregate_with_a_non_constant_element() {
+    // `[1, x]` has a variable element, so it is not a fold candidate and must
+    // keep its element nodes (the `x` reference survives) rather than collapsing.
+    let env = Env::default().with_variable("x", Type::Int);
+    let checked = env.check(env.parse("[1, x]").unwrap()).unwrap();
+    let folded = Optimizer::new().optimize(checked).parsed().expr().clone();
+    match &folded.kind {
+        ExprKind::List(elems) => {
+            assert_eq!(elems.len(), 2, "the list keeps its two element nodes");
+            assert_eq!(
+                as_literal(&elems[0]),
+                Some(&Value::Int(1)),
+                "the constant element stays a literal"
+            );
+            assert!(
+                matches!(&elems[1].kind, ExprKind::Ident(n) if n == "x"),
+                "the variable element survives as `x`, got {:?}",
+                elems[1].kind
+            );
+        }
+        other => panic!("[1, x] must remain a List node, got {other:?}"),
+    }
+
+    let mut activation = Activation::new();
+    activation.insert("x", Value::Int(9));
+    assert_eval_equivalent(&env, "[1, x]", &activation);
+}
+
+#[test]
+fn folds_constant_subexpression_inside_comprehension_body() {
+    // Comment 889: comprehension `loop_condition`/`loop_step`/`result` children
+    // are now folded bottom-up. A closed, pure subtree inside a `.map` body —
+    // here `1 + 1` — folds to `2`, while the iteration variable `x` is preserved
+    // and the comprehension still evaluates correctly.
+    let folded = fold("[10, 20].map(x, x + (1 + 1))");
+
+    // Walk to the comprehension node and confirm (a) the iteration variable is
+    // still referenced, and (b) the constant `1 + 1` subtree folded to `2`.
+    fn find_comprehension(expr: &Expr) -> Option<&Expr> {
+        if matches!(expr.kind, ExprKind::Comprehension { .. }) {
+            return Some(expr);
+        }
+        None
+    }
+    let comp = find_comprehension(&folded).expect("top node should be the .map comprehension");
+    let (mentions_iter_var, mentions_folded_two) = match &comp.kind {
+        ExprKind::Comprehension {
+            iter_var,
+            loop_step,
+            ..
+        } => {
+            // The loop step accumulates `accu + (x + (1+1))`. Assert the literal
+            // `2` (the folded `1 + 1`) appears, and the iteration variable does.
+            fn collect(expr: &Expr, iter_var: &str, has_var: &mut bool, has_two: &mut bool) {
+                match &expr.kind {
+                    ExprKind::Ident(n) if n == iter_var => *has_var = true,
+                    ExprKind::Literal(Value::Int(2)) => *has_two = true,
+                    _ => {}
+                }
+                match &expr.kind {
+                    ExprKind::Binary { left, right, .. } => {
+                        collect(left, iter_var, has_var, has_two);
+                        collect(right, iter_var, has_var, has_two);
+                    }
+                    ExprKind::List(elems) => {
+                        for e in elems {
+                            collect(e, iter_var, has_var, has_two);
+                        }
+                    }
+                    ExprKind::Conditional {
+                        condition,
+                        then_expr,
+                        else_expr,
+                    } => {
+                        collect(condition, iter_var, has_var, has_two);
+                        collect(then_expr, iter_var, has_var, has_two);
+                        collect(else_expr, iter_var, has_var, has_two);
+                    }
+                    ExprKind::Call { args, .. } => {
+                        for a in args {
+                            collect(a, iter_var, has_var, has_two);
+                        }
+                    }
+                    ExprKind::ReceiverCall { target, args, .. } => {
+                        collect(target, iter_var, has_var, has_two);
+                        for a in args {
+                            collect(a, iter_var, has_var, has_two);
+                        }
+                    }
+                    _ => {}
+                }
+            }
+            let mut has_var = false;
+            let mut has_two = false;
+            collect(loop_step, iter_var, &mut has_var, &mut has_two);
+            (has_var, has_two)
+        }
+        other => panic!("expected a comprehension, got {other:?}"),
+    };
+    assert!(
+        mentions_folded_two,
+        "the constant `1 + 1` inside the comprehension body must fold to the literal 2"
+    );
+    assert!(
+        mentions_iter_var,
+        "the iteration variable must be preserved in the folded comprehension body"
+    );
+
+    // And the comprehension still evaluates correctly: [10+2, 20+2] = [12, 22].
+    let env = Env::default();
+    let result = assert_eval_equivalent(&env, "[10, 20].map(x, x + (1 + 1))", &Activation::new());
+    let _ = result;
 }
 
 #[test]
