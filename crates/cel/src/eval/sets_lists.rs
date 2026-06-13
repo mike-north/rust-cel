@@ -4,6 +4,7 @@
 //! These are leaf implementations dispatched from the evaluator core in the
 //! parent [`eval`](super) module. They operate on already-evaluated [`Value`]s.
 
+use std::cell::Cell;
 use std::cmp::Ordering;
 
 use crate::value::{numeric_ordering, values_equal};
@@ -117,15 +118,33 @@ pub(crate) fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>)
     }
 
     let mut indexed = values.into_iter().zip(keys).collect::<Vec<_>>();
+
+    // NaN doubles pass the homogeneity check above (they are valid
+    // `SortKeyKind::Numeric` values) but `partial_cmp` returns `None` for
+    // them, causing `sort_key_ordering` to return `Err`.  We cannot propagate
+    // an error out of the comparator closure directly, so we capture the first
+    // ordering failure in `sort_err` and fall back to `Ordering::Equal` to let
+    // the sort complete without a panic.  After the sort we check `sort_err`
+    // and surface the captured CEL error instead of the (partially-sorted)
+    // list.
+    let sort_err: Cell<Option<ErrorSet>> = Cell::new(None);
     indexed.sort_by(|(_, left_key), (_, right_key)| {
-        // Safety: comparable_sort_key_kind validated every key above and
-        // confirmed they all share the same SortKeyKind.  sort_key_ordering
-        // only returns Err when the value type doesn't match the kind, which
-        // cannot happen because the homogeneity loop above already checked
-        // all keys against `key_kind`.
-        sort_key_ordering(left_key, right_key, key_kind)
-            .expect("sort keys were validated before sorting")
+        match sort_key_ordering(left_key, right_key, key_kind) {
+            Ok(ordering) => ordering,
+            Err(err) => {
+                // Only capture the first error; subsequent comparisons will
+                // also fail but the message is the same.  `Cell::take` reads
+                // the current value (replacing it with None) so we can check
+                // it and re-store if already set.
+                let existing = sort_err.take();
+                sort_err.set(Some(existing.unwrap_or(err)));
+                Ordering::Equal
+            }
+        }
     });
+    if let Some(err) = sort_err.into_inner() {
+        return Err(err);
+    }
     Ok(Value::List(
         indexed
             .into_iter()

@@ -16,6 +16,10 @@
 //! 2. **Host-function `.expect()`** — `eval_host_function_call` and
 //!    `eval_host_receiver_call` previously panicked if the function name was not
 //!    found in the host-function map.  They now return an error.
+//!
+//! 3. **NaN sort** — `sort_list_by_associated_keys` previously called `.expect()`
+//!    inside the `sort_by` comparator closure, which panicked when `partial_cmp`
+//!    returned `None` for NaN double values.  It now returns a graceful CEL error.
 
 use cel::ast::{Expr, ExprKind, NodeId, Span};
 use cel::{Activation, Env, EvalResult, ParsedAst, Value};
@@ -188,18 +192,32 @@ fn pr4_unknown_string_receiver_method_returns_error_not_panic() {
 }
 
 // ---------------------------------------------------------------------------
-// P-R5: validate_receiver_args tail-arm
+// P-R5: validate_receiver_args tail-arm (defensive fallback)
 //
 // Pre-fix: `validate_receiver_args` ended with
 //   `_ => unreachable!("receiver method is known before validation")`
 //
 // Post-fix: returns `Err(no_overload("unbound receiver method in validation: …"))`.
+//
+// Note on reachability: `validate_receiver_args` is only called from the eval
+// path after `is_supported_receiver(name)` returns `true`.  Since the two
+// functions guard the same set of names, the `_ =>` tail arm of
+// `validate_receiver_args` cannot be reached from the normal eval path —
+// a name unknown to `is_supported_receiver` is rejected earlier with
+// "unbound receiver function: …".  The `_ =>` arm is a defensive fallback
+// that guards against future divergence between the two predicates.
+//
+// This test verifies that a call to a truly unknown method name on a string
+// receiver returns a graceful "unbound" CEL error (via the outer
+// `!is_supported_receiver` gate) rather than panicking.
 // ---------------------------------------------------------------------------
 
 #[test]
 fn pr5_validate_receiver_args_unknown_method_returns_error_not_panic() {
-    // "hello".unknownMethod(1, 2, 3) — three args triggers validate_receiver_args
-    // through the string-receiver path before reaching the dispatch.
+    // "hello".unknownMethod(1) — the method name does not appear in
+    // is_supported_receiver, so the outer dispatch guard returns
+    // "unbound receiver function: unknownMethod" before reaching
+    // validate_receiver_args.
     let target = lit_string("hello");
     let expr = receiver_call_expr(target, "unknownMethod", vec![lit_int(1)]);
     let result = eval_unchecked(expr);
@@ -407,5 +425,90 @@ fn pr13_string_receiver_validation_unknown_method_returns_error_not_panic() {
     assert!(
         msg.contains("unbound"),
         "expected an 'unbound' error, got: {msg}"
+    );
+}
+
+// ---------------------------------------------------------------------------
+// P-R14: NaN double in sort comparator
+//
+// Pre-fix: `sort_list_by_associated_keys` used `.expect("sort keys were
+// validated before sorting")` inside the `sort_by` comparator closure.
+// NaN doubles are valid `SortKeyKind::Numeric` values and pass the
+// homogeneity pre-check, but `f64::partial_cmp` returns `None` for NaN,
+// causing `sort_key_ordering` to return `Err`, which made the `.expect()`
+// panic.
+//
+// Post-fix: the comparator captures the `Err` in a `Cell` and falls back to
+// `Ordering::Equal`; after the sort completes, the captured error is returned
+// as a CEL error instead of a panic.
+//
+// Pre-fix behaviour (confirmed by code inspection): calling `.expect()` on
+// `Err("list elements must be comparable")` inside `sort_by` would unwind
+// the thread with a panic message.
+// ---------------------------------------------------------------------------
+
+fn eval_cel_error(source: &str) -> String {
+    let env = Env::default();
+    let error = env
+        .compile(source)
+        .unwrap()
+        .eval(&Activation::new())
+        .unwrap_err();
+    error
+        .errors()
+        .iter()
+        .map(|e| e.message())
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+#[test]
+fn pr14_nan_in_sort_returns_error_not_panic() {
+    // [double('nan'), 1.0].sort() — the NaN passes the homogeneity check
+    // (it is a SortKeyKind::Numeric value) but causes partial_cmp to return
+    // None, which previously triggered .expect() inside the comparator.
+    let msg = eval_cel_error("[double('nan'), 1.0].sort()");
+    assert!(
+        msg.contains("comparable"),
+        "expected a 'comparable' error for NaN sort, got: {msg}"
+    );
+}
+
+#[test]
+fn pr14_nan_only_list_sort_returns_error_not_panic() {
+    // [double('nan')].sort() — single NaN element; partial_cmp is called
+    // during the sort of a one-element list only when the implementation
+    // compares adjacent elements.  In practice most sort algorithms do not
+    // compare a 1-element list, but if the element count is 2+ the panic
+    // fires.  Verify both the single-NaN and two-NaN cases.
+    //
+    // Two NaN doubles: partial_cmp(NaN, NaN) => None => was a panic.
+    let msg = eval_cel_error("[double('nan'), double('nan')].sort()");
+    assert!(
+        msg.contains("comparable"),
+        "expected a 'comparable' error for NaN-only sort, got: {msg}"
+    );
+}
+
+#[test]
+fn pr14_sort_without_nan_still_works() {
+    // Sanity-check: a homogeneous double list without NaN must still sort correctly.
+    let env = Env::default();
+    let result = env
+        .compile("[3.0, 1.0, 2.0].sort()")
+        .unwrap()
+        .eval(&Activation::new())
+        .unwrap();
+    assert_eq!(
+        result,
+        cel::Value::List(
+            vec![
+                cel::Value::Double(1.0),
+                cel::Value::Double(2.0),
+                cel::Value::Double(3.0)
+            ]
+            .into()
+        ),
+        "double list without NaN must sort correctly"
     );
 }

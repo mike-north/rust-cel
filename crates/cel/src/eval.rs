@@ -796,10 +796,13 @@ impl ResidualExpr {
 /// They are unique within a single parse and deterministic for identical input,
 /// so they are safe to use as map keys for looking up source positions.
 ///
-/// Nodes synthesized outside the parser (for example by the residual-prune
-/// pass itself) receive [`NodeId::SYNTHETIC`] (id 0).  Multiple synthesized
-/// nodes in a single trace therefore share the same key.  When inspecting
-/// trace entries for synthesized nodes, callers should match on the
+/// The trace key is simply `expr.id`.  Collisions therefore occur only when
+/// the input AST already contains duplicate [`NodeId`]s — for example, an
+/// expression tree that was constructed with [`NodeId::SYNTHETIC`] (id 0) for
+/// every node, or one where ids were not assigned by the parser.  The prune
+/// pass itself preserves `expr.id` for rebuilt and folded nodes; macro
+/// expansion allocates fresh unique ids.  When inspecting trace entries whose
+/// source AST may contain `NodeId::SYNTHETIC`, callers should match on the
 /// [`EvalResult`] rather than the key.
 ///
 /// # Accessing entries
@@ -820,8 +823,10 @@ impl EvalTrace {
     /// in the order the nodes were visited.
     ///
     /// Keys are the [`NodeId`]s of the visited [`Expr`] nodes; results are the
-    /// [`EvalResult`] produced when each node was evaluated.  Synthesized nodes
-    /// (those constructed outside the parser) use [`NodeId::SYNTHETIC`].
+    /// [`EvalResult`] produced when each node was evaluated.  The key for each
+    /// entry is `expr.id` directly — collisions arise only when the input AST
+    /// already contains duplicate ids (e.g. every node was constructed with
+    /// [`NodeId::SYNTHETIC`]).
     pub fn entries(&self) -> &[(NodeId, EvalResult)] {
         &self.entries
     }
@@ -6418,8 +6423,10 @@ pub(crate) fn is_scalar_value(value: &Value) -> bool {
 /// - Error nodes are preserved unchanged.
 ///
 /// Entries in `trace` are added in pre-order (outer node first, then children).
-/// Synthesized nodes (those built outside the parser, e.g. in the prune pass
-/// itself) carry [`NodeId::SYNTHETIC`] as their key.
+/// Each entry's key is `expr.id` — the node's id as it exists in the input
+/// AST.  Collisions occur only when the input AST already contains duplicate
+/// ids; the prune pass itself preserves `expr.id` for rebuilt/folded nodes and
+/// does not introduce new `NodeId::SYNTHETIC` keys.
 pub(crate) fn prune_expr_traced(
     expr: &Expr,
     activation: &Activation,
@@ -6431,9 +6438,9 @@ pub(crate) fn prune_expr_traced(
     let outcome = eval_outcome(expr, context);
 
     // Record this sub-expression in the trace before folding or recursing.
-    // The key is the node's stable NodeId.  Nodes synthesised outside the
-    // parser (e.g. by the residual-prune pass itself) carry NodeId::SYNTHETIC
-    // (id 0); multiple such nodes in one trace share the same key.
+    // The key is expr.id directly — the node's id as it exists in the input
+    // AST.  Collisions arise only when the input AST already contains duplicate
+    // NodeIds (e.g. every node was constructed with NodeId::SYNTHETIC).
     trace.push(expr.id, outcome.clone());
 
     match outcome {
