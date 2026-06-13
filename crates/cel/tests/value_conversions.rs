@@ -9,7 +9,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use cel::{Activation, Env, Type, Value, ValueConversionError, ValueKind};
+use cel::{Activation, Env, MapValue, Type, Value, ValueConversionError, ValueKind};
 
 // ---------------------------------------------------------------------------
 // Item 1: From conversions into Value.
@@ -45,16 +45,19 @@ fn from_floats_map_to_double_variant() {
 
 #[test]
 fn from_strings_map_to_string_variant() {
-    assert_eq!(Value::from("hi"), Value::String("hi".to_owned()));
-    assert_eq!(Value::from("hi".to_owned()), Value::String("hi".to_owned()));
+    assert_eq!(Value::from("hi"), Value::String("hi".to_owned().into()));
+    assert_eq!(
+        Value::from("hi".to_owned()),
+        Value::String("hi".to_owned().into())
+    );
     let owned = "hi".to_owned();
-    assert_eq!(Value::from(&owned), Value::String("hi".to_owned()));
+    assert_eq!(Value::from(&owned), Value::String("hi".to_owned().into()));
 }
 
 #[test]
 fn from_byte_slice_maps_to_bytes_variant() {
     let bytes: &[u8] = &[1, 2, 3];
-    assert_eq!(Value::from(bytes), Value::Bytes(vec![1, 2, 3]));
+    assert_eq!(Value::from(bytes), Value::Bytes(vec![1, 2, 3].into()));
 }
 
 #[test]
@@ -66,7 +69,7 @@ fn from_unit_maps_to_null() {
 fn from_vec_maps_to_list_variant() {
     assert_eq!(
         Value::from(vec![1i64, 2, 3]),
-        Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)])
+        Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into())
     );
 }
 
@@ -77,7 +80,7 @@ fn from_vec_of_u8_is_a_list_not_bytes() {
     // bytes (covered by `from_byte_slice_maps_to_bytes_variant`).
     assert_eq!(
         Value::from(vec![1u8, 2u8]),
-        Value::List(vec![Value::Uint(1), Value::Uint(2)])
+        Value::List(vec![Value::Uint(1), Value::Uint(2)].into())
     );
 }
 
@@ -86,10 +89,13 @@ fn from_nested_vec_maps_to_nested_list() {
     let nested: Vec<Vec<i64>> = vec![vec![1, 2], vec![3]];
     assert_eq!(
         Value::from(nested),
-        Value::List(vec![
-            Value::List(vec![Value::Int(1), Value::Int(2)]),
-            Value::List(vec![Value::Int(3)]),
-        ])
+        Value::List(
+            vec![
+                Value::List(vec![Value::Int(1), Value::Int(2)].into()),
+                Value::List(vec![Value::Int(3)].into()),
+            ]
+            .into()
+        )
     );
 }
 
@@ -100,10 +106,10 @@ fn from_btreemap_preserves_ascending_key_order() {
     map.insert("a".to_owned(), 1i64);
     assert_eq!(
         Value::from(map),
-        Value::Map(vec![
-            (Value::String("a".to_owned()), Value::Int(1)),
-            (Value::String("b".to_owned()), Value::Int(2)),
-        ])
+        Value::Map(MapValue::from_entries(vec![
+            (Value::String("a".to_owned().into()), Value::Int(1)),
+            (Value::String("b".to_owned().into()), Value::Int(2)),
+        ]))
     );
 }
 
@@ -113,10 +119,10 @@ fn from_btreemap_with_nested_value_collections() {
     map.insert("flags".to_owned(), vec![true, false]);
     assert_eq!(
         Value::from(map),
-        Value::Map(vec![(
-            Value::String("flags".to_owned()),
-            Value::List(vec![Value::Bool(true), Value::Bool(false)]),
-        )])
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("flags".to_owned().into()),
+            Value::List(vec![Value::Bool(true), Value::Bool(false)].into()),
+        )]))
     );
 }
 
@@ -147,7 +153,10 @@ fn from_map_with_int_keys_is_allowed() {
     map.insert(10i64, true);
     assert_eq!(
         Value::from(map),
-        Value::Map(vec![(Value::Int(10), Value::Bool(true))])
+        Value::Map(MapValue::from_entries(vec![(
+            Value::Int(10),
+            Value::Bool(true)
+        )]))
     );
 }
 
@@ -162,23 +171,26 @@ fn try_from_extracts_matching_scalar_variants() {
     assert_eq!(u64::try_from(Value::Uint(5)).unwrap(), 5);
     assert_eq!(f64::try_from(Value::Double(1.25)).unwrap(), 1.25);
     assert_eq!(
-        String::try_from(Value::String("x".to_owned())).unwrap(),
+        String::try_from(Value::String("x".to_owned().into())).unwrap(),
         "x"
     );
-    assert_eq!(Vec::<u8>::try_from(Value::Bytes(vec![9])).unwrap(), vec![9]);
     assert_eq!(
-        Vec::<Value>::try_from(Value::List(vec![Value::Int(1)])).unwrap(),
+        Vec::<u8>::try_from(Value::Bytes(vec![9].into())).unwrap(),
+        vec![9]
+    );
+    assert_eq!(
+        Vec::<Value>::try_from(Value::List(vec![Value::Int(1)].into())).unwrap(),
         vec![Value::Int(1)]
     );
 }
 
 #[test]
 fn try_from_ref_avoids_consuming_the_value() {
-    let value = Value::String("keep".to_owned());
+    let value = Value::String("keep".to_owned().into());
     let extracted = String::try_from(&value).unwrap();
     assert_eq!(extracted, "keep");
     // `value` is still usable because the &Value impl clones.
-    assert_eq!(value, Value::String("keep".to_owned()));
+    assert_eq!(value, Value::String("keep".to_owned().into()));
 }
 
 #[test]
@@ -206,7 +218,10 @@ fn try_from_does_not_coerce_int_to_double() {
 
 #[test]
 fn try_into_map_extracts_entries() {
-    let value = Value::Map(vec![(Value::Int(1), Value::Bool(true))]);
+    let value = Value::Map(MapValue::from_entries(vec![(
+        Value::Int(1),
+        Value::Bool(true),
+    )]));
     assert_eq!(
         value.try_into_map().unwrap(),
         vec![(Value::Int(1), Value::Bool(true))]
@@ -222,7 +237,10 @@ fn try_into_map_rejects_non_map() {
 
 #[test]
 fn as_map_borrows_without_consuming() {
-    let value = Value::Map(vec![(Value::String("k".to_owned()), Value::Int(1))]);
+    let value = Value::Map(MapValue::from_entries(vec![(
+        Value::String("k".to_owned().into()),
+        Value::Int(1),
+    )]));
     let entries = value.as_map().unwrap();
     assert_eq!(entries.len(), 1);
     // Still usable afterwards.
@@ -288,14 +306,14 @@ mod serde_tests {
             serde_json::json!(1.5)
         );
         assert_eq!(
-            serde_json::to_value(Value::String("s".to_owned())).unwrap(),
+            serde_json::to_value(Value::String("s".to_owned().into())).unwrap(),
             serde_json::json!("s")
         );
     }
 
     #[test]
     fn serialize_list_as_json_array() {
-        let value = Value::List(vec![Value::Int(1), Value::Bool(false)]);
+        let value = Value::List(vec![Value::Int(1), Value::Bool(false)].into());
         assert_eq!(
             serde_json::to_value(value).unwrap(),
             serde_json::json!([1, false])
@@ -304,7 +322,10 @@ mod serde_tests {
 
     #[test]
     fn serialize_string_keyed_map_as_json_object() {
-        let value = Value::Map(vec![(Value::String("k".to_owned()), Value::Int(1))]);
+        let value = Value::Map(MapValue::from_entries(vec![(
+            Value::String("k".to_owned().into()),
+            Value::Int(1),
+        )]));
         assert_eq!(
             serde_json::to_value(value).unwrap(),
             serde_json::json!({ "k": 1 })
@@ -313,7 +334,10 @@ mod serde_tests {
 
     #[test]
     fn serialize_non_string_keyed_map_as_pair_array() {
-        let value = Value::Map(vec![(Value::Int(1), Value::Bool(true))]);
+        let value = Value::Map(MapValue::from_entries(vec![(
+            Value::Int(1),
+            Value::Bool(true),
+        )]));
         // Non-string keys cannot be JSON object keys without lossy stringing, so
         // the map serializes as an array of [key, value] pairs.
         assert_eq!(
@@ -324,7 +348,7 @@ mod serde_tests {
 
     #[test]
     fn serialize_bytes_uses_tagged_form() {
-        let value = Value::Bytes(vec![1, 2, 3]);
+        let value = Value::Bytes(vec![1, 2, 3].into());
         assert_eq!(
             serde_json::to_value(value).unwrap(),
             serde_json::json!({ "bytes": [1, 2, 3] })
@@ -361,7 +385,7 @@ mod serde_tests {
         assert_eq!(value, Value::Double(1.5));
 
         let value: Value = serde_json::from_value(serde_json::json!("text")).unwrap();
-        assert_eq!(value, Value::String("text".to_owned()));
+        assert_eq!(value, Value::String("text".to_owned().into()));
     }
 
     #[test]
@@ -377,13 +401,16 @@ mod serde_tests {
         let value: Value = serde_json::from_value(serde_json::json!([1, "two"])).unwrap();
         assert_eq!(
             value,
-            Value::List(vec![Value::Int(1), Value::String("two".to_owned())])
+            Value::List(vec![Value::Int(1), Value::String("two".to_owned().into())].into())
         );
 
         let value: Value = serde_json::from_value(serde_json::json!({ "k": 1 })).unwrap();
         assert_eq!(
             value,
-            Value::Map(vec![(Value::String("k".to_owned()), Value::Int(1))])
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("k".to_owned().into()),
+                Value::Int(1)
+            )]))
         );
     }
 
@@ -397,26 +424,26 @@ mod serde_tests {
             serde_json::from_value(serde_json::json!({ "bytes": [1, 2, 3] })).unwrap();
         assert_eq!(
             value,
-            Value::Map(vec![(
-                Value::String("bytes".to_owned()),
-                Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]),
-            )])
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("bytes".to_owned().into()),
+                Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into()),
+            )]))
         );
     }
 
     #[test]
     fn round_trip_json_subset() {
-        let original = Value::Map(vec![
+        let original = Value::Map(MapValue::from_entries(vec![
             (
-                Value::String("nums".to_owned()),
-                Value::List(vec![Value::Int(1), Value::Int(2)]),
+                Value::String("nums".to_owned().into()),
+                Value::List(vec![Value::Int(1), Value::Int(2)].into()),
             ),
-            (Value::String("flag".to_owned()), Value::Bool(true)),
+            (Value::String("flag".to_owned().into()), Value::Bool(true)),
             (
-                Value::String("name".to_owned()),
-                Value::String("cel".to_owned()),
+                Value::String("name".to_owned().into()),
+                Value::String("cel".to_owned().into()),
             ),
-        ]);
+        ]));
         let json = serde_json::to_string(&original).unwrap();
         let restored: Value = serde_json::from_str(&json).unwrap();
         assert_eq!(restored, original);

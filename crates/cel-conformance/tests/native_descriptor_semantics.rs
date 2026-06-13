@@ -11,7 +11,7 @@
 
 use std::sync::Arc;
 
-use cel::{Activation, Env, EnvBuilder, ProtoEnumSemantics, Type, Value};
+use cel::{Activation, Env, EnvBuilder, MapValue, ProtoEnumSemantics, Type, Value};
 
 use cel_conformance::descriptor_set::test_all_types_provider;
 
@@ -139,7 +139,7 @@ fn evals_cel_spec_wrapper_json_and_null_field_semantics() {
         ),
         (
             "TestAllTypes{single_value: google.protobuf.Int64Value{value: 9223372036854775807}}.single_value",
-            Value::String("9223372036854775807".to_owned()),
+            Value::String("9223372036854775807".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: google.protobuf.UInt32Value{value: 1u}}.single_value",
@@ -151,27 +151,27 @@ fn evals_cel_spec_wrapper_json_and_null_field_semantics() {
         ),
         (
             "TestAllTypes{single_value: google.protobuf.UInt64Value{value: 18446744073709551615u}}.single_value",
-            Value::String("18446744073709551615".to_owned()),
+            Value::String("18446744073709551615".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: google.protobuf.BytesValue{value: b'foo'}}.single_value",
-            Value::String("Zm9v".to_owned()),
+            Value::String("Zm9v".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: google.protobuf.FieldMask{paths: ['foo', 'bar']}}.single_value",
-            Value::String("foo,bar".to_owned()),
+            Value::String("foo,bar".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: duration('1000000s')}.single_value",
-            Value::String("1000000s".to_owned()),
+            Value::String("1000000s".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: timestamp('9999-12-31T23:59:59.999999999Z')}.single_value",
-            Value::String("9999-12-31T23:59:59.999999999Z".to_owned()),
+            Value::String("9999-12-31T23:59:59.999999999Z".to_owned().into()),
         ),
         (
             "TestAllTypes{single_value: google.protobuf.Empty{}}.single_value",
-            Value::Map(Vec::new()),
+            Value::Map(MapValue::from_entries(Vec::new())),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
@@ -300,12 +300,12 @@ fn evals_cel_spec_wrapper_field_assignments_in_test_all_types() {
                 (
                     "TestAllTypes{single_string_wrapper: ''}",
                     "single_string_wrapper",
-                    Value::String(String::new()),
+                    Value::String(String::new().into()),
                 ),
                 (
                     "TestAllTypes{single_bytes_wrapper: b''}",
                     "single_bytes_wrapper",
-                    Value::Bytes(Vec::new()),
+                    Value::Bytes(Vec::new().into()),
                 ),
             ],
         ),
@@ -346,12 +346,12 @@ fn evals_cel_spec_wrapper_field_assignments_in_test_all_types() {
                 (
                     "TestAllTypes{single_string_wrapper: ''}",
                     "single_string_wrapper",
-                    Value::String(String::new()),
+                    Value::String(String::new().into()),
                 ),
                 (
                     "TestAllTypes{single_bytes_wrapper: b''}",
                     "single_bytes_wrapper",
-                    Value::Bytes(Vec::new()),
+                    Value::Bytes(Vec::new().into()),
                 ),
             ],
         ),
@@ -361,7 +361,7 @@ fn evals_cel_spec_wrapper_field_assignments_in_test_all_types() {
                 eval(env, source),
                 Value::Object {
                     type_name: type_name.to_owned(),
-                    fields: vec![(field.to_owned(), expected_value)],
+                    fields: vec![(field.to_owned(), expected_value)].into(),
                 },
                 "{source}"
             );
@@ -405,26 +405,26 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
             ("TestAllTypes{single_value: 7e23}", Value::Double(7e23)),
             (
                 "TestAllTypes{single_value: 'baz'}",
-                Value::String("baz".to_owned()),
+                Value::String("baz".to_owned().into()),
             ),
             ("TestAllTypes{single_value: true}", Value::Bool(true)),
             (
                 "TestAllTypes{single_value: {'un': 1.0, 'deux': 2.0}}",
-                Value::Map(vec![
-                    (Value::String("un".to_owned()), Value::Double(1.0)),
-                    (Value::String("deux".to_owned()), Value::Double(2.0)),
-                ]),
+                Value::Map(MapValue::from_entries(vec![
+                    (Value::String("un".to_owned().into()), Value::Double(1.0)),
+                    (Value::String("deux".to_owned().into()), Value::Double(2.0)),
+                ])),
             ),
             (
                 "TestAllTypes{single_value: ['un', 1.0]}",
-                Value::List(vec![Value::String("un".to_owned()), Value::Double(1.0)]),
+                Value::List(vec![Value::String("un".to_owned().into()), Value::Double(1.0)].into()),
             ),
         ] {
             assert_eq!(
                 eval(env, source),
                 Value::Object {
                     type_name: type_name.to_owned(),
-                    fields: vec![("single_value".to_owned(), expected)],
+                    fields: vec![("single_value".to_owned(), expected)].into(),
                 },
                 "{source}"
             );
@@ -436,8 +436,12 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
                 type_name: type_name.to_owned(),
                 fields: vec![(
                     "single_struct".to_owned(),
-                    Value::Map(vec![(Value::String("un".to_owned()), Value::Double(1.0))])
-                )],
+                    Value::Map(MapValue::from_entries(vec![(
+                        Value::String("un".to_owned().into()),
+                        Value::Double(1.0)
+                    )]))
+                )]
+                .into(),
             }
         );
         assert_eq!(
@@ -446,11 +450,12 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
                 type_name: type_name.to_owned(),
                 fields: vec![(
                     "single_struct".to_owned(),
-                    Value::Map(vec![
-                        (Value::String("one".to_owned()), Value::Double(1.0)),
-                        (Value::String("two".to_owned()), Value::Double(2.0)),
-                    ])
-                )],
+                    Value::Map(MapValue::from_entries(vec![
+                        (Value::String("one".to_owned().into()), Value::Double(1.0)),
+                        (Value::String("two".to_owned().into()), Value::Double(2.0)),
+                    ]))
+                )]
+                .into(),
             },
             "google.protobuf.Struct numeric fields use JSON number values"
         );
@@ -460,8 +465,11 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
                 type_name: type_name.to_owned(),
                 fields: vec![(
                     "list_value".to_owned(),
-                    Value::List(vec![Value::Double(1.0), Value::String("one".to_owned())])
-                )],
+                    Value::List(
+                        vec![Value::Double(1.0), Value::String("one".to_owned().into())].into()
+                    )
+                )]
+                .into(),
             }
         );
 
@@ -475,11 +483,11 @@ fn evals_cel_spec_well_known_json_field_assignments_in_test_all_types() {
     assert_eq!(eval(&proto2, "TestAllTypes{}.single_value"), Value::Null);
     assert_eq!(
         eval(&proto2, "TestAllTypes{}.single_struct"),
-        Value::Map(Vec::new())
+        Value::Map(MapValue::from_entries(Vec::new()))
     );
     assert_eq!(
         eval(&proto2, "TestAllTypes{}.list_value"),
-        Value::List(Vec::new())
+        Value::List(Vec::new().into())
     );
 }
 
@@ -497,7 +505,7 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
     // contained protobuf message value, not the Any implementation fields.
     let proto2_message = Value::Object {
         type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-        fields: vec![("single_int32".to_owned(), Value::Int(150))],
+        fields: vec![("single_int32".to_owned(), Value::Int(150))].into(),
     };
     assert_eq!(
         eval(
@@ -529,11 +537,17 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
                 (
                     "type_url".to_owned(),
                     Value::String(
-                        "type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                        "type.googleapis.com/cel.expr.conformance.proto2.TestAllTypes"
+                            .to_owned()
+                            .into(),
                     ),
                 ),
-                ("value".to_owned(), Value::Bytes(vec![0x08, 0x96, 0x01])),
-            ],
+                (
+                    "value".to_owned(),
+                    Value::Bytes(vec![0x08, 0x96, 0x01].into()),
+                ),
+            ]
+            .into(),
         },
     );
     assert_eq!(
@@ -543,7 +557,7 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
             .expect("Any binding evaluates"),
         Value::Object {
             type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-            fields: vec![("single_int32".to_owned(), Value::Int(150))],
+            fields: vec![("single_int32".to_owned(), Value::Int(150))].into(),
         }
     );
 
@@ -565,12 +579,17 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
                         fields: vec![
                             (
                                 "type_url".to_owned(),
-                                Value::String(format!("type.googleapis.com/{type_name}")),
+                                Value::String(format!("type.googleapis.com/{type_name}").into()),
                             ),
-                            ("value".to_owned(), Value::Bytes(vec![0x08, 0x96, 0x01])),
-                        ],
+                            (
+                                "value".to_owned(),
+                                Value::Bytes(vec![0x08, 0x96, 0x01].into())
+                            ),
+                        ]
+                        .into(),
                     }
-                )],
+                )]
+                .into(),
             }
         );
         assert_eq!(
@@ -580,7 +599,7 @@ fn evals_cel_spec_any_conversion_for_dynamic_messages() {
             ),
             Value::Object {
                 type_name: type_name.to_owned(),
-                fields: vec![("single_int32".to_owned(), Value::Int(150))],
+                fields: vec![("single_int32".to_owned(), Value::Int(150))].into(),
             }
         );
     }
@@ -591,19 +610,22 @@ fn evals_cel_spec_proto2_extension_accessors() {
     let env = provider_builder()
         .with_container("cel.expr.conformance.proto2")
         .build();
-    let repeated_ext = Value::List(vec![
-        Value::Object {
-            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-            fields: vec![("single_int64".to_owned(), Value::Int(1))],
-        },
-        Value::Object {
-            type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-            fields: vec![("single_bool".to_owned(), Value::Bool(true))],
-        },
-    ]);
+    let repeated_ext = Value::List(
+        vec![
+            Value::Object {
+                type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                fields: vec![("single_int64".to_owned(), Value::Int(1))].into(),
+            },
+            Value::Object {
+                type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                fields: vec![("single_bool".to_owned(), Value::Bool(true))].into(),
+            },
+        ]
+        .into(),
+    );
     let empty_test_all_types = Value::Object {
         type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-        fields: Vec::new(),
+        fields: Vec::new().into(),
     };
     let mut activation = Activation::new();
     activation.insert(
@@ -646,7 +668,7 @@ fn evals_cel_spec_proto2_extension_accessors() {
                         .to_owned(),
                     repeated_ext,
                 ),
-            ],
+            ].into(),
         },
     );
 
@@ -710,14 +732,17 @@ fn evals_cel_spec_proto2_empty_field_defaults() {
             "TestAllTypes{}.single_nested_message",
             Value::Object {
                 type_name: "cel.expr.conformance.proto2.TestAllTypes.NestedMessage".to_owned(),
-                fields: Vec::new(),
+                fields: Vec::new().into(),
             },
         ),
         ("TestAllTypes{}.single_nested_message.bb", Value::Int(0)),
-        ("TestAllTypes{}.repeated_int64", Value::List(Vec::new())),
+        (
+            "TestAllTypes{}.repeated_int64",
+            Value::List(Vec::new().into()),
+        ),
         (
             "TestAllTypes{}.repeated_nested_message",
-            Value::List(Vec::new()),
+            Value::List(Vec::new().into()),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
@@ -774,7 +799,7 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
         );
         assert_eq!(
             eval(&env, "TestAllTypes{}.repeated_nested_enum"),
-            Value::List(Vec::new())
+            Value::List(Vec::new().into())
         );
         assert_eq!(
             eval(
@@ -783,14 +808,14 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
             ),
             Value::Object {
                 type_name: type_name.to_owned(),
-                fields: vec![("standalone_enum".to_owned(), Value::Int(2))],
+                fields: vec![("standalone_enum".to_owned(), Value::Int(2))].into(),
             }
         );
         assert_eq!(
             eval(&env, "TestAllTypes{standalone_enum: 1}"),
             Value::Object {
                 type_name: type_name.to_owned(),
-                fields: vec![("standalone_enum".to_owned(), Value::Int(1))],
+                fields: vec![("standalone_enum".to_owned(), Value::Int(1))].into(),
             }
         );
         assert_eq!(
@@ -802,8 +827,8 @@ fn evals_cel_spec_legacy_enum_conformance_values() {
                 type_name: type_name.to_owned(),
                 fields: vec![(
                     "repeated_nested_enum".to_owned(),
-                    Value::List(vec![Value::Int(0), Value::Int(1)])
-                )],
+                    Value::List(vec![Value::Int(0), Value::Int(1)].into())
+                )].into(),
             }
         );
         assert_eq!(
@@ -910,7 +935,8 @@ fn evals_cel_spec_strong_enum_conformance_values() {
                         type_name: nested_enum.clone(),
                         value: 2,
                     }
-                )],
+                )]
+                .into(),
             }
         );
         assert_eq!(eval(&env, "int(GlobalEnum.GAZ)"), Value::Int(2));
@@ -1077,12 +1103,13 @@ fn json_field_names_feature_selects_protobuf_json_names() {
                 ("single_int32".to_owned(), Value::Int(42)),
                 (
                     "map_string_string".to_owned(),
-                    Value::Map(vec![(
-                        Value::String("key".to_owned()),
-                        Value::String("value".to_owned()),
-                    )]),
+                    Value::Map(MapValue::from_entries(vec![(
+                        Value::String("key".to_owned().into()),
+                        Value::String("value".to_owned().into()),
+                    )])),
                 ),
-            ],
+            ]
+            .into(),
         },
     );
 
@@ -1096,7 +1123,7 @@ fn json_field_names_feature_selects_protobuf_json_names() {
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::String("value".to_owned())
+        Value::String("value".to_owned().into())
     );
     assert_eq!(
         eval(
@@ -1110,7 +1137,7 @@ fn json_field_names_feature_selects_protobuf_json_names() {
             &env,
             "TestAllTypes{mapStringString: {'key': 'value'}}.mapStringString['key']"
         ),
-        Value::String("value".to_owned())
+        Value::String("value".to_owned().into())
     );
     assert_eq!(
         eval(&env, "has(TestAllTypes{singleInt32: 0}.singleInt32)"),
@@ -1141,25 +1168,28 @@ fn evals_cel_spec_block_extension_message_bindings() {
                                     ("single_int64".to_owned(), Value::Int(10)),
                                     (
                                         "map_int32_int64".to_owned(),
-                                        Value::Map(vec![
+                                        Value::Map(MapValue::from_entries(vec![
                                             (Value::Int(0), Value::Int(1)),
                                             (Value::Int(1), Value::Int(5)),
                                             (Value::Int(2), Value::Int(2)),
-                                        ]),
+                                        ])),
                                     ),
                                     (
                                         "map_string_string".to_owned(),
-                                        Value::Map(vec![(
-                                            Value::String("key".to_owned()),
-                                            Value::String("A".to_owned()),
-                                        )]),
+                                        Value::Map(MapValue::from_entries(vec![(
+                                            Value::String("key".to_owned().into()),
+                                            Value::String("A".to_owned().into()),
+                                        )])),
                                     ),
-                                ],
+                                ]
+                                .into(),
                             },
-                        )],
+                        )]
+                        .into(),
                     },
                 ),
-            ],
+            ]
+            .into(),
         },
     );
 
@@ -1216,7 +1246,7 @@ fn evals_cel_spec_optional_extension_core_forms() {
         ),
         (
             "{'key': {'subkey': 'subvalue'}}.?key.optFlatMap(k, k.?subkey).value()",
-            Value::String("subvalue".to_owned()),
+            Value::String("subvalue".to_owned().into()),
         ),
         (
             "{'c': {'dashed-index': 'goodbye'}}.?c.missing.or({'c': {'dashed-index': 'goodbye'}}.?c['dashed-index']).orValue('').size()",
@@ -1224,30 +1254,30 @@ fn evals_cel_spec_optional_extension_core_forms() {
         ),
         (
             "optional.ofNonZeroValue('').or(optional.of({'c': {'dashed-index': 'goodbye'}}.c['dashed-index'])).orValue('default value')",
-            Value::String("goodbye".to_owned()),
+            Value::String("goodbye".to_owned().into()),
         ),
         (
             "optional.of({'c': {}}).c.missing.or(optional.none()[0]).orValue('default value')",
-            Value::String("default value".to_owned()),
+            Value::String("default value".to_owned().into()),
         ),
         (
             "{'c': {'dashed-index': 'goodbye'}}.c[?'dashed-index'].orValue('default value')",
-            Value::String("goodbye".to_owned()),
+            Value::String("goodbye".to_owned().into()),
         ),
         (
             "{'c': {}}.c[?'missing-index'].orValue('default value')",
-            Value::String("default value".to_owned()),
+            Value::String("default value".to_owned().into()),
         ),
         (
             "[?{}.?c, ?optional.of(42), ?optional.none()]",
-            Value::List(vec![Value::Int(42)]),
+            Value::List(vec![Value::Int(42)].into()),
         ),
         (
             "{?'nested_map': optional.ofNonZeroValue({?'map': {}.?c}), 'singleton': true}",
-            Value::Map(vec![(
-                Value::String("singleton".to_owned()),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("singleton".to_owned().into()),
                 Value::Bool(true),
-            )]),
+            )])),
         ),
         ("optional.none() == optional.none()", Value::Bool(true)),
         ("optional.none() == optional.of(1)", Value::Bool(false)),
@@ -1257,21 +1287,21 @@ fn evals_cel_spec_optional_extension_core_forms() {
         ("[].first().hasValue()", Value::Bool(false)),
         (
             "['a', 'b', 'c'].first().value()",
-            Value::String("a".to_owned()),
+            Value::String("a".to_owned().into()),
         ),
         ("[].last().hasValue()", Value::Bool(false)),
         ("[1, 2, 3].last().value()", Value::Int(3)),
         (
             "optional.unwrap([optional.none(), optional.none()])",
-            Value::List(Vec::new()),
+            Value::List(Vec::new().into()),
         ),
         (
             "optional.unwrap([optional.of(42), optional.none(), optional.of('a')])",
-            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned().into())].into()),
         ),
         (
             "[optional.of(42), optional.none(), optional.of('a')].unwrapOpt()",
-            Value::List(vec![Value::Int(42), Value::String("a".to_owned())]),
+            Value::List(vec![Value::Int(42), Value::String("a".to_owned().into())].into()),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
@@ -1312,14 +1342,14 @@ fn evals_cel_spec_optional_extension_core_forms() {
         .build();
     assert_eq!(
         eval(&proto2, "TestAllTypes{}.map_string_string"),
-        Value::Map(Vec::new())
+        Value::Map(MapValue::from_entries(Vec::new()))
     );
     assert_eq!(
         eval(
             &proto2,
             "TestAllTypes{?map_string_string: optional.ofNonZeroValue({'nested': {}}[?'nested'].orValue({}))}.map_string_string",
         ),
-        Value::Map(Vec::new())
+        Value::Map(MapValue::from_entries(Vec::new()))
     );
 }
 #[test]
@@ -1380,7 +1410,7 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
         eval(&namespaced, "TestAllTypes{as: true}"),
         Value::Object {
             type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-            fields: vec![("as".to_owned(), Value::Bool(true))],
+            fields: vec![("as".to_owned(), Value::Bool(true))].into(),
         }
     );
     let imported = provider_builder()
@@ -1410,20 +1440,35 @@ fn evals_explicit_message_literals_and_parse_whitespace_from_cel_spec() {
     for (source, expected) in [
         ("TestAllTypes{}.single_fixed32", Value::Uint(0)),
         ("TestAllTypes{}.single_nested_message.bb", Value::Int(0)),
-        ("TestAllTypes{}.repeated_int64", Value::List(Vec::new())),
+        (
+            "TestAllTypes{}.repeated_int64",
+            Value::List(Vec::new().into()),
+        ),
         (
             "TestAllTypes{}.repeated_nested_enum",
-            Value::List(Vec::new()),
+            Value::List(Vec::new().into()),
         ),
         (
             "TestAllTypes{}.repeated_nested_message",
-            Value::List(Vec::new()),
+            Value::List(Vec::new().into()),
         ),
-        ("TestAllTypes{}.map_string_string", Value::Map(Vec::new())),
-        ("TestAllTypes{}.map_bool_int64", Value::Map(Vec::new())),
-        ("TestAllTypes{}.map_int32_enum", Value::Map(Vec::new())),
-        ("TestAllTypes{}.list_value", Value::List(Vec::new())),
-        ("TestAllTypes{}.single_struct", Value::Map(Vec::new())),
+        (
+            "TestAllTypes{}.map_string_string",
+            Value::Map(MapValue::from_entries(Vec::new())),
+        ),
+        (
+            "TestAllTypes{}.map_bool_int64",
+            Value::Map(MapValue::from_entries(Vec::new())),
+        ),
+        (
+            "TestAllTypes{}.map_int32_enum",
+            Value::Map(MapValue::from_entries(Vec::new())),
+        ),
+        ("TestAllTypes{}.list_value", Value::List(Vec::new().into())),
+        (
+            "TestAllTypes{}.single_struct",
+            Value::Map(MapValue::from_entries(Vec::new())),
+        ),
         ("TestAllTypes{}.single_value", Value::Null),
     ] {
         assert_eq!(eval(&namespaced, source), expected, "{source}");

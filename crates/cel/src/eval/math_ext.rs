@@ -114,7 +114,7 @@ pub(crate) enum Extremum {
 
 pub(crate) fn flatten_extremum_args(name: &str, values: Vec<Value>) -> Result<Vec<Value>> {
     match values.as_slice() {
-        [Value::List(values)] => Ok(values.clone()),
+        [Value::List(values)] => Ok(values.to_vec()),
         [] => Err(ErrorSet::eval(format!(
             "{name} expects at least one argument"
         ))),

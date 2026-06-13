@@ -2648,7 +2648,7 @@ mod tests {
         })));
         case.expr = Some("s.reverse()".to_owned());
         case.bindings
-            .insert("s".to_owned(), Value::String("abc".to_owned()));
+            .insert("s".to_owned(), Value::String("abc".to_owned().into()));
         case.has_type_env = true;
         case.type_env.variables.insert("s".to_owned(), Type::String);
         case.type_env.extensions = vec!["lists@1".to_owned()];
@@ -2677,7 +2677,7 @@ mod tests {
             "msg".to_owned(),
             cel::Value::Object {
                 type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-                fields: Vec::new(),
+                fields: Vec::new().into(),
             },
         );
 

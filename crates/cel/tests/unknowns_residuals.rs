@@ -2,7 +2,7 @@
 //! (unknown bindings, attribute-pattern unknowns, unknown precedence, eval_residual/trace).
 
 use cel::ast::{BinaryOp, Expr, ExprKind};
-use cel::{Activation, AttributePattern, Env, EvalResult, Type, UnknownSet, Value};
+use cel::{Activation, AttributePattern, Env, EvalResult, MapValue, Type, UnknownSet, Value};
 
 #[test]
 fn eval_result_reports_and_combines_unknown_bindings() {
@@ -31,22 +31,22 @@ fn eval_result_reports_attribute_pattern_unknowns_for_selects_and_indexes() {
     let mut activation = Activation::new();
     activation.insert(
         "request",
-        Value::Map(vec![(
-            Value::String("auth".to_owned()),
-            Value::Map(vec![(
-                Value::String("claims".to_owned()),
-                Value::Map(vec![
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("auth".to_owned().into()),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("claims".to_owned().into()),
+                Value::Map(MapValue::from_entries(vec![
                     (
-                        Value::String("email".to_owned()),
-                        Value::String("alice@example.com".to_owned()),
+                        Value::String("email".to_owned().into()),
+                        Value::String("alice@example.com".to_owned().into()),
                     ),
                     (
-                        Value::String("roles".to_owned()),
-                        Value::List(vec![Value::String("admin".to_owned())]),
+                        Value::String("roles".to_owned().into()),
+                        Value::List(vec![Value::String("admin".to_owned().into())].into()),
                     ),
-                ]),
-            )]),
-        )]),
+                ])),
+            )])),
+        )])),
     );
 
     // cel-go and cel-java model partial activation with attribute patterns:
@@ -97,7 +97,7 @@ fn attribute_pattern_unknowns_respect_comprehension_local_shadowing() {
         env.compile("[2].map(x, x + 1)")
             .unwrap()
             .eval_result(&activation),
-        EvalResult::Value(Value::List(vec![Value::Int(3)]))
+        EvalResult::Value(Value::List(vec![Value::Int(3)].into()))
     );
 }
 
@@ -107,19 +107,19 @@ fn attribute_pattern_unknowns_do_not_match_sibling_paths() {
     let mut activation = Activation::new();
     activation.insert(
         "request",
-        Value::Map(vec![(
-            Value::String("auth".to_owned()),
-            Value::Map(vec![
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("auth".to_owned().into()),
+            Value::Map(MapValue::from_entries(vec![
                 (
-                    Value::String("claims".to_owned()),
-                    Value::String("hidden".to_owned()),
+                    Value::String("claims".to_owned().into()),
+                    Value::String("hidden".to_owned().into()),
                 ),
                 (
-                    Value::String("principal".to_owned()),
-                    Value::String("alice".to_owned()),
+                    Value::String("principal".to_owned().into()),
+                    Value::String("alice".to_owned().into()),
                 ),
-            ]),
-        )]),
+            ])),
+        )])),
     );
 
     // Attribute patterns use overlap semantics, but non-overlapping siblings
@@ -134,7 +134,7 @@ fn attribute_pattern_unknowns_do_not_match_sibling_paths() {
         env.compile("request.auth.principal")
             .unwrap()
             .eval(&activation),
-        Ok(Value::String("alice".to_owned()))
+        Ok(Value::String("alice".to_owned().into()))
     );
     assert_eq!(
         env.compile("has(request.auth.principal)")
@@ -150,10 +150,10 @@ fn attribute_pattern_unknowns_do_not_poison_sibling_indexes() {
     let mut activation = Activation::new();
     activation.insert(
         "a",
-        Value::Map(vec![
+        Value::Map(MapValue::from_entries(vec![
             (Value::Int(0), Value::Bool(false)),
             (Value::Int(1), Value::Bool(true)),
-        ]),
+        ])),
     );
     activation.insert_unknown_attribute(
         AttributePattern::new("a").qual_int(0),
@@ -176,22 +176,22 @@ fn attribute_pattern_unknowns_support_qualified_variable_roots() {
     let mut activation = Activation::new();
     activation.insert(
         "request",
-        Value::Map(vec![(
-            Value::String("auth".to_owned()),
-            Value::Map(vec![(
-                Value::String("claims".to_owned()),
-                Value::Map(vec![
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("auth".to_owned().into()),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("claims".to_owned().into()),
+                Value::Map(MapValue::from_entries(vec![
                     (
-                        Value::String("email".to_owned()),
-                        Value::String("alice@example.com".to_owned()),
+                        Value::String("email".to_owned().into()),
+                        Value::String("alice@example.com".to_owned().into()),
                     ),
                     (
-                        Value::String("phone".to_owned()),
-                        Value::String("+15551234567".to_owned()),
+                        Value::String("phone".to_owned().into()),
+                        Value::String("+15551234567".to_owned().into()),
                     ),
-                ]),
-            )]),
-        )]),
+                ])),
+            )])),
+        )])),
     );
 
     // CEL reference APIs accept dotted attribute roots for qualified variables,
@@ -210,22 +210,22 @@ fn attribute_pattern_unknowns_support_qualified_variable_roots() {
         env.compile("request.auth.claims.phone")
             .unwrap()
             .eval(&activation),
-        Ok(Value::String("+15551234567".to_owned()))
+        Ok(Value::String("+15551234567".to_owned().into()))
     );
 
     let mut activation = Activation::new();
     activation.insert(
         "request",
-        Value::Map(vec![(
-            Value::String("auth".to_owned()),
-            Value::Map(vec![(
-                Value::String("claims".to_owned()),
-                Value::Map(vec![(
-                    Value::String("email".to_owned()),
-                    Value::String("alice@example.com".to_owned()),
-                )]),
-            )]),
-        )]),
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("auth".to_owned().into()),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("claims".to_owned().into()),
+                Value::Map(MapValue::from_entries(vec![(
+                    Value::String("email".to_owned().into()),
+                    Value::String("alice@example.com".to_owned().into()),
+                )])),
+            )])),
+        )])),
     );
     activation.insert_unknown_attribute(
         AttributePattern::new("request.auth.claims.email"),
@@ -245,10 +245,10 @@ fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
     let mut activation = Activation::new();
     activation.insert(
         "a",
-        Value::Map(vec![
+        Value::Map(MapValue::from_entries(vec![
             (Value::Int(0), Value::Bool(false)),
             (Value::Int(1), Value::Bool(true)),
-        ]),
+        ])),
     );
     activation.insert("idx", Value::Int(0));
     activation.insert_unknown_attribute(
@@ -271,7 +271,13 @@ fn attribute_pattern_unknowns_resolve_dynamic_index_qualifiers() {
     );
 
     let mut activation = Activation::new();
-    activation.insert("a", Value::Map(vec![(Value::Int(0), Value::Bool(false))]));
+    activation.insert(
+        "a",
+        Value::Map(MapValue::from_entries(vec![(
+            Value::Int(0),
+            Value::Bool(false),
+        )])),
+    );
     activation.insert_unknown_attribute(
         AttributePattern::new("a").qual_int(0),
         UnknownSet::new(vec![22]),
@@ -302,7 +308,7 @@ fn descriptor_backed_attribute_path_unknown_propagates_through_field_select() {
         "msg",
         Value::Object {
             type_name: "example.Status".to_owned(),
-            fields: vec![("status".to_owned(), Value::String("ok".to_owned()))],
+            fields: vec![("status".to_owned(), Value::String("ok".to_owned().into()))].into(),
         },
     );
 
@@ -355,9 +361,11 @@ fn descriptor_backed_attribute_path_unknown_propagates_through_nested_select() {
                 "nested".to_owned(),
                 Value::Object {
                     type_name: "example.Inner".to_owned(),
-                    fields: vec![("value".to_owned(), Value::String("hello".to_owned()))],
+                    fields: vec![("value".to_owned(), Value::String("hello".to_owned().into()))]
+                        .into(),
                 },
-            )],
+            )]
+            .into(),
         },
     );
 
@@ -722,13 +730,13 @@ fn residual_prune_short_circuits_logical_operators() {
 #[test]
 fn residual_prune_folds_fully_known_list() {
     // Verifies that prune_expr folds a list expression whose elements are all
-    // fully-known scalars into a single Expr::Literal(Value::List([...])) node,
+    // fully-known scalars into a single Expr::Literal(Value::List([...].into())) node,
     // rather than leaving a List([Literal(2), Literal(4)]) structure.
     //
     // Pre-fix: is_scalar_value returned false for Value::List, so the result
     // fell through to prune_node and was returned as Expr::List([...]).
     // Post-fix: is_scalar_value returns true for lists of scalars, so
-    // prune_expr collapses them to Expr::Literal(Value::List([...])).
+    // prune_expr collapses them to Expr::Literal(Value::List([...].into())).
     let env = Env::default();
 
     // [1+1, 2+2] with a full activation (no unknowns) — all elements known.
@@ -740,10 +748,9 @@ fn residual_prune_folds_fully_known_list() {
             .eval_residual(&activation);
         assert_eq!(
             residual.expr(),
-            &Expr::synthetic(ExprKind::Literal(Value::List(vec![
-                Value::Int(2),
-                Value::Int(4)
-            ]))),
+            &Expr::synthetic(ExprKind::Literal(Value::List(
+                vec![Value::Int(2), Value::Int(4)].into()
+            ))),
             "fully-known list [1+1, 2+2] must fold to Literal(List([Int(2), Int(4)]))"
         );
     }

@@ -254,25 +254,25 @@ impl From<f64> for Value {
 
 impl From<String> for Value {
     fn from(value: String) -> Self {
-        Value::String(value)
+        Value::String(value.into())
     }
 }
 
 impl From<&str> for Value {
     fn from(value: &str) -> Self {
-        Value::String(value.to_owned())
+        Value::String(value.into())
     }
 }
 
 impl From<&String> for Value {
     fn from(value: &String) -> Self {
-        Value::String(value.clone())
+        Value::String(value.as_str().into())
     }
 }
 
 impl From<&[u8]> for Value {
     fn from(value: &[u8]) -> Self {
-        Value::Bytes(value.to_vec())
+        Value::Bytes(value.into())
     }
 }
 
@@ -287,7 +287,13 @@ where
     T: Into<Value>,
 {
     fn from(values: Vec<T>) -> Self {
-        Value::List(values.into_iter().map(Into::into).collect())
+        Value::List(
+            values
+                .into_iter()
+                .map(Into::into)
+                .collect::<Vec<_>>()
+                .into(),
+        )
     }
 }
 
@@ -331,6 +337,9 @@ where
         )
     }
 }
+
+// `MapValue` implements `FromIterator<(Value, Value)>`, so the `.collect()`
+// above produces a `MapValue` directly.
 
 impl<K, V> From<BTreeMap<K, V>> for Value
 where
@@ -389,9 +398,53 @@ impl_try_from_value!(bool, Bool, Bool);
 impl_try_from_value!(i64, Int, Int);
 impl_try_from_value!(u64, Uint, Uint);
 impl_try_from_value!(f64, Double, Double);
-impl_try_from_value!(String, String, String);
-impl_try_from_value!(Vec<u8>, Bytes, Bytes);
-impl_try_from_value!(Vec<Value>, List, List);
+
+/// Generates `TryFrom<Value>` / `TryFrom<&Value>` for an `Arc`-backed variant
+/// whose extracted Rust type owns its data.
+///
+/// Extraction always copies the shared backing into an owned `$ty` (the `Arc`
+/// payload is immutable), so both the owned and borrowed forms allocate.
+macro_rules! impl_try_from_arc_value {
+    ($ty:ty, $variant:ident, $kind:ident, $convert:expr) => {
+        impl TryFrom<Value> for $ty {
+            type Error = ValueConversionError;
+
+            fn try_from(value: Value) -> Result<Self, Self::Error> {
+                match value {
+                    Value::$variant(inner) => Ok($convert(&inner)),
+                    other => Err(ValueConversionError::new(
+                        ValueKind::$kind,
+                        ValueKind::of(&other),
+                    )),
+                }
+            }
+        }
+
+        impl TryFrom<&Value> for $ty {
+            type Error = ValueConversionError;
+
+            fn try_from(value: &Value) -> Result<Self, Self::Error> {
+                match value {
+                    Value::$variant(inner) => Ok($convert(inner)),
+                    other => Err(ValueConversionError::new(
+                        ValueKind::$kind,
+                        ValueKind::of(other),
+                    )),
+                }
+            }
+        }
+    };
+}
+
+// `TryFrom<Value> for String`/`Vec<u8>`/`Vec<Value>` copies out of the shared
+// `Arc` backing: the payload is immutable, so a borrow cannot be handed out.
+impl_try_from_arc_value!(String, String, String, |inner: &std::sync::Arc<str>| inner
+    .to_string());
+impl_try_from_arc_value!(Vec<u8>, Bytes, Bytes, |inner: &std::sync::Arc<[u8]>| inner
+    .to_vec());
+impl_try_from_arc_value!(Vec<Value>, List, List, |inner: &std::sync::Arc<[Value]>| {
+    inner.to_vec()
+});
 
 impl Value {
     /// Extracts the entries of a [`Value::Map`] by value.
@@ -400,7 +453,7 @@ impl Value {
     /// [`ValueConversionError`] if this value is not a [`Value::Map`].
     pub fn try_into_map(self) -> Result<Vec<(Value, Value)>, ValueConversionError> {
         match self {
-            Value::Map(entries) => Ok(entries),
+            Value::Map(entries) => Ok(entries.into_entries()),
             other => Err(ValueConversionError::new(
                 ValueKind::Map,
                 ValueKind::of(&other),
@@ -410,11 +463,11 @@ impl Value {
 
     /// Borrows the entries of a [`Value::Map`].
     ///
-    /// Returns a [`ValueConversionError`] if this value is not a
-    /// [`Value::Map`].
+    /// Returns the insertion-ordered entry slice, or a
+    /// [`ValueConversionError`] if this value is not a [`Value::Map`].
     pub fn as_map(&self) -> Result<&[(Value, Value)], ValueConversionError> {
         match self {
-            Value::Map(entries) => Ok(entries),
+            Value::Map(entries) => Ok(entries.entries()),
             other => Err(ValueConversionError::new(
                 ValueKind::Map,
                 ValueKind::of(other),

@@ -80,13 +80,13 @@ pub(crate) fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
         return Err(ErrorSet::eval(format!("index out of range: {index}")));
     };
     if let Some(scalar) = char_at_scalar_index(target, index) {
-        return Ok(Value::String(scalar.to_owned()));
+        return Ok(Value::from(scalar.to_owned()));
     }
     // The index is past the last scalar; it is only valid when it equals the
     // scalar count exactly (returning the empty string), otherwise out of range.
     let char_count = target.chars().count();
     if index == char_count {
-        Ok(Value::String(String::new()))
+        Ok(Value::from(String::new()))
     } else {
         Err(ErrorSet::eval(format!("index out of range: {index}")))
     }
@@ -101,7 +101,7 @@ pub(crate) fn eval_string_replace(target: &str, args: &[Value]) -> Result<Value>
         Some(count) => target.replacen(pattern, replacement, count as usize),
         None => target.replace(pattern, replacement),
     };
-    Ok(Value::String(value))
+    Ok(Value::from(value))
 }
 
 pub(crate) fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
@@ -115,12 +115,7 @@ pub(crate) fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
     } else {
         target.splitn(limit as usize, separator).collect::<Vec<_>>()
     };
-    Ok(Value::List(
-        parts
-            .into_iter()
-            .map(|part| Value::String(part.to_owned()))
-            .collect(),
-    ))
+    Ok(Value::List(parts.into_iter().map(Value::from).collect()))
 }
 
 pub(crate) fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
@@ -189,7 +184,7 @@ pub(crate) fn eval_string_substring(target: &str, start: i64, end: Option<i64>) 
             "invalid substring range. start: {start}, end: {end_index}"
         )));
     }
-    Ok(Value::String(target[start_byte..end_byte].to_owned()))
+    Ok(Value::from(target[start_byte..end_byte].to_owned()))
 }
 
 fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {

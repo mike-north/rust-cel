@@ -54,7 +54,7 @@ pub(crate) fn eval_uint_conversion(value: Value) -> Result<Value> {
 pub(crate) fn eval_bool_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Bool(value) => Ok(Value::Bool(value)),
-        Value::String(value) => match value.as_str() {
+        Value::String(value) => match &*value {
             "1" | "t" | "T" | "true" | "TRUE" | "True" => Ok(Value::Bool(true)),
             "0" | "f" | "F" | "false" | "FALSE" | "False" => Ok(Value::Bool(false)),
             _ => Err(ErrorSet::eval(format!(
@@ -68,7 +68,7 @@ pub(crate) fn eval_bool_conversion(value: Value) -> Result<Value> {
 pub(crate) fn eval_bytes_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Bytes(value) => Ok(Value::Bytes(value)),
-        Value::String(value) => Ok(Value::Bytes(value.into_bytes())),
+        Value::String(value) => Ok(Value::Bytes(value.as_bytes().into())),
         other => Err(no_overload(format!("cannot convert {other:?} to bytes"))),
     }
 }
@@ -89,38 +89,40 @@ pub(crate) fn eval_double_conversion(value: Value) -> Result<Value> {
 pub(crate) fn eval_string_conversion(value: Value) -> Result<Value> {
     match value {
         Value::String(value) => Ok(Value::String(value)),
-        Value::Bool(value) => Ok(Value::String(value.to_string())),
-        Value::Int(value) => Ok(Value::String(value.to_string())),
-        Value::Uint(value) => Ok(Value::String(value.to_string())),
-        Value::Double(value) => Ok(Value::String(value.to_string())),
-        Value::Bytes(value) => String::from_utf8(value)
-            .map(Value::String)
+        Value::Bool(value) => Ok(Value::from(value.to_string())),
+        Value::Int(value) => Ok(Value::from(value.to_string())),
+        Value::Uint(value) => Ok(Value::from(value.to_string())),
+        Value::Double(value) => Ok(Value::from(value.to_string())),
+        Value::Bytes(value) => String::from_utf8(value.to_vec())
+            .map(Value::from)
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
-        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
-        Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
-        Value::Ip(value) => Ok(Value::String(format_ip(value))),
-        Value::Cidr(value) => Ok(Value::String(format_cidr(&value))),
+        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::from),
+        Value::Duration { seconds, nanos } => Ok(Value::from(format_duration(seconds, nanos))),
+        Value::Ip(value) => Ok(Value::from(format_ip(value))),
+        Value::Cidr(value) => Ok(Value::from(format_cidr(&value))),
         other => Err(no_overload(format!("cannot convert {other:?} to string"))),
     }
 }
 
 pub(crate) fn eval_base64_encode(value: Value) -> Result<Value> {
     match value {
-        Value::Bytes(value) => Ok(Value::String(general_purpose::STANDARD.encode(value))),
+        Value::Bytes(value) => Ok(Value::from(general_purpose::STANDARD.encode(value))),
         other => Err(no_overload(format!("cannot base64 encode {other:?}"))),
     }
 }
 
 pub(crate) fn eval_base64_decode(value: Value) -> Result<Value> {
     match value {
-        Value::String(value) => decode_base64_string(&value).map(Value::Bytes),
+        Value::String(value) => {
+            decode_base64_string(&value).map(|bytes| Value::Bytes(bytes.into()))
+        }
         other => Err(no_overload(format!("cannot base64 decode {other:?}"))),
     }
 }
 
 pub(crate) fn eval_strings_quote(value: Value) -> Result<Value> {
     match value {
-        Value::String(value) => Ok(Value::String(quote_cel_string_literal(&value))),
+        Value::String(value) => Ok(Value::from(quote_cel_string_literal(&value))),
         other => Err(no_overload(format!(
             "cannot quote {other:?} as a CEL string"
         ))),

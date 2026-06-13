@@ -218,7 +218,8 @@ fn gadget(fields: Vec<(&str, Value)>) -> Value {
         fields: fields
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
+            .collect::<Vec<_>>()
+            .into(),
     }
 }
 
@@ -547,7 +548,7 @@ impl DescriptorProvider for TagWireProvider {
         Some(match String::from_utf8(rest.to_vec()) {
             Ok(name) => Ok(Value::Object {
                 type_name: TAG.to_owned(),
-                fields: vec![("name".to_owned(), Value::String(name))],
+                fields: vec![("name".to_owned(), Value::String(name.into()))].into(),
             }),
             Err(error) => Err(format!("shop.Tag decode error: {error}")),
         })
@@ -557,7 +558,7 @@ impl DescriptorProvider for TagWireProvider {
 #[test]
 fn provider_message_encode_decode_round_trip() {
     let provider = TagWireProvider;
-    let fields = vec![("name".to_owned(), Value::String("widget".to_owned()))];
+    let fields = vec![("name".to_owned(), Value::String("widget".to_owned().into()))];
 
     let bytes = provider
         .encode_message(TAG, &fields)
@@ -572,7 +573,7 @@ fn provider_message_encode_decode_round_trip() {
         decoded,
         Value::Object {
             type_name: TAG.to_owned(),
-            fields,
+            fields: fields.into(),
         }
     );
 }

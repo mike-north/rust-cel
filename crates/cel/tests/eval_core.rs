@@ -2,7 +2,7 @@
 //! equality, comparison, indexing, size, membership, and basic message/map literals.
 
 use cel::ast::{BinaryOp, Expr, ExprKind};
-use cel::{Activation, Env, ErrorKind, ParsedAst, Value};
+use cel::{Activation, Env, ErrorKind, MapValue, ParsedAst, Value};
 
 mod common;
 use common::{eval, eval_error, eval_error_with_activation};
@@ -17,16 +17,26 @@ fn evals_integer_uint_double_bool_null_and_strings() {
     assert_eq!(eval(&env, ".99"), Value::Double(0.99));
     assert_eq!(eval(&env, "false"), Value::Bool(false));
     assert_eq!(eval(&env, "null"), Value::Null);
-    assert_eq!(eval(&env, r#""\u270c""#), Value::String("✌".to_owned()));
+    assert_eq!(
+        eval(&env, r#""\u270c""#),
+        Value::String("✌".to_owned().into())
+    );
     assert_eq!(
         eval(&env, r#""\U0001f431""#),
-        Value::String("🐱".to_owned())
+        Value::String("🐱".to_owned().into())
     );
     assert_eq!(
         eval(&env, r#""\a\b\f\n\r\t\v\"\'\\""#),
-        Value::String("\u{0007}\u{0008}\u{000c}\n\r\t\u{000b}\"'\\".to_owned())
+        Value::String(
+            "\u{0007}\u{0008}\u{000c}\n\r\t\u{000b}\"'\\"
+                .to_owned()
+                .into()
+        )
     );
-    assert_eq!(eval(&env, r#""\?\`""#), Value::String("?`".to_owned()));
+    assert_eq!(
+        eval(&env, r#""\?\`""#),
+        Value::String("?`".to_owned().into())
+    );
 }
 
 #[test]
@@ -44,38 +54,38 @@ fn evals_bytes_lists_maps_and_bound_identifiers() {
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::Bytes(vec![0, 255])
+        Value::Bytes(vec![0, 255].into())
     );
     assert_eq!(
         env.compile("br'\\000\\xff'")
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::Bytes(br"\000\xff".to_vec())
+        Value::Bytes(br"\000\xff".to_vec().into())
     );
     assert_eq!(
         env.compile("bR'\\000\\xff'")
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::Bytes(br"\000\xff".to_vec())
+        Value::Bytes(br"\000\xff".to_vec().into())
     );
     assert_eq!(
         env.compile("[17, 'pancakes']")
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::List(vec![Value::Int(17), Value::String("pancakes".to_owned())])
+        Value::List(vec![Value::Int(17), Value::String("pancakes".to_owned().into())].into())
     );
     assert_eq!(
         env.compile(r#"{"k":"v"}"#)
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::Map(vec![(
-            Value::String("k".to_owned()),
-            Value::String("v".to_owned())
-        )])
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("k".to_owned().into()),
+            Value::String("v".to_owned().into())
+        )]))
     );
 }
 
@@ -103,7 +113,7 @@ fn namespace_container_lookup_prefers_container_qualified_bindings() {
     let env = Env::builder().with_container("x").build();
     let mut activation = Activation::new();
     activation.insert("x.y", Value::Bool(true));
-    activation.insert("y", Value::String("false".to_owned()));
+    activation.insert("y", Value::String("false".to_owned().into()));
 
     // cel-spec namespace.self_eval_container_lookup says `y` resolves as
     // `x.y` when the environment container is `x`, even when a global `y`
@@ -119,7 +129,7 @@ fn namespace_container_lookup_observes_shadowing_order() {
     let env = Env::builder().with_container("com.example").build();
     let mut activation = Activation::new();
     activation.insert("com.example.y", Value::Bool(true));
-    activation.insert("y", Value::String("string".to_owned()));
+    activation.insert("y", Value::String("string".to_owned().into()));
 
     // cel-spec namespace_shadowing.basic covers multi-segment containers and
     // requires the container-qualified declaration to shadow the global one.
@@ -133,25 +143,28 @@ fn namespace_container_lookup_observes_shadowing_order() {
 fn absolute_namespace_identifiers_ignore_container_lookup() {
     let env = Env::builder().with_container("com.example").build();
     let mut activation = Activation::new();
-    activation.insert("com.example.y", Value::String("com.example.y".to_owned()));
-    activation.insert("y", Value::String("y".to_owned()));
+    activation.insert(
+        "com.example.y",
+        Value::String("com.example.y".to_owned().into()),
+    );
+    activation.insert("y", Value::String("y".to_owned().into()));
     activation.insert(
         "com.example.y.z",
-        Value::String("com.example.y.z".to_owned()),
+        Value::String("com.example.y.z".to_owned().into()),
     );
-    activation.insert("y.z", Value::String("y.z".to_owned()));
+    activation.insert("y.z", Value::String("y.z".to_owned().into()));
 
     // cel-spec namespace_shadowing.disambiguation uses `.y` to force global
     // name resolution even when the environment container has `com.example.y`.
     assert_eq!(
         env.compile(".y").unwrap().eval(&activation).unwrap(),
-        Value::String("y".to_owned())
+        Value::String("y".to_owned().into())
     );
     // The same absolute-root marker must carry through dotted identifiers so
     // future namespace selector fixtures can resolve `.y.z` globally.
     assert_eq!(
         env.compile(".y.z").unwrap().eval(&activation).unwrap(),
-        Value::String("y.z".to_owned())
+        Value::String("y.z".to_owned().into())
     );
 }
 
@@ -181,7 +194,7 @@ fn evals_parentheses_unary_logic_and_conditionals() {
     assert_eq!(eval(&env, "true ? 1 : 2"), Value::Int(1));
     assert_eq!(
         eval(&env, "false ? 'foo' : 'bar'"),
-        Value::String("bar".to_owned())
+        Value::String("bar".to_owned().into())
     );
     assert_eq!(eval(&env, "false && missing"), Value::Bool(false));
     assert_eq!(eval(&env, "missing || true"), Value::Bool(true));
@@ -273,7 +286,7 @@ fn evals_equality_comparisons_indexing_and_size() {
     assert_eq!(eval(&env, "[0, 1, 2, 3][2]"), Value::Int(2));
     assert_eq!(
         eval(&env, "{0: 'zero', 1: 'one'}[1]"),
-        Value::String("one".to_owned())
+        Value::String("one".to_owned().into())
     );
     assert_eq!(eval(&env, "size([])"), Value::Int(0));
     assert_eq!(eval(&env, "size([1, 2, 3])"), Value::Int(3));
@@ -296,7 +309,7 @@ fn evals_bound_comparisons_from_activation_values() {
     };
 
     assert_eq!(
-        eval_with_x("x > b'\\x00'", Value::Bytes(vec![0])),
+        eval_with_x("x > b'\\x00'", Value::Bytes(vec![0].into())),
         Value::Bool(false)
     );
     assert_eq!(eval_with_x("123 <= x", Value::Int(124)), Value::Bool(true));
@@ -311,10 +324,16 @@ fn evals_bound_comparisons_from_activation_values() {
     assert_eq!(
         eval_with_x(
             "{'a':'b','c':'d'} != x",
-            Value::Map(vec![
-                (Value::String("c".to_owned()), Value::String("d".to_owned())),
-                (Value::String("a".to_owned()), Value::String("b".to_owned())),
-            ])
+            Value::Map(MapValue::from_entries(vec![
+                (
+                    Value::String("c".to_owned().into()),
+                    Value::String("d".to_owned().into())
+                ),
+                (
+                    Value::String("a".to_owned().into()),
+                    Value::String("b".to_owned().into())
+                ),
+            ]))
         ),
         Value::Bool(false)
     );
@@ -322,12 +341,12 @@ fn evals_bound_comparisons_from_activation_values() {
     assert_eq!(
         eval_with_x(
             "[1, 2] == x",
-            Value::List(vec![Value::Int(2), Value::Int(1)])
+            Value::List(vec![Value::Int(2), Value::Int(1)].into())
         ),
         Value::Bool(false)
     );
     assert_eq!(
-        eval_with_x("'abcd' >= x", Value::String("abc".to_owned())),
+        eval_with_x("'abcd' >= x", Value::String("abc".to_owned().into())),
         Value::Bool(true)
     );
     assert_eq!(
@@ -352,7 +371,10 @@ fn evals_membership_selectors_and_string_receiver_methods() {
     let mut activation = Activation::new();
     activation.insert(
         "x",
-        Value::Map(vec![(Value::String("name".to_owned()), Value::Int(1024))]),
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("name".to_owned().into()),
+            Value::Int(1024),
+        )])),
     );
 
     assert_eq!(eval(&env, "3 in [5, 4, 3, 2, 1]"), Value::Bool(true));
@@ -411,11 +433,11 @@ fn evals_membership_selectors_and_string_receiver_methods() {
     );
     assert_eq!(
         eval(&env, "'a' + 'ÿ' + '\\U0001F431'"),
-        Value::String("aÿ🐱".to_owned())
+        Value::String("aÿ🐱".to_owned().into())
     );
     assert_eq!(
         eval(&env, "b'abc' + b'def'"),
-        Value::Bytes(b"abcdef".to_vec())
+        Value::Bytes(b"abcdef".to_vec().into())
     );
 }
 
@@ -466,35 +488,35 @@ fn evals_qualified_identifier_resolution_from_cel_spec() {
     );
 
     let mut qualified = Activation::new();
-    qualified.insert("a.b.c", Value::String("yeah".to_owned()));
+    qualified.insert("a.b.c", Value::String("yeah".to_owned().into()));
     assert_eq!(
         env.compile("a.b.c").unwrap().eval(&qualified).unwrap(),
-        Value::String("yeah".to_owned())
+        Value::String("yeah".to_owned().into())
     );
 
     let mut map_prefix = Activation::new();
     map_prefix.insert(
         "a.b",
-        Value::Map(vec![(
-            Value::String("c".to_owned()),
-            Value::String("yeah".to_owned()),
-        )]),
+        Value::Map(MapValue::from_entries(vec![(
+            Value::String("c".to_owned().into()),
+            Value::String("yeah".to_owned().into()),
+        )])),
     );
     assert_eq!(
         env.compile("a.b.c").unwrap().eval(&map_prefix).unwrap(),
-        Value::String("yeah".to_owned())
+        Value::String("yeah".to_owned().into())
     );
 
-    map_prefix.insert("a.b.c", Value::String("longest".to_owned()));
+    map_prefix.insert("a.b.c", Value::String("longest".to_owned().into()));
     assert_eq!(
         env.compile("a.b.c").unwrap().eval(&map_prefix).unwrap(),
-        Value::String("longest".to_owned())
+        Value::String("longest".to_owned().into())
     );
 
     let mut list_prefix = Activation::new();
     list_prefix.insert(
         "a.b",
-        Value::List(vec![Value::String("pancakes".to_owned())]),
+        Value::List(vec![Value::String("pancakes".to_owned().into())].into()),
     );
     assert!(
         eval_error_with_activation(&env, "a.b.pancakes", &list_prefix).contains(
@@ -525,6 +547,6 @@ fn octal_byte_escapes_require_three_digits_and_byte_range() {
             .unwrap()
             .eval(&Activation::new())
             .unwrap(),
-        Value::String("\u{00ff}".to_owned())
+        Value::String("\u{00ff}".to_owned().into())
     );
 }

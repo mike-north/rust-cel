@@ -69,7 +69,7 @@ fn join_messages(error: cel::ErrorSet) -> String {
 }
 
 fn s(value: &str) -> Value {
-    Value::String(value.to_owned())
+    Value::String(value.to_owned().into())
 }
 
 // --- string index access: s[i] ----------------------------------------------

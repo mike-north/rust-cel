@@ -372,8 +372,8 @@ impl FileDescriptorSetProvider {
     fn derive_default(&self, descriptor: &FieldDefault, semantics: ProtoEnumSemantics) -> Value {
         if descriptor.repeated {
             return match &descriptor.ty {
-                Type::Map(_, _) => Value::Map(Vec::new()),
-                _ => Value::List(Vec::new()),
+                Type::Map(_, _) => Value::Map(crate::value::MapValue::new()),
+                _ => Value::List(Vec::new().into()),
             };
         }
 
@@ -642,8 +642,8 @@ fn parse_scalar_default(raw: &str, proto_type: field_descriptor_proto::Type) -> 
         | field_descriptor_proto::Type::TYPE_FIXED64
         | field_descriptor_proto::Type::TYPE_FIXED32 => raw.parse::<u64>().ok().map(Value::Uint),
         field_descriptor_proto::Type::TYPE_BOOL => raw.parse::<bool>().ok().map(Value::Bool),
-        field_descriptor_proto::Type::TYPE_STRING => Some(Value::String(raw.to_owned())),
-        field_descriptor_proto::Type::TYPE_BYTES => Some(Value::Bytes(raw.as_bytes().to_vec())),
+        field_descriptor_proto::Type::TYPE_STRING => Some(Value::from(raw.to_owned())),
+        field_descriptor_proto::Type::TYPE_BYTES => Some(Value::Bytes(raw.as_bytes().into())),
         field_descriptor_proto::Type::TYPE_ENUM
         | field_descriptor_proto::Type::TYPE_MESSAGE
         | field_descriptor_proto::Type::TYPE_GROUP => None,
@@ -676,13 +676,13 @@ fn default_value_for_type(ty: &Type) -> Value {
         Type::Int => Value::Int(0),
         Type::Uint => Value::Uint(0),
         Type::Double => Value::Double(0.0),
-        Type::String => Value::String(String::new()),
-        Type::Bytes => Value::Bytes(Vec::new()),
-        Type::List(_) => Value::List(Vec::new()),
-        Type::Map(_, _) => Value::Map(Vec::new()),
+        Type::String => Value::from(String::new()),
+        Type::Bytes => Value::Bytes(Vec::new().into()),
+        Type::List(_) => Value::List(Vec::new().into()),
+        Type::Map(_, _) => Value::Map(crate::value::MapValue::new()),
         Type::Message(type_name) => Value::Object {
             type_name: type_name.clone(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
         Type::Wrapper(_) => Value::Null,
         Type::WellKnown(name) if name == "duration" => Value::Duration {
@@ -693,13 +693,13 @@ fn default_value_for_type(ty: &Type) -> Value {
             seconds: 0,
             nanos: 0,
         },
-        Type::WellKnown(name) if name == "struct" => Value::Map(Vec::new()),
-        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new()),
+        Type::WellKnown(name) if name == "struct" => Value::Map(crate::value::MapValue::new()),
+        Type::WellKnown(name) if name == "list_value" => Value::List(Vec::new().into()),
         Type::WellKnown(name) if name == "value" => Value::Null,
-        Type::WellKnown(name) if name == "field_mask" => Value::String(String::new()),
+        Type::WellKnown(name) if name == "field_mask" => Value::from(String::new()),
         Type::WellKnown(name) if name == "empty" => Value::Object {
             type_name: "google.protobuf.Empty".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
         // Absent `google.protobuf.Any` fields default to null. Returning an
         // empty Any object would cause `adapt_google_protobuf_any` to error

@@ -31,7 +31,7 @@ pub(crate) fn eval_ip_is_canonical(value: Value) -> Result<Value> {
         return Err(no_overload("ip.isCanonical expects a string"));
     };
     let parsed = parse_ip_addr_for_cel(&input)?;
-    Ok(Value::Bool(input == format_ip(parsed)))
+    Ok(Value::Bool(*input == *format_ip(parsed)))
 }
 
 fn parse_ip_value(input: &str) -> Result<Value> {
