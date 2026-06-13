@@ -1,0 +1,40 @@
+name: Differential
+
+# Cross-checks rust-cel against Google's cel-go reference implementation over a
+# curated, deterministic set of language-neutral CEL expressions. The job builds
+# the cel-go shim (tools/diffharness/go) and runs the differential harness in
+# seeds-only mode, which FAILS the build on any gating value/error divergence.
+#
+# Integrity note: this gate is independent of the spec conformance corpus. It
+# does NOT touch the vendored conformance/ suite or its Pass count (that is the
+# `conformance-audit` gate in ci.yml). The curated seeds are a differential
+# regression artifact whose oracle is cel-go agreement, not a spec-authored
+# expected value. See tools/diffharness/README.md.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  differential:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      # The harness builds the cel-go shim on demand; it needs a Go toolchain.
+      # The shim's Go module (tools/diffharness/go) vendors a pinned cel-go.
+      - uses: actions/setup-go@v5
+        with:
+          go-version: "1.23.0" # matches tools/diffharness/go/go.mod `go` directive
+      # Amortize Rust compile time across runs.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+      # Seeds-only mode is deterministic and fast: it skips the larger vendored
+      # corpus (covered by the conformance-audit gate) and gates exclusively on
+      # the curated seed set. The harness exits non-zero on any gating DIFFER,
+      # which fails this job. The summary (AGREE/SKIP/DIFFER plus the thematic
+      # breakdown) is printed to the job log.
+      - name: Run curated differential seeds against cel-go
+        run: cargo run -p xtask -- diff-conformance --seeds-only

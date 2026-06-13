@@ -177,9 +177,27 @@ struct CaseRecord {
     expr: String,
     /// The comparison outcome.
     outcome: Outcome,
+    /// The seed's thematic category label, when this record is a seed. Used to
+    /// produce the curated-corpus thematic breakdown in the report.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category: Option<&'static str>,
     /// Human-readable detail: the divergence or the SKIP reason.
     #[serde(skip_serializing_if = "Option::is_none")]
     detail: Option<String>,
+}
+
+/// Per-category outcome tally for the curated seed set.
+#[derive(Debug, Default, Serialize)]
+struct CategoryTally {
+    /// Seeds in this category that classified AGREE.
+    agree: usize,
+    /// Seeds in this category that classified SKIP.
+    skip: usize,
+    /// Seeds in this category that produced a gating DIFFER (should be zero).
+    differ: usize,
+    /// Seeds in this category recorded as a non-gating BOTH_ERROR class
+    /// mismatch.
+    both_error: usize,
 }
 
 /// The complete report written to `target/diffharness-report.json`.
@@ -189,6 +207,10 @@ struct Report {
     counts: BTreeMap<String, usize>,
     /// Total expressions compared.
     total: usize,
+    /// Thematic breakdown of the curated seed set, keyed by category label.
+    seed_categories: BTreeMap<String, CategoryTally>,
+    /// Total curated seeds compared (sum across categories).
+    seed_total: usize,
     /// Every gating DIFFER record (the most valuable output).
     differs: Vec<CaseRecord>,
     /// Both-error records whose error *class* differed (parse/check/eval).
@@ -198,10 +220,33 @@ struct Report {
     skip_reasons: BTreeMap<String, usize>,
 }
 
-/// Entry point for `cargo run -p xtask -- diff-conformance`.
-pub fn run() -> ExitCode {
+/// What expression sources to run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    /// The full surface: vendored conformance corpus *plus* curated seeds.
+    /// Slower and depends on the vendored corpus being present; suited to a
+    /// manual or scheduled run.
+    CorpusAndSeeds,
+    /// Only the curated seeds: deterministic, fast, no dependence on the
+    /// vendored corpus. This is the CI-gating mode.
+    SeedsOnly,
+}
+
+/// Entry point for `cargo run -p xtask -- diff-conformance [--seeds-only]`.
+///
+/// `args` is the remaining argument list after the subcommand name. The only
+/// recognized flag is `--seeds-only`, which restricts the run to the curated
+/// seed set (the CI-gating mode). Any other argument is an error.
+pub fn run(args: &[String]) -> ExitCode {
+    let mode = match parse_mode(args) {
+        Ok(mode) => mode,
+        Err(message) => {
+            eprintln!("diff-conformance: {message}");
+            return ExitCode::from(2);
+        }
+    };
     let root = cel_conformance::workspace_root();
-    match run_inner(&root) {
+    match run_inner(&root, mode) {
         Ok(exit) => exit,
         Err(message) => {
             eprintln!("diff-conformance: {message}");
@@ -210,7 +255,18 @@ pub fn run() -> ExitCode {
     }
 }
 
-fn run_inner(root: &Path) -> Result<ExitCode, String> {
+/// Parses the optional `--seeds-only` flag into a [`Mode`].
+fn parse_mode(args: &[String]) -> Result<Mode, String> {
+    match args {
+        [] => Ok(Mode::CorpusAndSeeds),
+        [flag] if flag == "--seeds-only" => Ok(Mode::SeedsOnly),
+        [other, ..] => Err(format!(
+            "unexpected argument {other:?}; usage: diff-conformance [--seeds-only]"
+        )),
+    }
+}
+
+fn run_inner(root: &Path, mode: Mode) -> Result<ExitCode, String> {
     eprintln!("diff-conformance: building and spawning the cel-go shim...");
     let mut shim = CelGoShim::build_and_spawn(root).map_err(|e| e.to_string())?;
 
@@ -219,44 +275,54 @@ fn run_inner(root: &Path) -> Result<ExitCode, String> {
     let mut records: Vec<CaseRecord> = Vec::new();
 
     // --- corpus expressions (no bindings, no type-env, no container) ---
-    let corpus = cel_conformance::load_corpus(root)
-        .map_err(|e| format!("failed to load conformance corpus: {e}"))?;
-    let mut corpus_considered = 0usize;
-    for file in &corpus.test_files {
-        for section in &file.sections {
-            for case in &section.tests {
-                let Some(reason) = corpus_skip_reason(case) else {
-                    let expr = case.expr.clone().expect("filtered cases carry an expr");
-                    corpus_considered += 1;
-                    let spec = SpecExpectation::from_case(case);
-                    records.push(compare_one(
-                        &env,
-                        &mut shim,
-                        "corpus",
-                        case.id.clone(),
-                        &expr,
-                        spec,
-                    )?);
-                    continue;
-                };
-                // Eligible-but-skipped corpus cases are recorded so the SKIP
-                // tally reflects the whole corpus surface, not just runnable
-                // cases. Cases with no expression at all are not counted.
-                if case.expr.is_some() {
-                    records.push(CaseRecord {
-                        source: "corpus",
-                        id: case.id.clone(),
-                        expr: case.expr.clone().unwrap_or_default(),
-                        outcome: Outcome::Skip,
-                        detail: Some(reason),
-                    });
+    //
+    // The corpus is the cross-check against Google's spec-authored suite. It is
+    // not part of the deterministic CI gate (it is larger and relies on the
+    // vendored corpus being present), so it is skipped in seeds-only mode.
+    if mode == Mode::CorpusAndSeeds {
+        let corpus = cel_conformance::load_corpus(root)
+            .map_err(|e| format!("failed to load conformance corpus: {e}"))?;
+        let mut corpus_considered = 0usize;
+        for file in &corpus.test_files {
+            for section in &file.sections {
+                for case in &section.tests {
+                    let Some(reason) = corpus_skip_reason(case) else {
+                        let expr = case.expr.clone().expect("filtered cases carry an expr");
+                        corpus_considered += 1;
+                        let spec = SpecExpectation::from_case(case);
+                        records.push(compare_one(
+                            &env,
+                            &mut shim,
+                            "corpus",
+                            case.id.clone(),
+                            &expr,
+                            None,
+                            spec,
+                        )?);
+                        continue;
+                    };
+                    // Eligible-but-skipped corpus cases are recorded so the SKIP
+                    // tally reflects the whole corpus surface, not just runnable
+                    // cases. Cases with no expression at all are not counted.
+                    if case.expr.is_some() {
+                        records.push(CaseRecord {
+                            source: "corpus",
+                            id: case.id.clone(),
+                            expr: case.expr.clone().unwrap_or_default(),
+                            outcome: Outcome::Skip,
+                            category: None,
+                            detail: Some(reason),
+                        });
+                    }
                 }
             }
         }
+        eprintln!("diff-conformance: compared {corpus_considered} corpus expressions");
+    } else {
+        eprintln!("diff-conformance: seeds-only mode — skipping the vendored corpus");
     }
-    eprintln!("diff-conformance: compared {corpus_considered} corpus expressions");
 
-    // --- hand-seeded edge cases ---
+    // --- curated seed edge cases (always run; the CI-gating set) ---
     for seed in seeds::seed_expressions() {
         records.push(compare_one(
             &env,
@@ -264,11 +330,12 @@ fn run_inner(root: &Path) -> Result<ExitCode, String> {
             "seed",
             seed.note.to_owned(),
             seed.expr,
+            Some(seed.category.label()),
             SpecExpectation::Unknown,
         )?);
     }
     eprintln!(
-        "diff-conformance: compared {} seed expressions",
+        "diff-conformance: compared {} curated seed expressions",
         seeds::seed_expressions().len()
     );
 
@@ -420,6 +487,7 @@ fn compare_one(
     source: &'static str,
     id: String,
     expr: &str,
+    category: Option<&'static str>,
     spec: SpecExpectation,
 ) -> Result<CaseRecord, String> {
     let rust = evaluate_rust(env, expr);
@@ -432,6 +500,7 @@ fn compare_one(
         id,
         expr: expr.to_owned(),
         outcome,
+        category,
         detail,
     })
 }
@@ -527,7 +596,65 @@ fn classify(
     if !outcome.is_differ() {
         return (outcome, detail);
     }
+    // A documented, spec-grounded environment gap independent of any corpus
+    // spec entry: cross-type numeric *equality*. Demote before spec attribution
+    // so it applies to seeds (which carry no spec entry) as well as corpus
+    // cases.
+    if let Some(skip) = cross_type_equality_env_gap(rust, go) {
+        return skip;
+    }
     attribute_with_spec(rust, go, spec, outcome, detail)
+}
+
+/// Recognizes the cross-type-numeric-*equality* checker-strictness gap and
+/// demotes it from a gating DIFFER to a documented SKIP.
+///
+/// Per the CEL spec, the **type-checker** asserts equality operands are the
+/// same type (homogeneous equality), while the **runtime** uses *heterogeneous*
+/// numeric equality, treating all numeric types as points on one number line
+/// (cel-spec v0.7.0+; see cel-go PR google/cel-go#482). rust-cel's default
+/// checker is permissive here, so `1 == 1u`, `1 == 1.0`, `1u == 1.0`, etc.
+/// reach the runtime and yield the spec's heterogeneous-equality value. cel-go
+/// leaves its checker strict — `cel.CrossTypeNumericComparisons(true)` toggles
+/// only the *ordering* overloads (`<`/`>`/...), not equality — so it rejects
+/// the same expression at *check* time.
+///
+/// Neither engine is wrong: rust-cel matches the spec's *runtime* equality,
+/// cel-go matches the spec's *checker* rule. It is a checker-strictness
+/// environment gap (the same class as the cross-type *comparison* gap the
+/// README documents), not a value divergence, so it must not gate. The
+/// detection is narrow: rust produced a value, cel-go produced a *check* error
+/// whose text names a `_==_` / `_!=_` overload rejection.
+fn cross_type_equality_env_gap(
+    rust: &EngineOutcome,
+    go: &EngineOutcome,
+) -> Option<(Outcome, Option<String>)> {
+    let EngineOutcome::Value(_) = rust else {
+        return None;
+    };
+    let EngineOutcome::Error(ErrorClass::Check, Some(message)) = go else {
+        return None;
+    };
+    let mentions_equality_overload = message.contains("no matching overload for '_==_'")
+        || message.contains("no matching overload for '_!=_'");
+    if !mentions_equality_overload {
+        return None;
+    }
+    Some((
+        Outcome::Skip,
+        Some(format!(
+            "cross-type numeric equality checker-strictness gap: rust-cel's default checker is \
+             permissive (spec heterogeneous-equality value at runtime), cel-go's checker rejects \
+             at check time (spec homogeneous-equality checker rule); {}",
+            go_check_error_summary(message)
+        )),
+    ))
+}
+
+/// Trims a multi-line cel-go check error to its first line for a compact SKIP
+/// reason (the carets/source-context lines add no information here).
+fn go_check_error_summary(message: &str) -> String {
+    message.lines().next().unwrap_or(message).trim().to_owned()
 }
 
 /// Raw value-vs-value / error-vs-error comparison, before spec attribution.
@@ -658,6 +785,8 @@ fn class_label(class: ValueErrorClass) -> &'static str {
 fn build_report(records: Vec<CaseRecord>) -> Report {
     let mut counts: BTreeMap<String, usize> = BTreeMap::new();
     let mut skip_reasons: BTreeMap<String, usize> = BTreeMap::new();
+    let mut seed_categories: BTreeMap<String, CategoryTally> = BTreeMap::new();
+    let mut seed_total = 0usize;
     let mut differs: Vec<CaseRecord> = Vec::new();
     let mut both_error_class_mismatches: Vec<CaseRecord> = Vec::new();
     let total = records.len();
@@ -666,6 +795,16 @@ fn build_report(records: Vec<CaseRecord>) -> Report {
         *counts
             .entry(outcome_key(record.outcome).to_owned())
             .or_default() += 1;
+        if let Some(category) = record.category {
+            seed_total += 1;
+            let tally = seed_categories.entry(category.to_owned()).or_default();
+            match record.outcome {
+                Outcome::Agree => tally.agree += 1,
+                Outcome::Skip => tally.skip += 1,
+                Outcome::DifferValue | Outcome::DifferErrorVsValue => tally.differ += 1,
+                Outcome::BothError => tally.both_error += 1,
+            }
+        }
         match record.outcome {
             Outcome::Skip => {
                 let reason = record
@@ -686,6 +825,8 @@ fn build_report(records: Vec<CaseRecord>) -> Report {
     Report {
         counts,
         total,
+        seed_categories,
+        seed_total,
         differs,
         both_error_class_mismatches,
         skip_reasons,
@@ -738,6 +879,21 @@ fn print_summary(report: &Report) {
             .copied()
             .unwrap_or(0);
         let _ = writeln!(summary, "  {:<24} {count}", outcome.label());
+    }
+
+    if !report.seed_categories.is_empty() {
+        let _ = writeln!(
+            summary,
+            "\nCurated seed corpus ({} seeds) — thematic breakdown (AGREE/SKIP/DIFFER/BOTH_ERR):",
+            report.seed_total
+        );
+        for (category, tally) in &report.seed_categories {
+            let _ = writeln!(
+                summary,
+                "  {:<20} {:>4} / {:>3} / {:>2} / {:>2}",
+                category, tally.agree, tally.skip, tally.differ, tally.both_error
+            );
+        }
     }
 
     if report.differs.is_empty() {
@@ -801,6 +957,28 @@ mod tests {
     }
     fn err(c: ErrorClass) -> EngineOutcome {
         EngineOutcome::Error(c, Some("msg".to_owned()))
+    }
+
+    #[test]
+    fn parse_mode_defaults_to_corpus_and_seeds() {
+        assert_eq!(parse_mode(&[]).unwrap(), Mode::CorpusAndSeeds);
+    }
+
+    #[test]
+    fn parse_mode_recognizes_seeds_only() {
+        assert_eq!(
+            parse_mode(&["--seeds-only".to_owned()]).unwrap(),
+            Mode::SeedsOnly
+        );
+    }
+
+    #[test]
+    fn parse_mode_rejects_unknown_argument() {
+        // A typo or stray argument must be a hard error, not silently ignored,
+        // so a CI invocation can't accidentally run the wrong (slower, corpus)
+        // mode while believing it ran seeds-only.
+        let err = parse_mode(&["--seeds".to_owned()]).unwrap_err();
+        assert!(err.contains("unexpected argument"));
     }
 
     #[test]
@@ -907,6 +1085,58 @@ mod tests {
             o,
             Outcome::DifferValue,
             "rust-cel diverging from the spec value must keep gating"
+        );
+    }
+
+    #[test]
+    fn cross_type_equality_check_error_is_demoted_to_skip() {
+        // rust returns a value (spec heterogeneous-equality runtime), cel-go
+        // rejects at check time with a `_==_` overload error: a documented
+        // checker-strictness env gap, demoted from a gating DIFFER to a SKIP.
+        let go = EngineOutcome::Error(
+            ErrorClass::Check,
+            Some(
+                "ERROR: <input>:1:3: found no matching overload for '_==_' applied to '(int, uint)'\n | 1 == 1u\n | ..^"
+                    .to_owned(),
+            ),
+        );
+        let (o, detail) = classify(
+            &val(TaggedValue::Bool(true)),
+            &go,
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::Skip);
+        assert!(detail.unwrap().contains("checker-strictness gap"));
+    }
+
+    #[test]
+    fn cross_type_inequality_check_error_is_demoted_to_skip() {
+        let go = EngineOutcome::Error(
+            ErrorClass::Check,
+            Some("found no matching overload for '_!=_' applied to '(double, int)'".to_owned()),
+        );
+        let (o, _) = classify(
+            &val(TaggedValue::Bool(false)),
+            &go,
+            &SpecExpectation::Unknown,
+        );
+        assert_eq!(o, Outcome::Skip);
+    }
+
+    #[test]
+    fn unrelated_check_error_against_value_still_gates() {
+        // A check error that is NOT an equality-overload rejection must keep
+        // gating — the demotion is narrow and must not swallow real divergences
+        // (e.g. a genuinely missing function rust accepts but cel-go rejects).
+        let go = EngineOutcome::Error(
+            ErrorClass::Check,
+            Some("undeclared reference to 'frobnicate'".to_owned()),
+        );
+        let (o, _) = classify(&val(TaggedValue::Int(1)), &go, &SpecExpectation::Unknown);
+        assert_eq!(
+            o,
+            Outcome::DifferErrorVsValue,
+            "non-equality check errors must keep gating"
         );
     }
 

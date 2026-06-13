@@ -10,8 +10,18 @@ down an environment/feature gap that needs documenting.
 ## How to run
 
 ```sh
+# Full surface: vendored conformance corpus + curated seeds (slower; manual).
 cargo run -p xtask -- diff-conformance
+
+# Curated seeds only: deterministic and fast — this is what CI gates on.
+cargo run -p xtask -- diff-conformance --seeds-only
 ```
+
+The `--seeds-only` flag restricts the run to the curated seed set
+(`xtask/src/diff/seeds.rs`). It does not load the vendored corpus at all, so it
+is fast and has no dependency on the corpus being present. Any other argument is
+a hard error so a CI invocation cannot silently fall back to the slower
+corpus mode.
 
 Requirements:
 
@@ -147,12 +157,58 @@ A rust-cel deviation from the spec always keeps gating.
    expressions are compared (see SKIP filter below); the cel-go shim evaluates
    against a fixed, binding-free environment, so cases needing bindings, a
    checker type-env, a namespace container, or unchecked evaluation cannot be
-   reproduced faithfully and are skipped with a reason.
-2. **Hand-seeded edge list** — `xtask/src/diff/seeds.rs`: arithmetic boundaries
-   (overflow, div-by-zero, cross-type comparisons), string operations (unicode,
-   split/format/substring), timestamp/timezone handling (named zones, range
-   limits), and the optionals library. Each seed carries a one-line rationale.
-   Seeds have no governing spec entry, so they gate directly.
+   reproduced faithfully and are skipped with a reason. **Only present in the
+   default (non-`--seeds-only`) run.**
+2. **Curated seed corpus** — `xtask/src/diff/seeds.rs`: a curated set of
+   language-neutral CEL expressions (several hundred) organized by
+   `SeedCategory` so the report can show a thematic breakdown. Each seed carries
+   its category and a one-line rationale. Themes covered:
+
+   | Category | Coverage |
+   |---|---|
+   | `arithmetic` | int/uint/double boundaries, overflow/underflow, div/mod by zero, truncation, precedence |
+   | `comparison` | equality and ordering within and across the numeric domains, list/map/bytes/null equality |
+   | `conversion` | int/uint/double/string/bool/bytes conversions and their error paths |
+   | `strings` | unicode size, the `strings` ext (split/format/substring/replace/join/indexOf/...), regex `matches` |
+   | `bytes` | bytes size/concat/literals and the `encoders` base64 ext |
+   | `collections` | list/map literals, indexing (incl. out-of-range), membership, `has()`, nesting |
+   | `comprehensions` | map/filter/all/exists/exists_one, chained and nested comprehensions, over maps |
+   | `time_and_duration` | timestamp/duration construction, arithmetic, accessors, named + fixed-offset time zones, range limits |
+   | `optionals` | `optional.of`/`none`/`ofNonZeroValue`, `.?`/`[?i]`, `orValue`/`optMap` |
+   | `math_ext` | `math` greatest/least/abs/ceil/floor/round/sign/isNaN/isInf/bit ops |
+   | `lists_ext` | `lists` range/sort/sortBy/distinct/reverse/flatten |
+   | `sets_ext` | `sets` contains/equivalent/intersects |
+   | `types_and_dyn` | `type()` over every type, type identity, `dyn`-wrapped operations |
+   | `logic_and_ternary` | ternary branch selection, `&&`/`||` short-circuit, CEL error-absorption |
+
+### Integrity boundary (differential ≠ spec-conformance corpus)
+
+The curated seeds are a **differential** artifact: their oracle is cel-go
+agreement, **not** a hand-authored spec-expected value. They are deliberately
+NOT part of the vendored `conformance/` corpus or its `manifest.toml`, whose
+`Pass` count signals Google-spec conformance. Adding machine-generated or
+differential-agreement cases to that corpus would dilute its spec authority and
+is out of scope. The seeds therefore live **only** in `seeds.rs` and must never
+be migrated into the conformance corpus.
+
+A consequence of having no governing spec entry: seeds gate directly. There is
+no spec-attribution to excuse a cel-go deviation on a seed (corpus cases get
+that; see "Spec attribution"). So a seed that produces a gating DIFFER is either
+a **rust-cel bug** (the most valuable possible finding — investigate, do not
+paper over) or an undocumented cel-go deviation. Such an expression must not be
+added as a plain seed.
+
+### How to add a seed
+
+1. Pick the right `SeedCategory` (or add one if a genuinely new theme appears,
+   updating `SeedCategory::label` and the table above).
+2. Add a `seed(Category, "<expr>", "<one-line rationale>")` entry to the `SEEDS`
+   table in `seeds.rs`.
+3. Run `cargo run -p xtask -- diff-conformance --seeds-only`. The new seed MUST
+   classify **AGREE** or as a documented **SKIP** (an extension cel-go's shim
+   lacks, or an unrepresentable value). A gating DIFFER means the expression is
+   not a valid seed — see the integrity boundary above: triage it as a finding,
+   do not add it.
 
 ### Corpus SKIP filter
 
@@ -224,3 +280,60 @@ normalization were sound and used as-is.
 
 These are reported, **not fixed here** — this harness does not change evaluation
 semantics in either engine.
+
+### Findings from the curated seed expansion
+
+Expanding the seed set surfaced several real divergences. Per the integrity
+rule, none were papered over: rust-cel bugs are documented (and the offending
+expression kept out of the gating seed set); spec-grounded environment gaps are
+demoted to documented SKIPs; under-specified corners are omitted.
+
+- **rust-cel bug — global `matches(string, string)` overload is missing.** The
+  CEL spec defines both `string.matches(string) -> bool` (receiver) and
+  `matches(string, string) -> bool` (global, langdef "matches" standard
+  function). rust-cel implements only the receiver form; `matches("abc", "b")`
+  fails at eval with `unbound function: matches`, while cel-go (and the spec)
+  return `true`. This is a genuine rust-cel spec gap. It is **not** added as a
+  seed (it would correctly gate); the fix belongs in the `cel` crate and is out
+  of scope for this tooling change. Confirmed in `crates/cel/src/eval.rs`: the
+  global-call dispatch table registers `size` globally but has no `matches`
+  entry, even though the receiver dispatch does.
+
+- **Under-specified — `split` with an empty separator.** `"abc".split("")`
+  yields `["", "a", "b", "c", ""]` in rust-cel and `["a", "b", "c"]` in cel-go.
+  The `strings` extension spec does not pin empty-separator behavior, so there
+  is no spec-anchored oracle. Omitted from the seed set (it would gate on an
+  implementation-defined difference); the non-empty-separator `split` seeds are
+  kept.
+
+- **Environment gap (demoted to SKIP) — cross-type numeric *equality*.**
+  `1 == 1u`, `1 == 1.0`, `1u == 1.0`, `1.5 == 1` return a value in rust-cel but
+  are rejected at *check* time by cel-go (`no matching overload for '_==_'`).
+  Per the spec the type-checker enforces *homogeneous* equality while the
+  runtime uses *heterogeneous* numeric equality (cel-spec v0.7.0+; cel-go PR
+  google/cel-go#482). rust-cel's default checker is permissive, so the
+  expression reaches the runtime and yields the spec's heterogeneous-equality
+  value; cel-go leaves its checker strict
+  (`cel.CrossTypeNumericComparisons(true)` toggles only the *ordering*
+  overloads, not equality). Neither engine is wrong — it is the same
+  checker-strictness class as the cross-type *comparison* gap above. The harness
+  recognizes a cel-go `_==_`/`_!=_` check-error paired with a rust value and
+  demotes it to a documented SKIP (`cross_type_equality_env_gap`), so these
+  seeds stay as useful coverage without gating.
+
+## CI gate
+
+`.github/workflows/differential.yml` runs the harness in `--seeds-only` mode on
+every pull request and on pushes to `main`. The job:
+
+1. checks out the repo and installs the Rust + Go toolchains,
+2. lets the harness build the cel-go shim on demand (the shim's Go module
+   vendors a pinned cel-go), and
+3. runs `cargo run -p xtask -- diff-conformance --seeds-only`, which exits
+   non-zero on any gating DIFFER and so fails the job.
+
+Only the curated seeds gate, because they are deterministic and fast and have no
+dependency on the vendored corpus. Running the full corpus surface stays a
+manual/scheduled option (omit `--seeds-only`). This gate is **independent of the
+spec conformance gate**: it never touches the vendored `conformance/` corpus or
+its `Pass` count (that is the `conformance-audit` step in `ci.yml`).
