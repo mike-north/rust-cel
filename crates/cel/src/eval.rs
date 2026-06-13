@@ -6187,7 +6187,7 @@ fn all_scalar(items: impl IntoIterator<Item = impl std::borrow::Borrow<Value>>) 
 /// as it does for primitive values, so that a list like `[1+1, 2+2]` becomes
 /// `Literal(List([Int(2), Int(4)]))` in one pass rather than remaining as a
 /// `List([Literal(Int(2)), Literal(Int(4))])` structure.
-fn is_scalar_value(value: &Value) -> bool {
+pub(crate) fn is_scalar_value(value: &Value) -> bool {
     match value {
         Value::Null
         | Value::Bool(_)

@@ -52,6 +52,7 @@ mod decls;
 mod descriptor;
 mod eval;
 mod macro_expand;
+pub mod optimize;
 mod parser;
 mod plan;
 #[cfg(feature = "proto")]
@@ -876,6 +877,34 @@ impl Env {
         Ok(Program::from_checked(checked, self.host_functions.clone()))
     }
 
+    /// Builds an executable program from an already checked AST.
+    ///
+    /// This is the construction step shared by [`compile_ast`](Env::compile_ast)
+    /// and exposed so embedders can run the opt-in
+    /// [`Optimizer`](crate::optimize::Optimizer) on a [`CheckedAst`] and then
+    /// turn the optimized result into a [`Program`]:
+    ///
+    /// ```rust
+    /// use cel::optimize::Optimizer;
+    /// use cel::{Activation, Env, Value};
+    ///
+    /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+    /// let env = Env::default();
+    /// let checked = env.check(env.parse("1 + 2 * 3")?)?;
+    /// let optimized = Optimizer::new().optimize(checked);
+    /// let program = env.program(optimized);
+    /// assert_eq!(program.eval(&Activation::new())?, Value::Int(7));
+    /// # Ok(())
+    /// # }
+    /// ```
+    ///
+    /// The program is planned exactly as [`compile_ast`](Env::compile_ast)
+    /// plans its result, so an optimized program's dispatch hot path is
+    /// resolved identically to an unoptimized one.
+    pub fn program(&self, checked: CheckedAst) -> Program {
+        Program::from_checked(checked, self.host_functions.clone())
+    }
+
     /// Builds a program from an already parsed AST without static validation.
     ///
     /// This exists for conformance-driver compatibility with fixtures marked
@@ -1554,6 +1583,30 @@ impl CheckedAst {
     /// flat-map registry or an embedder-supplied custom provider.
     pub fn descriptor(&self) -> &Arc<dyn DescriptorProvider> {
         &self.descriptor
+    }
+
+    /// Returns the checked expression tree. Crate-internal helper for the
+    /// optimizer, which folds this tree without going back through the source
+    /// parser.
+    pub(crate) fn expr(&self) -> &Expr {
+        &self.parsed.expr
+    }
+
+    /// Returns a copy of this checked AST with its parsed expression replaced,
+    /// preserving the deduced output type, container, descriptor provider, and
+    /// enum semantics.
+    ///
+    /// Crate-internal helper for the optimizer: constant folding is
+    /// type-preserving and changes only the expression tree, so every other
+    /// field carries over unchanged.
+    pub(crate) fn with_expr(self, parsed: ParsedAst) -> Self {
+        CheckedAst {
+            parsed,
+            output_type: self.output_type,
+            container: self.container,
+            descriptor: self.descriptor,
+            proto_enum_semantics: self.proto_enum_semantics,
+        }
     }
 }
 
