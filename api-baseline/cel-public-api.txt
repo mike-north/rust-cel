@@ -494,6 +494,47 @@ impl cel::convert::IntoMapKey for u16
 impl cel::convert::IntoMapKey for u32
 impl cel::convert::IntoMapKey for u64
 impl cel::convert::IntoMapKey for u8
+pub mod cel::optimize
+pub struct cel::optimize::Optimizer
+impl cel::optimize::Optimizer
+pub fn cel::optimize::Optimizer::new() -> Self
+pub fn cel::optimize::Optimizer::optimize(&self, cel::CheckedAst) -> cel::CheckedAst
+pub fn cel::optimize::Optimizer::with_constant_folding(self, bool) -> Self
+impl core::clone::Clone for cel::optimize::Optimizer
+pub fn cel::optimize::Optimizer::clone(&self) -> cel::optimize::Optimizer
+impl core::default::Default for cel::optimize::Optimizer
+pub fn cel::optimize::Optimizer::default() -> Self
+impl core::fmt::Debug for cel::optimize::Optimizer
+pub fn cel::optimize::Optimizer::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for cel::optimize::Optimizer
+impl core::marker::Send for cel::optimize::Optimizer
+impl core::marker::Sync for cel::optimize::Optimizer
+impl core::marker::Unpin for cel::optimize::Optimizer
+impl core::marker::UnsafeUnpin for cel::optimize::Optimizer
+impl core::panic::unwind_safe::RefUnwindSafe for cel::optimize::Optimizer
+impl core::panic::unwind_safe::UnwindSafe for cel::optimize::Optimizer
+impl<T, U> core::convert::Into<U> for cel::optimize::Optimizer where U: core::convert::From<T>
+pub fn cel::optimize::Optimizer::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::optimize::Optimizer where U: core::convert::Into<T>
+pub type cel::optimize::Optimizer::Error = core::convert::Infallible
+pub fn cel::optimize::Optimizer::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::optimize::Optimizer where U: core::convert::TryFrom<T>
+pub type cel::optimize::Optimizer::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::optimize::Optimizer::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::optimize::Optimizer where T: core::clone::Clone
+pub type cel::optimize::Optimizer::Owned = T
+pub fn cel::optimize::Optimizer::clone_into(&self, &mut T)
+pub fn cel::optimize::Optimizer::to_owned(&self) -> T
+impl<T> core::any::Any for cel::optimize::Optimizer where T: 'static + ?core::marker::Sized
+pub fn cel::optimize::Optimizer::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::optimize::Optimizer where T: ?core::marker::Sized
+pub fn cel::optimize::Optimizer::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::optimize::Optimizer where T: ?core::marker::Sized
+pub fn cel::optimize::Optimizer::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::optimize::Optimizer where T: core::clone::Clone
+pub unsafe fn cel::optimize::Optimizer::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::optimize::Optimizer
+pub fn cel::optimize::Optimizer::from(T) -> T
 pub enum cel::AttributeQualifier
 pub cel::AttributeQualifier::Bool(bool)
 pub cel::AttributeQualifier::Int(i64)
@@ -1300,6 +1341,7 @@ pub fn cel::Env::compile_ast(&self, cel::ParsedAst) -> cel::Result<cel::Program>
 pub fn cel::Env::compile_unchecked_ast(&self, cel::ParsedAst) -> cel::Result<cel::Program>
 pub fn cel::Env::parse(&self, impl core::convert::Into<alloc::string::String>) -> cel::Result<cel::ParsedAst>
 pub fn cel::Env::parse_with_macros(&self, impl core::convert::Into<alloc::string::String>, bool) -> cel::Result<cel::ParsedAst>
+pub fn cel::Env::program(&self, cel::CheckedAst) -> cel::Program
 pub fn cel::Env::with_container(self, impl core::convert::Into<alloc::string::String>) -> Self
 pub fn cel::Env::with_cross_type_numeric_comparisons(self, bool) -> Self
 pub fn cel::Env::with_descriptor_provider(self, alloc::sync::Arc<dyn cel::DescriptorProvider>) -> Self
