@@ -74,8 +74,8 @@ pub(crate) use checker::{
 pub use convert::{IntoMapKey, ValueConversionError, ValueKind};
 pub use cost::{CostEstimate, CostEstimator};
 pub use decls::{
-    builtin_call_cost_weight, standard_builtin_function_overloads, FunctionDecl, FunctionOverload,
-    HostFunction, HostFunctionDecl, HostFunctionOverload, DEFAULT_OVERLOAD_COST_WEIGHT,
+    standard_builtin_function_overloads, FunctionDecl, FunctionOverload, HostFunction,
+    HostFunctionDecl, HostFunctionOverload, DEFAULT_OVERLOAD_COST_WEIGHT,
 };
 pub use descriptor::{
     DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider, ProtoScalarKind,
@@ -1744,11 +1744,12 @@ impl Program {
     /// Evaluates the program and reports the cost actually consumed.
     ///
     /// This is the analogue of cel-go's `ActualCostTracker`: the returned `u64`
-    /// is the total cost the evaluation spent — the per-node step weight plus any
-    /// per-call overload weights ([`builtin_call_cost_weight`]). It increases
-    /// with the work performed, so iterating a comprehension over a larger range
-    /// or invoking a heavier overload (such as a regex `matches`) reports a
-    /// larger cost.
+    /// is the total cost the evaluation spent — the per-node step weight plus the
+    /// per-call weight of each resolved call (a builtin's intrinsic weight, or a
+    /// host overload's [`FunctionOverload::cost_weight`]). It increases with the
+    /// work performed, so iterating a comprehension over a larger range or
+    /// invoking a heavier overload (such as a regex `matches`) reports a larger
+    /// cost.
     ///
     /// The cost is reported alongside the outcome whether evaluation succeeds,
     /// fails, or is interrupted by a [cost

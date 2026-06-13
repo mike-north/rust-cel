@@ -1963,6 +1963,7 @@ pub struct cel::HostFunctionOverload
 impl cel::HostFunctionOverload
 pub fn cel::HostFunctionOverload::new(alloc::vec::Vec<cel::Type>, cel::Type, impl core::ops::function::Fn(&[cel::Value]) -> cel::EvalResult + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn cel::HostFunctionOverload::signature(&self) -> &cel::FunctionOverload
+pub fn cel::HostFunctionOverload::with_cost_weight(self, u64) -> Self
 pub fn cel::HostFunctionOverload::with_instance_function(self) -> Self
 pub fn cel::HostFunctionOverload::with_overload_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for cel::HostFunctionOverload
@@ -2368,7 +2369,6 @@ impl cel::convert::IntoMapKey for u16
 impl cel::convert::IntoMapKey for u32
 impl cel::convert::IntoMapKey for u64
 impl cel::convert::IntoMapKey for u8
-pub fn cel::builtin_call_cost_weight(&str) -> u64
 pub fn cel::standard_builtin_function_overloads() -> &'static alloc::collections::btree::map::BTreeMap<alloc::string::String, cel::FunctionDecl>
 pub type cel::ErrorKind = cel::CelErrorKind
 pub type cel::HostFunction = alloc::sync::Arc<(dyn core::ops::function::Fn(&[cel::Value]) -> cel::EvalResult + core::marker::Send + core::marker::Sync)>

@@ -2,20 +2,44 @@
 //!
 //! This is the analogue of cel-go's `CostEstimator`: given a
 //! [`CheckedAst`], it computes a `[min, max]` range for the
-//! cost an evaluation could consume, using the same per-call weight table the
-//! runtime charges ([`builtin_call_cost_weight`]).
-//! The range is conservative — for any concrete activation, the actual cost
-//! reported by [`Program::eval_with_cost`](crate::Program::eval_with_cost) is
-//! guaranteed to satisfy `min <= actual <= max`.
+//! cost an evaluation could consume, reading the *same* internal builtin weight
+//! source the runtime charges (`crate::decls::builtin_call_cost_weight`), so
+//! estimate and actual accounting share one source of truth for builtins.
+//!
+//! # Bracketing guarantee and its scope
+//!
+//! For any concrete activation, the actual cost reported by
+//! [`Program::eval_with_cost`](crate::Program::eval_with_cost) satisfies
+//! `min <= actual <= max` **when the evaluation runs to completion** over an
+//! expression composed of standard builtins.
+//!
+//! Two cases fall outside the guarantee, by construction:
+//!
+//! * **Interrupted evaluations.** When a
+//!   [`max_evaluation_cost`](crate::EvalOptions::with_max_evaluation_cost) budget
+//!   trips mid-evaluation, the reported cost is a *partial* tally of the work
+//!   done before the interrupt. That partial cost is `<= budget` and can be
+//!   *below* `min` (the estimate of a full evaluation). The lower bound brackets
+//!   only completed evaluations; a budget chosen below `min` is exactly the case
+//!   that interrupts. (See cel-go, where the static estimate likewise bounds a
+//!   completed run, not a budget-truncated one.)
+//! * **Host/extension calls.** A host overload's weight
+//!   ([`FunctionOverload::cost_weight`](crate::FunctionOverload::cost_weight)) is
+//!   resolved at runtime against evaluated argument *values*, which the static
+//!   estimator does not have. The estimator therefore charges host calls the
+//!   default weight; a heavily weighted host call can exceed `max`. The
+//!   guarantee is stated for standard-builtin expressions.
 //!
 //! # Cost model
 //!
-//! The estimator mirrors the runtime accounting:
+//! For completed evaluations of standard-builtin expressions the estimator
+//! mirrors the runtime accounting:
 //!
 //! * Every evaluated AST node contributes a flat step weight of `1`, matching
 //!   the runtime's per-node step charge.
-//! * Function and receiver calls add the *extra* weight from the per-call table
-//!   (`builtin_call_cost_weight(name) - 1`), exactly as the evaluator does.
+//! * Function and receiver calls add the *extra* weight from the internal
+//!   builtin weight source (`builtin_call_cost_weight(name) - 1`), exactly as
+//!   the evaluator charges a resolved builtin.
 //! * Short-circuiting constructs (`&&`, `||`, `?:`) widen the range: the minimum
 //!   assumes the cheapest branch is taken, the maximum assumes the most
 //!   expensive.
@@ -23,9 +47,10 @@
 //!   the range is a list or map *literal*, the count is known exactly; otherwise
 //!   the maximum **saturates** at [`u64::MAX`] to express "unbounded".
 //!
-//! Because the model never charges *less* than the runtime for any node and
-//! never charges *more* than the saturating maximum, the bracketing invariant
-//! holds for every activation.
+//! Because the model never charges *less* than the runtime for any builtin node
+//! and never charges *more* than the saturating maximum, the bracketing
+//! invariant holds for every activation of a completed standard-builtin
+//! evaluation.
 
 use crate::ast::{BinaryOp, Expr, ExprKind};
 use crate::decls::{builtin_call_cost_weight, DEFAULT_OVERLOAD_COST_WEIGHT};
@@ -106,10 +131,12 @@ impl CostEstimate {
 
 /// Computes a static `[min, max]` cost range for a checked CEL expression.
 ///
-/// The estimator is stateless and cheap to construct; it shares the per-call
-/// weight table with the runtime so an estimate always brackets the cost the
-/// evaluator will actually charge. See the [module docs](crate::cost) for the
-/// full model.
+/// The estimator is stateless and cheap to construct; it reads the same
+/// internal builtin weight source as the runtime so an estimate brackets the
+/// cost the evaluator charges for a completed standard-builtin evaluation. See
+/// the [module docs](crate::cost) for the full model and the precise scope of
+/// the bracketing guarantee (it excludes budget-interrupted runs and
+/// value-resolved host calls).
 #[derive(Debug, Default, Clone, Copy)]
 pub struct CostEstimator {
     _private: (),
@@ -226,8 +253,10 @@ fn estimate_expr(expr: &Expr) -> CostEstimate {
     }
 }
 
-/// Extra (above the flat node step) charged for a call named `name`, matching
-/// [`EvalRuntime::charge_call_weight`](crate::eval) semantics.
+/// Extra (above the flat node step) charged for a builtin call named `name`,
+/// matching the runtime's `charge_builtin_weight` semantics. Host calls are not
+/// in the builtin weight source and so are charged the default here (see the
+/// module docs for why host calls fall outside the bracketing guarantee).
 fn call_extra(name: &str) -> u64 {
     builtin_call_cost_weight(name).saturating_sub(DEFAULT_OVERLOAD_COST_WEIGHT)
 }

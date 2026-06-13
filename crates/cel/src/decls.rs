@@ -397,13 +397,25 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
     registry
 }
 
-/// Returns the cost weight charged for invoking the standard builtin or
-/// extension function named `name`.
+/// Returns the cost weight charged for invoking the standard builtin named
+/// `name`.
 ///
-/// The evaluator charges this weight per call when a cost budget is configured,
-/// and the static [`CostEstimator`](crate::CostEstimator) uses the same table so
-/// estimate and actual accounting share one source of truth. Names not listed
-/// here cost [`DEFAULT_OVERLOAD_COST_WEIGHT`].
+/// This is the **single, internal** source of per-call weights for standard
+/// builtins. Standard builtins are dispatched at runtime by name (they have no
+/// per-type-pair weight variance, so a name *is* a builtin's overload identity
+/// for costing purposes), so a name-keyed lookup is the natural per-overload
+/// weight for them. Both the evaluator and the static
+/// [`CostEstimator`](crate::CostEstimator) read this one function, so estimate
+/// and actual accounting cannot diverge. Names not listed here cost
+/// [`DEFAULT_OVERLOAD_COST_WEIGHT`].
+///
+/// Host/extension overloads do **not** consult this table: they carry their own
+/// [`FunctionOverload::cost_weight`] (set via
+/// [`FunctionOverload::with_cost_weight`] /
+/// [`HostFunctionOverload::with_cost_weight`]), which the evaluator charges
+/// against the *resolved* overload after dispatch. That keeps weighting a single
+/// per-call concept — builtins source it here, host calls source it from their
+/// resolved overload — with no second, independently consulted charging path.
 ///
 /// # Weight model
 ///
@@ -438,7 +450,7 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
 /// per-node step only — they are intentionally absent from this table so the
 /// static [`CostEstimator`](crate::CostEstimator) brackets the runtime cost
 /// exactly.
-pub fn builtin_call_cost_weight(name: &str) -> u64 {
+pub(crate) fn builtin_call_cost_weight(name: &str) -> u64 {
     match name {
         // Regex: the most expensive standard operation in cel-go.
         "matches" | "regex.extract" | "regex.extractAll" | "regex.replace" => 10,
@@ -497,11 +509,19 @@ impl FunctionOverload {
 
     /// Sets the cost weight charged when this overload is invoked.
     ///
-    /// The weight feeds both the runtime cost accounting (when a budget is set
-    /// via [`EvalOptions::with_max_evaluation_cost`](crate::EvalOptions::with_max_evaluation_cost))
-    /// and the static [`CostEstimator`](crate::CostEstimator). Defaults to
-    /// [`DEFAULT_OVERLOAD_COST_WEIGHT`]; leaving it at the default keeps an
-    /// overload's accounting identical to the historical flat weight of `1`.
+    /// For **host/extension overloads** (the common use of this builder, via
+    /// [`HostFunctionOverload::with_cost_weight`]) this is the live per-call
+    /// weight: when a budget is set via
+    /// [`EvalOptions::with_max_evaluation_cost`](crate::EvalOptions::with_max_evaluation_cost),
+    /// the evaluator charges the *resolved* host overload's weight after dispatch,
+    /// so a heavier host function consumes more budget and a tight budget
+    /// interrupts it. Defaults to [`DEFAULT_OVERLOAD_COST_WEIGHT`]; leaving it at
+    /// the default keeps accounting identical to the historical flat weight of
+    /// `1`.
+    ///
+    /// Standard builtins do not use this knob — their weight is sourced
+    /// internally (see the crate's builtin weight model) so there is exactly one
+    /// per-call weight concept across builtins and host calls.
     pub fn with_cost_weight(mut self, cost_weight: u64) -> Self {
         self.cost_weight = cost_weight;
         self
@@ -671,6 +691,23 @@ impl HostFunctionOverload {
     /// receiver target as parameter 0.
     pub fn with_instance_function(mut self) -> Self {
         self.signature = self.signature.with_instance_function();
+        self
+    }
+
+    /// Sets the per-call cost weight charged when this host overload is the
+    /// resolved target of a call.
+    ///
+    /// The evaluator charges this weight (above the flat per-node step) against
+    /// the *resolved* overload after dispatch, so a high weight makes the host
+    /// function consume more of a configured
+    /// [`EvalOptions::with_max_evaluation_cost`](crate::EvalOptions::with_max_evaluation_cost)
+    /// budget and lets a tight budget interrupt it. Host overloads are charged by
+    /// their own weight, never by the standard-builtin weight table — so a host
+    /// function whose name collides with a builtin (for example a custom
+    /// `contains`) is costed by this value, not the builtin's. Defaults to
+    /// [`DEFAULT_OVERLOAD_COST_WEIGHT`].
+    pub fn with_cost_weight(mut self, cost_weight: u64) -> Self {
+        self.signature = self.signature.with_cost_weight(cost_weight);
         self
     }
 
