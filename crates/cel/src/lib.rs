@@ -53,6 +53,7 @@ mod descriptor;
 mod eval;
 mod macro_expand;
 mod parser;
+mod plan;
 #[cfg(feature = "proto")]
 pub mod proto;
 mod types;
@@ -872,10 +873,7 @@ impl Env {
     /// conditions.
     pub fn compile_ast(&self, parsed: ParsedAst) -> Result<Program> {
         let checked = self.check(parsed)?;
-        Ok(Program {
-            ast: checked,
-            host_functions: self.host_functions.clone(),
-        })
+        Ok(Program::from_checked(checked, self.host_functions.clone()))
     }
 
     /// Builds a program from an already parsed AST without static validation.
@@ -921,16 +919,16 @@ impl Env {
             &self.functions,
             self.descriptor.as_ref(),
         ));
-        Ok(Program {
-            ast: CheckedAst {
+        Ok(Program::from_checked(
+            CheckedAst {
                 parsed,
                 output_type,
                 container: self.container.clone(),
                 descriptor: Arc::clone(&self.descriptor),
                 proto_enum_semantics: self.proto_enum_semantics,
             },
-            host_functions: self.host_functions.clone(),
-        })
+            self.host_functions.clone(),
+        ))
     }
 
     /// Returns a copy of this environment that resolves unqualified
@@ -1560,13 +1558,61 @@ impl CheckedAst {
 }
 
 /// Executable CEL program.
+///
+/// Compilation runs a *planning step* that pre-resolves free-function call
+/// dispatch — the descriptor enum-constructor probe and host-function
+/// classification that the evaluator would otherwise repeat on every `eval`.
+/// The resolved plan is consulted by the evaluator's hot path; nodes the plan
+/// does not cover are classified inline, so behavior is identical to the
+/// unplanned path.
+///
+/// Cloning a `Program` deep-copies its expression tree, preserving each node's
+/// [`NodeId`](crate::ast::NodeId). The dispatch plan is keyed by those ids, which
+/// the clone carries verbatim, so the plan is simply cloned alongside the tree —
+/// no rebuild is needed (and would only duplicate the construction-time work).
 #[derive(Debug, Clone)]
 pub struct Program {
     ast: CheckedAst,
     host_functions: BTreeMap<String, HostFunctionDecl>,
+    /// Compile-time resolved dispatch plan for this program's expression tree.
+    /// Keyed by each `Call` node's [`NodeId`](crate::ast::NodeId), which is data
+    /// carried inside the node — stable across moves of the `Program` and
+    /// preserved verbatim when the tree is cloned. Empty for trees whose ids are
+    /// synthetic or non-unique (see [`plan::plan_expr`]), in which case every
+    /// call is classified inline.
+    plan: plan::Plan,
 }
 
 impl Program {
+    /// Builds a program from a checked AST and host-function set, running the
+    /// planning step over the checked expression tree. This is the single
+    /// construction point so every `Program` (checked or unchecked) carries a
+    /// plan derived from the same environment metadata the evaluator uses.
+    fn from_checked(ast: CheckedAst, host_functions: BTreeMap<String, HostFunctionDecl>) -> Self {
+        // The plan keys `Call` nodes by `NodeId`, which is data stored inside
+        // each node rather than its heap address. Ids are therefore stable when
+        // the program is later moved (returned, pushed into a `Vec`, stored in a
+        // struct) and are copied verbatim when the tree is cloned, so the plan
+        // built here stays valid for the whole lifetime of this `Program` and of
+        // any clone — no rebuild on move or clone is required (the derived
+        // `Clone` just copies the id-keyed map). `plan_expr` returns an empty
+        // plan for trees whose ids are synthetic or non-unique, so populated
+        // plans are always sound.
+        let plan = plan::plan_expr(
+            &ast.parsed.expr,
+            &plan::PlanInputs {
+                container: ast.container(),
+                descriptor: ast.descriptor().as_ref(),
+                host_functions: &host_functions,
+            },
+        );
+        Self {
+            ast,
+            host_functions,
+            plan,
+        }
+    }
+
     fn eval_deps(&self) -> eval::EvalDeps<'_> {
         eval::EvalDeps::new(
             self.ast.container(),
@@ -1574,6 +1620,7 @@ impl Program {
             self.ast.proto_enum_semantics(),
             &self.host_functions,
         )
+        .with_plan(&self.plan)
     }
 
     /// Returns the checker-deduced output type captured when the program was
