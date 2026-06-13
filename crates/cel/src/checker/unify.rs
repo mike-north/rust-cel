@@ -49,10 +49,29 @@ pub(crate) fn match_declared_type(
     substitutions: &mut BTreeMap<String, Type>,
 ) -> bool {
     if let Type::TypeParam(name) = expected {
-        let next = substitutions
-            .remove(name)
-            .map(|existing| unify_type(existing, actual.clone()))
-            .unwrap_or_else(|| actual.clone());
+        // A declared type parameter binds to the actual type on first contact
+        // and must AGREE with that binding on every later occurrence within the
+        // same call. Earlier revisions bound via `unify_type`, which widens a
+        // genuine `int` vs `string` conflict to `dyn` and always accepted the
+        // call — silently masking ill-typed generic calls that cel-go rejects.
+        //
+        // `unify_param_binding` instead returns `None` when two concrete
+        // bindings genuinely conflict, so the overload no longer matches. `dyn`
+        // (and unresolved checker-internal type parameters) still unify with any
+        // binding, preserving CEL's gradual-typing permissiveness.
+        let next = match substitutions.remove(name) {
+            Some(existing) => match unify_param_binding(&existing, actual) {
+                Some(bound) => bound,
+                None => {
+                    // Restore the prior binding so a sibling overload candidate
+                    // (matched with a fresh substitution map) is unaffected, then
+                    // report the conflict as a non-match.
+                    substitutions.insert(name.clone(), existing);
+                    return false;
+                }
+            },
+            None => actual.clone(),
+        };
         substitutions.insert(name.clone(), next);
         return true;
     }
@@ -107,6 +126,87 @@ pub(crate) fn match_declared_type(
         // the `WellKnown` form also match `Message`-form actuals (and vice versa).
         (expected, actual) if are_equivalent_wkt_forms(expected, actual) => true,
         _ => false,
+    }
+}
+
+/// Reconciles an existing type-parameter binding with a later occurrence's
+/// actual type, returning the agreed binding or `None` when the two genuinely
+/// conflict.
+///
+/// This is the "meet" used for type-parameter agreement during overload
+/// matching, and is deliberately distinct from [`unify_type`] (the "join" used
+/// for homogeneous-aggregate inference, which widens unrelated types to `dyn`).
+/// Here, two *different concrete* types are a hard conflict — that is what makes
+/// `fn pair(A, A) -> A` reject `pair(1, 'x')`. The only widening permitted is
+/// CEL's gradual-typing escape hatch: `dyn` (and unresolved checker-internal
+/// type parameters such as the element type of an empty list literal) agree
+/// with any binding.
+fn unify_param_binding(existing: &Type, actual: &Type) -> Option<Type> {
+    if existing == actual {
+        return Some(existing.clone());
+    }
+    match (existing, actual) {
+        // Gradual typing: a `dyn` occurrence neither refines nor conflicts with
+        // a concrete binding. Once any occurrence is `dyn`, the parameter can no
+        // longer be proven monomorphic, so the binding collapses to `dyn`. This
+        // keeps the checker sound for dynamic values without over-rejecting.
+        (Type::Dyn, _) | (_, Type::Dyn) => Some(Type::Dyn),
+        // Unresolved checker-internal type parameters (empty-aggregate element
+        // types, `optional.none` payloads) carry no constraint of their own;
+        // defer to the other side's binding.
+        (Type::TypeParam(_), other) | (other, Type::TypeParam(_)) => Some(other.clone()),
+        // Structured types agree only when their components agree. Reconstruct
+        // the binding from the reconciled component bindings.
+        (Type::List(existing), Type::List(actual)) => {
+            unify_param_binding(existing, actual).map(|inner| Type::List(Box::new(inner)))
+        }
+        (Type::Map(existing_key, existing_value), Type::Map(actual_key, actual_value)) => {
+            let key = unify_param_binding(existing_key, actual_key)?;
+            let value = unify_param_binding(existing_value, actual_value)?;
+            Some(Type::Map(Box::new(key), Box::new(value)))
+        }
+        (Type::Type(existing), Type::Type(actual)) => {
+            unify_param_binding(existing, actual).map(|inner| Type::Type(Box::new(inner)))
+        }
+        (Type::Wrapper(existing), Type::Wrapper(actual)) => {
+            unify_param_binding(existing, actual).map(|inner| Type::Wrapper(Box::new(inner)))
+        }
+        (
+            Type::Abstract {
+                name: existing_name,
+                parameters: existing_params,
+            },
+            Type::Abstract {
+                name: actual_name,
+                parameters: actual_params,
+            },
+        ) if existing_name == actual_name && existing_params.len() == actual_params.len() => {
+            let parameters = existing_params
+                .iter()
+                .zip(actual_params)
+                .map(|(existing, actual)| unify_param_binding(existing, actual))
+                .collect::<Option<Vec<_>>>()?;
+            Some(Type::Abstract {
+                name: existing_name.clone(),
+                parameters,
+            })
+        }
+        // A wrapped primitive and its boxed wrapper agree on the wider wrapper
+        // type, mirroring `match_declared_type`'s nullable-wrapper handling.
+        (Type::Wrapper(inner), other) | (other, Type::Wrapper(inner))
+            if inner.as_ref() == other =>
+        {
+            Some(Type::Wrapper(inner.clone()))
+        }
+        // Null agrees with any nullable binding (wrappers, messages, well-known,
+        // abstract types), keeping the nullable type as the binding.
+        (Type::Null, other) | (other, Type::Null) if is_nullable_type(other) => Some(other.clone()),
+        // The two syntactic forms of a well-known timestamp/duration type are
+        // equivalent; keep the existing form as the binding.
+        (existing, actual) if are_equivalent_wkt_forms(existing, actual) => Some(existing.clone()),
+        // Two distinct concrete types are a genuine conflict — the call binds the
+        // parameter to incompatible types and must not type-check.
+        _ => None,
     }
 }
 
