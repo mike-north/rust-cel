@@ -9,6 +9,8 @@ use cel_conformance::{
     workspace_root,
 };
 
+mod diff;
+
 fn main() -> ExitCode {
     let mut args = env::args().skip(1);
     match args.next().as_deref() {
@@ -21,13 +23,14 @@ fn main() -> ExitCode {
         Some("env-config-support") => env_config_support(),
         Some("checked-metadata-support") => checked_metadata_support(),
         Some("full-conformance-slices") => full_conformance_slices(),
+        Some("diff-conformance") => diff::run(),
         Some(command) => {
             eprintln!("unknown xtask command: {command}");
             ExitCode::from(2)
         }
         None => {
             eprintln!(
-                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-summary [target/criterion]|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support|full-conformance-slices>"
+                "usage: cargo run -p xtask -- <conformance-audit|conformance-progress|performance-summary [target/criterion]|performance-threshold-check [candidate.tsv]|env-config-support|checked-metadata-support|full-conformance-slices|diff-conformance>"
             );
             ExitCode::from(2)
         }

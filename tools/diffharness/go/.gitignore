@@ -1,0 +1,6 @@
+# Go build artifacts. The harness builds the shim into target/diffharness/ via
+# the xtask driver; a bare `go build` in this directory produces a binary named
+# after the module (`diffharness`) or the explicit output name (`celgo-diff`).
+# Neither should be committed.
+/diffharness
+/celgo-diff
