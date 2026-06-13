@@ -881,8 +881,13 @@ pub(crate) struct EvalDeps<'a> {
     proto_enum_semantics: ProtoEnumSemantics,
     host_functions: &'a BTreeMap<String, HostFunctionDecl>,
     /// Compile-time plan binding free-call dispatch, threaded from the compiled
-    /// [`Program`](crate::Program). `None` for evaluation paths that have no
-    /// plan (the residual-prune path uses [`EvalDeps::new`]).
+    /// [`Program`](crate::Program). Populated whenever a caller adds it via
+    /// [`EvalDeps::with_plan`] — which `Program::eval_deps` always does, so the
+    /// residual-prune path (`Program::eval_residual`) carries the plan too and
+    /// resolves original `Call` nodes against it. `None` only for callers that
+    /// build `EvalDeps` directly (via [`EvalDeps::new`]) without `with_plan` —
+    /// ad-hoc evaluation of synthesized sub-trees — where calls are classified
+    /// inline.
     plan: Option<&'a crate::plan::Plan>,
 }
 
@@ -934,14 +939,14 @@ struct EvalContext<'a> {
     // `a[0]` unknown does not make sibling `a[1]` unknown through the root `a`.
     match_unknown_attributes: bool,
     /// Compile-time plan binding free-call dispatch, when evaluating a planned
-    /// [`Program`](crate::Program). `None` on paths with no plan (residual
-    /// prune, ad-hoc evaluation of synthesized sub-trees), where calls are
+    /// [`Program`](crate::Program). Present on the residual-prune path too,
+    /// since `Program::eval_residual` evaluates through `Program::eval_deps`,
+    /// which always attaches the plan — original `Call` nodes there resolve
+    /// against it, while synthesized nodes (with no plan entry) fall back to
+    /// inline classification. `None` only when a caller builds `EvalDeps`
+    /// without `with_plan` (ad-hoc sub-tree evaluation), where every call is
     /// classified inline.
     plan: Option<&'a crate::plan::Plan>,
-    /// Address of the `Call` node currently being dispatched, set by the
-    /// `eval_outcome` Call arm so [`eval_call`] can look up its plan entry
-    /// without threading the `&Expr` through the call helpers.
-    current_call_addr: Option<usize>,
 }
 
 impl<'a> EvalContext<'a> {
@@ -956,7 +961,6 @@ impl<'a> EvalContext<'a> {
             locals: None,
             match_unknown_attributes: true,
             plan: deps.plan,
-            current_call_addr: None,
         }
     }
 
@@ -976,7 +980,6 @@ impl<'a> EvalContext<'a> {
             locals: Some(locals),
             match_unknown_attributes: true,
             plan: deps.plan,
-            current_call_addr: None,
         }
     }
 
@@ -1106,14 +1109,19 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             )
         }
         ExprKind::Call { name, args } => {
-            // Record this node's address so `eval_call` can consult the
-            // compile-time plan entry for it. Each `Call` arm sets this fresh,
-            // so nested-call args resolve against their own plan entries.
-            let context = EvalContext {
-                current_call_addr: Some(crate::plan::node_addr(expr)),
-                ..context
-            };
-            eval_call(name, args, context)
+            // Resolve this node's dispatch class from the compile-time plan,
+            // keyed by its own `NodeId`. Because we look up by the node's id
+            // here — not by any state stashed on the context — a nested call
+            // can never inherit an enclosing call's plan entry, and a call
+            // reached without going through this arm (e.g. a qualified
+            // extension call) is classified inline rather than against a
+            // stale entry.
+            eval_call_planned(
+                planned_call_kind(expr.id, name, &context),
+                name,
+                args,
+                context,
+            )
         }
         ExprKind::ReceiverCall { target, name, args } => {
             eval_qualified_extension_call(target, name, args, context).unwrap_or_else(|| {
@@ -2888,12 +2896,13 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
 
 /// Classifies a free-function (`ExprKind::Call`) name into its dispatch class.
 ///
-/// This is the first-stage routing decision at the top of [`eval_call`],
+/// This is the first-stage routing decision that [`eval_call_planned`] consumes,
 /// factored out so the planner can resolve it once at compile time. It depends
 /// only on the call name and environment metadata (`container`, `descriptor`,
 /// `host_functions`) — never the runtime activation — so the result is stable
-/// for the lifetime of a compiled program. [`eval_call`] and the planner share
-/// this single source of truth, guaranteeing planned and inline dispatch agree.
+/// for the lifetime of a compiled program. [`eval_call_planned`] and the planner
+/// share this single source of truth, guaranteeing planned and inline dispatch
+/// agree.
 pub(crate) fn classify_free_call(
     name: &str,
     container: &str,
@@ -2902,8 +2911,8 @@ pub(crate) fn classify_free_call(
 ) -> crate::plan::CallKind {
     use crate::plan::CallKind;
     // Resolve enum constructors through the descriptor provider's enum table
-    // first, matching `eval_call`'s arm order. The resolved type name is cached
-    // so the per-eval namespace search and descriptor probe are skipped.
+    // first, matching `eval_call_planned`'s arm order. The resolved type name is
+    // cached so the per-eval namespace search and descriptor probe are skipped.
     if let Some(enum_type) = descriptor_enum_type_name(name, container, descriptor) {
         return CallKind::DescriptorEnumConstructor(enum_type);
     }
@@ -2917,7 +2926,7 @@ pub(crate) fn classify_free_call(
 }
 
 /// Returns true for every name handled by the static builtin arms of
-/// [`eval_call`]. Kept in lockstep with that match so classification and
+/// [`eval_builtin_call`]. Kept in lockstep with that match so classification and
 /// dispatch never disagree.
 fn is_builtin_free_call(name: &str) -> bool {
     is_supported_math_function(name)
@@ -2963,21 +2972,29 @@ fn is_builtin_free_call(name: &str) -> bool {
         )
 }
 
-fn eval_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
-    eval_call_planned(planned_call_kind(name, &context), name, args, context)
-}
-
-/// Resolves the dispatch class for a `Call` node, preferring the compile-time
-/// plan (keyed by node address) and falling back to inline classification when
-/// the plan has no entry for this node.
-fn planned_call_kind<'a>(name: &str, context: &EvalContext<'a>) -> Cow<'a, crate::plan::CallKind> {
+/// Resolves the dispatch class for a `Call` node identified by `id`, preferring
+/// the compile-time plan (keyed by [`NodeId`](crate::ast::NodeId)) and falling
+/// back to inline classification when the plan has no entry for this node.
+///
+/// Looking up by the node's own id — rather than any state carried on the
+/// context — guarantees a node's class is never consulted for a different node.
+fn planned_call_kind<'a>(
+    id: crate::ast::NodeId,
+    name: &str,
+    context: &EvalContext<'a>,
+) -> Cow<'a, crate::plan::CallKind> {
     if let Some(plan) = context.plan {
-        if let Some(addr) = context.current_call_addr {
-            if let Some(kind) = plan.call_kind(addr) {
-                return Cow::Borrowed(kind);
-            }
+        if let Some(kind) = plan.call_kind(id) {
+            return Cow::Borrowed(kind);
         }
     }
+    inline_call_kind(name, context)
+}
+
+/// Classifies a free call inline, ignoring any compile-time plan. Used for calls
+/// that have no backing AST node to key on (a qualified extension call's joined
+/// name) and as the fallback for nodes the plan did not bind.
+fn inline_call_kind<'a>(name: &str, context: &EvalContext<'a>) -> Cow<'a, crate::plan::CallKind> {
     Cow::Owned(classify_free_call(
         name,
         context.container,
@@ -3164,8 +3181,15 @@ fn eval_qualified_extension_call(
     // `base64.encode`. The current AST models dotted calls as receiver calls,
     // so recognize only the implemented qualified functions here and leave
     // normal receiver dispatch untouched for all other names.
-    is_supported_qualified_function(&qualified_name)
-        .then(|| eval_call(&qualified_name, args, context))
+    is_supported_qualified_function(&qualified_name).then(|| {
+        // The qualified name (e.g. `base64.encode`) is synthesized by joining
+        // the receiver path; it is not a `Call` node in the AST and so has no
+        // plan entry of its own. Classify it inline rather than consulting the
+        // plan, which would otherwise have no key for it (and must never reuse
+        // the enclosing `Call` node's entry).
+        let kind = inline_call_kind(&qualified_name, &context);
+        eval_call_planned(kind, &qualified_name, args, context)
+    })
 }
 
 fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {

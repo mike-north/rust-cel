@@ -5,10 +5,19 @@
 //! `eval_call` would otherwise recompute on every evaluation. All other node
 //! kinds are traversed only to reach their `Call` descendants; their evaluation
 //! is unchanged.
+//!
+//! The plan is keyed by [`NodeId`], which is stable across moves and clones (see
+//! [`Plan`](super::ir::Plan)). That keying is only sound when the tree's ids are
+//! unique and parser-assigned: synthesized nodes share
+//! [`NodeId::SYNTHETIC`](crate::ast::NodeId::SYNTHETIC), and protobuf-converted
+//! trees can repeat ids. [`plan_expr`] therefore checks id uniqueness up front
+//! and returns an **empty** plan for any tree that fails the check, leaving every
+//! call to fall back to inline classification (correct, just without the
+//! plan-time speedup).
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
 
-use crate::ast::{Expr, ExprKind};
+use crate::ast::{Expr, ExprKind, NodeId};
 use crate::descriptor::DescriptorProvider;
 use crate::eval::classify_free_call;
 use crate::HostFunctionDecl;
@@ -28,15 +37,55 @@ pub(crate) struct PlanInputs<'a> {
 }
 
 /// Walks `expr` and returns a [`Plan`] binding every `Call` node's dispatch
-/// class. The walk is iterative-friendly in shape but written recursively;
-/// callers that plan untrusted trees should bound their depth upstream (the
-/// checker already rejects ASTs deeper than `MAX_CHECKER_AST_DEPTH` before a
-/// `Program` is built, so this walk never sees a deeper tree than that guard
-/// allows).
+/// class — but only when the tree's [`NodeId`]s are all unique and
+/// non-synthetic, since the plan keys on those ids.
+///
+/// Trees that fail the uniqueness check (synthesized nodes, protobuf-converted
+/// ASTs that repeat ids) yield an **empty** plan; the evaluator then classifies
+/// every call inline, which is correct and matches the pre-plan behavior exactly
+/// — it simply forgoes the plan-time speedup. This makes planning sound for the
+/// common compile-from-source path and safely inert everywhere else.
+///
+/// The walk is iterative-friendly in shape but written recursively; callers that
+/// plan untrusted trees should bound their depth upstream (the checker already
+/// rejects ASTs deeper than `MAX_CHECKER_AST_DEPTH` before a `Program` is built,
+/// so this walk never sees a deeper tree than that guard allows).
 pub(crate) fn plan_expr(expr: &Expr, inputs: &PlanInputs<'_>) -> Plan {
     let mut plan = Plan::default();
+    if !has_unique_parser_ids(expr) {
+        // Leave the plan empty: keying call dispatch on a duplicated or
+        // synthetic id could bind one node's class to a different node. Falling
+        // back to inline classification for the whole tree is always correct.
+        return plan;
+    }
     bind_calls(expr, inputs, &mut plan);
     plan
+}
+
+/// Returns `true` when every node in `expr` carries a unique, non-synthetic
+/// [`NodeId`]. A single duplicate, or any [`NodeId::SYNTHETIC`], makes the tree
+/// ineligible for id-keyed planning.
+fn has_unique_parser_ids(expr: &Expr) -> bool {
+    let mut seen = HashSet::new();
+    collect_unique_ids(expr, &mut seen)
+}
+
+/// Inserts `expr`'s id (and its descendants') into `seen`, returning `false` as
+/// soon as a synthetic or duplicate id is encountered. Short-circuits so a
+/// duplicate found early stops the walk.
+fn collect_unique_ids(expr: &Expr, seen: &mut HashSet<NodeId>) -> bool {
+    if expr.id == NodeId::SYNTHETIC || !seen.insert(expr.id) {
+        return false;
+    }
+    let mut unique = true;
+    visit_children(expr, &mut |child| {
+        // `visit_children` has no early exit, so guard each child call to avoid
+        // re-walking subtrees once a violation is found.
+        if unique {
+            unique = collect_unique_ids(child, seen);
+        }
+    });
+    unique
 }
 
 /// Records the dispatch class for `expr` if it is a `Call`, then recurses into
@@ -49,19 +98,9 @@ fn bind_calls(expr: &Expr, inputs: &PlanInputs<'_>, plan: &mut Plan) {
             inputs.descriptor,
             inputs.host_functions,
         );
-        plan.insert_call_kind(node_addr(expr), kind);
+        plan.insert_call_kind(expr.id, kind);
     }
     visit_children(expr, &mut |child| bind_calls(child, inputs, plan));
-}
-
-/// Returns the stable heap address used to key a node in the plan.
-///
-/// The address is stable for the lifetime of the owning program (the tree is
-/// never rebuilt between evaluations), so it is a sound key. See the
-/// [`Plan`](super::ir::Plan) module docs for why this is preferred over
-/// [`NodeId`](crate::ast::NodeId).
-pub(crate) fn node_addr(expr: &Expr) -> usize {
-    std::ptr::from_ref(expr) as usize
 }
 
 /// Invokes `f` on each direct [`Expr`] child of `expr`.
@@ -129,30 +168,25 @@ mod tests {
     use std::collections::BTreeMap;
     use std::sync::Arc;
 
-    use crate::ast::{Expr, ExprKind};
+    use crate::ast::{Expr, ExprKind, NodeId, Span};
     use crate::descriptor::FlatMapDescriptorProvider;
     use crate::plan::{CallKind, Plan};
     use crate::{DescriptorProvider, Env, HostFunctionDecl, HostFunctionOverload, Type, Value};
 
-    use super::{node_addr, plan_expr, PlanInputs};
+    use super::{plan_expr, PlanInputs};
 
     /// Builds a plan for `source` compiled in the standard environment, plus the
     /// expression tree it was planned against, so tests can look up specific
-    /// nodes by address.
-    ///
-    /// The tree is returned in a [`Box`] so its root address is stable: planning
-    /// against `&*expr` and returning the same `Box` keeps the planned addresses
-    /// valid for the caller's lookups (a bare-`Expr` return would move the root
-    /// and invalidate its address — the same hazard `Program::from_checked`
-    /// guards against).
-    fn plan_source(source: &str) -> (Plan, Box<Expr>) {
+    /// nodes by id. The id key is move-stable, so a bare-`Expr` return is fine
+    /// (unlike the old address key, which a move would invalidate).
+    fn plan_source(source: &str) -> (Plan, Expr) {
         let env = Env::default();
         let parsed = env.parse(source).expect("source should parse");
         let checked = env.check(parsed).expect("source should check");
         let descriptor: Arc<dyn DescriptorProvider> =
             Arc::new(FlatMapDescriptorProvider::default());
         let host_functions: BTreeMap<String, HostFunctionDecl> = BTreeMap::new();
-        let expr = Box::new(checked.parsed().expr().clone());
+        let expr = checked.parsed().expr().clone();
         let plan = plan_expr(
             &expr,
             &PlanInputs {
@@ -168,7 +202,7 @@ mod tests {
     /// pre-order, or `None` when the tree contains no free call.
     fn first_call_kind(plan: &Plan, expr: &Expr) -> Option<CallKind> {
         if let ExprKind::Call { .. } = &expr.kind {
-            return plan.call_kind(node_addr(expr)).cloned();
+            return plan.call_kind(expr.id).cloned();
         }
         let mut found = None;
         super::visit_children(expr, &mut |child| {
@@ -177,6 +211,21 @@ mod tests {
             }
         });
         found
+    }
+
+    /// Plans `expr` directly against the supplied host functions in the empty
+    /// container with a default descriptor provider.
+    fn plan_with_hosts(expr: &Expr, host_functions: &BTreeMap<String, HostFunctionDecl>) -> Plan {
+        let descriptor: Arc<dyn DescriptorProvider> =
+            Arc::new(FlatMapDescriptorProvider::default());
+        plan_expr(
+            expr,
+            &PlanInputs {
+                container: "",
+                descriptor: descriptor.as_ref(),
+                host_functions,
+            },
+        )
     }
 
     #[test]
@@ -197,8 +246,6 @@ mod tests {
     fn binds_host_function_call() {
         // Classify directly against a host-function set, since the standard
         // environment registers none.
-        let descriptor: Arc<dyn DescriptorProvider> =
-            Arc::new(FlatMapDescriptorProvider::default());
         let mut host_functions = BTreeMap::new();
         host_functions.insert(
             "greet".to_owned(),
@@ -211,14 +258,7 @@ mod tests {
         let env = Env::default();
         let parsed = env.parse("greet('x')").expect("parses");
         let expr = parsed.expr().clone();
-        let plan = plan_expr(
-            &expr,
-            &PlanInputs {
-                container: "",
-                descriptor: descriptor.as_ref(),
-                host_functions: &host_functions,
-            },
-        );
+        let plan = plan_with_hosts(&expr, &host_functions);
         assert_eq!(first_call_kind(&plan, &expr), Some(CallKind::HostFunction));
     }
 
@@ -235,5 +275,45 @@ mod tests {
         // gets its own plan entry.
         let (plan, _expr) = plan_source("size(string(123))");
         assert_eq!(plan.bound_call_count(), 2);
+    }
+
+    #[test]
+    fn synthetic_ids_yield_empty_plan() {
+        // A tree whose nodes were built outside the parser carries
+        // `NodeId::SYNTHETIC`, which is ineligible for id-keyed planning. The
+        // planner must leave the plan empty so every call falls back to inline
+        // classification (correct, just no speedup).
+        let expr = Expr::synthetic(ExprKind::Call {
+            name: "size".to_owned(),
+            args: vec![Expr::synthetic(ExprKind::Literal(Value::String(
+                "abc".into(),
+            )))],
+        });
+        let host_functions: BTreeMap<String, HostFunctionDecl> = BTreeMap::new();
+        let plan = plan_with_hosts(&expr, &host_functions);
+        assert_eq!(plan.bound_call_count(), 0);
+    }
+
+    #[test]
+    fn duplicate_ids_yield_empty_plan() {
+        // A tree that repeats a non-synthetic id (as the protobuf-conversion
+        // path can) must also be rejected for id-keyed planning, since two
+        // distinct nodes would otherwise collide on one plan entry.
+        let dup = NodeId(7);
+        let expr = Expr::new(
+            dup,
+            Span::EMPTY,
+            ExprKind::Call {
+                name: "size".to_owned(),
+                args: vec![Expr::new(
+                    dup,
+                    Span::EMPTY,
+                    ExprKind::Literal(Value::String("abc".into())),
+                )],
+            },
+        );
+        let host_functions: BTreeMap<String, HostFunctionDecl> = BTreeMap::new();
+        let plan = plan_with_hosts(&expr, &host_functions);
+        assert_eq!(plan.bound_call_count(), 0);
     }
 }

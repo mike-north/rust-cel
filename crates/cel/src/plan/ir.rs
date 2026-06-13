@@ -6,23 +6,31 @@
 //! dispatch**: the classification that `eval_call` performs at the top of every
 //! invocation (descriptor enum-constructor probe, host-function lookup, builtin
 //! routing) is determined once at plan time and stored here, keyed by the
-//! address of the originating `Call` node.
+//! originating `Call` node's [`NodeId`](crate::ast::NodeId).
 //!
-//! # Why address-keyed, not id-keyed
+//! # Why id-keyed, not address-keyed
 //!
-//! A compiled [`Program`](crate::Program) owns exactly one expression tree for
-//! its whole lifetime; that tree is never rebuilt between evaluations, so the
-//! heap address of each node is stable across every `eval` call. Keying on the
-//! address is therefore both correct and free of the pitfalls of
-//! [`NodeId`](crate::ast::NodeId): ids are not unique for ASTs assembled
-//! outside the parser (synthesized nodes all share `NodeId::SYNTHETIC`, and the
-//! protobuf-conversion path can repeat ids), whereas distinct live nodes always
-//! have distinct addresses.
+//! A [`NodeId`] is *data carried inside the node*, not the node's heap address.
+//! It is therefore stable when the owning tree (and the [`Program`](crate::Program)
+//! that holds it) is moved — returned from a function, pushed into a `Vec`,
+//! stored in a struct field — and is preserved verbatim when the tree is cloned.
+//! Keying on the address instead would silently break: `ParsedAst` stores its
+//! root `Expr` by value, so moving a `Program` relocates the inline nodes and
+//! invalidates every address-keyed lookup. Ids have no such hazard.
+//!
+//! Ids are only safe to key on when they are unique and parser-assigned, though:
+//! synthesized nodes all share [`NodeId::SYNTHETIC`](crate::ast::NodeId::SYNTHETIC),
+//! and the protobuf-conversion path can repeat ids. The planner guards against
+//! this — it leaves the plan empty for any tree that does not have all-unique,
+//! non-synthetic ids — so a populated plan is always sound.
 //!
 //! The plan is an *overlay*, never authoritative on its own: an evaluator that
 //! finds no plan entry for a node (for example the residual-prune pass, which
-//! synthesizes fresh nodes, or a sub-tree the planner did not visit) falls back
-//! to classifying the call inline, reproducing the pre-plan behavior exactly.
+//! synthesizes fresh nodes, or a sub-tree the planner did not visit, or any node
+//! in a tree the planner declined to populate) falls back to classifying the
+//! call inline, reproducing the pre-plan behavior exactly.
+
+use crate::ast::NodeId;
 
 /// Pre-resolved dispatch class for a free-function (`ExprKind::Call`) node.
 ///
@@ -56,26 +64,26 @@ pub(crate) enum CallKind {
 /// checked expression tree.
 ///
 /// The plan stores one [`CallKind`] per visited `Call` node, keyed by the
-/// node's stable heap address (see the module documentation for why the address
-/// is a sound, collision-free key for a compiled program). Lookups that miss
-/// return `None`, signalling the evaluator to classify inline.
+/// node's [`NodeId`] (see the module documentation for why the id is a sound,
+/// move-stable key). Lookups that miss return `None`, signalling the evaluator
+/// to classify inline.
 #[derive(Debug, Clone, Default)]
 pub(crate) struct Plan {
-    /// Maps a `Call` node's address to its resolved dispatch class.
-    call_kinds: std::collections::HashMap<usize, CallKind>,
+    /// Maps a `Call` node's [`NodeId`] to its resolved dispatch class.
+    call_kinds: std::collections::HashMap<NodeId, CallKind>,
 }
 
 impl Plan {
-    /// Records the resolved dispatch class for the `Call` node at `addr`.
-    pub(crate) fn insert_call_kind(&mut self, addr: usize, kind: CallKind) {
-        self.call_kinds.insert(addr, kind);
+    /// Records the resolved dispatch class for the `Call` node with `id`.
+    pub(crate) fn insert_call_kind(&mut self, id: NodeId, kind: CallKind) {
+        self.call_kinds.insert(id, kind);
     }
 
-    /// Returns the resolved dispatch class for the `Call` node at `addr`, or
+    /// Returns the resolved dispatch class for the `Call` node with `id`, or
     /// `None` when the planner did not bind that node (callers then classify
     /// inline).
-    pub(crate) fn call_kind(&self, addr: usize) -> Option<&CallKind> {
-        self.call_kinds.get(&addr)
+    pub(crate) fn call_kind(&self, id: NodeId) -> Option<&CallKind> {
+        self.call_kinds.get(&id)
     }
 
     /// Returns the number of bound call nodes. Exposed for plan-coverage tests.

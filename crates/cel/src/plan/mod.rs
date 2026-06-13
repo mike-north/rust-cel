@@ -21,4 +21,4 @@ mod ir;
 mod planner;
 
 pub(crate) use ir::{CallKind, Plan};
-pub(crate) use planner::{node_addr, plan_expr, PlanInputs};
+pub(crate) use planner::{plan_expr, PlanInputs};

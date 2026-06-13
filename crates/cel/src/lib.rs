@@ -1565,28 +1565,22 @@ impl CheckedAst {
 /// The resolved plan is consulted by the evaluator's hot path; nodes the plan
 /// does not cover are classified inline, so behavior is identical to the
 /// unplanned path.
-#[derive(Debug)]
+///
+/// Cloning a `Program` deep-copies its expression tree, preserving each node's
+/// [`NodeId`](crate::ast::NodeId). The dispatch plan is keyed by those ids, which
+/// the clone carries verbatim, so the plan is simply cloned alongside the tree —
+/// no rebuild is needed (and would only duplicate the construction-time work).
+#[derive(Debug, Clone)]
 pub struct Program {
     ast: CheckedAst,
     host_functions: BTreeMap<String, HostFunctionDecl>,
     /// Compile-time resolved dispatch plan for this program's expression tree.
-    /// Keyed by node address, valid for the lifetime of this `Program` because
-    /// the tree is never rebuilt between evaluations.
+    /// Keyed by each `Call` node's [`NodeId`](crate::ast::NodeId), which is data
+    /// carried inside the node — stable across moves of the `Program` and
+    /// preserved verbatim when the tree is cloned. Empty for trees whose ids are
+    /// synthetic or non-unique (see [`plan::plan_expr`]), in which case every
+    /// call is classified inline.
     plan: plan::Plan,
-}
-
-/// Cloning a `Program` deep-copies its expression tree to fresh heap addresses.
-/// The dispatch plan is keyed by node address, so the source program's plan
-/// does not apply to the copy; it is **rebuilt** against the cloned tree rather
-/// than copied. Copying the stale map would be unsound — a freshly allocated
-/// node could reuse an old address and pick up the wrong dispatch class — so
-/// this rebuild is a correctness requirement, not an optimization.
-impl Clone for Program {
-    // Returns `Program` (not `Self`) so the rendered public-API signature stays
-    // byte-identical to the previously derived `Clone` impl.
-    fn clone(&self) -> Program {
-        Program::from_checked(self.ast.clone(), self.host_functions.clone())
-    }
 }
 
 impl Program {
@@ -1595,26 +1589,28 @@ impl Program {
     /// construction point so every `Program` (checked or unchecked) carries a
     /// plan derived from the same environment metadata the evaluator uses.
     fn from_checked(ast: CheckedAst, host_functions: BTreeMap<String, HostFunctionDecl>) -> Self {
-        // Build the program first so the expression tree reaches its final
-        // owned location, THEN plan against it. The plan keys nodes by heap
-        // address; the root `Expr` is held by value inside `CheckedAst`, so its
-        // address changes when `ast` is moved into the struct. Planning the
-        // already-stored tree guarantees the addresses the plan records match
-        // the addresses the evaluator observes.
-        let mut program = Self {
-            ast,
-            host_functions,
-            plan: plan::Plan::default(),
-        };
-        program.plan = plan::plan_expr(
-            &program.ast.parsed.expr,
+        // The plan keys `Call` nodes by `NodeId`, which is data stored inside
+        // each node rather than its heap address. Ids are therefore stable when
+        // the program is later moved (returned, pushed into a `Vec`, stored in a
+        // struct) and are copied verbatim when the tree is cloned, so the plan
+        // built here stays valid for the whole lifetime of this `Program` and of
+        // any clone — no rebuild on move or clone is required (the derived
+        // `Clone` just copies the id-keyed map). `plan_expr` returns an empty
+        // plan for trees whose ids are synthetic or non-unique, so populated
+        // plans are always sound.
+        let plan = plan::plan_expr(
+            &ast.parsed.expr,
             &plan::PlanInputs {
-                container: program.ast.container(),
-                descriptor: program.ast.descriptor().as_ref(),
-                host_functions: &program.host_functions,
+                container: ast.container(),
+                descriptor: ast.descriptor().as_ref(),
+                host_functions: &host_functions,
             },
         );
-        program
+        Self {
+            ast,
+            host_functions,
+            plan,
+        }
     }
 
     fn eval_deps(&self) -> eval::EvalDeps<'_> {

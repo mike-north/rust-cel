@@ -3,9 +3,13 @@
 //! The planner pre-resolves free-function call dispatch at compile time
 //! ([`cel::Env::compile`]) so the evaluator skips per-eval classification. These
 //! tests assert that planned evaluation produces exactly the results CEL
-//! semantics require, and that the address-keyed plan survives the operations
-//! that move or copy a [`cel::Program`] (storing it after compile, cloning it,
-//! evaluating it repeatedly).
+//! semantics require, and that the `NodeId`-keyed plan survives the
+//! operations that move or copy a [`cel::Program`] (storing it after compile,
+//! returning it from a helper, pushing it into a `Vec`, cloning it, evaluating
+//! it repeatedly). They also guard the soundness fixes that motivated the
+//! id-keyed design: a qualified/extension call nested under a planned free call
+//! must not be mis-dispatched against the outer call's plan entry, and a moved
+//! `Program` must still evaluate correctly.
 //!
 //! @see https://github.com/google/cel-spec/blob/master/doc/langdef.md
 
@@ -64,7 +68,7 @@ fn unbound_function_reports_eval_error() {
 #[test]
 fn repeated_eval_is_stable() {
     // The plan is consulted on every eval; repeated evaluation of the same
-    // compiled program must yield identical results (the address key stays
+    // compiled program must yield identical results (the NodeId key stays
     // valid for the program's lifetime).
     let env = Env::default();
     let program = env
@@ -80,9 +84,9 @@ fn repeated_eval_is_stable() {
 
 #[test]
 fn cloned_program_evaluates_correctly() {
-    // Cloning deep-copies the expression tree to fresh addresses and rebuilds
-    // the plan. The clone must evaluate identically to the original — proving
-    // the rebuild (not a stale address-keyed copy) is in effect.
+    // Cloning deep-copies the expression tree, preserving each node's NodeId.
+    // The cloned plan keys on those ids, so it stays valid without a rebuild;
+    // the clone must evaluate identically to the original.
     let env = Env::default();
     let original = env.compile("size('abcd') * 2").expect("compiles");
     let cloned = original.clone();
@@ -158,6 +162,84 @@ fn enum_constructor_call_dispatches_through_plan() {
     assert_eq!(
         program.eval(&Activation::new()).expect("eval"),
         Value::Int(1)
+    );
+}
+
+#[test]
+fn qualified_call_nested_under_planned_host_call_dispatches_correctly() {
+    // Regression test for a soundness/panic bug in the original address-keyed
+    // plan: a qualified extension call (`base64.encode`, modeled as a receiver
+    // call) nested as the argument of a planned free-function call inherited the
+    // OUTER call's "current call" key. Looking the inner call up against that
+    // key returned the outer call's `CallKind` — here `HostFunction` — and the
+    // evaluator then dispatched `base64.encode` into `eval_host_function_call`,
+    // whose `.expect("host function existence checked")` panicked because
+    // `base64.encode` is not a registered host function.
+    //
+    // With the plan keyed by each node's own `NodeId` (and the inner qualified
+    // call classified inline, since its joined name is not an AST node), the
+    // inner call resolves to the builtin `base64.encode` and the expression
+    // evaluates without panicking. `wrap(base64.encode(b'hi'))` =
+    // `wrap("aGk=")` = `"<aGk=>"`.
+    let env = Env::builder()
+        .with_host_function(
+            "wrap",
+            HostFunctionDecl::new(vec![HostFunctionOverload::new(
+                vec![Type::String],
+                Type::String,
+                |args: &[Value]| match args {
+                    [Value::String(s)] => EvalResult::Value(Value::String(format!("<{s}>").into())),
+                    _ => EvalResult::Error(cel::ErrorSet::eval("wrap expects one string")),
+                },
+            )]),
+        )
+        .build();
+    let program = env.compile("wrap(base64.encode(b'hi'))").expect("compiles");
+    assert_eq!(
+        program.eval(&Activation::new()).expect("eval"),
+        Value::String("<aGk=>".into())
+    );
+}
+
+#[test]
+fn moved_program_still_evaluates_correctly() {
+    // Regression test for the move-fragility of address keys: `ParsedAst` stores
+    // its root `Expr` by value, so moving a `Program` (returning it, pushing it
+    // into a `Vec`) relocates inline nodes and changed their heap address —
+    // invalidating an address-keyed plan and silently turning planned lookups
+    // into misses. NodeId keys are data inside the node, unaffected by moves, so
+    // a moved program must still evaluate correctly.
+
+    // 1. Returned from a helper (moves the Program out of the function frame).
+    fn compile_sized() -> cel::Program {
+        Env::default().compile("size('abcde')").expect("compiles")
+    }
+    let returned = compile_sized();
+    assert_eq!(
+        returned.eval(&Activation::new()).expect("eval"),
+        Value::Int(5)
+    );
+
+    // 2. Moved into a `Vec` (heap-backed storage that relocates the `Program`
+    //    on reallocation), then evaluated from there. Built by `collect` so the
+    //    capacity grows dynamically — an address-keyed plan would not survive
+    //    the reallocations.
+    let programs: Vec<cel::Program> = ["size([1, 2, 3]) + 4", "size('abcde') + 0"]
+        .into_iter()
+        .map(|src| Env::default().compile(src).expect("compiles"))
+        .chain(std::iter::once(returned))
+        .collect();
+    assert_eq!(
+        programs[0].eval(&Activation::new()).expect("eval"),
+        Value::Int(7)
+    );
+    assert_eq!(
+        programs[1].eval(&Activation::new()).expect("eval"),
+        Value::Int(5)
+    );
+    assert_eq!(
+        programs[2].eval(&Activation::new()).expect("eval"),
+        Value::Int(5)
     );
 }
 
