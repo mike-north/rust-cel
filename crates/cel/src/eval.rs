@@ -428,6 +428,31 @@ impl EvalRuntime {
         Ok(())
     }
 
+    /// Charges the per-call cost weight for a builtin/extension call named
+    /// `name`, beyond the flat per-node step (weight 1) already charged when the
+    /// call node was entered via [`note_evaluation_step`](Self::note_evaluation_step).
+    ///
+    /// The flat step accounts for one unit, so only the *additional* weight
+    /// (`builtin_call_cost_weight(name) - 1`) is charged here. Calls whose weight
+    /// is the default `1` add nothing, preserving the historical accounting; this
+    /// is what keeps weighted accounting inert unless an overload opts into a
+    /// heavier weight. Like every cost charge, this only ever errors when a
+    /// finite `max_evaluation_cost` budget is configured.
+    fn charge_call_weight(&self, name: &str) -> Result<()> {
+        let extra = crate::decls::builtin_call_cost_weight(name)
+            .saturating_sub(crate::decls::DEFAULT_OVERLOAD_COST_WEIGHT);
+        if extra == 0 {
+            return Ok(());
+        }
+        self.charge_evaluation_cost(extra)
+    }
+
+    /// Returns the total evaluation cost accumulated so far. Read after
+    /// evaluation completes to report the cost actually consumed.
+    fn consumed_cost(&self) -> u64 {
+        self.evaluation_cost.get()
+    }
+
     fn note_comprehension_iteration(&self) -> Result<()> {
         if self.interruption_checks_enabled {
             self.check_interrupted()?;
@@ -872,6 +897,24 @@ pub(crate) fn eval_expr_result_with_options(
     eval_outcome(expr, EvalContext::new(activation, deps, &runtime))
 }
 
+/// Evaluates `expr` and additionally reports the total cost consumed.
+///
+/// This is the actual-cost analogue of cel-go's `ActualCostTracker`: the second
+/// tuple element is the cost the evaluation actually spent, accumulated from the
+/// per-node step weight plus any per-call overload weights. The cost is reported
+/// even when evaluation fails (including when it is interrupted by a cost
+/// budget), reflecting the work done up to that point.
+pub(crate) fn eval_expr_result_with_cost(
+    expr: &Expr,
+    activation: &Activation,
+    deps: EvalDeps<'_>,
+    options: EvalOptions,
+) -> (EvalResult, u64) {
+    let runtime = Rc::new(EvalRuntime::new(options));
+    let outcome = eval_outcome(expr, EvalContext::new(activation, deps, &runtime));
+    (outcome, runtime.consumed_cost())
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct EvalDeps<'a> {
     container: &'a str,
@@ -1003,6 +1046,10 @@ impl<'a> EvalContext<'a> {
 
     fn note_evaluation_step(&self) -> Result<()> {
         self.runtime.note_evaluation_step()
+    }
+
+    fn charge_call_weight(&self, name: &str) -> Result<()> {
+        self.runtime.charge_call_weight(name)
     }
 
     fn without_attribute_unknowns(self) -> Self {
@@ -3027,7 +3074,16 @@ fn eval_call_planned(
         crate::plan::CallKind::Unbound => {
             EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}")))
         }
-        crate::plan::CallKind::Builtin => eval_builtin_call(name, args, context),
+        crate::plan::CallKind::Builtin => {
+            // Charge the builtin's per-call cost weight before dispatch. This is
+            // additive over the flat per-node step already charged on entry and
+            // is inert (adds 0) for the default weight, so existing eval is
+            // behavior-identical unless a cost budget is set on a weighted call.
+            if let Err(error) = context.charge_call_weight(name) {
+                return EvalResult::Error(error);
+            }
+            eval_builtin_call(name, args, context)
+        }
     }
 }
 
@@ -3916,6 +3972,12 @@ fn eval_receiver_call_outcome(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    // Charge the receiver method's per-call cost weight (e.g. `matches`,
+    // `contains`). Additive over the flat per-node step, inert for the default
+    // weight, so unweighted receiver calls are accounted exactly as before.
+    if let Err(error) = context.charge_call_weight(name) {
+        return EvalResult::Error(error);
+    }
     if is_supported_optional_receiver(name) {
         return match target {
             EvalResult::Value(target) => eval_optional_receiver_call(target, name, args, context),

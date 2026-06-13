@@ -397,6 +397,68 @@ fn build_standard_builtin_function_overloads() -> BTreeMap<String, FunctionDecl>
     registry
 }
 
+/// Returns the cost weight charged for invoking the standard builtin or
+/// extension function named `name`.
+///
+/// The evaluator charges this weight per call when a cost budget is configured,
+/// and the static [`CostEstimator`](crate::CostEstimator) uses the same table so
+/// estimate and actual accounting share one source of truth. Names not listed
+/// here cost [`DEFAULT_OVERLOAD_COST_WEIGHT`].
+///
+/// # Weight model
+///
+/// The relative weights follow cel-go's `checker/cost.go` calibration, scaled to
+/// this evaluator's integer per-call accounting. cel-go's `StringTraversalCostFactor`
+/// (`0.1`) and `RegexStringLengthCostFactor` (`0.25`) are folded into small
+/// integer multipliers because this evaluator charges a fixed weight per call
+/// rather than a runtime size-scaled amount:
+///
+/// * **Regex operations** (`matches`, `regex.extract`, `regex.extractAll`,
+///   `regex.replace`) — cel-go scales these by both string length and regex
+///   length (`MatchesString` ≈ `(len+1) * factor * regexLen / 4`), making them
+///   the most expensive standard operation. Weight `10`.
+/// * **String-traversal operations** (`contains`, `startsWith`, `endsWith`,
+///   `replace`, `split`, `join`, case folding, index helpers) — cel-go scales
+///   these by operand size via `StringTraversalCostFactor`. Weight `5`.
+/// * **List/set helpers** (`lists.range`, `sets.contains`, `sets.equivalent`,
+///   `sets.intersects`) — set operations are pairwise scans. Weight `5`.
+/// * **Aggregate traversal** (`size`) — cel-go charges `size` a small
+///   size-scaled traversal. Weight `2`.
+///
+/// Everything else (arithmetic, comparison, conversions, identifiers) keeps the
+/// default weight of `1`, matching cel-go's default per-call cost of one unit
+/// plus argument costs.
+///
+/// # Scope
+///
+/// Weights are charged for **call-form dispatch**: free-function calls
+/// (`ExprKind::Call`) and receiver method calls (`ExprKind::ReceiverCall`). The
+/// membership (`in`) and index (`[]`) *operators* reach the evaluator through
+/// binary/index dispatch rather than a named call, so they are charged the flat
+/// per-node step only — they are intentionally absent from this table so the
+/// static [`CostEstimator`](crate::CostEstimator) brackets the runtime cost
+/// exactly.
+pub fn builtin_call_cost_weight(name: &str) -> u64 {
+    match name {
+        // Regex: the most expensive standard operation in cel-go.
+        "matches" | "regex.extract" | "regex.extractAll" | "regex.replace" => 10,
+        // String traversal: size-scaled in cel-go.
+        "contains" | "startsWith" | "endsWith" | "replace" | "split" | "join" | "lowerAscii"
+        | "upperAscii" | "indexOf" | "lastIndexOf" | "substring" => 5,
+        // Set operations are pairwise scans over both lists.
+        "sets.contains" | "sets.equivalent" | "sets.intersects" | "lists.range" => 5,
+        // Aggregate traversal.
+        "size" => 2,
+        _ => DEFAULT_OVERLOAD_COST_WEIGHT,
+    }
+}
+
+/// Default cost weight charged for invoking a function overload.
+///
+/// Matches the historical flat per-step weight of `1`, so an overload that does
+/// not opt into a heavier weight is accounted exactly as before.
+pub const DEFAULT_OVERLOAD_COST_WEIGHT: u64 = 1;
+
 /// One declared CEL function overload.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FunctionOverload {
@@ -404,6 +466,7 @@ pub struct FunctionOverload {
     is_instance_function: bool,
     params: Vec<Type>,
     result_type: Type,
+    cost_weight: u64,
 }
 
 impl FunctionOverload {
@@ -414,6 +477,7 @@ impl FunctionOverload {
             is_instance_function: false,
             params,
             result_type,
+            cost_weight: DEFAULT_OVERLOAD_COST_WEIGHT,
         }
     }
 
@@ -429,6 +493,23 @@ impl FunctionOverload {
     pub fn with_instance_function(mut self) -> Self {
         self.is_instance_function = true;
         self
+    }
+
+    /// Sets the cost weight charged when this overload is invoked.
+    ///
+    /// The weight feeds both the runtime cost accounting (when a budget is set
+    /// via [`EvalOptions::with_max_evaluation_cost`](crate::EvalOptions::with_max_evaluation_cost))
+    /// and the static [`CostEstimator`](crate::CostEstimator). Defaults to
+    /// [`DEFAULT_OVERLOAD_COST_WEIGHT`]; leaving it at the default keeps an
+    /// overload's accounting identical to the historical flat weight of `1`.
+    pub fn with_cost_weight(mut self, cost_weight: u64) -> Self {
+        self.cost_weight = cost_weight;
+        self
+    }
+
+    /// Returns the cost weight charged when this overload is invoked.
+    pub fn cost_weight(&self) -> u64 {
+        self.cost_weight
     }
 
     /// Returns this overload's canonical CEL overload id, if one was supplied

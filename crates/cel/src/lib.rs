@@ -48,6 +48,7 @@ use std::sync::Arc;
 pub mod ast;
 mod checker;
 pub mod convert;
+pub mod cost;
 mod decls;
 mod descriptor;
 mod eval;
@@ -71,9 +72,10 @@ pub(crate) use checker::{
 };
 
 pub use convert::{IntoMapKey, ValueConversionError, ValueKind};
+pub use cost::{CostEstimate, CostEstimator};
 pub use decls::{
-    standard_builtin_function_overloads, FunctionDecl, FunctionOverload, HostFunction,
-    HostFunctionDecl, HostFunctionOverload,
+    builtin_call_cost_weight, standard_builtin_function_overloads, FunctionDecl, FunctionOverload,
+    HostFunction, HostFunctionDecl, HostFunctionOverload, DEFAULT_OVERLOAD_COST_WEIGHT,
 };
 pub use descriptor::{
     DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider, ProtoScalarKind,
@@ -1737,6 +1739,54 @@ impl Program {
     /// outcomes distinctly.
     pub fn eval_result(&self, activation: &Activation) -> EvalResult {
         eval::eval_expr_result_with_container(&self.ast.parsed.expr, activation, self.eval_deps())
+    }
+
+    /// Evaluates the program and reports the cost actually consumed.
+    ///
+    /// This is the analogue of cel-go's `ActualCostTracker`: the returned `u64`
+    /// is the total cost the evaluation spent — the per-node step weight plus any
+    /// per-call overload weights ([`builtin_call_cost_weight`]). It increases
+    /// with the work performed, so iterating a comprehension over a larger range
+    /// or invoking a heavier overload (such as a regex `matches`) reports a
+    /// larger cost.
+    ///
+    /// The cost is reported alongside the outcome whether evaluation succeeds,
+    /// fails, or is interrupted by a [cost
+    /// budget](EvalOptions::with_max_evaluation_cost), reflecting the work done
+    /// up to that point. Use [`Program::eval_with_cost`] for the `Result<Value>`
+    /// convenience form.
+    pub fn eval_result_with_cost(
+        &self,
+        activation: &Activation,
+        options: EvalOptions,
+    ) -> (EvalResult, u64) {
+        eval::eval_expr_result_with_cost(
+            &self.ast.parsed.expr,
+            activation,
+            self.eval_deps(),
+            options,
+        )
+    }
+
+    /// Evaluates the program with the supplied activation and reports the cost
+    /// actually consumed alongside the value.
+    ///
+    /// Convenience wrapper over [`Program::eval_result_with_cost`] that flattens
+    /// the outcome into the same `Result<Value>` channel as [`Program::eval`]:
+    /// an error or unknown outcome is surfaced as an [`ErrorSet`]. The reported
+    /// cost reflects the work performed regardless of the outcome.
+    ///
+    /// # Errors
+    ///
+    /// Returns an [`ErrorSet`] when evaluation produces a CEL error, yields an
+    /// unknown, or exceeds a configured resource limit.
+    pub fn eval_with_cost(
+        &self,
+        activation: &Activation,
+        options: EvalOptions,
+    ) -> (Result<Value>, u64) {
+        let (outcome, cost) = self.eval_result_with_cost(activation, options);
+        (outcome.into_result(), cost)
     }
 
     /// Returns a residual expression together with an evaluation trace.
