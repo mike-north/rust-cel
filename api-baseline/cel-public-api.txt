@@ -494,6 +494,93 @@ impl cel::convert::IntoMapKey for u16
 impl cel::convert::IntoMapKey for u32
 impl cel::convert::IntoMapKey for u64
 impl cel::convert::IntoMapKey for u8
+pub mod cel::cost
+pub struct cel::cost::CostEstimate
+pub cel::cost::CostEstimate::max: u64
+pub cel::cost::CostEstimate::min: u64
+impl cel::cost::CostEstimate
+pub const cel::cost::CostEstimate::ZERO: cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::exact(u64) -> Self
+pub fn cel::cost::CostEstimate::is_unbounded(&self) -> bool
+pub fn cel::cost::CostEstimate::new(u64, u64) -> Self
+impl core::clone::Clone for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::clone(&self) -> cel::cost::CostEstimate
+impl core::cmp::Eq for cel::cost::CostEstimate
+impl core::cmp::PartialEq for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::eq(&self, &cel::cost::CostEstimate) -> bool
+impl core::fmt::Debug for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::cost::CostEstimate
+impl core::marker::StructuralPartialEq for cel::cost::CostEstimate
+impl core::marker::Freeze for cel::cost::CostEstimate
+impl core::marker::Send for cel::cost::CostEstimate
+impl core::marker::Sync for cel::cost::CostEstimate
+impl core::marker::Unpin for cel::cost::CostEstimate
+impl core::marker::UnsafeUnpin for cel::cost::CostEstimate
+impl core::panic::unwind_safe::RefUnwindSafe for cel::cost::CostEstimate
+impl core::panic::unwind_safe::UnwindSafe for cel::cost::CostEstimate
+impl<T, U> core::convert::Into<U> for cel::cost::CostEstimate where U: core::convert::From<T>
+pub fn cel::cost::CostEstimate::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::cost::CostEstimate where U: core::convert::Into<T>
+pub type cel::cost::CostEstimate::Error = core::convert::Infallible
+pub fn cel::cost::CostEstimate::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::cost::CostEstimate where U: core::convert::TryFrom<T>
+pub type cel::cost::CostEstimate::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::cost::CostEstimate::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::cost::CostEstimate where T: core::clone::Clone
+pub type cel::cost::CostEstimate::Owned = T
+pub fn cel::cost::CostEstimate::clone_into(&self, &mut T)
+pub fn cel::cost::CostEstimate::to_owned(&self) -> T
+impl<T> core::any::Any for cel::cost::CostEstimate where T: 'static + ?core::marker::Sized
+pub fn cel::cost::CostEstimate::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::cost::CostEstimate where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimate::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::cost::CostEstimate where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimate::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::cost::CostEstimate where T: core::clone::Clone
+pub unsafe fn cel::cost::CostEstimate::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::from(T) -> T
+pub struct cel::cost::CostEstimator
+impl cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::estimate(&self, &cel::CheckedAst) -> cel::cost::CostEstimate
+pub fn cel::cost::CostEstimator::new() -> Self
+impl core::clone::Clone for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::clone(&self) -> cel::cost::CostEstimator
+impl core::default::Default for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::default() -> cel::cost::CostEstimator
+impl core::fmt::Debug for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::cost::CostEstimator
+impl core::marker::Freeze for cel::cost::CostEstimator
+impl core::marker::Send for cel::cost::CostEstimator
+impl core::marker::Sync for cel::cost::CostEstimator
+impl core::marker::Unpin for cel::cost::CostEstimator
+impl core::marker::UnsafeUnpin for cel::cost::CostEstimator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::cost::CostEstimator
+impl core::panic::unwind_safe::UnwindSafe for cel::cost::CostEstimator
+impl<T, U> core::convert::Into<U> for cel::cost::CostEstimator where U: core::convert::From<T>
+pub fn cel::cost::CostEstimator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::cost::CostEstimator where U: core::convert::Into<T>
+pub type cel::cost::CostEstimator::Error = core::convert::Infallible
+pub fn cel::cost::CostEstimator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::cost::CostEstimator where U: core::convert::TryFrom<T>
+pub type cel::cost::CostEstimator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::cost::CostEstimator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::cost::CostEstimator where T: core::clone::Clone
+pub type cel::cost::CostEstimator::Owned = T
+pub fn cel::cost::CostEstimator::clone_into(&self, &mut T)
+pub fn cel::cost::CostEstimator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::cost::CostEstimator where T: 'static + ?core::marker::Sized
+pub fn cel::cost::CostEstimator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::cost::CostEstimator where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::cost::CostEstimator where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::cost::CostEstimator where T: core::clone::Clone
+pub unsafe fn cel::cost::CostEstimator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::from(T) -> T
 pub mod cel::optimize
 pub struct cel::optimize::Optimizer
 impl cel::optimize::Optimizer
@@ -1332,6 +1419,92 @@ impl<T> core::clone::CloneToUninit for cel::Cidr where T: core::clone::Clone
 pub unsafe fn cel::Cidr::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::Cidr
 pub fn cel::Cidr::from(T) -> T
+pub struct cel::CostEstimate
+pub cel::CostEstimate::max: u64
+pub cel::CostEstimate::min: u64
+impl cel::cost::CostEstimate
+pub const cel::cost::CostEstimate::ZERO: cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::exact(u64) -> Self
+pub fn cel::cost::CostEstimate::is_unbounded(&self) -> bool
+pub fn cel::cost::CostEstimate::new(u64, u64) -> Self
+impl core::clone::Clone for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::clone(&self) -> cel::cost::CostEstimate
+impl core::cmp::Eq for cel::cost::CostEstimate
+impl core::cmp::PartialEq for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::eq(&self, &cel::cost::CostEstimate) -> bool
+impl core::fmt::Debug for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::cost::CostEstimate
+impl core::marker::StructuralPartialEq for cel::cost::CostEstimate
+impl core::marker::Freeze for cel::cost::CostEstimate
+impl core::marker::Send for cel::cost::CostEstimate
+impl core::marker::Sync for cel::cost::CostEstimate
+impl core::marker::Unpin for cel::cost::CostEstimate
+impl core::marker::UnsafeUnpin for cel::cost::CostEstimate
+impl core::panic::unwind_safe::RefUnwindSafe for cel::cost::CostEstimate
+impl core::panic::unwind_safe::UnwindSafe for cel::cost::CostEstimate
+impl<T, U> core::convert::Into<U> for cel::cost::CostEstimate where U: core::convert::From<T>
+pub fn cel::cost::CostEstimate::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::cost::CostEstimate where U: core::convert::Into<T>
+pub type cel::cost::CostEstimate::Error = core::convert::Infallible
+pub fn cel::cost::CostEstimate::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::cost::CostEstimate where U: core::convert::TryFrom<T>
+pub type cel::cost::CostEstimate::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::cost::CostEstimate::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::cost::CostEstimate where T: core::clone::Clone
+pub type cel::cost::CostEstimate::Owned = T
+pub fn cel::cost::CostEstimate::clone_into(&self, &mut T)
+pub fn cel::cost::CostEstimate::to_owned(&self) -> T
+impl<T> core::any::Any for cel::cost::CostEstimate where T: 'static + ?core::marker::Sized
+pub fn cel::cost::CostEstimate::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::cost::CostEstimate where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimate::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::cost::CostEstimate where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimate::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::cost::CostEstimate where T: core::clone::Clone
+pub unsafe fn cel::cost::CostEstimate::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::cost::CostEstimate
+pub fn cel::cost::CostEstimate::from(T) -> T
+pub struct cel::CostEstimator
+impl cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::estimate(&self, &cel::CheckedAst) -> cel::cost::CostEstimate
+pub fn cel::cost::CostEstimator::new() -> Self
+impl core::clone::Clone for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::clone(&self) -> cel::cost::CostEstimator
+impl core::default::Default for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::default() -> cel::cost::CostEstimator
+impl core::fmt::Debug for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::cost::CostEstimator
+impl core::marker::Freeze for cel::cost::CostEstimator
+impl core::marker::Send for cel::cost::CostEstimator
+impl core::marker::Sync for cel::cost::CostEstimator
+impl core::marker::Unpin for cel::cost::CostEstimator
+impl core::marker::UnsafeUnpin for cel::cost::CostEstimator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::cost::CostEstimator
+impl core::panic::unwind_safe::UnwindSafe for cel::cost::CostEstimator
+impl<T, U> core::convert::Into<U> for cel::cost::CostEstimator where U: core::convert::From<T>
+pub fn cel::cost::CostEstimator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::cost::CostEstimator where U: core::convert::Into<T>
+pub type cel::cost::CostEstimator::Error = core::convert::Infallible
+pub fn cel::cost::CostEstimator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::cost::CostEstimator where U: core::convert::TryFrom<T>
+pub type cel::cost::CostEstimator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::cost::CostEstimator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::cost::CostEstimator where T: core::clone::Clone
+pub type cel::cost::CostEstimator::Owned = T
+pub fn cel::cost::CostEstimator::clone_into(&self, &mut T)
+pub fn cel::cost::CostEstimator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::cost::CostEstimator where T: 'static + ?core::marker::Sized
+pub fn cel::cost::CostEstimator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::cost::CostEstimator where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::cost::CostEstimator where T: ?core::marker::Sized
+pub fn cel::cost::CostEstimator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::cost::CostEstimator where T: core::clone::Clone
+pub unsafe fn cel::cost::CostEstimator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::cost::CostEstimator
+pub fn cel::cost::CostEstimator::from(T) -> T
 pub struct cel::Env
 impl cel::Env
 pub fn cel::Env::builder() -> cel::EnvBuilder
@@ -1703,11 +1876,13 @@ impl<T> core::convert::From<T> for cel::FunctionDecl
 pub fn cel::FunctionDecl::from(T) -> T
 pub struct cel::FunctionOverload
 impl cel::FunctionOverload
+pub fn cel::FunctionOverload::cost_weight(&self) -> u64
 pub fn cel::FunctionOverload::is_instance_function(&self) -> bool
 pub fn cel::FunctionOverload::new(alloc::vec::Vec<cel::Type>, cel::Type) -> Self
 pub fn cel::FunctionOverload::overload_id(&self) -> core::option::Option<&str>
 pub fn cel::FunctionOverload::params(&self) -> &[cel::Type]
 pub fn cel::FunctionOverload::result_type(&self) -> &cel::Type
+pub fn cel::FunctionOverload::with_cost_weight(self, u64) -> Self
 pub fn cel::FunctionOverload::with_instance_function(self) -> Self
 pub fn cel::FunctionOverload::with_overload_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for cel::FunctionOverload
@@ -1788,6 +1963,7 @@ pub struct cel::HostFunctionOverload
 impl cel::HostFunctionOverload
 pub fn cel::HostFunctionOverload::new(alloc::vec::Vec<cel::Type>, cel::Type, impl core::ops::function::Fn(&[cel::Value]) -> cel::EvalResult + core::marker::Send + core::marker::Sync + 'static) -> Self
 pub fn cel::HostFunctionOverload::signature(&self) -> &cel::FunctionOverload
+pub fn cel::HostFunctionOverload::with_cost_weight(self, u64) -> Self
 pub fn cel::HostFunctionOverload::with_instance_function(self) -> Self
 pub fn cel::HostFunctionOverload::with_overload_id(self, impl core::convert::Into<alloc::string::String>) -> Self
 impl core::clone::Clone for cel::HostFunctionOverload
@@ -1925,7 +2101,9 @@ impl cel::Program
 pub fn cel::Program::eval(&self, &cel::Activation) -> cel::Result<cel::Value>
 pub fn cel::Program::eval_residual(&self, &cel::Activation) -> (cel::ResidualExpr, cel::EvalTrace)
 pub fn cel::Program::eval_result(&self, &cel::Activation) -> cel::EvalResult
+pub fn cel::Program::eval_result_with_cost(&self, &cel::Activation, cel::EvalOptions) -> (cel::EvalResult, u64)
 pub fn cel::Program::eval_result_with_options(&self, &cel::Activation, cel::EvalOptions) -> cel::EvalResult
+pub fn cel::Program::eval_with_cost(&self, &cel::Activation, cel::EvalOptions) -> (cel::Result<cel::Value>, u64)
 pub fn cel::Program::eval_with_options(&self, &cel::Activation, cel::EvalOptions) -> cel::Result<cel::Value>
 pub fn cel::Program::output_type(&self) -> &cel::Type
 impl core::clone::Clone for cel::Program
@@ -2133,6 +2311,7 @@ pub unsafe fn cel::convert::ValueConversionError::clone_to_uninit(&self, *mut u8
 impl<T> core::convert::From<T> for cel::convert::ValueConversionError
 pub fn cel::convert::ValueConversionError::from(T) -> T
 pub const cel::DEFAULT_MAX_EVALUATION_DEPTH: usize
+pub const cel::DEFAULT_OVERLOAD_COST_WEIGHT: u64
 pub const cel::MAX_CHECKER_AST_DEPTH: u32
 pub trait cel::DescriptorProvider: core::fmt::Debug + core::marker::Send + core::marker::Sync
 pub fn cel::DescriptorProvider::all_field_defaults(&self) -> &alloc::collections::btree::map::BTreeMap<alloc::string::String, alloc::collections::btree::map::BTreeMap<alloc::string::String, cel::Value>>

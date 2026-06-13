@@ -403,10 +403,10 @@ impl EvalRuntime {
             }
         }
         self.evaluation_steps.set(next);
-        // Initial cost calibration: every evaluation step has weight 1. Once
-        // the standard overload registry is in place, per-operation weights
-        // can replace this uniform default without changing the public
-        // EvalOptions surface.
+        // Every evaluation step has a flat weight of 1. Per-call weighting is
+        // layered on top of this flat step by the resolved-overload charge sites
+        // (`charge_builtin_weight` for builtins, `charge_overload_weight` for
+        // resolved host overloads), which add only the weight *above* this 1.
         self.charge_evaluation_cost(1)?;
         Ok(())
     }
@@ -426,6 +426,43 @@ impl EvalRuntime {
         }
         self.evaluation_cost.set(next);
         Ok(())
+    }
+
+    /// Charges the per-call cost weight for a standard builtin named `name`,
+    /// beyond the flat per-node step (weight 1) already charged when the call
+    /// node was entered via [`note_evaluation_step`](Self::note_evaluation_step).
+    ///
+    /// Builtins source their weight from the single internal
+    /// `builtin_call_cost_weight` table (see [`crate::decls`]); host/extension
+    /// calls are charged separately by their resolved overload's weight via
+    /// [`charge_overload_weight`](Self::charge_overload_weight), so there is one
+    /// per-call weight concept and no second, name-keyed charging path for host
+    /// calls.
+    fn charge_builtin_weight(&self, name: &str) -> Result<()> {
+        self.charge_overload_weight(crate::decls::builtin_call_cost_weight(name))
+    }
+
+    /// Charges the *resolved* per-call weight for a call, beyond the flat
+    /// per-node step (weight 1) already charged on node entry.
+    ///
+    /// Only the *additional* weight (`cost_weight - 1`) is charged here, because
+    /// the flat step already accounted for one unit. A weight of the default `1`
+    /// adds nothing, preserving historical accounting; this is what keeps
+    /// weighted accounting inert unless a call resolves to a heavier overload.
+    /// Like every cost charge, this only ever errors when a finite
+    /// `max_evaluation_cost` budget is configured.
+    fn charge_overload_weight(&self, cost_weight: u64) -> Result<()> {
+        let extra = cost_weight.saturating_sub(crate::decls::DEFAULT_OVERLOAD_COST_WEIGHT);
+        if extra == 0 {
+            return Ok(());
+        }
+        self.charge_evaluation_cost(extra)
+    }
+
+    /// Returns the total evaluation cost accumulated so far. Read after
+    /// evaluation completes to report the cost actually consumed.
+    fn consumed_cost(&self) -> u64 {
+        self.evaluation_cost.get()
     }
 
     fn note_comprehension_iteration(&self) -> Result<()> {
@@ -872,6 +909,24 @@ pub(crate) fn eval_expr_result_with_options(
     eval_outcome(expr, EvalContext::new(activation, deps, &runtime))
 }
 
+/// Evaluates `expr` and additionally reports the total cost consumed.
+///
+/// This is the actual-cost analogue of cel-go's `ActualCostTracker`: the second
+/// tuple element is the cost the evaluation actually spent, accumulated from the
+/// per-node step weight plus any per-call overload weights. The cost is reported
+/// even when evaluation fails (including when it is interrupted by a cost
+/// budget), reflecting the work done up to that point.
+pub(crate) fn eval_expr_result_with_cost(
+    expr: &Expr,
+    activation: &Activation,
+    deps: EvalDeps<'_>,
+    options: EvalOptions,
+) -> (EvalResult, u64) {
+    let runtime = Rc::new(EvalRuntime::new(options));
+    let outcome = eval_outcome(expr, EvalContext::new(activation, deps, &runtime));
+    (outcome, runtime.consumed_cost())
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct EvalDeps<'a> {
     container: &'a str,
@@ -1003,6 +1058,14 @@ impl<'a> EvalContext<'a> {
 
     fn note_evaluation_step(&self) -> Result<()> {
         self.runtime.note_evaluation_step()
+    }
+
+    fn charge_builtin_weight(&self, name: &str) -> Result<()> {
+        self.runtime.charge_builtin_weight(name)
+    }
+
+    fn charge_overload_weight(&self, cost_weight: u64) -> Result<()> {
+        self.runtime.charge_overload_weight(cost_weight)
     }
 
     fn without_attribute_unknowns(self) -> Self {
@@ -3027,7 +3090,18 @@ fn eval_call_planned(
         crate::plan::CallKind::Unbound => {
             EvalResult::Error(ErrorSet::eval(format!("unbound function: {name}")))
         }
-        crate::plan::CallKind::Builtin => eval_builtin_call(name, args, context),
+        crate::plan::CallKind::Builtin => {
+            // Charge the builtin's per-call cost weight before dispatch. This is
+            // additive over the flat per-node step already charged on entry and
+            // is inert (adds 0) for the default weight, so existing eval is
+            // behavior-identical unless a cost budget is set on a weighted call.
+            // Host calls are NOT charged here — they are charged against their
+            // resolved overload in `dispatch_host_function`.
+            if let Err(error) = context.charge_builtin_weight(name) {
+                return EvalResult::Error(error);
+            }
+            eval_builtin_call(name, args, context)
+        }
     }
 }
 
@@ -3117,7 +3191,9 @@ fn eval_host_function_call(name: &str, args: &[Expr], context: EvalContext<'_>) 
         .get(name)
         .expect("host function existence checked before dispatch");
     match eval_function_args(args, context) {
-        Ok(FunctionArgs::Values(values)) => dispatch_host_function(name, decl, &values, false),
+        Ok(FunctionArgs::Values(values)) => {
+            dispatch_host_function(name, decl, &values, false, context)
+        }
         Ok(FunctionArgs::Unknown(unknown)) => {
             if decl.has_matching_arity(args.len(), false) {
                 EvalResult::Unknown(unknown)
@@ -3137,13 +3213,25 @@ fn dispatch_host_function(
     decl: &HostFunctionDecl,
     values: &[Value],
     receiver: bool,
+    context: EvalContext<'_>,
 ) -> EvalResult {
     let matches = decl.matching_overloads_for_values(values, receiver);
     match matches.as_slice() {
         [] => EvalResult::Error(no_overload(format!(
             "{name} has no matching host overload for {values:?}"
         ))),
-        [overload] => (overload.implementation())(values),
+        [overload] => {
+            // Charge the *resolved* host overload's own cost weight — never the
+            // builtin weight table — so `with_cost_weight` is the single source
+            // of truth for host/extension calls (and a host function whose name
+            // collides with a builtin is costed by its overload, not the
+            // builtin). Additive over the flat per-node step, inert at the
+            // default weight.
+            if let Err(error) = context.charge_overload_weight(overload.signature().cost_weight()) {
+                return EvalResult::Error(error);
+            }
+            (overload.implementation())(values)
+        }
         _ => EvalResult::Error(ErrorSet::eval(format!(
             "{name} has ambiguous host overloads for {values:?}"
         ))),
@@ -3916,6 +4004,19 @@ fn eval_receiver_call_outcome(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
+    // Charge the receiver method's per-call cost weight, but only for builtin
+    // receivers (e.g. `matches`, `contains`, `exists`). The charge is keyed by
+    // *resolved target*: a builtin-receiver name is costed from the builtin
+    // weight table here, while a host receiver (a name that is not a builtin
+    // receiver but is a registered host function) is costed against its resolved
+    // overload inside `dispatch_host_function`. This prevents charging a host
+    // receiver from the builtin table just because its name collides with one.
+    // Additive over the flat per-node step, inert for the default weight.
+    if is_builtin_receiver(name) {
+        if let Err(error) = context.charge_builtin_weight(name) {
+            return EvalResult::Error(error);
+        }
+    }
     if is_supported_optional_receiver(name) {
         return match target {
             EvalResult::Value(target) => eval_optional_receiver_call(target, name, args, context),
@@ -4970,6 +5071,23 @@ fn is_supported_receiver(name: &str) -> bool {
         || name == "size"
 }
 
+/// Returns `true` when `name` dispatches to a built-in receiver method rather
+/// than a host function.
+///
+/// This mirrors the receiver dispatch order in [`eval_receiver_call_outcome`]
+/// (optional, comprehension, `sortBy`, then the type-specific builtins of
+/// [`eval_receiver_call`]): builtins are matched before host functions, so a
+/// name covered here is always costed from the builtin weight table, and any
+/// other (host) receiver is costed against its resolved overload. Keeping this
+/// in lockstep with the dispatch is what makes per-call weighting a single
+/// resolved-target concept for receiver calls.
+fn is_builtin_receiver(name: &str) -> bool {
+    is_supported_optional_receiver(name)
+        || is_supported_comprehension_receiver(name)
+        || name == "sortBy"
+        || is_supported_receiver(name)
+}
+
 fn is_supported_string_receiver(name: &str) -> bool {
     matches!(
         name,
@@ -5156,7 +5274,7 @@ fn eval_host_receiver_call(
             let mut values = Vec::with_capacity(args.len() + 1);
             values.push(target);
             values.extend(args);
-            dispatch_host_function(name, decl, &values, true)
+            dispatch_host_function(name, decl, &values, true, context)
         }
         Ok(ReceiverArgs::Unknown(unknown)) => {
             if decl.has_matching_arity(args.len() + 1, true) {
