@@ -1384,9 +1384,9 @@ mod tests {
 
     #[test]
     fn string_unicode_4digit_escape() {
-        // `A` = U+0041 = 'A'.
+        // `\u0041` = U+0041 = 'A'.
         assert_eq!(
-            parse_kind(r#""A""#),
+            parse_kind(r#""\u0041""#),
             ExprKind::Literal(Value::String("A".into()))
         );
     }

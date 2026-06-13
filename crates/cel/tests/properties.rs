@@ -5,7 +5,7 @@
 //! consistency. All properties are derived from CEL semantics and Rust std
 //! contracts, NOT from current implementation output.
 //!
-//! Note: `proptest =1.4.0` is pinned (exact) in `Cargo.toml` because proptest
+//! Note: `proptest` is bounded to `>=1.4, <1.5` in `Cargo.toml` because proptest
 //! ≥1.5 raised its MSRV to 1.85, which exceeds this crate's rust-version
 //! constraint of 1.76.
 //!
@@ -49,7 +49,7 @@ fn map_key_value() -> impl Strategy<Value = Value> {
 
 proptest! {
     #[test]
-    fn parse_does_not_panic_on_arbitrary_utf8(s in "\\PC*") {
+    fn parse_does_not_panic_on_arbitrary_utf8(s in any::<String>()) {
         // The parser should never panic on any input — it must either succeed
         // or return an Err. Panicking would be a bug.
         let env = Env::default();
@@ -179,12 +179,26 @@ proptest! {
                     a, b, ab_result, ba_result
                 );
             }
-            // Errors on both sides (e.g. comparing incomparable types) are fine.
+            // Both sides errored — symmetric, so this is fine.
             (Err(_), Err(_)) => {}
-            _ => {
-                // Asymmetric error behavior would be a bug; but since proptest
-                // generates the full value space, some combinations may differ
-                // (e.g. one side errors on an unknown operation). Accept this.
+            // Both sides succeeded but produced non-Bool — symmetric, acceptable.
+            (Ok(_), Ok(_)) => {}
+            // One side succeeded and the other errored — asymmetric: this is a bug.
+            (Ok(ref ok_val), Err(ref err_val)) => {
+                prop_assert!(
+                    false,
+                    "equality asymmetric: a==b succeeded ({:?}) but b==a errored ({}) \
+                     for a={:?}, b={:?}",
+                    ok_val, err_val, a, b
+                );
+            }
+            (Err(ref err_val), Ok(ref ok_val)) => {
+                prop_assert!(
+                    false,
+                    "equality asymmetric: a==b errored ({}) but b==a succeeded ({:?}) \
+                     for a={:?}, b={:?}",
+                    err_val, ok_val, a, b
+                );
             }
         }
     }
