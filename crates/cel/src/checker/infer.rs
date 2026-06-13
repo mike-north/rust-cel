@@ -1179,13 +1179,6 @@ pub(crate) fn is_network_cidr_type(value: &Type) -> bool {
     matches!(value, Type::Abstract { name, parameters } if name == "net.CIDR" && parameters.is_empty())
 }
 
-pub(crate) fn is_nullable_type(value: &Type) -> bool {
-    matches!(
-        value,
-        Type::Abstract { .. } | Type::Message(_) | Type::Wrapper(_) | Type::WellKnown(_)
-    )
-}
-
 pub(crate) fn finalize_inferred_type(value: Type) -> Type {
     match value {
         Type::List(element) => Type::List(Box::new(finalize_inferred_type(*element))),

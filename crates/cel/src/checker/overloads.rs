@@ -9,10 +9,12 @@ use crate::types::Type;
 use crate::{ErrorSet, Result};
 
 use super::infer::{
-    is_network_cidr_type, is_network_ip_type, is_nullable_type, numeric_domain,
-    standard_conversion_result_type, wrapper_inner_type,
+    is_network_cidr_type, is_network_ip_type, numeric_domain, standard_conversion_result_type,
+    wrapper_inner_type,
 };
-use super::unify::{is_duration_like_type, is_timestamp_like_type, is_well_known_type};
+use super::unify::{
+    is_duration_like_type, is_nullable_type, is_timestamp_like_type, is_well_known_type,
+};
 
 pub(crate) fn validate_standard_function_overload(
     name: &str,
