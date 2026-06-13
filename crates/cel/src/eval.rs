@@ -2836,7 +2836,7 @@ fn collect_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
 fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
     let contains = match haystack {
         Value::List(values) => values.iter().any(|value| values_equal(&needle, value)),
-        Value::Map(entries) => entries.iter().any(|(key, _)| values_equal(&needle, key)),
+        Value::Map(entries) => entries.contains_key(&needle),
         Value::String(haystack) => match needle {
             Value::String(needle) => haystack.contains(&*needle),
             other => return Err(no_overload(format!("cannot test {other:?} in string"))),

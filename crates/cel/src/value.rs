@@ -269,7 +269,8 @@ impl NormalizedKey {
 /// Entries live in a shared `Arc<Vec<(Value, Value)>>` so cloning the map — and
 /// therefore cloning a [`Value::Map`] — is a reference-count bump. A parallel
 /// `HashMap<NormalizedKey, usize>` maps each key to its entry index for O(1)
-/// average lookup; it is rebuilt lazily and shares the same `Arc` lifetime.
+/// average lookup; it is built once when the entries are set and shares the
+/// same `Arc`-based cheap-clone lifetime as the entries.
 #[derive(Debug, Clone)]
 pub struct MapValue {
     /// Insertion-ordered entries, shared for cheap cloning.
