@@ -478,3 +478,297 @@ impl Value {
 
 #[cfg(feature = "serde")]
 mod serde_impls;
+
+#[cfg(test)]
+mod tests {
+    //! Unit coverage for [`From`] / [`TryFrom`] conversions and [`IntoMapKey`].
+    //!
+    //! All expected values are derived from the documented conversion table in
+    //! the module doc and from CEL's coherence rule for `Vec<u8>` → List, NOT
+    //! from what the current implementation happens to produce.
+    //!
+    //! @see <https://github.com/google/cel-spec/blob/master/doc/langdef.md>
+
+    use std::collections::{BTreeMap, HashMap};
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::Value;
+
+    // -----------------------------------------------------------------------
+    // From<T> for Value — round-trip building tests
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn from_bool() {
+        assert_eq!(Value::from(true), Value::Bool(true));
+        assert_eq!(Value::from(false), Value::Bool(false));
+    }
+
+    #[test]
+    fn from_signed_integers() {
+        assert_eq!(Value::from(0i8), Value::Int(0));
+        assert_eq!(Value::from(-1i16), Value::Int(-1));
+        assert_eq!(Value::from(127i32), Value::Int(127));
+        assert_eq!(Value::from(i64::MIN), Value::Int(i64::MIN));
+        assert_eq!(Value::from(i64::MAX), Value::Int(i64::MAX));
+    }
+
+    #[test]
+    fn from_unsigned_integers() {
+        assert_eq!(Value::from(0u8), Value::Uint(0));
+        assert_eq!(Value::from(255u16), Value::Uint(255));
+        assert_eq!(Value::from(0u32), Value::Uint(0));
+        assert_eq!(Value::from(u64::MAX), Value::Uint(u64::MAX));
+    }
+
+    #[test]
+    fn from_f32_promotes_to_double() {
+        // f32 → Value::Double via f64 promotion.
+        let Value::Double(got) = Value::from(1.5f32) else {
+            panic!("expected Double");
+        };
+        assert!((got - 1.5f64).abs() < 1e-6);
+    }
+
+    #[test]
+    fn from_f64() {
+        // Use 0.5 — an exact IEEE-754 value — to avoid clippy::approx_constant.
+        assert_eq!(Value::from(0.5f64), Value::Double(0.5f64));
+        assert_eq!(Value::from(-1.25f64), Value::Double(-1.25f64));
+    }
+
+    #[test]
+    fn from_string_types() {
+        let owned = "hello".to_owned();
+        assert_eq!(Value::from("hello"), Value::String(Arc::from("hello")));
+        assert_eq!(Value::from(&owned), Value::String(Arc::from("hello")));
+        assert_eq!(
+            Value::from(owned.clone()),
+            Value::String(Arc::from("hello"))
+        );
+    }
+
+    #[test]
+    fn from_byte_slice_produces_bytes() {
+        let bytes: &[u8] = &[1, 2, 3];
+        assert_eq!(Value::from(bytes), Value::Bytes(Arc::from(bytes)));
+    }
+
+    #[test]
+    fn from_unit_produces_null() {
+        assert_eq!(Value::from(()), Value::Null);
+    }
+
+    // -----------------------------------------------------------------------
+    // Documented coherence rule: Vec<u8> → List, NOT Bytes
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn vec_u8_produces_list_not_bytes() {
+        // CEL spec coherence rule documented in module doc: because u8 implements
+        // `Into<Value>`, `From<Vec<u8>>` uses the blanket `Vec<T>` impl and
+        // produces Value::List of Value::Uint elements, NOT Value::Bytes.
+        // To build Bytes, use the &[u8] impl.
+        let bytes_vec: Vec<u8> = vec![0x41, 0x42];
+        let result = Value::from(bytes_vec);
+        assert!(
+            matches!(result, Value::List(_)),
+            "Vec<u8> must produce Value::List, not Value::Bytes; got: {result:?}"
+        );
+        // Each element is a Value::Uint.
+        if let Value::List(list) = result {
+            assert_eq!(list[0], Value::Uint(0x41));
+            assert_eq!(list[1], Value::Uint(0x42));
+        }
+    }
+
+    // -----------------------------------------------------------------------
+    // Vec<T> → List for other element types
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn vec_of_int_produces_list() {
+        let v: Vec<i64> = vec![1, 2, 3];
+        assert_eq!(
+            Value::from(v),
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into())
+        );
+    }
+
+    #[test]
+    fn empty_vec_produces_empty_list() {
+        let v: Vec<i64> = vec![];
+        assert_eq!(Value::from(v), Value::List(Arc::from([] as [Value; 0])));
+    }
+
+    // -----------------------------------------------------------------------
+    // Map conversions — sealed key types
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn btreemap_preserves_ascending_key_order() {
+        // BTreeMap iterates in ascending order, so the resulting MapValue
+        // should have entries in that order.
+        let mut map = BTreeMap::new();
+        map.insert(3i64, "c");
+        map.insert(1i64, "a");
+        map.insert(2i64, "b");
+        let value = Value::from(map);
+        let Value::Map(ref mv) = value else {
+            panic!("expected Map");
+        };
+        let keys: Vec<_> = mv.entries().iter().map(|(k, _)| k.clone()).collect();
+        assert_eq!(keys, vec![Value::Int(1), Value::Int(2), Value::Int(3)]);
+    }
+
+    #[test]
+    fn hashmap_produces_map_value() {
+        let mut map = HashMap::new();
+        map.insert("key", 42i64);
+        let value = Value::from(map);
+        assert!(matches!(value, Value::Map(_)));
+        let Value::Map(mv) = value else {
+            unreachable!()
+        };
+        assert_eq!(mv.get(&Value::from("key")), Some(&Value::Int(42)));
+    }
+
+    // -----------------------------------------------------------------------
+    // TryFrom<Value> extractions — positive paths
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn try_from_bool_value() {
+        assert_eq!(bool::try_from(Value::Bool(true)), Ok(true));
+        assert_eq!(bool::try_from(&Value::Bool(false)), Ok(false));
+    }
+
+    #[test]
+    fn try_from_int_value() {
+        assert_eq!(i64::try_from(Value::Int(-42)), Ok(-42i64));
+        assert_eq!(i64::try_from(&Value::Int(0)), Ok(0i64));
+    }
+
+    #[test]
+    fn try_from_uint_value() {
+        assert_eq!(u64::try_from(Value::Uint(99)), Ok(99u64));
+        assert_eq!(u64::try_from(&Value::Uint(0)), Ok(0u64));
+    }
+
+    #[test]
+    fn try_from_double_value() {
+        // Use 1.5 — an exact IEEE-754 value — to avoid clippy::approx_constant.
+        assert_eq!(f64::try_from(Value::Double(1.5)), Ok(1.5f64));
+        assert_eq!(f64::try_from(Value::Double(-2.5)), Ok(-2.5f64));
+    }
+
+    #[test]
+    fn try_from_string_value() {
+        assert_eq!(
+            String::try_from(Value::String(Arc::from("hello"))),
+            Ok("hello".to_owned())
+        );
+    }
+
+    #[test]
+    fn try_from_bytes_value() {
+        let bytes = vec![1u8, 2, 3];
+        assert_eq!(
+            Vec::<u8>::try_from(Value::Bytes(bytes.clone().into())),
+            Ok(bytes)
+        );
+    }
+
+    #[test]
+    fn try_from_list_value() {
+        let list = vec![Value::Int(1), Value::Int(2)];
+        assert_eq!(
+            Vec::<Value>::try_from(Value::List(list.clone().into())),
+            Ok(list)
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // TryFrom<Value> — negative paths (mismatch errors)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn try_from_wrong_variant_gives_conversion_error() {
+        let err = bool::try_from(Value::Int(1)).unwrap_err();
+        assert_eq!(err.expected(), ValueKind::Bool);
+        assert_eq!(err.actual(), ValueKind::Int);
+    }
+
+    #[test]
+    fn try_from_string_from_non_string_variant() {
+        let err = String::try_from(Value::Bool(true)).unwrap_err();
+        assert_eq!(err.expected(), ValueKind::String);
+        assert_eq!(err.actual(), ValueKind::Bool);
+    }
+
+    #[test]
+    fn try_from_uint_from_int_is_strict_no_coercion() {
+        // TryFrom is strict: an Int value does NOT satisfy a u64 extraction.
+        // (CEL's runtime equality is cross-numeric, but host extraction is not.)
+        let err = u64::try_from(Value::Int(1)).unwrap_err();
+        assert_eq!(err.expected(), ValueKind::Uint);
+        assert_eq!(err.actual(), ValueKind::Int);
+    }
+
+    #[test]
+    fn try_from_int_from_uint_is_strict() {
+        let err = i64::try_from(Value::Uint(1)).unwrap_err();
+        assert_eq!(err.expected(), ValueKind::Int);
+        assert_eq!(err.actual(), ValueKind::Uint);
+    }
+
+    // -----------------------------------------------------------------------
+    // Value::try_into_map / Value::as_map
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn try_into_map_round_trips() {
+        let entries = vec![(Value::from("a"), Value::Int(1))];
+        let map = Value::Map(entries.clone().into_iter().collect());
+        let extracted = map.try_into_map().unwrap();
+        assert_eq!(extracted, entries);
+    }
+
+    #[test]
+    fn try_into_map_on_non_map_errors() {
+        let err = Value::Int(1).try_into_map().unwrap_err();
+        assert_eq!(err.expected(), ValueKind::Map);
+        assert_eq!(err.actual(), ValueKind::Int);
+    }
+
+    #[test]
+    fn as_map_borrows_entries() {
+        let entries = vec![(Value::from("k"), Value::Bool(true))];
+        let map = Value::Map(entries.clone().into_iter().collect());
+        let borrowed = map.as_map().unwrap();
+        assert_eq!(borrowed.len(), 1);
+        assert_eq!(borrowed[0].0, Value::String(Arc::from("k")));
+    }
+
+    #[test]
+    fn as_map_on_non_map_errors() {
+        let err = Value::Null.as_map().unwrap_err();
+        assert_eq!(err.expected(), ValueKind::Map);
+        assert_eq!(err.actual(), ValueKind::Null);
+    }
+
+    // -----------------------------------------------------------------------
+    // ValueConversionError display
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn value_conversion_error_display() {
+        let err = ValueConversionError::new(ValueKind::Bool, ValueKind::Int);
+        let msg = err.to_string();
+        assert!(
+            msg.contains("bool") && msg.contains("int"),
+            "error message should name expected and actual kinds: {msg}"
+        );
+    }
+}

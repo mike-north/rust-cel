@@ -616,3 +616,574 @@ fn macro_variable_name(expr: &Expr) -> Option<&str> {
         _ => None,
     }
 }
+
+#[cfg(test)]
+mod tests {
+    //! Unit coverage for macro expansion.
+    //!
+    //! Tests verify that each receiver macro lowers to the expected
+    //! Comprehension shape. Expected shapes are derived from the CEL spec
+    //! macro semantics, NOT from current implementation output.
+    //!
+    //! @see <https://github.com/google/cel-spec/blob/master/doc/langdef.md#comprehensions>
+
+    use super::*;
+    use crate::ast::{BinaryOp, ExprKind, NodeId, Span, UnaryOp};
+    use crate::Value;
+
+    /// Build a minimal Ident node with no source identity (used as argument
+    /// stubs when the macro expansion logic only reads the name).
+    fn ident(name: &str) -> Expr {
+        Expr::new(NodeId(1), Span::EMPTY, ExprKind::Ident(name.to_owned()))
+    }
+
+    /// Collect all NodeIds from the tree in pre-order.
+    fn all_ids(expr: &Expr) -> Vec<u64> {
+        let mut ids = vec![expr.id.get()];
+        collect_ids(expr, &mut ids);
+        ids
+    }
+
+    fn collect_ids(expr: &Expr, ids: &mut Vec<u64>) {
+        match &expr.kind {
+            ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
+            ExprKind::Unary { expr: child, .. }
+            | ExprKind::Select { target: child, .. }
+            | ExprKind::OptionalSelect { target: child, .. }
+            | ExprKind::OptionalListElement(child)
+            | ExprKind::OptionalMapEntryKey(child)
+            | ExprKind::OptionalMessageField(child)
+            | ExprKind::OptionalIndexSelector(child) => {
+                ids.push(child.id.get());
+                collect_ids(child, ids);
+            }
+            ExprKind::Binary { left, right, .. } => {
+                ids.push(left.id.get());
+                collect_ids(left, ids);
+                ids.push(right.id.get());
+                collect_ids(right, ids);
+            }
+            ExprKind::Conditional {
+                condition,
+                then_expr,
+                else_expr,
+            } => {
+                ids.push(condition.id.get());
+                collect_ids(condition, ids);
+                ids.push(then_expr.id.get());
+                collect_ids(then_expr, ids);
+                ids.push(else_expr.id.get());
+                collect_ids(else_expr, ids);
+            }
+            ExprKind::Index { target, index } => {
+                ids.push(target.id.get());
+                collect_ids(target, ids);
+                ids.push(index.id.get());
+                collect_ids(index, ids);
+            }
+            ExprKind::List(elems) => {
+                for e in elems {
+                    ids.push(e.id.get());
+                    collect_ids(e, ids);
+                }
+            }
+            ExprKind::Map(entries) => {
+                for (k, v) in entries {
+                    ids.push(k.id.get());
+                    collect_ids(k, ids);
+                    ids.push(v.id.get());
+                    collect_ids(v, ids);
+                }
+            }
+            ExprKind::Message { fields, .. } => {
+                for (_, v) in fields {
+                    ids.push(v.id.get());
+                    collect_ids(v, ids);
+                }
+            }
+            ExprKind::Call { args, .. } => {
+                for a in args {
+                    ids.push(a.id.get());
+                    collect_ids(a, ids);
+                }
+            }
+            ExprKind::ReceiverCall { target, args, .. } => {
+                ids.push(target.id.get());
+                collect_ids(target, ids);
+                for a in args {
+                    ids.push(a.id.get());
+                    collect_ids(a, ids);
+                }
+            }
+            ExprKind::Comprehension {
+                iter_range,
+                accu_init,
+                loop_condition,
+                loop_step,
+                result,
+                ..
+            } => {
+                for child in [iter_range, accu_init, loop_condition, loop_step, result] {
+                    ids.push(child.id.get());
+                    collect_ids(child, ids);
+                }
+            }
+        }
+    }
+
+    fn ids_are_unique(expr: &Expr) -> bool {
+        let ids = all_ids(expr);
+        let mut sorted = ids.clone();
+        sorted.sort_unstable();
+        sorted.dedup();
+        sorted.len() == ids.len()
+    }
+
+    // -----------------------------------------------------------------------
+    // Helper: expand a ReceiverCall directly
+    // -----------------------------------------------------------------------
+
+    /// Build a ReceiverCall node with the given span and expand it.
+    fn expand_receiver(target: Expr, name: &str, args: Vec<Expr>, span: Span) -> Expr {
+        let node = Expr::new(
+            NodeId(100),
+            span,
+            ExprKind::ReceiverCall {
+                target: Box::new(target),
+                name: name.to_owned(),
+                args,
+            },
+        );
+        expand_receiver_macros(node)
+    }
+
+    // -----------------------------------------------------------------------
+    // exists macro
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn exists_lowers_to_comprehension() {
+        // `[1, 2, 3].exists(x, x > 0)` should become a Comprehension.
+        let target = Expr::new(
+            NodeId(1),
+            Span::EMPTY,
+            ExprKind::List(vec![Expr::new(
+                NodeId(2),
+                Span::EMPTY,
+                ExprKind::Literal(Value::Int(1)),
+            )]),
+        );
+        let iter_var = ident("x");
+        let predicate = Expr::new(
+            NodeId(3),
+            Span::EMPTY,
+            ExprKind::Binary {
+                op: BinaryOp::Gt,
+                left: Box::new(ident("x")),
+                right: Box::new(Expr::new(
+                    NodeId(4),
+                    Span::EMPTY,
+                    ExprKind::Literal(Value::Int(0)),
+                )),
+            },
+        );
+        let expanded = expand_receiver(target, "exists", vec![iter_var, predicate], Span::EMPTY);
+        assert!(
+            matches!(expanded.kind, ExprKind::Comprehension { .. }),
+            "exists must expand to Comprehension"
+        );
+        let ExprKind::Comprehension {
+            iter_var,
+            iter_var2,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        assert_eq!(iter_var, "x");
+        assert!(
+            iter_var2.is_none(),
+            "single-var exists must not set iter_var2"
+        );
+        assert_eq!(accu_var, "__result__");
+        // accu_init = false
+        assert_eq!(accu_init.kind, ExprKind::Literal(Value::Bool(false)));
+        // loop_condition = !__result__
+        assert!(matches!(
+            loop_condition.kind,
+            ExprKind::Unary {
+                op: UnaryOp::Not,
+                ..
+            }
+        ));
+        // loop_step = __result__ || predicate
+        assert!(matches!(
+            loop_step.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Or,
+                ..
+            }
+        ));
+        // result = __result__
+        assert_eq!(result.kind, ExprKind::Ident("__result__".to_owned()));
+    }
+
+    // -----------------------------------------------------------------------
+    // all macro
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn all_lowers_to_comprehension() {
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded = expand_receiver(target, "all", vec![iter_var, predicate], Span::EMPTY);
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension {
+            accu_init,
+            loop_condition,
+            loop_step,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        // accu_init = true
+        assert_eq!(accu_init.kind, ExprKind::Literal(Value::Bool(true)));
+        // loop_condition = __result__ (identity ident)
+        assert_eq!(
+            loop_condition.kind,
+            ExprKind::Ident("__result__".to_owned())
+        );
+        // loop_step = __result__ && predicate
+        assert!(matches!(
+            loop_step.kind,
+            ExprKind::Binary {
+                op: BinaryOp::And,
+                ..
+            }
+        ));
+    }
+
+    // -----------------------------------------------------------------------
+    // exists_one macro
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn exists_one_lowers_to_comprehension_counting_matches() {
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded =
+            expand_receiver(target, "exists_one", vec![iter_var, predicate], Span::EMPTY);
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension {
+            accu_init,
+            loop_step,
+            result,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        // accu_init = 0 (counting matches)
+        assert_eq!(accu_init.kind, ExprKind::Literal(Value::Int(0)));
+        // loop_step is a conditional (predicate ? accu+1 : accu)
+        assert!(matches!(loop_step.kind, ExprKind::Conditional { .. }));
+        // result = __result__ == 1
+        assert!(matches!(
+            result.kind,
+            ExprKind::Binary {
+                op: BinaryOp::Eq,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn existsone_alias_works() {
+        // `existsOne` is an alias for `exists_one`.
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded = expand_receiver(target, "existsOne", vec![iter_var, predicate], Span::EMPTY);
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+    }
+
+    // -----------------------------------------------------------------------
+    // filter macro (2-arg: iter_var, predicate)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn filter_lowers_to_comprehension_with_conditional_append() {
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded = expand_receiver(target, "filter", vec![iter_var, predicate], Span::EMPTY);
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension {
+            accu_init,
+            loop_step,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        // accu_init = [] (empty list)
+        assert!(matches!(accu_init.kind, ExprKind::List(ref v) if v.is_empty()));
+        // loop_step is a conditional (predicate ? append : accu)
+        assert!(matches!(loop_step.kind, ExprKind::Conditional { .. }));
+    }
+
+    // -----------------------------------------------------------------------
+    // map macro (2-arg: iter_var, transform)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn map_2arg_lowers_to_unconditional_append() {
+        let target = ident("items");
+        let iter_var = ident("x");
+        let transform = Expr::new(
+            NodeId(2),
+            Span::EMPTY,
+            ExprKind::Binary {
+                op: BinaryOp::Mul,
+                left: Box::new(ident("x")),
+                right: Box::new(Expr::new(
+                    NodeId(3),
+                    Span::EMPTY,
+                    ExprKind::Literal(Value::Int(2)),
+                )),
+            },
+        );
+        let expanded = expand_receiver(target, "map", vec![iter_var, transform], Span::EMPTY);
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension {
+            accu_init,
+            loop_step,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        // accu_init = []
+        assert!(matches!(accu_init.kind, ExprKind::List(ref v) if v.is_empty()));
+        // loop_step is a direct binary Add (unconditional append, no Conditional)
+        assert!(
+            matches!(
+                loop_step.kind,
+                ExprKind::Binary {
+                    op: BinaryOp::Add,
+                    ..
+                }
+            ),
+            "2-arg map must not insert a conditional gate: {:?}",
+            loop_step.kind
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // map macro (3-arg: iter_var, predicate, transform)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn map_3arg_lowers_to_conditional_append() {
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let transform = Expr::new(NodeId(3), Span::EMPTY, ExprKind::Literal(Value::Int(1)));
+        let expanded = expand_receiver(
+            target,
+            "map",
+            vec![iter_var, predicate, transform],
+            Span::EMPTY,
+        );
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension { loop_step, .. } = &expanded.kind else {
+            unreachable!()
+        };
+        // 3-arg form adds a predicate guard.
+        assert!(
+            matches!(loop_step.kind, ExprKind::Conditional { .. }),
+            "3-arg map must use a conditional append"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Two-var comprehensions (2nd iter_var)
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn exists_two_var_sets_iter_var2() {
+        let target = ident("m");
+        let key_var = ident("k");
+        let val_var = ident("v");
+        let predicate = Expr::new(NodeId(3), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded = expand_receiver(
+            target,
+            "exists",
+            vec![key_var, val_var, predicate],
+            Span::EMPTY,
+        );
+        assert!(matches!(expanded.kind, ExprKind::Comprehension { .. }));
+        let ExprKind::Comprehension {
+            iter_var,
+            iter_var2,
+            ..
+        } = &expanded.kind
+        else {
+            unreachable!()
+        };
+        assert_eq!(iter_var, "k");
+        assert_eq!(
+            iter_var2.as_deref(),
+            Some("v"),
+            "two-var exists must set iter_var2"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Span inheritance
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn expanded_nodes_inherit_macro_call_span() {
+        // Every node synthesized during expansion should carry the macro call's
+        // span (matching cel-go behavior).
+        let macro_span = Span::new(10, 30);
+        let target = ident("items");
+        let iter_var = ident("x");
+        let predicate = Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Bool(true)));
+        let expanded = expand_receiver(target, "exists", vec![iter_var, predicate], macro_span);
+        // The top-level Comprehension node must carry the macro's span.
+        assert_eq!(
+            expanded.span, macro_span,
+            "comprehension span must equal the originating macro call span"
+        );
+    }
+
+    // -----------------------------------------------------------------------
+    // Fresh unique ids after expansion
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn expanded_ids_are_unique_and_fresh() {
+        // No id in the expanded tree should be duplicated. This verifies
+        // renumber_ref works correctly.
+        let target = Expr::new(
+            NodeId(1),
+            Span::EMPTY,
+            ExprKind::List(vec![
+                Expr::new(NodeId(2), Span::EMPTY, ExprKind::Literal(Value::Int(1))),
+                Expr::new(NodeId(3), Span::EMPTY, ExprKind::Literal(Value::Int(2))),
+            ]),
+        );
+        let iter_var = Expr::new(NodeId(4), Span::EMPTY, ExprKind::Ident("x".to_owned()));
+        let predicate = Expr::new(
+            NodeId(5),
+            Span::EMPTY,
+            ExprKind::Binary {
+                op: BinaryOp::Gt,
+                left: Box::new(Expr::new(
+                    NodeId(6),
+                    Span::EMPTY,
+                    ExprKind::Ident("x".to_owned()),
+                )),
+                right: Box::new(Expr::new(
+                    NodeId(7),
+                    Span::EMPTY,
+                    ExprKind::Literal(Value::Int(0)),
+                )),
+            },
+        );
+        let expanded = expand_receiver(target, "exists", vec![iter_var, predicate], Span::EMPTY);
+        assert!(
+            ids_are_unique(&expanded),
+            "all node ids after expansion must be unique"
+        );
+    }
+
+    #[test]
+    fn non_macro_receiver_call_is_not_expanded() {
+        // A receiver call for an unrecognized name must remain a ReceiverCall.
+        let node = Expr::new(
+            NodeId(1),
+            Span::EMPTY,
+            ExprKind::ReceiverCall {
+                target: Box::new(ident("s")),
+                name: "startsWith".to_owned(),
+                args: vec![ident("prefix")],
+            },
+        );
+        let result = expand_receiver_macros(node);
+        assert!(
+            matches!(result.kind, ExprKind::ReceiverCall { .. }),
+            "non-macro receiver call must not be rewritten"
+        );
+    }
+
+    #[test]
+    fn nested_macro_in_filter_predicate_is_expanded() {
+        // The predicate of a filter may itself contain a nested macro that
+        // should also be expanded. We check that expansion recurses correctly.
+        // `items.filter(x, nested.exists(y, y > 0))`
+        //  After expansion the predicate should no longer be a ReceiverCall.
+        let inner_target = ident("nested");
+        let inner_var = ident("y");
+        let inner_pred = Expr::new(
+            NodeId(5),
+            Span::EMPTY,
+            ExprKind::Binary {
+                op: BinaryOp::Gt,
+                left: Box::new(ident("y")),
+                right: Box::new(Expr::new(
+                    NodeId(6),
+                    Span::EMPTY,
+                    ExprKind::Literal(Value::Int(0)),
+                )),
+            },
+        );
+        let inner_macro = Expr::new(
+            NodeId(4),
+            Span::EMPTY,
+            ExprKind::ReceiverCall {
+                target: Box::new(inner_target),
+                name: "exists".to_owned(),
+                args: vec![inner_var, inner_pred],
+            },
+        );
+        let outer_node = Expr::new(
+            NodeId(10),
+            Span::EMPTY,
+            ExprKind::ReceiverCall {
+                target: Box::new(ident("items")),
+                name: "filter".to_owned(),
+                args: vec![ident("x"), inner_macro],
+            },
+        );
+        let result = expand_receiver_macros(outer_node);
+        // The outer filter expands to a Comprehension.
+        assert!(
+            matches!(result.kind, ExprKind::Comprehension { .. }),
+            "outer filter must expand"
+        );
+        // Its loop_step should be a Conditional whose condition is a Comprehension
+        // (the expanded inner exists), not a ReceiverCall.
+        let ExprKind::Comprehension { loop_step, .. } = &result.kind else {
+            unreachable!()
+        };
+        let ExprKind::Conditional { condition, .. } = &loop_step.kind else {
+            panic!("loop_step must be Conditional for filtered map");
+        };
+        assert!(
+            matches!(condition.kind, ExprKind::Comprehension { .. }),
+            "inner exists must also be expanded to Comprehension; got {:?}",
+            condition.kind
+        );
+    }
+}

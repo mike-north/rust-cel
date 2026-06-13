@@ -889,4 +889,169 @@ mod tests {
         assert_eq!(map.get(&Value::Null), None);
         assert_eq!(map.get(&Value::List(Arc::from([] as [Value; 0]))), None);
     }
+
+    // -----------------------------------------------------------------------
+    // values_equal: reflexivity, symmetry, transitivity
+    // -----------------------------------------------------------------------
+    // CEL spec §5 defines equality as an equivalence relation for same-type
+    // values. The cross-numeric cases follow from §6.2 numeric comparison.
+    // @see https://github.com/google/cel-spec/blob/master/doc/langdef.md#6-equality
+
+    #[test]
+    fn equality_is_reflexive_for_same_type_scalars() {
+        // A value must equal itself for every scalar type.
+        let scalars: Vec<Value> = vec![
+            Value::Null,
+            Value::Bool(true),
+            Value::Bool(false),
+            Value::Int(0),
+            Value::Int(i64::MIN),
+            Value::Int(i64::MAX),
+            Value::Uint(0),
+            Value::Uint(u64::MAX),
+            Value::Double(0.0),
+            Value::Double(-0.0),
+            Value::Double(f64::INFINITY),
+            Value::Double(f64::NEG_INFINITY),
+            Value::String(Arc::from("")),
+            Value::String(Arc::from("hello")),
+            Value::Bytes(Arc::from([] as [u8; 0])),
+            Value::Bytes(Arc::from([1u8, 2, 3] as [u8; 3])),
+        ];
+        for v in &scalars {
+            assert!(values_equal(v, v), "value should equal itself: {v:?}");
+        }
+    }
+
+    #[test]
+    fn nan_is_not_equal_to_nan() {
+        // CEL spec §6.2: NaN != NaN (IEEE 754 semantics preserved).
+        assert!(
+            !values_equal(&Value::Double(f64::NAN), &Value::Double(f64::NAN)),
+            "NaN must not equal NaN"
+        );
+    }
+
+    #[test]
+    fn equality_is_symmetric_for_same_type() {
+        // If values_equal(a, b) then values_equal(b, a).
+        let pairs: Vec<(Value, Value)> = vec![
+            (Value::Int(1), Value::Int(1)),
+            (Value::Uint(5), Value::Uint(5)),
+            (Value::Bool(true), Value::Bool(true)),
+            (s("abc"), s("abc")),
+        ];
+        for (a, b) in &pairs {
+            assert_eq!(
+                values_equal(a, b),
+                values_equal(b, a),
+                "equality must be symmetric: {a:?} vs {b:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn cross_numeric_int_equals_uint() {
+        // CEL spec §6.2: `int(1) == uint(1)` is true.
+        assert!(values_equal(&Value::Int(1), &Value::Uint(1)));
+        assert!(values_equal(&Value::Uint(1), &Value::Int(1)));
+    }
+
+    #[test]
+    fn cross_numeric_int_equals_double() {
+        // CEL spec §6.2: `int(2) == double(2.0)` is true.
+        assert!(values_equal(&Value::Int(2), &Value::Double(2.0)));
+        assert!(values_equal(&Value::Double(2.0), &Value::Int(2)));
+    }
+
+    #[test]
+    fn cross_numeric_uint_equals_double() {
+        // CEL spec §6.2: `uint(3) == double(3.0)` is true.
+        assert!(values_equal(&Value::Uint(3), &Value::Double(3.0)));
+        assert!(values_equal(&Value::Double(3.0), &Value::Uint(3)));
+    }
+
+    #[test]
+    fn cross_numeric_negative_int_does_not_equal_uint() {
+        // Negative int can never equal a uint.
+        assert!(!values_equal(&Value::Int(-1), &Value::Uint(0)));
+        assert!(!values_equal(&Value::Uint(0), &Value::Int(-1)));
+    }
+
+    #[test]
+    fn cross_numeric_fractional_double_does_not_equal_int() {
+        // 1.5 ≠ int(1) since 1.5 is not integral.
+        assert!(!values_equal(&Value::Double(1.5), &Value::Int(1)));
+    }
+
+    #[test]
+    fn equality_is_transitive_for_cross_numeric() {
+        // int(1) == uint(1) and uint(1) == double(1.0) → int(1) == double(1.0).
+        let a = Value::Int(1);
+        let b = Value::Uint(1);
+        let c = Value::Double(1.0);
+        assert!(values_equal(&a, &b), "int(1) == uint(1)");
+        assert!(values_equal(&b, &c), "uint(1) == double(1.0)");
+        assert!(
+            values_equal(&a, &c),
+            "int(1) == double(1.0) by transitivity"
+        );
+    }
+
+    #[test]
+    fn different_types_without_numeric_relation_are_unequal() {
+        // Bool and Int are not cross-numerically equal.
+        assert!(!values_equal(&Value::Bool(true), &Value::Int(1)));
+        assert!(!values_equal(&Value::Null, &Value::Bool(false)));
+        assert!(!values_equal(
+            &Value::String(Arc::from("1")),
+            &Value::Int(1)
+        ));
+    }
+
+    // -----------------------------------------------------------------------
+    // MapValue: additional edge cases
+    // -----------------------------------------------------------------------
+
+    #[test]
+    fn empty_map_is_equal_to_itself() {
+        let empty = MapValue::new();
+        assert_eq!(empty, MapValue::new());
+    }
+
+    #[test]
+    fn map_with_different_lengths_are_unequal() {
+        let one = MapValue::from_entries(vec![(s("a"), Value::Int(1))]);
+        let two = MapValue::from_entries(vec![(s("a"), Value::Int(1)), (s("b"), Value::Int(2))]);
+        assert_ne!(one, two);
+    }
+
+    #[test]
+    fn contains_key_respects_cross_numeric_equality() {
+        let map = MapValue::from_entries(vec![(Value::Int(0), s("zero"))]);
+        assert!(map.contains_key(&Value::Uint(0)));
+        assert!(map.contains_key(&Value::Double(0.0)));
+        assert!(!map.contains_key(&Value::Double(0.1)));
+    }
+
+    #[test]
+    fn empty_map_is_empty_and_len_zero() {
+        let map = MapValue::new();
+        assert!(map.is_empty());
+        assert_eq!(map.len(), 0);
+    }
+
+    #[test]
+    fn non_empty_map_is_not_empty() {
+        let map = MapValue::from_entries(vec![(s("x"), Value::Int(1))]);
+        assert!(!map.is_empty());
+        assert_eq!(map.len(), 1);
+    }
+
+    #[test]
+    fn from_iterator_builds_map() {
+        let entries = vec![(Value::from("k"), Value::Int(99))];
+        let map: MapValue = entries.into_iter().collect();
+        assert_eq!(map.get(&Value::from("k")), Some(&Value::Int(99)));
+    }
 }
