@@ -18,7 +18,7 @@ use std::time::Instant;
 use base64::{engine::general_purpose, Engine as _};
 use regex::{Regex, RegexBuilder};
 
-use crate::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
+use crate::ast::{BinaryOp, Expr, ExprKind, NodeId, UnaryOp};
 use crate::descriptor::{DescriptorProvider, ProtoScalarKind};
 use crate::value::{numeric_ordering, values_equal, MapValue};
 use crate::{
@@ -782,38 +782,58 @@ impl ResidualExpr {
 
 /// Evaluation trace produced alongside a residual expression.
 ///
-/// During [`crate::Program::eval_residual`] each [`Expr`] node visited by the prune
-/// pass records its [`EvalResult`] here, keyed by the `Debug` representation
-/// of that node.  A node is visited once; the prune pass stops descending into
-/// a node's children if the node itself folds to a scalar, so not every
+/// During [`crate::Program::eval_residual`] each [`Expr`] node visited by the
+/// prune pass records its [`EvalResult`] here, keyed by the node's stable
+/// [`NodeId`].  A node is visited once; the prune pass stops descending into a
+/// node's children if the node itself folds to a scalar, so not every
 /// leaf-level sub-expression is necessarily recorded.  This lets callers
 /// observe which parts of the expression were evaluated during partial
 /// evaluation and with what result.
 ///
-/// # Stability
+/// # Key stability
 ///
-/// The key format (`format!("{:?}", expr)`) is internal to this crate.
-/// Callers should access entries through [`EvalTrace::entries`] and match on
-/// known [`EvalResult`] variants rather than parsing the string key.
+/// Keys are [`NodeId`]s assigned by the parser in pre-order, starting from 1.
+/// They are unique within a single parse and deterministic for identical input,
+/// so they are safe to use as map keys for looking up source positions.
+///
+/// The trace key is simply `expr.id`.  Collisions therefore occur only when
+/// the input AST already contains duplicate [`NodeId`]s — for example, an
+/// expression tree that was constructed with [`NodeId::SYNTHETIC`] (id 0) for
+/// every node, or one where ids were not assigned by the parser.  The prune
+/// pass itself preserves `expr.id` for rebuilt and folded nodes; macro
+/// expansion allocates fresh unique ids.  When inspecting trace entries whose
+/// source AST may contain `NodeId::SYNTHETIC`, callers should match on the
+/// [`EvalResult`] rather than the key.
+///
+/// # Accessing entries
+///
+/// Use [`EvalTrace::entries`] to iterate over `(NodeId, EvalResult)` pairs.
+/// You can cross-reference a `NodeId` with the original [`Expr`] tree or the
+/// [`crate::ast::Span`] positions to determine which source sub-expression
+/// produced a given result.
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct EvalTrace {
     /// Entries in traversal order; each entry corresponds to one visited Expr
     /// node in the prune pass.
-    entries: Vec<(String, EvalResult)>,
+    entries: Vec<(NodeId, EvalResult)>,
 }
 
 impl EvalTrace {
-    /// Returns all (key, result) pairs recorded during the prune pass, in
-    /// the order the nodes were visited.
+    /// Returns all `(NodeId, EvalResult)` pairs recorded during the prune pass,
+    /// in the order the nodes were visited.
     ///
-    /// Keys are `Debug` representations of the visited [`Expr`] node; results
-    /// are the [`EvalResult`] produced when that node was evaluated.
-    pub fn entries(&self) -> &[(String, EvalResult)] {
+    /// Keys are the [`NodeId`]s of the visited [`Expr`] nodes; results are the
+    /// [`EvalResult`] produced when each node was evaluated.  The key for each
+    /// entry is `expr.id` directly — collisions arise only when the input AST
+    /// already contains duplicate ids (e.g. every node was constructed with
+    /// [`NodeId::SYNTHETIC`]).
+    pub fn entries(&self) -> &[(NodeId, EvalResult)] {
         &self.entries
     }
 
-    /// Pushes a single (key, result) entry; used internally by `prune_expr_traced`.
-    pub(crate) fn push(&mut self, key: String, result: EvalResult) {
+    /// Pushes a single `(NodeId, EvalResult)` entry; used internally by
+    /// [`prune_expr_traced`].
+    pub(crate) fn push(&mut self, key: NodeId, result: EvalResult) {
         self.entries.push((key, result));
     }
 }
@@ -1457,6 +1477,10 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
         BinaryOp::Mul => eval_int_uint_double_op(left, right, NumericOp::Multiply),
         BinaryOp::Div => eval_div(left, right),
         BinaryOp::Rem => eval_rem(left, right),
+        // Safety: And/Or are matched and routed to eval_logical_and/eval_logical_or
+        // in eval_outcome before eval_binary_outcome (and therefore eval_binary) is
+        // ever reached.  The AST dispatch arms are exhaustive and in the correct
+        // order, so this arm is structurally unreachable under the current call graph.
         BinaryOp::And | BinaryOp::Or => unreachable!("logical operators short-circuit"),
     }
 }
@@ -3186,10 +3210,14 @@ fn eval_builtin_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> Eva
 }
 
 fn eval_host_function_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
-    let decl = context
-        .host_functions
-        .get(name)
-        .expect("host function existence checked before dispatch");
+    // Defensive: the call site (classify_free_call) only routes here when
+    // host_functions.contains_key(name), so .get() should always succeed.
+    // Convert to a graceful error rather than panic in case the invariant
+    // is broken by future refactoring (e.g. a plan entry that outlives the
+    // host function map).
+    let Some(decl) = context.host_functions.get(name) else {
+        return EvalResult::Error(ErrorSet::eval(format!("unbound host function: {name}")));
+    };
     match eval_function_args(args, context) {
         Ok(FunctionArgs::Values(values)) => {
             dispatch_host_function(name, decl, &values, false, context)
@@ -3486,6 +3514,9 @@ fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             };
             entries.into_entries()
         }
+        // Safety: the outer match above already rejects any arity other than 2 or 3
+        // by returning an error, so this inner arm is structurally unreachable
+        // (the outer guard and inner patterns are exhaustive over the same domain).
         _ => unreachable!("map insert argument count validated before value evaluation"),
     };
     // `MapValue` is backed by immutable shared storage, so collect the
@@ -3673,7 +3704,9 @@ fn eval_math_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
         }
         "math.trunc" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(|value| eval_math_double_unary("trunc", value, f64::trunc)),
-        _ => unreachable!("math function support is checked before dispatch"),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "unbound math extension function: {name}"
+        ))),
     }
 }
 
@@ -4128,7 +4161,9 @@ fn eval_optional_receiver_call(
         "orValue" => eval_optional_or_value(target, args, context),
         "optMap" => eval_optional_map(target, args, context, OptionalMapKind::Map),
         "optFlatMap" => eval_optional_map(target, args, context, OptionalMapKind::FlatMap),
-        _ => unreachable!("optional receiver method is known before dispatch"),
+        _ => EvalResult::Error(ErrorSet::eval(format!(
+            "unbound optional receiver method: {name}"
+        ))),
     }
 }
 
@@ -4184,6 +4219,9 @@ fn eval_optional_map(
     let Some(value) = target else {
         return EvalResult::Value(optional_none());
     };
+    // Safety: validate_optional_map_args (called above) already checks that
+    // args[0] is ExprKind::Ident before returning Ok(()); so this arm is
+    // structurally unreachable when reached through the normal call path.
     let ExprKind::Ident(name) = &args[0].kind else {
         unreachable!("optional map args are validated before evaluation")
     };
@@ -4215,7 +4253,9 @@ fn validate_optional_receiver_expr_args(name: &str, args: &[Expr]) -> Result<()>
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
         "optMap" | "optFlatMap" => validate_optional_map_args(args),
-        _ => unreachable!("optional receiver method is known before validation"),
+        _ => Err(no_overload(format!(
+            "unbound optional receiver method in validation: {name}"
+        ))),
     }
 }
 
@@ -4301,6 +4341,9 @@ fn parse_comprehension_args<'a>(name: &str, args: &'a [Expr]) -> Result<Comprehe
                 "exists" => QuantifierKind::Exists,
                 "all" => QuantifierKind::All,
                 "exists_one" | "existsOne" => QuantifierKind::ExistsOne,
+                // Safety: this inner match is nested inside the outer arm that already
+                // constrains name to "exists" | "all" | "exists_one" | "existsOne",
+                // so the wildcard is structurally unreachable within this outer arm.
                 _ => unreachable!("comprehension receiver name was matched above"),
             };
             match args {
@@ -5265,10 +5308,14 @@ fn eval_host_receiver_call(
     args: &[Expr],
     context: EvalContext<'_>,
 ) -> EvalResult {
-    let decl = context
-        .host_functions
-        .get(name)
-        .expect("host receiver existence checked before dispatch");
+    // Defensive: the call site gates on host_functions.contains_key(name), so
+    // .get() should always succeed.  Return a graceful error rather than panic
+    // in case the invariant is violated by future refactoring.
+    let Some(decl) = context.host_functions.get(name) else {
+        return EvalResult::Error(ErrorSet::eval(format!(
+            "unbound host receiver function: {name}"
+        )));
+    };
     match eval_receiver_args(args, context) {
         Ok(ReceiverArgs::Values(args)) => {
             let mut values = Vec::with_capacity(args.len() + 1);
@@ -5334,7 +5381,9 @@ pub(in crate::eval) fn validate_receiver_args(name: &str, args: &[Value]) -> Res
             _ => Err(no_overload("size expects no arguments")),
         }
     } else {
-        unreachable!("receiver method is known before validation")
+        Err(no_overload(format!(
+            "unbound receiver method in validation: {name}"
+        )))
     }
 }
 
@@ -5368,7 +5417,9 @@ fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
             ))),
             _ => Err(no_overload("flatten expects zero or one argument")),
         },
-        _ => unreachable!("list receiver method is known before validation"),
+        _ => Err(no_overload(format!(
+            "unbound list receiver method in validation: {name}"
+        ))),
     }
 }
 
@@ -5445,7 +5496,9 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
             ))),
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
-        _ => unreachable!("string receiver method is known before validation"),
+        _ => Err(no_overload(format!(
+            "unbound string receiver method in validation: {name}"
+        ))),
     }
 }
 
@@ -5481,12 +5534,16 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             target.chars().rev().collect::<String>().into(),
         )),
         "format" => {
+            // Safety: validate_string_receiver_args checks args[0] is Value::List
+            // before returning Ok(()); this arm is only reached after that guard.
             let Value::List(values) = &args[0] else {
                 unreachable!("format arguments are validated before evaluation")
             };
             eval_string_format(target, values)
         }
-        _ => unreachable!("string receiver method is known before evaluation"),
+        _ => Err(no_overload(format!(
+            "unbound string receiver method in evaluation: {name}"
+        ))),
     }
 }
 
@@ -5507,7 +5564,9 @@ fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> 
         )),
         "distinct" => Ok(Value::List(distinct_list_values(target).into())),
         "sort" => sort_list_values(target),
-        _ => unreachable!("list receiver method is known before evaluation"),
+        _ => Err(no_overload(format!(
+            "unbound list receiver method in evaluation: {name}"
+        ))),
     }
 }
 
@@ -5529,6 +5588,8 @@ fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
         let precision = if matches!(chars.peek(), Some('.')) {
             chars.next();
             let mut digits = String::new();
+            // Safety: .next() is called only when .peek() returned Some(ascii_digit),
+            // and the iterator is not advanced between the two calls.
             while chars.peek().is_some_and(|next| next.is_ascii_digit()) {
                 digits.push(chars.next().expect("peeked digit exists"));
             }
@@ -5743,6 +5804,8 @@ fn format_cel_scientific(value: f64, precision: usize) -> String {
     let Some((mantissa, exponent)) = formatted.split_once('e') else {
         return formatted;
     };
+    // Safety: Rust's `{:.Ne}` formatter always emits an exponent that fits in
+    // i32 (f64 exponents are bounded by ±308), so this parse never fails.
     let exponent = exponent
         .parse::<i32>()
         .expect("Rust scientific notation exponent parses as i32");
@@ -5795,17 +5858,32 @@ pub(in crate::eval) fn char_at_scalar_index(value: &str, char_index: usize) -> O
     Some(&value[start..end])
 }
 
+/// Extracts the inner `&str` from a `Value::String`.
+///
+/// # Safety
+/// Callers MUST call `validate_string_receiver_args` (or an equivalent
+/// validation step that verifies the required `Value::String` / `Value::Int`
+/// types) before indexing into `args` and passing those elements here.  The
+/// helper will panic if that invariant is violated, which should not be
+/// reachable through the normal dispatch path.
 pub(in crate::eval) fn expect_string_arg(value: &Value) -> &str {
     match value {
         Value::String(value) => value,
+        // Safety: validate_string_receiver_args / validate_list_receiver_args
+        // checks the type of every argument before dispatch reaches here, so
+        // this arm is structurally unreachable through the normal call path.
         _ => unreachable!("string receiver arguments are validated before evaluation"),
     }
 }
 
+/// Extracts the inner `i64` from a `Value::Int`.
+///
+/// See `expect_string_arg` for the validation contract.
 pub(in crate::eval) fn expect_int_arg(value: &Value) -> i64 {
     match value {
         Value::Int(value) => *value,
-        _ => unreachable!("string receiver arguments are validated before evaluation"),
+        // Safety: see expect_string_arg.
+        _ => unreachable!("int receiver arguments are validated before evaluation"),
     }
 }
 
@@ -5988,7 +6066,11 @@ fn eval_sets_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
                 "sets.contains" => sets_contains(left, right),
                 "sets.equivalent" => sets_contains(left, right) && sets_contains(right, left),
                 "sets.intersects" => sets_intersects(left, right),
-                _ => unreachable!("sets call name is matched before dispatch"),
+                _ => {
+                    return EvalResult::Error(ErrorSet::eval(format!(
+                        "unbound sets function: {name}"
+                    )))
+                }
             };
             EvalResult::Value(Value::Bool(result))
         }
@@ -6330,7 +6412,8 @@ pub(crate) fn is_scalar_value(value: &Value) -> bool {
 }
 
 /// Partially evaluates `expr` under a partial `activation`, folding fully-known
-/// scalar sub-expressions and collecting each node's [`EvalResult`] in `trace`.
+/// scalar sub-expressions and collecting each node's [`EvalResult`] in `trace`,
+/// keyed by [`NodeId`].
 ///
 /// This is the tracing entry point for [`crate::Program::eval_residual`].  The folding
 /// algorithm is identical to the plain prune pass:
@@ -6340,6 +6423,10 @@ pub(crate) fn is_scalar_value(value: &Value) -> bool {
 /// - Error nodes are preserved unchanged.
 ///
 /// Entries in `trace` are added in pre-order (outer node first, then children).
+/// Each entry's key is `expr.id` — the node's id as it exists in the input
+/// AST.  Collisions occur only when the input AST already contains duplicate
+/// ids; the prune pass itself preserves `expr.id` for rebuilt/folded nodes and
+/// does not introduce new `NodeId::SYNTHETIC` keys.
 pub(crate) fn prune_expr_traced(
     expr: &Expr,
     activation: &Activation,
@@ -6351,7 +6438,10 @@ pub(crate) fn prune_expr_traced(
     let outcome = eval_outcome(expr, context);
 
     // Record this sub-expression in the trace before folding or recursing.
-    trace.push(format!("{expr:?}"), outcome.clone());
+    // The key is expr.id directly — the node's id as it exists in the input
+    // AST.  Collisions arise only when the input AST already contains duplicate
+    // NodeIds (e.g. every node was constructed with NodeId::SYNTHETIC).
+    trace.push(expr.id, outcome.clone());
 
     match outcome {
         // A folded scalar replaces this node, inheriting its id and span so the

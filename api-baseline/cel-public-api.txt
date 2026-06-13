@@ -1729,7 +1729,7 @@ impl<T> core::convert::From<T> for cel::EvalOptions
 pub fn cel::EvalOptions::from(T) -> T
 pub struct cel::EvalTrace
 impl cel::EvalTrace
-pub fn cel::EvalTrace::entries(&self) -> &[(alloc::string::String, cel::EvalResult)]
+pub fn cel::EvalTrace::entries(&self) -> &[(cel::ast::NodeId, cel::EvalResult)]
 impl core::clone::Clone for cel::EvalTrace
 pub fn cel::EvalTrace::clone(&self) -> cel::EvalTrace
 impl core::cmp::PartialEq for cel::EvalTrace

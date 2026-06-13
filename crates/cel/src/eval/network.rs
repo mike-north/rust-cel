@@ -70,7 +70,9 @@ pub(crate) fn validate_network_receiver_args(name: &str, args: &[Value]) -> Resu
             ))),
             _ => Err(no_overload("containsCIDR expects exactly one argument")),
         },
-        _ => unreachable!("network receiver method is known before validation"),
+        _ => Err(no_overload(format!(
+            "unbound network receiver method in validation: {name}"
+        ))),
     }
 }
 
