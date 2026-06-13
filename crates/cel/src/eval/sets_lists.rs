@@ -19,7 +19,7 @@ pub(crate) fn eval_lists_range(value: Value) -> Result<Value> {
         )));
     };
     if end <= 0 {
-        return Ok(Value::List(Vec::new()));
+        return Ok(Value::List(Vec::new().into()));
     }
     let len = usize::try_from(end)
         .map_err(|_| ErrorSet::eval("range error: lists.range argument is too large"))?;
@@ -30,7 +30,7 @@ pub(crate) fn eval_lists_range(value: Value) -> Result<Value> {
     for index in 0..end {
         values.push(Value::Int(index));
     }
-    Ok(Value::List(values))
+    Ok(Value::List(values.into()))
 }
 
 pub(crate) fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Result<Value> {
@@ -55,14 +55,14 @@ pub(crate) fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Resul
         .map_err(|_| ErrorSet::eval("range error: slice start does not fit usize"))?;
     let end = usize::try_from(end)
         .map_err(|_| ErrorSet::eval("range error: slice end does not fit usize"))?;
-    Ok(Value::List(target[start..end].to_vec()))
+    Ok(Value::List(target[start..end].to_vec().into()))
 }
 
 pub(crate) fn eval_list_flatten(target: Vec<Value>, depth: i64) -> Result<Value> {
     if depth < 0 {
         return Err(ErrorSet::eval("level must be non-negative"));
     }
-    Ok(Value::List(flatten_list_values(target, depth)?))
+    Ok(Value::List(flatten_list_values(target, depth)?.into()))
 }
 
 fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
@@ -70,7 +70,7 @@ fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
     for value in target {
         match value {
             Value::List(values) if depth > 0 => {
-                flattened.extend(flatten_list_values(values, depth - 1)?);
+                flattened.extend(flatten_list_values(values.to_vec(), depth - 1)?);
             }
             other => flattened.push(other),
         }
@@ -106,7 +106,7 @@ pub(crate) fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>)
         )));
     }
     let Some(first_key) = keys.first() else {
-        return Ok(Value::List(values));
+        return Ok(Value::List(values.into()));
     };
     let key_kind = comparable_sort_key_kind(first_key)?;
     for key in &keys[1..] {
@@ -122,7 +122,11 @@ pub(crate) fn sort_list_by_associated_keys(values: Vec<Value>, keys: Vec<Value>)
             .expect("sort keys were validated before sorting")
     });
     Ok(Value::List(
-        indexed.into_iter().map(|(value, _)| value).collect(),
+        indexed
+            .into_iter()
+            .map(|(value, _)| value)
+            .collect::<Vec<_>>()
+            .into(),
     ))
 }
 
@@ -221,7 +225,7 @@ pub(crate) fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value
             }
         }
     }
-    Ok(Value::String(parts.join(separator)))
+    Ok(Value::from(parts.join(separator)))
 }
 
 pub(crate) fn sets_contains(left: &[Value], right: &[Value]) -> bool {

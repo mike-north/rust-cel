@@ -4,7 +4,9 @@
 //! code uses the helpers in this module when CEL equality rules differ.
 
 use std::collections::BTreeMap;
+use std::collections::HashMap;
 use std::net::IpAddr;
+use std::sync::Arc;
 
 /// CEL network CIDR value used by the `net.CIDR` extension type.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -59,9 +61,17 @@ pub enum Value {
     /// CEL double-precision floating-point value.
     Double(f64),
     /// CEL string value.
-    String(String),
+    ///
+    /// Backed by `Arc<str>` so cloning a [`Value::String`] is a reference-count
+    /// bump rather than a heap copy. The contents are immutable; build a
+    /// [`String`] and convert once (`Value::String(s.into())`) rather than
+    /// mutating in place.
+    String(Arc<str>),
     /// CEL bytes value.
-    Bytes(Vec<u8>),
+    ///
+    /// Backed by `Arc<[u8]>` for cheap structural sharing. Build a `Vec<u8>` and
+    /// convert once (`Value::Bytes(v.into())`); the stored slice is immutable.
+    Bytes(Arc<[u8]>),
     /// CEL protobuf enum value with its fully-qualified enum type name.
     ///
     /// This is used when an environment opts into strong protobuf enum
@@ -100,10 +110,18 @@ pub enum Value {
     /// CEL CIDR network value for the `net.CIDR` extension type.
     Cidr(Cidr),
     /// CEL list value.
-    List(Vec<Value>),
-    /// CEL map value, preserving insertion order until equality semantics are
-    /// implemented by the evaluator.
-    Map(Vec<(Value, Value)>),
+    ///
+    /// Backed by `Arc<[Value]>` so cloning the list — and therefore cloning a
+    /// [`Value`] that contains it — is a reference-count bump. The slice is
+    /// immutable; builders collect into a `Vec<Value>` and convert once
+    /// (`Value::List(v.into())`).
+    List(Arc<[Value]>),
+    /// CEL map value.
+    ///
+    /// Backed by [`MapValue`], an insertion-ordered map with O(1) average-time
+    /// key lookup keyed by CEL map-key equality (cross-numeric `int`/`uint`
+    /// equality included). Cloning is a reference-count bump.
+    Map(MapValue),
     /// CEL object value for explicitly constructed message literals.
     ///
     /// Descriptor-backed field defaults live on the checked environment rather
@@ -113,7 +131,11 @@ pub enum Value {
         /// Fully-qualified CEL message type name as written in source.
         type_name: String,
         /// Explicitly initialized field values, preserving source order.
-        fields: Vec<(String, Value)>,
+        ///
+        /// Backed by `Arc<[(String, Value)]>` so cloning the object shares the
+        /// field storage. Builders collect into a `Vec<(String, Value)>` and
+        /// convert once (`fields: v.into()`).
+        fields: Arc<[(String, Value)]>,
     },
     /// CEL optional value.
     ///
@@ -136,6 +158,246 @@ impl Value {
     /// for the payload field.
     pub fn to_protobuf_wrapper_value(&self) -> Option<Self> {
         protobuf_wrapper_value(self)
+    }
+}
+
+/// Normalized lookup key for [`MapValue`].
+///
+/// CEL permits only `bool`, `int`, `uint`, and `string` map keys, and treats a
+/// signed and unsigned integer of the same non-negative magnitude as the **same
+/// key** (for example `{1: 'a'}[1u]` succeeds). This enum collapses those
+/// equivalences into a single hashable representation so lookups are O(1):
+///
+/// - A `bool` key normalizes to [`NormalizedKey::Bool`].
+/// - A `string` key normalizes to [`NormalizedKey::Str`].
+/// - A non-negative `int` and any `uint` normalize to
+///   [`NormalizedKey::NonNegInt`] keyed by their shared `u64` magnitude, so the
+///   two compare and hash identically.
+/// - A negative `int` normalizes to [`NormalizedKey::NegInt`]; it can never
+///   collide with a `uint`, matching the runtime equality rule that
+///   `int(-1) != uint(...)`.
+///
+/// Values whose variant is not a permitted map key normalize to `None` (see
+/// [`NormalizedKey::from_value`]); callers reject such keys before insertion, so
+/// they never reach the index.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+enum NormalizedKey {
+    /// Normalized `bool` key.
+    Bool(bool),
+    /// Normalized `string` key.
+    Str(Arc<str>),
+    /// Non-negative `int` or any `uint`, keyed by shared `u64` magnitude.
+    NonNegInt(u64),
+    /// Negative `int` key; never equal to a `uint`.
+    NegInt(i64),
+}
+
+impl NormalizedKey {
+    /// Computes the normalized key for a candidate map key (or index value), or
+    /// `None` when the value cannot name a key under CEL map-key equality.
+    ///
+    /// `bool`, `string`, `int`, and `uint` are the only types permitted as
+    /// stored map keys. A `double` is never a *stored* key (the evaluator
+    /// rejects double keys in map literals), but it can appear as an *index*:
+    /// CEL compares numbers cross-type, so `{1u: 'a'}[1.0]` succeeds and
+    /// `{1u: 'a'}[1.1]` does not. A `double` therefore normalizes to the same
+    /// integer key as an `int`/`uint` of equal value when it is integral and in
+    /// range, and to `None` otherwise (so a fractional or out-of-range index
+    /// misses, producing a "no such key" error rather than a spurious match).
+    fn from_value(value: &Value) -> Option<Self> {
+        match value {
+            Value::Bool(value) => Some(NormalizedKey::Bool(*value)),
+            Value::String(value) => Some(NormalizedKey::Str(Arc::clone(value))),
+            Value::Int(value) => Some(NormalizedKey::from_i64(*value)),
+            Value::Uint(value) => Some(NormalizedKey::NonNegInt(*value)),
+            Value::Double(value) => NormalizedKey::from_double(*value),
+            _ => None,
+        }
+    }
+
+    /// Normalizes a signed integer to its shared-magnitude key form.
+    fn from_i64(value: i64) -> Self {
+        match u64::try_from(value) {
+            Ok(magnitude) => NormalizedKey::NonNegInt(magnitude),
+            Err(_) => NormalizedKey::NegInt(value),
+        }
+    }
+
+    /// Normalizes an integral, in-range `double` index to the integer key it
+    /// names under CEL cross-numeric equality, or `None` for a fractional,
+    /// non-finite, or out-of-range value.
+    ///
+    /// The round-trip check (`magnitude as f64 == value`) mirrors the
+    /// `(int as f64) == double` rule in [`numeric_equal`], so a `double` index
+    /// collides with an `int`/`uint` key exactly when those two would compare
+    /// equal at runtime.
+    fn from_double(value: f64) -> Option<Self> {
+        if !value.is_finite() || value.fract() != 0.0 {
+            return None;
+        }
+        if value >= 0.0 {
+            let magnitude = value as u64;
+            (magnitude as f64 == value).then_some(NormalizedKey::NonNegInt(magnitude))
+        } else {
+            let magnitude = value as i64;
+            (magnitude as f64 == value).then_some(NormalizedKey::from_i64(magnitude))
+        }
+    }
+}
+
+/// CEL map value: insertion-ordered entries with O(1) average-time key lookup.
+///
+/// # Semantics
+///
+/// - **Insertion order is preserved.** Iteration and the entry slice returned by
+///   [`MapValue::entries`] yield entries in the order they were inserted.
+/// - **Key equality follows CEL map-key rules.** Keys are `bool`, `int`,
+///   `uint`, or `string`; a non-negative `int` and a `uint` of the same
+///   magnitude are the same key, and an integral `double` index matches an
+///   integer key of equal value.
+/// - **Last write wins on a duplicate key.** When [`MapValue`] is built from an
+///   iterator that repeats a key, the later entry replaces the earlier one in
+///   place — keeping the earlier entry's position but taking the later entry's
+///   key and value. The evaluator performs
+///   its own duplicate-key *rejection* for map literals and `cel.@mapInsert`
+///   before constructing a [`MapValue`], so this last-write-wins rule only
+///   affects host-side construction from already-unique sources (conversions,
+///   protobuf decoding, value transforms), where it is never observed.
+///
+/// # Representation
+///
+/// Entries live in a shared `Arc<Vec<(Value, Value)>>` so cloning the map — and
+/// therefore cloning a [`Value::Map`] — is a reference-count bump. A parallel
+/// `HashMap<NormalizedKey, usize>` maps each key to its entry index for O(1)
+/// average lookup; it is built once when the entries are set and shares the
+/// same `Arc`-based cheap-clone lifetime as the entries.
+#[derive(Debug, Clone)]
+pub struct MapValue {
+    /// Insertion-ordered entries, shared for cheap cloning.
+    entries: Arc<Vec<(Value, Value)>>,
+    /// Key → entry-index lookup table over `entries`.
+    index: Arc<HashMap<NormalizedKey, usize>>,
+}
+
+impl MapValue {
+    /// Returns an empty map.
+    pub fn new() -> Self {
+        Self {
+            entries: Arc::new(Vec::new()),
+            index: Arc::new(HashMap::new()),
+        }
+    }
+
+    /// Builds a map from insertion-ordered entries, applying CEL map-key
+    /// equality with last-write-wins on duplicate keys.
+    ///
+    /// Entries whose key is not a permitted CEL map-key type are retained in
+    /// insertion order but are not added to the lookup index, so [`get`] will
+    /// not find them. (The evaluator rejects such keys before building a map; a
+    /// non-key entry here can only arise from host construction.)
+    ///
+    /// [`get`]: MapValue::get
+    pub fn from_entries(entries: Vec<(Value, Value)>) -> Self {
+        let mut ordered: Vec<(Value, Value)> = Vec::with_capacity(entries.len());
+        let mut index: HashMap<NormalizedKey, usize> = HashMap::with_capacity(entries.len());
+        for (key, value) in entries {
+            match NormalizedKey::from_value(&key) {
+                Some(normalized) => match index.get(&normalized) {
+                    Some(&existing) => {
+                        // Last write wins, preserving the original position.
+                        ordered[existing] = (key, value);
+                    }
+                    None => {
+                        index.insert(normalized, ordered.len());
+                        ordered.push((key, value));
+                    }
+                },
+                None => ordered.push((key, value)),
+            }
+        }
+        Self {
+            entries: Arc::new(ordered),
+            index: Arc::new(index),
+        }
+    }
+
+    /// Returns the number of entries in the map.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Returns `true` when the map has no entries.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Borrows the entries in insertion order.
+    pub fn entries(&self) -> &[(Value, Value)] {
+        self.entries.as_slice()
+    }
+
+    /// Iterates the entries in insertion order.
+    pub fn iter(&self) -> std::slice::Iter<'_, (Value, Value)> {
+        self.entries.iter()
+    }
+
+    /// Looks up the value associated with `key` using CEL map-key equality.
+    ///
+    /// Returns `None` when the key is absent or is not a permitted map-key type.
+    /// Lookup is O(1) on average.
+    pub fn get(&self, key: &Value) -> Option<&Value> {
+        let normalized = NormalizedKey::from_value(key)?;
+        let entry_index = *self.index.get(&normalized)?;
+        self.entries.get(entry_index).map(|(_, value)| value)
+    }
+
+    /// Returns `true` when `key` is present under CEL map-key equality.
+    pub fn contains_key(&self, key: &Value) -> bool {
+        self.get(key).is_some()
+    }
+
+    /// Consumes the map and returns its insertion-ordered entries.
+    ///
+    /// Reuses the backing allocation when this is the only reference to it;
+    /// otherwise clones the entries.
+    pub fn into_entries(self) -> Vec<(Value, Value)> {
+        Arc::try_unwrap(self.entries).unwrap_or_else(|shared| (*shared).clone())
+    }
+}
+
+impl Default for MapValue {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl PartialEq for MapValue {
+    /// Compares two maps with CEL map equality: order-insensitive, recursive,
+    /// and using CEL value equality (so cross-numeric keys and values compare
+    /// equal). This mirrors [`Value`] equality for the [`Value::Map`] arm.
+    fn eq(&self, other: &Self) -> bool {
+        maps_equal(self.entries(), other.entries())
+    }
+}
+
+impl FromIterator<(Value, Value)> for MapValue {
+    fn from_iter<I: IntoIterator<Item = (Value, Value)>>(iter: I) -> Self {
+        MapValue::from_entries(iter.into_iter().collect())
+    }
+}
+
+impl From<Vec<(Value, Value)>> for MapValue {
+    fn from(entries: Vec<(Value, Value)>) -> Self {
+        MapValue::from_entries(entries)
+    }
+}
+
+impl<'a> IntoIterator for &'a MapValue {
+    type Item = &'a (Value, Value);
+    type IntoIter = std::slice::Iter<'a, (Value, Value)>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.entries.iter()
     }
 }
 
@@ -214,7 +476,7 @@ pub(crate) fn values_equal(left: &Value, right: &Value) -> bool {
                     .zip(right.iter())
                     .all(|(left, right)| values_equal(left, right))
         }
-        (Value::Map(left), Value::Map(right)) => maps_equal(left, right),
+        (Value::Map(left), Value::Map(right)) => maps_equal(left.entries(), right.entries()),
         _ => numeric_equal(left, right).unwrap_or(false),
     }
 }
@@ -246,7 +508,7 @@ fn protobuf_json_null_value(value: &Value) -> Option<Value> {
     if type_name != "google.protobuf.Value" {
         return None;
     }
-    match fields.as_slice() {
+    match &fields[..] {
         [] => Some(Value::Null),
         [(field, _)] if field == "null_value" => Some(Value::Null),
         _ => None,
@@ -264,14 +526,17 @@ fn protobuf_any_unpacked_value(value: &Value) -> Option<Value> {
     let type_name = type_url.strip_prefix("type.googleapis.com/")?.to_owned();
     let value = object_bytes_field(fields, "value").unwrap_or_default();
     let fields = canonical_proto_wire_fields(&value)?;
-    Some(Value::Object { type_name, fields })
+    Some(Value::Object {
+        type_name,
+        fields: fields.into(),
+    })
 }
 
 fn object_string_field(fields: &[(String, Value)], name: &str) -> Option<String> {
     fields.iter().find_map(|(field, value)| {
         if field == name {
             match value {
-                Value::String(value) => Some(value.clone()),
+                Value::String(value) => Some(value.to_string()),
                 _ => None,
             }
         } else {
@@ -284,7 +549,7 @@ fn object_bytes_field(fields: &[(String, Value)], name: &str) -> Option<Vec<u8>>
     fields.iter().find_map(|(field, value)| {
         if field == name {
             match value {
-                Value::Bytes(value) => Some(value.clone()),
+                Value::Bytes(value) => Some(value.to_vec()),
                 Value::String(value) => Some(value.as_bytes().to_vec()),
                 _ => None,
             }
@@ -355,7 +620,7 @@ fn canonical_proto_wire_fields(bytes: &[u8]) -> Option<Vec<(String, Value)>> {
                     .or_insert(0);
                 (
                     format!("{field_number}:{wire_type}:{}", *occurrence),
-                    Value::Bytes(payload),
+                    Value::Bytes(payload.into()),
                 )
             })
             .collect(),
@@ -391,7 +656,7 @@ fn protobuf_wrapper_value(value: &Value) -> Option<Value> {
         return None;
     };
     let default = protobuf_wrapper_default(type_name)?;
-    match fields.as_slice() {
+    match &fields[..] {
         [] => Some(default),
         [(field, value)] if field == "value" => protobuf_wrapper_payload(type_name, value),
         _ => None,
@@ -401,7 +666,7 @@ fn protobuf_wrapper_value(value: &Value) -> Option<Value> {
 fn protobuf_wrapper_payload(type_name: &str, value: &Value) -> Option<Value> {
     match (type_name, value) {
         ("google.protobuf.BytesValue", Value::String(value)) => {
-            Some(Value::Bytes(value.as_bytes().to_vec()))
+            Some(Value::Bytes(value.as_bytes().into()))
         }
         ("google.protobuf.FloatValue", Value::Double(value)) => {
             Some(Value::Double(f64::from(*value as f32)))
@@ -419,10 +684,10 @@ fn protobuf_wrapper_default(type_name: &str) -> Option<Value> {
     // primitive payload. Unset message fields are handled separately by select.
     match type_name {
         "google.protobuf.BoolValue" => Some(Value::Bool(false)),
-        "google.protobuf.BytesValue" => Some(Value::Bytes(Vec::new())),
+        "google.protobuf.BytesValue" => Some(Value::Bytes(Arc::from([] as [u8; 0]))),
         "google.protobuf.DoubleValue" | "google.protobuf.FloatValue" => Some(Value::Double(0.0)),
         "google.protobuf.Int32Value" | "google.protobuf.Int64Value" => Some(Value::Int(0)),
-        "google.protobuf.StringValue" => Some(Value::String(String::new())),
+        "google.protobuf.StringValue" => Some(Value::String(Arc::from(""))),
         "google.protobuf.UInt32Value" | "google.protobuf.UInt64Value" => Some(Value::Uint(0)),
         _ => None,
     }
@@ -499,5 +764,129 @@ pub(crate) fn numeric_ordering(left: &Value, right: &Value) -> Option<std::cmp::
         (Value::Uint(left), Value::Double(right)) => (*left as f64).partial_cmp(right),
         (Value::Double(left), Value::Uint(right)) => left.partial_cmp(&(*right as f64)),
         _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! Unit coverage for [`MapValue`] key semantics.
+    //!
+    //! The cross-numeric and fractional-index cases trace to the CEL spec
+    //! `fields.textproto` map-key tests:
+    //!
+    //! @see <https://github.com/google/cel-spec/blob/master/tests/simple/testdata/fields.textproto>
+    //! @see <https://github.com/google/cel-spec/blob/master/doc/langdef.md>
+
+    use super::*;
+
+    fn s(value: &str) -> Value {
+        Value::String(Arc::from(value))
+    }
+
+    #[test]
+    fn lookup_treats_int_and_uint_of_equal_magnitude_as_one_key() {
+        // cel-spec `map_key_mixed_numbers_*`: `{1u: ...}[1]` and `{1: ...}[1u]`
+        // resolve to the same entry because non-negative int and uint of equal
+        // magnitude are the same key.
+        let map = MapValue::from_entries(vec![(Value::Uint(1), s("a")), (Value::Int(2), s("b"))]);
+        assert_eq!(map.get(&Value::Int(1)), Some(&s("a")));
+        assert_eq!(map.get(&Value::Uint(1)), Some(&s("a")));
+        assert_eq!(map.get(&Value::Uint(2)), Some(&s("b")));
+        assert_eq!(map.get(&Value::Int(2)), Some(&s("b")));
+    }
+
+    #[test]
+    fn lookup_matches_integral_double_index_against_integer_key() {
+        // cel-spec `map_key_mixed_numbers_double_key`:
+        // `{1u: 1.0, 2: 2.0, 3u: 3.0}[3.0]` == 3.0.
+        let map = MapValue::from_entries(vec![
+            (Value::Uint(1), Value::Double(1.0)),
+            (Value::Int(2), Value::Double(2.0)),
+            (Value::Uint(3), Value::Double(3.0)),
+        ]);
+        assert_eq!(map.get(&Value::Double(3.0)), Some(&Value::Double(3.0)));
+        assert_eq!(map.get(&Value::Double(2.0)), Some(&Value::Double(2.0)));
+    }
+
+    #[test]
+    fn lookup_rejects_fractional_or_out_of_range_double_index() {
+        // cel-spec `map_key_mixed_numbers_lossy_double_key`:
+        // `{...}[3.1]` is a "no such key" error, i.e. the index does not match.
+        let map = MapValue::from_entries(vec![(Value::Uint(3), Value::Double(3.0))]);
+        assert_eq!(map.get(&Value::Double(3.1)), None);
+        assert_eq!(map.get(&Value::Double(f64::NAN)), None);
+        // 1e20 exceeds u64::MAX; it must not saturate into a spurious match.
+        assert_eq!(map.get(&Value::Double(1e20)), None);
+    }
+
+    #[test]
+    fn negative_int_key_never_collides_with_uint() {
+        // `int(-1)` and any `uint` are distinct keys at runtime.
+        let map = MapValue::from_entries(vec![(Value::Int(-1), s("neg"))]);
+        assert_eq!(map.get(&Value::Int(-1)), Some(&s("neg")));
+        assert_eq!(map.get(&Value::Double(-1.0)), Some(&s("neg")));
+        assert_eq!(map.get(&Value::Uint(u64::MAX)), None);
+    }
+
+    #[test]
+    fn iteration_preserves_insertion_order() {
+        let map = MapValue::from_entries(vec![
+            (s("z"), Value::Int(1)),
+            (s("a"), Value::Int(2)),
+            (s("m"), Value::Int(3)),
+        ]);
+        let keys: Vec<&Value> = map.iter().map(|(key, _)| key).collect();
+        assert_eq!(keys, vec![&s("z"), &s("a"), &s("m")]);
+    }
+
+    #[test]
+    fn duplicate_key_keeps_first_position_with_last_entry() {
+        // Host-side construction with a repeated key (here `1` and `1u`, the
+        // same key under cross-numeric equality): the later entry replaces the
+        // earlier one in place, so the slot keeps its original *position* but
+        // takes the later entry's key and value. The evaluator rejects literal
+        // duplicates before this point, so this path only affects host
+        // construction from otherwise-unique sources.
+        let map = MapValue::from_entries(vec![
+            (Value::Int(1), s("first")),
+            (Value::Int(2), s("other")),
+            (Value::Uint(1), s("second")),
+        ]);
+        assert_eq!(map.len(), 2);
+        assert_eq!(map.get(&Value::Int(1)), Some(&s("second")));
+        assert_eq!(map.get(&Value::Uint(1)), Some(&s("second")));
+        // Position 0 is retained; its entry is now the later (key, value) pair.
+        let entries = map.entries();
+        assert_eq!(entries[0], (Value::Uint(1), s("second")));
+        assert_eq!(entries[1], (Value::Int(2), s("other")));
+    }
+
+    #[test]
+    fn equality_is_order_insensitive_and_cross_numeric() {
+        // CEL map equality ignores entry order and compares values with CEL
+        // numeric rules, so int/uint/double of equal magnitude match.
+        let left = MapValue::from_entries(vec![(s("a"), Value::Int(1)), (s("b"), Value::Uint(2))]);
+        let right =
+            MapValue::from_entries(vec![(s("b"), Value::Double(2.0)), (s("a"), Value::Uint(1))]);
+        assert_eq!(left, right);
+
+        let different =
+            MapValue::from_entries(vec![(s("a"), Value::Int(1)), (s("b"), Value::Int(3))]);
+        assert_ne!(left, different);
+    }
+
+    #[test]
+    fn into_entries_round_trips_through_from_entries() {
+        let entries = vec![(s("a"), Value::Int(1)), (s("b"), Value::Int(2))];
+        let map = MapValue::from_entries(entries.clone());
+        assert_eq!(map.into_entries(), entries);
+    }
+
+    #[test]
+    fn non_key_typed_index_returns_none() {
+        // A list or null index can never name a map key.
+        let map = MapValue::from_entries(vec![(s("a"), Value::Int(1))]);
+        assert_eq!(map.get(&Value::Null), None);
+        assert_eq!(map.get(&Value::List(Arc::from([] as [Value; 0]))), None);
     }
 }

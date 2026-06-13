@@ -813,7 +813,7 @@ impl<T> core::convert::From<T> for cel::Type
 pub fn cel::Type::from(T) -> T
 #[non_exhaustive] pub enum cel::Value
 pub cel::Value::Bool(bool)
-pub cel::Value::Bytes(alloc::vec::Vec<u8>)
+pub cel::Value::Bytes(alloc::sync::Arc<[u8]>)
 pub cel::Value::Cidr(cel::Cidr)
 pub cel::Value::Double(f64)
 pub cel::Value::Duration
@@ -824,14 +824,14 @@ pub cel::Value::Enum::type_name: alloc::string::String
 pub cel::Value::Enum::value: i32
 pub cel::Value::Int(i64)
 pub cel::Value::Ip(core::net::ip_addr::IpAddr)
-pub cel::Value::List(alloc::vec::Vec<cel::Value>)
-pub cel::Value::Map(alloc::vec::Vec<(cel::Value, cel::Value)>)
+pub cel::Value::List(alloc::sync::Arc<[cel::Value]>)
+pub cel::Value::Map(cel::MapValue)
 pub cel::Value::Null
 pub cel::Value::Object
-pub cel::Value::Object::fields: alloc::vec::Vec<(alloc::string::String, cel::Value)>
+pub cel::Value::Object::fields: alloc::sync::Arc<[(alloc::string::String, cel::Value)]>
 pub cel::Value::Object::type_name: alloc::string::String
 pub cel::Value::Optional(core::option::Option<alloc::boxed::Box<cel::Value>>)
-pub cel::Value::String(alloc::string::String)
+pub cel::Value::String(alloc::sync::Arc<str>)
 pub cel::Value::Timestamp
 pub cel::Value::Timestamp::nanos: u32
 pub cel::Value::Timestamp::seconds: i64
@@ -1781,6 +1781,62 @@ impl<T> core::clone::CloneToUninit for cel::HostFunctionOverload where T: core::
 pub unsafe fn cel::HostFunctionOverload::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::HostFunctionOverload
 pub fn cel::HostFunctionOverload::from(T) -> T
+pub struct cel::MapValue
+impl cel::MapValue
+pub fn cel::MapValue::contains_key(&self, &cel::Value) -> bool
+pub fn cel::MapValue::entries(&self) -> &[(cel::Value, cel::Value)]
+pub fn cel::MapValue::from_entries(alloc::vec::Vec<(cel::Value, cel::Value)>) -> Self
+pub fn cel::MapValue::get(&self, &cel::Value) -> core::option::Option<&cel::Value>
+pub fn cel::MapValue::into_entries(self) -> alloc::vec::Vec<(cel::Value, cel::Value)>
+pub fn cel::MapValue::is_empty(&self) -> bool
+pub fn cel::MapValue::iter(&self) -> core::slice::iter::Iter<'_, (cel::Value, cel::Value)>
+pub fn cel::MapValue::len(&self) -> usize
+pub fn cel::MapValue::new() -> Self
+impl core::clone::Clone for cel::MapValue
+pub fn cel::MapValue::clone(&self) -> cel::MapValue
+impl core::cmp::PartialEq for cel::MapValue
+pub fn cel::MapValue::eq(&self, &Self) -> bool
+impl core::convert::From<alloc::vec::Vec<(cel::Value, cel::Value)>> for cel::MapValue
+pub fn cel::MapValue::from(alloc::vec::Vec<(cel::Value, cel::Value)>) -> Self
+impl core::default::Default for cel::MapValue
+pub fn cel::MapValue::default() -> Self
+impl core::fmt::Debug for cel::MapValue
+pub fn cel::MapValue::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::iter::traits::collect::FromIterator<(cel::Value, cel::Value)> for cel::MapValue
+pub fn cel::MapValue::from_iter<I: core::iter::traits::collect::IntoIterator<Item = (cel::Value, cel::Value)>>(I) -> Self
+impl<'a> core::iter::traits::collect::IntoIterator for &'a cel::MapValue
+pub type &'a cel::MapValue::IntoIter = core::slice::iter::Iter<'a, (cel::Value, cel::Value)>
+pub type &'a cel::MapValue::Item = &'a (cel::Value, cel::Value)
+pub fn &'a cel::MapValue::into_iter(self) -> Self::IntoIter
+impl core::marker::Freeze for cel::MapValue
+impl core::marker::Send for cel::MapValue
+impl core::marker::Sync for cel::MapValue
+impl core::marker::Unpin for cel::MapValue
+impl core::marker::UnsafeUnpin for cel::MapValue
+impl core::panic::unwind_safe::RefUnwindSafe for cel::MapValue
+impl core::panic::unwind_safe::UnwindSafe for cel::MapValue
+impl<T, U> core::convert::Into<U> for cel::MapValue where U: core::convert::From<T>
+pub fn cel::MapValue::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::MapValue where U: core::convert::Into<T>
+pub type cel::MapValue::Error = core::convert::Infallible
+pub fn cel::MapValue::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::MapValue where U: core::convert::TryFrom<T>
+pub type cel::MapValue::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::MapValue::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::MapValue where T: core::clone::Clone
+pub type cel::MapValue::Owned = T
+pub fn cel::MapValue::clone_into(&self, &mut T)
+pub fn cel::MapValue::to_owned(&self) -> T
+impl<T> core::any::Any for cel::MapValue where T: 'static + ?core::marker::Sized
+pub fn cel::MapValue::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::MapValue where T: ?core::marker::Sized
+pub fn cel::MapValue::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::MapValue where T: ?core::marker::Sized
+pub fn cel::MapValue::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::MapValue where T: core::clone::Clone
+pub unsafe fn cel::MapValue::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::MapValue
+pub fn cel::MapValue::from(T) -> T
 pub struct cel::ParsedAst
 impl cel::ParsedAst
 pub fn cel::ParsedAst::expr(&self) -> &cel::ast::Expr

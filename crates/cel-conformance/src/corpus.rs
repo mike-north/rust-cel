@@ -3,8 +3,8 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use cel::{
-    Activation, Env, FunctionDecl, FunctionOverload, ProtoEnumConstant, ProtoEnumSemantics, Type,
-    UnknownSet, Value,
+    Activation, Env, FunctionDecl, FunctionOverload, MapValue, ProtoEnumConstant,
+    ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 use protobuf::descriptor::{
     field_descriptor_proto, DescriptorProto, EnumDescriptorProto, FieldDescriptorProto,
@@ -392,8 +392,8 @@ fn descriptor_field_default_value(
         | field_descriptor_proto::Type::TYPE_FIXED64
         | field_descriptor_proto::Type::TYPE_FIXED32 => raw.parse::<u64>().ok().map(Value::Uint),
         field_descriptor_proto::Type::TYPE_BOOL => raw.parse::<bool>().ok().map(Value::Bool),
-        field_descriptor_proto::Type::TYPE_STRING => Some(Value::String(raw.to_owned())),
-        field_descriptor_proto::Type::TYPE_BYTES => Some(Value::Bytes(raw.as_bytes().to_vec())),
+        field_descriptor_proto::Type::TYPE_STRING => Some(Value::String(raw.into())),
+        field_descriptor_proto::Type::TYPE_BYTES => Some(Value::Bytes(raw.as_bytes().into())),
         field_descriptor_proto::Type::TYPE_ENUM => {
             let enum_type = field.enum_type.as_deref()?;
             descriptor_backed_enum_label_value(enum_type, raw, enum_constants, enum_mode)
@@ -2170,8 +2170,8 @@ fn suite_flatten_input_context_value(
     // as top-level activation variables. Flatten only decoded message/object
     // values; scalar or unsupported context payloads stay fail-closed so they
     // cannot silently act like bindings.
-    for (field, value) in fields {
-        bindings.insert(field, value);
+    for (field, value) in fields.iter() {
+        bindings.insert(field.clone(), value.clone());
     }
     Vec::new()
 }
@@ -2746,8 +2746,8 @@ fn value_from_proto(value: &pb::value::Value, enum_mode: EnumValueMode) -> Optio
         pb::value::value::Kind::Int64Value(value) => Some(Value::Int(*value)),
         pb::value::value::Kind::Uint64Value(value) => Some(Value::Uint(*value)),
         pb::value::value::Kind::DoubleValue(value) => Some(Value::Double(*value)),
-        pb::value::value::Kind::StringValue(value) => Some(Value::String(value.clone())),
-        pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.clone())),
+        pb::value::value::Kind::StringValue(value) => Some(Value::String(value.as_str().into())),
+        pb::value::value::Kind::BytesValue(value) => Some(Value::Bytes(value.as_slice().into())),
         pb::value::value::Kind::EnumValue(value) => Some(Value::Enum {
             type_name: value.type_.clone(),
             value: value.value,
@@ -2759,7 +2759,7 @@ fn value_from_proto(value: &pb::value::Value, enum_mode: EnumValueMode) -> Optio
             .iter()
             .map(|value| value_from_proto(value, enum_mode))
             .collect::<Option<Vec<_>>>()
-            .map(Value::List),
+            .map(|values| Value::List(values.into())),
         pb::value::value::Kind::MapValue(map) => map
             .entries
             .iter()
@@ -2770,7 +2770,7 @@ fn value_from_proto(value: &pb::value::Value, enum_mode: EnumValueMode) -> Optio
                 ))
             })
             .collect::<Option<Vec<_>>>()
-            .map(Value::Map),
+            .map(|entries| Value::Map(MapValue::from_entries(entries))),
     }
 }
 
@@ -2788,7 +2788,7 @@ fn value_from_proto_with_type_env(
             .iter()
             .map(|value| value_from_proto_with_type_env(value, enum_mode, type_env))
             .collect::<Option<Vec<_>>>()
-            .map(Value::List),
+            .map(|values| Value::List(values.into())),
         pb::value::value::Kind::MapValue(map) => map
             .entries
             .iter()
@@ -2799,7 +2799,7 @@ fn value_from_proto_with_type_env(
                 ))
             })
             .collect::<Option<Vec<_>>>()
-            .map(Value::Map),
+            .map(|entries| Value::Map(MapValue::from_entries(entries))),
         _ => value_from_proto(value, enum_mode),
     }
 }
@@ -2891,7 +2891,7 @@ fn descriptor_backed_object_from_any(
         })?;
     Some(Value::Object {
         type_name: type_name.to_owned(),
-        fields,
+        fields: fields.into(),
     })
 }
 
@@ -2916,9 +2916,16 @@ fn value_from_google_protobuf_any(value: &PbAny) -> Option<Value> {
     Some(Value::Object {
         type_name: "google.protobuf.Any".to_owned(),
         fields: vec![
-            ("type_url".to_owned(), Value::String(value.type_url.clone())),
-            ("value".to_owned(), Value::Bytes(value.value.clone())),
-        ],
+            (
+                "type_url".to_owned(),
+                Value::String(value.type_url.as_str().into()),
+            ),
+            (
+                "value".to_owned(),
+                Value::Bytes(value.value.as_slice().into()),
+            ),
+        ]
+        .into(),
     })
 }
 
@@ -2933,7 +2940,9 @@ fn value_from_well_known_json_value(value: &PbJsonValue) -> Option<Value> {
     match value.kind.as_ref() {
         None | Some(pb_struct_value::Kind::NullValue(_)) => Some(Value::Null),
         Some(pb_struct_value::Kind::NumberValue(value)) => Some(Value::Double(*value)),
-        Some(pb_struct_value::Kind::StringValue(value)) => Some(Value::String(value.clone())),
+        Some(pb_struct_value::Kind::StringValue(value)) => {
+            Some(Value::String(value.as_str().into()))
+        }
         Some(pb_struct_value::Kind::BoolValue(value)) => Some(Value::Bool(*value)),
         Some(pb_struct_value::Kind::StructValue(value)) => value_from_well_known_json_struct(value),
         Some(pb_struct_value::Kind::ListValue(value)) => value_from_well_known_json_list(value),
@@ -2953,12 +2962,12 @@ fn value_from_well_known_json_struct(value: &PbStruct) -> Option<Value> {
         .into_iter()
         .map(|(key, value)| {
             Some((
-                Value::String(key.clone()),
+                Value::String(key.as_str().into()),
                 value_from_well_known_json_value(value)?,
             ))
         })
         .collect::<Option<Vec<_>>>()
-        .map(Value::Map)
+        .map(|entries| Value::Map(MapValue::from_entries(entries)))
 }
 
 fn value_from_well_known_json_list(value: &PbListValue) -> Option<Value> {
@@ -2967,7 +2976,7 @@ fn value_from_well_known_json_list(value: &PbListValue) -> Option<Value> {
         .iter()
         .map(value_from_well_known_json_value)
         .collect::<Option<Vec<_>>>()
-        .map(Value::List)
+        .map(|values| Value::List(values.into()))
 }
 
 fn is_protobuf_wrapper_type_url(type_url: &str) -> bool {
@@ -2999,7 +3008,10 @@ fn descriptor_free_object_from_any(
     let body = std::str::from_utf8(&value.value).ok()?;
     let fields = parse_descriptor_free_object_fields(&type_name, body, enum_mode)?;
 
-    Some(Value::Object { type_name, fields })
+    Some(Value::Object {
+        type_name,
+        fields: fields.into(),
+    })
 }
 
 fn parse_descriptor_free_object_fields(
@@ -3032,13 +3044,18 @@ fn push_descriptor_free_object_field(
         // Textproto serializes repeated enum fields as adjacent scalar labels.
         // The descriptor-free expected-value model exposes the CEL field as a
         // list so it can be compared with message literals evaluated natively.
-        if let Some((_, Value::List(existing_values))) =
-            fields.iter_mut().find(|(field, _)| field == &name)
+        if let Some(existing) = fields
+            .iter_mut()
+            .find_map(|(field, value)| (field == &name).then_some(value))
         {
-            existing_values.push(value);
-            return;
+            if let Value::List(existing_values) = existing {
+                let mut merged = existing_values.to_vec();
+                merged.push(value);
+                *existing = Value::List(merged.into());
+                return;
+            }
         }
-        fields.push((name, Value::List(vec![value])));
+        fields.push((name, Value::List(vec![value].into())));
         return;
     }
 
@@ -3047,11 +3064,16 @@ fn push_descriptor_free_object_field(
     // CEL map, then merges adjacent entries under the same field name so field
     // selection observes the whole map.
     if let Value::Map(next_entries) = value {
-        if let Some((_, Value::Map(existing_entries))) =
-            fields.iter_mut().find(|(field, _)| field == &name)
+        if let Some(existing) = fields
+            .iter_mut()
+            .find_map(|(field, value)| (field == &name).then_some(value))
         {
-            existing_entries.extend(next_entries);
-            return;
+            if let Value::Map(existing_entries) = existing {
+                let mut merged = existing_entries.clone().into_entries();
+                merged.extend(next_entries.into_entries());
+                *existing = Value::Map(MapValue::from_entries(merged));
+                return;
+            }
         }
         fields.push((name, Value::Map(next_entries)));
         return;
@@ -3132,20 +3154,30 @@ fn push_descriptor_backed_object_field(
 ) {
     match (field_type, value) {
         (Type::List(_), Value::List(next_values)) => {
-            if let Some((_, Value::List(existing_values))) =
-                fields.iter_mut().find(|(field, _)| field == &name)
+            if let Some(existing) = fields
+                .iter_mut()
+                .find_map(|(field, value)| (field == &name).then_some(value))
             {
-                existing_values.extend(next_values);
-                return;
+                if let Value::List(existing_values) = existing {
+                    let mut merged = existing_values.to_vec();
+                    merged.extend(next_values.iter().cloned());
+                    *existing = Value::List(merged.into());
+                    return;
+                }
             }
             fields.push((name, Value::List(next_values)));
         }
         (_, Value::Map(next_entries)) => {
-            if let Some((_, Value::Map(existing_entries))) =
-                fields.iter_mut().find(|(field, _)| field == &name)
+            if let Some(existing) = fields
+                .iter_mut()
+                .find_map(|(field, value)| (field == &name).then_some(value))
             {
-                existing_entries.extend(next_entries);
-                return;
+                if let Value::Map(existing_entries) = existing {
+                    let mut merged = existing_entries.clone().into_entries();
+                    merged.extend(next_entries.into_entries());
+                    *existing = Value::Map(MapValue::from_entries(merged));
+                    return;
+                }
             }
             fields.push((name, Value::Map(next_entries)));
         }
@@ -3257,7 +3289,8 @@ fn parse_descriptor_backed_wire_field(
                     context.message_fields_by_number,
                     context.extension_fields,
                     context.enum_mode,
-                )?,
+                )?
+                .into(),
             })
         }
         Type::List(element_type) => {
@@ -3278,7 +3311,7 @@ fn parse_descriptor_backed_wire_field(
                 index,
                 context,
             )?;
-            Some(Value::List(vec![value]))
+            Some(Value::List(vec![value].into()))
         }
         _ => parse_descriptor_backed_wire_scalar(field_type, proto_type, wire_type, bytes, index),
     }
@@ -3376,9 +3409,10 @@ fn descriptor_any_extension_text_value(
     Some(Value::Object {
         type_name: "google.protobuf.Any".to_owned(),
         fields: vec![
-            ("type_url".to_owned(), Value::String(type_url)),
-            ("value".to_owned(), Value::Bytes(value)),
-        ],
+            ("type_url".to_owned(), Value::String(type_url.into())),
+            ("value".to_owned(), Value::Bytes(value.into())),
+        ]
+        .into(),
     })
 }
 
@@ -3424,7 +3458,7 @@ fn descriptor_field_mask_text_value(body: &str) -> Option<Value> {
     loop {
         parser.skip_separators();
         if parser.is_eof() {
-            return Some(Value::String(paths.join(",")));
+            return Some(Value::String(paths.join(",").into()));
         }
         let name = parser.parse_field_name()?;
         if name != "paths" {
@@ -3447,7 +3481,7 @@ fn descriptor_empty_text_value(body: &str) -> Option<Value> {
     parser.skip_separators();
     parser.is_eof().then(|| Value::Object {
         type_name: "google.protobuf.Empty".to_owned(),
-        fields: Vec::new(),
+        fields: Vec::new().into(),
     })
 }
 
@@ -3470,7 +3504,7 @@ fn descriptor_field_mask_wire_value(bytes: &[u8]) -> Option<Value> {
             _ => skip_wire_field(bytes, &mut index, wire_type)?,
         }
     }
-    Some(Value::String(paths.join(",")))
+    Some(Value::String(paths.join(",").into()))
 }
 
 fn descriptor_empty_wire_value(bytes: &[u8]) -> Option<Value> {
@@ -3483,7 +3517,7 @@ fn descriptor_empty_wire_value(bytes: &[u8]) -> Option<Value> {
     }
     Some(Value::Object {
         type_name: "google.protobuf.Empty".to_owned(),
-        fields: Vec::new(),
+        fields: Vec::new().into(),
     })
 }
 
@@ -3530,7 +3564,9 @@ fn descriptor_wrapper_text_value(
     parser.consume(':')?;
     parser.skip_separators();
     let value = if matches!(inner, Type::Bytes) {
-        parser.parse_quoted_bytes().map(Value::Bytes)
+        parser
+            .parse_quoted_bytes()
+            .map(|bytes| Value::Bytes(bytes.into()))
     } else {
         parser.parse_scalar_value()
     }?;
@@ -3569,10 +3605,10 @@ fn adapt_descriptor_wrapper_text_payload(
 fn descriptor_wrapper_default(inner: &Type) -> Option<Value> {
     match inner {
         Type::Bool => Some(Value::Bool(false)),
-        Type::Bytes => Some(Value::Bytes(Vec::new())),
+        Type::Bytes => Some(Value::Bytes(Vec::new().into())),
         Type::Double => Some(Value::Double(0.0)),
         Type::Int => Some(Value::Int(0)),
-        Type::String => Some(Value::String(String::new())),
+        Type::String => Some(Value::String(String::new().into())),
         Type::Uint => Some(Value::Uint(0)),
         _ => None,
     }
@@ -3630,7 +3666,7 @@ fn parse_descriptor_backed_packed_wire_list(
         )?);
     }
 
-    Some(Value::List(values))
+    Some(Value::List(values.into()))
 }
 
 fn parse_descriptor_backed_packed_wire_scalar(
@@ -3738,7 +3774,7 @@ fn parse_descriptor_backed_wire_map_entry(
         }
     }
 
-    Some(Value::Map(vec![(key?, value?)]))
+    Some(Value::Map(MapValue::from_entries(vec![(key?, value?)])))
 }
 
 fn parse_descriptor_backed_wire_scalar(
@@ -3774,11 +3810,13 @@ fn parse_descriptor_backed_wire_scalar(
         )))),
         Type::String if wire_type == 2 => {
             let value = read_length_delimited_field(bytes, index)?;
-            String::from_utf8(value.to_vec()).ok().map(Value::String)
+            String::from_utf8(value.to_vec())
+                .ok()
+                .map(|value| Value::String(value.into()))
         }
         Type::Bytes if wire_type == 2 => {
             let value = read_length_delimited_field(bytes, index)?;
-            Some(Value::Bytes(value.to_vec()))
+            Some(Value::Bytes(value.into()))
         }
         Type::Null if wire_type == 0 => (read_varint(bytes, index)? == 0).then_some(Value::Null),
         Type::Wrapper(inner) => {
@@ -3910,7 +3948,8 @@ impl DescriptorFreeObjectParser {
             // scoped byte fields need textproto byte-literal decoding before
             // the generic scalar parser treats quoted input as a string.
             let value = if descriptor_free_bytes_field(&self.type_name, field) {
-                self.parse_quoted_bytes().map(Value::Bytes)
+                self.parse_quoted_bytes()
+                    .map(|bytes| Value::Bytes(bytes.into()))
             } else {
                 self.parse_scalar_value()
             }
@@ -3976,7 +4015,7 @@ impl DescriptorFreeObjectParser {
         match field_type {
             Type::Message(type_name) => Some(Value::Object {
                 type_name: type_name.clone(),
-                fields: parse_descriptor_backed_object_fields(type_name, &body, context)?,
+                fields: parse_descriptor_backed_object_fields(type_name, &body, context)?.into(),
             }),
             Type::WellKnown(name) => descriptor_well_known_text_value(name, &body, context),
             Type::Wrapper(inner) => descriptor_wrapper_text_value(inner, descriptor_field, &body),
@@ -3990,7 +4029,7 @@ impl DescriptorFreeObjectParser {
                     element_type,
                     context,
                 )?;
-                Some(Value::List(vec![value]))
+                Some(Value::List(vec![value].into()))
             }
             _ => None,
         }
@@ -4012,7 +4051,7 @@ impl DescriptorFreeObjectParser {
         loop {
             parser.skip_separators();
             if parser.is_eof() {
-                return Some(Value::List(values));
+                return Some(Value::List(values.into()));
             }
             values.push(parser.parse_descriptor_backed_standalone_value(
                 element_type,
@@ -4051,7 +4090,7 @@ impl DescriptorFreeObjectParser {
             // object-field merge path appends it to the CEL list value.
             let value =
                 self.parse_scalar_descriptor_value(element_type, descriptor_field, context)?;
-            return Some(Value::List(vec![value]));
+            return Some(Value::List(vec![value].into()));
         }
         self.parse_scalar_descriptor_value(field_type, descriptor_field, context)
     }
@@ -4078,7 +4117,8 @@ impl DescriptorFreeObjectParser {
         }
 
         let value = if matches!(field_type, Type::Bytes) {
-            self.parse_quoted_bytes().map(Value::Bytes)
+            self.parse_quoted_bytes()
+                .map(|bytes| Value::Bytes(bytes.into()))
         } else {
             self.parse_scalar_value()
         }?;
@@ -4117,7 +4157,7 @@ impl DescriptorFreeObjectParser {
         loop {
             parser.skip_separators();
             if parser.is_eof() {
-                return Some(Value::List(values));
+                return Some(Value::List(values.into()));
             }
             values.push(parser.parse_standalone_value(field)?);
         }
@@ -4129,7 +4169,8 @@ impl DescriptorFreeObjectParser {
             return parse_descriptor_free_message_block_value(field, &body, self.enum_mode);
         }
         let value = if descriptor_free_bytes_field(&self.type_name, field) {
-            self.parse_quoted_bytes().map(Value::Bytes)
+            self.parse_quoted_bytes()
+                .map(|bytes| Value::Bytes(bytes.into()))
         } else {
             self.parse_scalar_value()
         }
@@ -4199,7 +4240,9 @@ impl DescriptorFreeObjectParser {
 
     fn parse_scalar_value(&mut self) -> Option<Value> {
         match self.peek()? {
-            '"' | '\'' => self.parse_quoted_value().map(Value::String),
+            '"' | '\'' => self
+                .parse_quoted_value()
+                .map(|value| Value::String(value.into())),
             '+' | '-' => self
                 .parse_signed_infinity_value()
                 .or_else(|| self.parse_number_value()),
@@ -4515,7 +4558,7 @@ fn descriptor_backed_repeated_element_from_braced_block(
     match element_type {
         Type::Message(type_name) => Some(Value::Object {
             type_name: type_name.clone(),
-            fields: parse_descriptor_backed_object_fields(type_name, body, context)?,
+            fields: parse_descriptor_backed_object_fields(type_name, body, context)?.into(),
         }),
         Type::WellKnown(name) => descriptor_well_known_text_value(name, body, context),
         Type::Wrapper(inner) => descriptor_wrapper_text_value(inner, None, body),
@@ -4546,7 +4589,7 @@ fn parse_descriptor_backed_map_entry(
     loop {
         parser.skip_separators();
         if parser.is_eof() {
-            return Some(Value::Map(vec![(key?, value?)]));
+            return Some(Value::Map(MapValue::from_entries(vec![(key?, value?)])));
         }
 
         let name = parser.parse_field_name()?;
@@ -4594,7 +4637,7 @@ fn encode_descriptor_backed_field_value(
         (Type::Map(key_type, value_type), Value::Map(entries)) => {
             let entry_type = field.message_type.as_deref()?;
             let number = u64::try_from(field.number).ok()?;
-            for (key, value) in entries {
+            for (key, value) in entries.iter() {
                 let entry = encode_descriptor_backed_map_entry(
                     key_type, value_type, entry_type, key, value, context,
                 )?;
@@ -4605,7 +4648,7 @@ fn encode_descriptor_backed_field_value(
         (Type::List(element_type), Value::List(values)) => {
             if field.packed {
                 let mut packed = Vec::new();
-                for value in values {
+                for value in values.iter() {
                     encode_descriptor_backed_packed_scalar(
                         element_type,
                         field.proto_type,
@@ -4619,7 +4662,7 @@ fn encode_descriptor_backed_field_value(
                     bytes,
                 );
             } else {
-                for value in values {
+                for value in values.iter() {
                     encode_descriptor_backed_single_field(
                         field.number,
                         element_type,
@@ -5001,7 +5044,7 @@ fn encode_descriptor_backed_well_known_message(name: &str, value: &Value) -> Opt
         {
             Some(Vec::new())
         }
-        ("struct", Value::Map(entries)) => encode_descriptor_json_struct(entries)?
+        ("struct", Value::Map(entries)) => encode_descriptor_json_struct(entries.entries())?
             .write_to_bytes()
             .ok(),
         ("list_value", Value::List(values)) => {
@@ -5033,9 +5076,11 @@ fn encode_descriptor_json_value(value: &Value) -> Option<PbJsonValue> {
         Value::Int(value) => json.set_number_value(*value as f64),
         Value::Uint(value) => json.set_number_value(*value as f64),
         Value::Double(value) => json.set_number_value(*value),
-        Value::String(value) => json.set_string_value(value.clone()),
+        Value::String(value) => json.set_string_value(value.to_string()),
         Value::List(values) => json.set_list_value(encode_descriptor_json_list(values)?),
-        Value::Map(entries) => json.set_struct_value(encode_descriptor_json_struct(entries)?),
+        Value::Map(entries) => {
+            json.set_struct_value(encode_descriptor_json_struct(entries.entries())?)
+        }
         _ => return None,
     }
     Some(json)
@@ -5052,9 +5097,9 @@ fn encode_descriptor_json_struct(entries: &[(Value, Value)]) -> Option<PbStruct>
         };
         fields.push((key, encode_descriptor_json_value(value)?));
     }
-    fields.sort_by_key(|(key, _)| *key);
+    fields.sort_by_key(|(left, _)| *left);
     for (key, value) in fields {
-        json.fields.insert(key.clone(), value);
+        json.fields.insert(key.to_string(), value);
     }
     Some(json)
 }
@@ -5354,7 +5399,7 @@ fn parse_descriptor_free_conformance_message_block_value(
     };
     Some(Value::Object {
         type_name: type_name.to_owned(),
-        fields: parse_descriptor_free_object_fields(type_name, body, enum_mode)?,
+        fields: parse_descriptor_free_object_fields(type_name, body, enum_mode)?.into(),
     })
 }
 
@@ -5371,8 +5416,8 @@ fn parse_descriptor_free_map_entry_block_value(
         .iter()
         .find_map(|(name, value)| (name == "value").then_some(value.clone()))?;
     match field {
-        "map_int32_int64" => Some(Value::Map(vec![(key, value)])),
-        "map_string_string" => Some(Value::Map(vec![(key, value)])),
+        "map_int32_int64" => Some(Value::Map(MapValue::from_entries(vec![(key, value)]))),
+        "map_string_string" => Some(Value::Map(MapValue::from_entries(vec![(key, value)]))),
         _ => None,
     }
 }
@@ -5393,9 +5438,10 @@ fn value_from_descriptor_free_any(value: PbAny) -> Value {
     Value::Object {
         type_name: "google.protobuf.Any".to_owned(),
         fields: vec![
-            ("type_url".to_owned(), Value::String(value.type_url)),
-            ("value".to_owned(), Value::Bytes(value.value)),
-        ],
+            ("type_url".to_owned(), Value::String(value.type_url.into())),
+            ("value".to_owned(), Value::Bytes(value.value.into())),
+        ]
+        .into(),
     }
 }
 
@@ -5419,13 +5465,14 @@ fn parse_descriptor_free_any_extension_block_value(body: &str) -> Option<Value> 
         fields: vec![
             (
                 "type_url".to_owned(),
-                Value::String(format!("type.googleapis.com/{type_name}")),
+                Value::String(format!("type.googleapis.com/{type_name}").into()),
             ),
             (
                 "value".to_owned(),
-                Value::Bytes(encode_conformance_test_all_types_fields(&fields)?),
+                Value::Bytes(encode_conformance_test_all_types_fields(&fields)?.into()),
             ),
-        ],
+        ]
+        .into(),
     })
 }
 
@@ -5522,14 +5569,14 @@ fn descriptor_free_wrapper_default(kind: DescriptorFreeWrapperFieldKind) -> Valu
     // default for the boxed primitive payload.
     match kind {
         DescriptorFreeWrapperFieldKind::Bool => Value::Bool(false),
-        DescriptorFreeWrapperFieldKind::Bytes => Value::Bytes(Vec::new()),
+        DescriptorFreeWrapperFieldKind::Bytes => Value::Bytes(Vec::new().into()),
         DescriptorFreeWrapperFieldKind::Double | DescriptorFreeWrapperFieldKind::Float => {
             Value::Double(0.0)
         }
         DescriptorFreeWrapperFieldKind::Int32 | DescriptorFreeWrapperFieldKind::Int64 => {
             Value::Int(0)
         }
-        DescriptorFreeWrapperFieldKind::String => Value::String(String::new()),
+        DescriptorFreeWrapperFieldKind::String => Value::String(String::new().into()),
         DescriptorFreeWrapperFieldKind::Uint32 | DescriptorFreeWrapperFieldKind::Uint64 => {
             Value::Uint(0)
         }
@@ -5546,7 +5593,7 @@ fn descriptor_free_wrapper_payload(
             Some(Value::Bytes(value.clone()))
         }
         (DescriptorFreeWrapperFieldKind::Bytes, Value::String(value)) => {
-            Some(Value::Bytes(value.as_bytes().to_vec()))
+            Some(Value::Bytes(value.as_bytes().into()))
         }
         (DescriptorFreeWrapperFieldKind::Double, Value::Double(value)) => {
             Some(Value::Double(*value))
@@ -5659,14 +5706,14 @@ fn value_from_conformance_test_all_types_wire(type_name: &str, bytes: &[u8]) -> 
             (14, 2) => {
                 let value = read_length_delimited_field(bytes, &mut index)?;
                 let value = String::from_utf8(value.to_vec()).ok()?;
-                fields.push(("single_string".to_owned(), Value::String(value)));
+                fields.push(("single_string".to_owned(), Value::String(value.into())));
             }
             _ => skip_wire_field(bytes, &mut index, wire_type)?,
         }
     }
     Some(Value::Object {
         type_name: type_name.to_owned(),
-        fields,
+        fields: fields.into(),
     })
 }
 
@@ -8396,11 +8443,11 @@ sections {
         let descriptor_textproto_repeated = &file.sections[0].tests[47];
         assert_eq!(
             descriptor_textproto_repeated.bindings["scores"],
-            Value::List(vec![Value::Int(2), Value::Int(3)])
+            Value::List(vec![Value::Int(2), Value::Int(3)].into())
         );
         assert_eq!(
             descriptor_textproto_repeated.bindings["statuses"],
-            Value::List(vec![Value::Int(2), Value::Int(3)])
+            Value::List(vec![Value::Int(2), Value::Int(3)].into())
         );
         assert!(
             descriptor_textproto_repeated
@@ -8412,10 +8459,10 @@ sections {
         let descriptor_textproto_map_enum = &file.sections[0].tests[48];
         assert_eq!(
             descriptor_textproto_map_enum.bindings["statuses"],
-            Value::Map(vec![
-                (Value::String("job".to_owned()), Value::Int(2)),
-                (Value::String("other".to_owned()), Value::Int(3)),
-            ])
+            Value::Map(MapValue::from_entries(vec![
+                (Value::String("job".to_owned().into()), Value::Int(2)),
+                (Value::String("other".to_owned().into()), Value::Int(3)),
+            ]))
         );
         assert!(
             descriptor_textproto_map_enum
@@ -8427,10 +8474,10 @@ sections {
         let descriptor_binary_map_fixed = &file.sections[0].tests[49];
         assert_eq!(
             descriptor_binary_map_fixed.bindings["values"],
-            Value::Map(vec![
+            Value::Map(MapValue::from_entries(vec![
                 (Value::Uint(1), Value::Uint(7)),
                 (Value::Uint(2), Value::Uint(9)),
-            ])
+            ]))
         );
         assert!(
             descriptor_binary_map_fixed
@@ -8445,16 +8492,19 @@ sections {
         let textproto_repeated_timestamp = &file.sections[0].tests[50];
         assert_eq!(
             textproto_repeated_timestamp.bindings["timestamps"],
-            Value::List(vec![
-                Value::Timestamp {
-                    seconds: 1000,
-                    nanos: 0,
-                },
-                Value::Timestamp {
-                    seconds: 1_000_000,
-                    nanos: 0,
-                },
-            ])
+            Value::List(
+                vec![
+                    Value::Timestamp {
+                        seconds: 1000,
+                        nanos: 0,
+                    },
+                    Value::Timestamp {
+                        seconds: 1_000_000,
+                        nanos: 0,
+                    },
+                ]
+                .into()
+            )
         );
         assert!(
             textproto_repeated_timestamp.unsupported_bindings.is_empty(),
@@ -8625,7 +8675,7 @@ section {
             Value::Object { type_name, fields }
                 if type_name == "cel.expr.conformance.proto3.TestAllTypes"
                     && matches!(
-                        fields.as_slice(),
+                        &fields[..],
                         [
                             (single_int64, Value::Int(3)),
                             (single_int32, Value::Int(5)),
@@ -8638,14 +8688,14 @@ section {
                             && oneof_type == "oneof_type"
                             && nested_type == "cel.expr.conformance.proto3.NestedTestAllTypes"
                             && matches!(
-                                nested_fields.as_slice(),
+                                &nested_fields[..],
                                 [(payload, Value::Object {
                                     type_name: payload_type,
                                     fields: payload_fields,
                                 })] if payload == "payload"
                                     && payload_type == "cel.expr.conformance.proto3.TestAllTypes"
                                     && matches!(
-                                        payload_fields.as_slice(),
+                                        &payload_fields[..],
                                         [
                                             (payload_i32, Value::Int(8)),
                                             (payload_i64, Value::Int(10)),
@@ -8654,14 +8704,14 @@ section {
                                         ] if payload_i32 == "single_int32"
                                             && payload_i64 == "single_int64"
                                             && map_ints == "map_int32_int64"
-                                            && int_entries == &vec![
+                                            && int_entries.entries() == [
                                                 (Value::Int(0), Value::Int(1)),
                                                 (Value::Int(1), Value::Int(5)),
                                             ]
                                             && map_strings == "map_string_string"
-                                            && string_entries == &vec![(
-                                                Value::String("key".to_owned()),
-                                                Value::String("A".to_owned()),
+                                            && string_entries.entries() == [(
+                                                Value::String("key".to_owned().into()),
+                                                Value::String("A".to_owned().into()),
                                             )]
                                     )
                             )
@@ -8748,21 +8798,24 @@ section {
             field("cel.expr.conformance.proto2.nested_ext"),
             Some(&Value::Object {
                 type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-                fields: Vec::new(),
+                fields: Vec::new().into(),
             })
         );
         assert_eq!(
             field("cel.expr.conformance.proto2.repeated_test_all_types"),
-            Some(&Value::List(vec![
-                Value::Object {
-                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-                    fields: vec![("single_int64".to_owned(), Value::Int(1))],
-                },
-                Value::Object {
-                    type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-                    fields: vec![("single_bool".to_owned(), Value::Bool(true))],
-                },
-            ]))
+            Some(&Value::List(
+                vec![
+                    Value::Object {
+                        type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                        fields: vec![("single_int64".to_owned(), Value::Int(1))].into(),
+                    },
+                    Value::Object {
+                        type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
+                        fields: vec![("single_bool".to_owned(), Value::Bool(true))].into(),
+                    },
+                ]
+                .into()
+            ))
         );
         assert_eq!(
             field(
@@ -8771,13 +8824,13 @@ section {
             Some(&Value::List(vec![
                 Value::Object {
                     type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-                    fields: vec![("single_int64".to_owned(), Value::Int(2))],
+                    fields: vec![("single_int64".to_owned(), Value::Int(2))].into(),
                 },
                 Value::Object {
                     type_name: "cel.expr.conformance.proto2.TestAllTypes".to_owned(),
-                    fields: vec![("single_bool".to_owned(), Value::Bool(false))],
+                    fields: vec![("single_bool".to_owned(), Value::Bool(false))].into(),
                 },
-            ]))
+            ].into()))
         );
 
         let _ = std::fs::remove_dir_all(root);
@@ -8874,9 +8927,9 @@ section {
         let tests = &file.sections[0].tests;
 
         assert_eq!(tests[0].bindings["x"], Value::Int(2_000_000));
-        assert_eq!(tests[1].bindings["x"], Value::Bytes(b"bar".to_vec()));
+        assert_eq!(tests[1].bindings["x"], Value::Bytes(b"bar".to_vec().into()));
         assert_eq!(tests[2].bindings["x"], Value::Uint(2_000_000));
-        assert_eq!(tests[3].bindings["x"], Value::String(String::new()));
+        assert_eq!(tests[3].bindings["x"], Value::String(String::new().into()));
         assert!(tests
             .iter()
             .all(|test| test.unsupported_bindings.is_empty()));
@@ -9532,34 +9585,43 @@ section {
 
         assert_eq!(
             tests[0].bindings["x"],
-            Value::List(vec![
-                Value::Double(1.0),
-                Value::Bool(true),
-                Value::String("hi".to_owned()),
-            ])
+            Value::List(
+                vec![
+                    Value::Double(1.0),
+                    Value::Bool(true),
+                    Value::String("hi".to_owned().into()),
+                ]
+                .into()
+            )
         );
         assert_eq!(
             tests[1].bindings["x"],
-            Value::Map(vec![
+            Value::Map(MapValue::from_entries(vec![
                 (
-                    Value::String("first".to_owned()),
-                    Value::String("Abraham".to_owned()),
+                    Value::String("first".to_owned().into()),
+                    Value::String("Abraham".to_owned().into()),
                 ),
                 (
-                    Value::String("last".to_owned()),
-                    Value::String("Lincoln".to_owned()),
+                    Value::String("last".to_owned().into()),
+                    Value::String("Lincoln".to_owned().into()),
                 ),
-            ])
+            ]))
         );
         assert_eq!(
             tests[2].bindings["x"],
-            Value::List(vec![
-                Value::String("bar".to_owned()),
-                Value::List(vec![
-                    Value::String("a".to_owned()),
-                    Value::String("b".to_owned()),
-                ]),
-            ])
+            Value::List(
+                vec![
+                    Value::String("bar".to_owned().into()),
+                    Value::List(
+                        vec![
+                            Value::String("a".to_owned().into()),
+                            Value::String("b".to_owned().into()),
+                        ]
+                        .into()
+                    ),
+                ]
+                .into()
+            )
         );
         assert!(tests
             .iter()

@@ -139,7 +139,8 @@ fn widget(fields: Vec<(&str, Value)>) -> Value {
         fields: fields
             .into_iter()
             .map(|(name, value)| (name.to_owned(), value))
-            .collect(),
+            .collect::<Vec<_>>()
+            .into(),
     }
 }
 
@@ -176,7 +177,7 @@ fn custom_provider_drives_runtime_field_select() {
         "w",
         widget(vec![
             ("size", Value::Int(42)),
-            ("label", Value::String("hello".to_owned())),
+            ("label", Value::String("hello".to_owned().into())),
         ]),
     );
 
@@ -186,7 +187,7 @@ fn custom_provider_drives_runtime_field_select() {
     let program = env.compile("w.label").unwrap();
     assert_eq!(
         program.eval(&activation).unwrap(),
-        Value::String("hello".to_owned())
+        Value::String("hello".to_owned().into())
     );
 }
 
@@ -202,7 +203,7 @@ fn custom_provider_drives_has_presence_rules() {
         "w",
         widget(vec![
             ("size", Value::Int(0)),
-            ("label", Value::String(String::new())),
+            ("label", Value::String(String::new().into())),
         ]),
     );
 
@@ -220,7 +221,7 @@ fn custom_provider_size_present_when_non_zero() {
         "w",
         widget(vec![
             ("size", Value::Int(7)),
-            ("label", Value::String("x".to_owned())),
+            ("label", Value::String("x".to_owned().into())),
         ]),
     );
     let program = env.compile("has(w.size)").unwrap();

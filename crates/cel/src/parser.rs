@@ -769,9 +769,9 @@ impl<'a> Parser<'a> {
         }
 
         let kind = if bytes {
-            ExprKind::Literal(Value::Bytes(byte_values))
+            ExprKind::Literal(Value::Bytes(byte_values.into()))
         } else {
-            ExprKind::Literal(Value::String(string))
+            ExprKind::Literal(Value::String(string.into()))
         };
         Ok(self.node(node_start, kind))
     }

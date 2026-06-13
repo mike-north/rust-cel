@@ -20,7 +20,7 @@ use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
 use crate::descriptor::{DescriptorProvider, ProtoScalarKind};
-use crate::value::{numeric_ordering, values_equal};
+use crate::value::{numeric_ordering, values_equal, MapValue};
 use crate::{
     AttributePattern, AttributeQualifier, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
     ProtoEnumSemantics, Result, Type, UnknownSet, Value,
@@ -1209,7 +1209,9 @@ fn collect_attribute(expr: &Expr, attribute: &mut Attribute) -> bool {
 
 fn attribute_qualifier_from_expr(expr: &Expr) -> Option<AttributeQualifier> {
     match &expr.kind {
-        ExprKind::Literal(Value::String(value)) => Some(AttributeQualifier::String(value.clone())),
+        ExprKind::Literal(Value::String(value)) => {
+            Some(AttributeQualifier::String(value.to_string()))
+        }
         ExprKind::Literal(Value::Int(value)) => Some(AttributeQualifier::Int(*value)),
         ExprKind::Literal(Value::Uint(value)) => Some(AttributeQualifier::Uint(*value)),
         ExprKind::Literal(Value::Bool(value)) => Some(AttributeQualifier::Bool(*value)),
@@ -1312,7 +1314,7 @@ fn eval_list(values: &[Expr], context: EvalContext<'_>) -> EvalResult {
     }
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
-        None => EvalResult::Value(Value::List(evaluated)),
+        None => EvalResult::Value(Value::List(evaluated.into())),
     }
 }
 
@@ -1526,7 +1528,7 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
     }
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
-        None => EvalResult::Value(Value::Map(evaluated)),
+        None => EvalResult::Value(Value::Map(MapValue::from_entries(evaluated))),
     }
 }
 
@@ -1606,7 +1608,7 @@ fn eval_message(
         None => {
             let object = Value::Object {
                 type_name,
-                fields: evaluated,
+                fields: evaluated.into(),
             };
             match adapt_well_known_message_literal(object, context.descriptor.as_ref()) {
                 Ok(value) => EvalResult::Value(value),
@@ -1683,12 +1685,13 @@ fn adapt_message_field_value(
     if descriptor.field_enum_type(type_name, field).is_some() {
         return match value {
             Value::List(values) => values
-                .into_iter()
+                .iter()
+                .cloned()
                 .map(|value| {
                     adapt_enum_field(type_name, field, value, descriptor, proto_enum_semantics)
                 })
                 .collect::<Result<Vec<_>>>()
-                .map(Value::List)
+                .map(|values| Value::List(values.into()))
                 .map(AdaptedMessageField::Store),
             value => adapt_enum_field(type_name, field, value, descriptor, proto_enum_semantics)
                 .map(AdaptedMessageField::Store),
@@ -1702,7 +1705,7 @@ fn adapt_message_field_value(
             adapt_protobuf_json_value(value).map(AdaptedMessageField::Store)
         }
         (Type::WellKnown(name), Value::Map(entries)) if name == "struct" => {
-            adapt_protobuf_struct_entries(entries).map(AdaptedMessageField::Store)
+            adapt_protobuf_struct_entries(entries.into_entries()).map(AdaptedMessageField::Store)
         }
         (Type::WellKnown(name), Value::List(values)) if name == "list_value" => {
             Ok(AdaptedMessageField::Store(Value::List(values)))
@@ -1714,7 +1717,8 @@ fn adapt_message_field_value(
         (Type::WellKnown(name), Value::Object { type_name, fields })
             if name == "any" && descriptor.has_message_type(&type_name) =>
         {
-            wrap_message_in_any(type_name, fields, descriptor).map(AdaptedMessageField::Store)
+            wrap_message_in_any(type_name, fields.to_vec(), descriptor)
+                .map(AdaptedMessageField::Store)
         }
         // `float` scalars narrow through f32; other scalars store unchanged.
         (Type::Double, Value::Double(value))
@@ -1735,11 +1739,11 @@ fn adapt_message_field_value(
         ))),
         // Repeated/map fields whose element/value is nullable prune null entries.
         (Type::List(element), Value::List(values)) if type_is_nullable_message(element) => Ok(
-            AdaptedMessageField::Store(Value::List(prune_null_list_values(values))),
+            AdaptedMessageField::Store(Value::List(prune_null_list_values(values.to_vec()).into())),
         ),
         (Type::Map(_, value_type), Value::Map(entries)) if type_is_nullable_message(value_type) => {
             Ok(AdaptedMessageField::Store(Value::Map(
-                prune_null_map_entries(entries),
+                MapValue::from_entries(prune_null_map_entries(entries.into_entries())),
             )))
         }
         // Wrapper scalars: narrow `float`, range-check 32-bit integers, otherwise
@@ -1793,27 +1797,28 @@ fn adapt_protobuf_json_value(value: Value) -> Result<Value> {
     match value {
         Value::Null | Value::Bool(_) | Value::Double(_) | Value::String(_) => Ok(value),
         Value::List(values) => values
-            .into_iter()
+            .iter()
+            .cloned()
             .map(adapt_protobuf_json_value)
             .collect::<Result<Vec<_>>>()
-            .map(Value::List),
-        Value::Map(entries) => adapt_protobuf_struct_entries(entries),
+            .map(|values| Value::List(values.into())),
+        Value::Map(entries) => adapt_protobuf_struct_entries(entries.into_entries()),
         Value::Int(value) if value.unsigned_abs() <= JSON_SAFE_INTEGER_LIMIT => {
             Ok(Value::Double(value as f64))
         }
-        Value::Int(value) => Ok(Value::String(value.to_string())),
+        Value::Int(value) => Ok(Value::from(value.to_string())),
         Value::Uint(value) if value <= JSON_SAFE_INTEGER_LIMIT => Ok(Value::Double(value as f64)),
-        Value::Uint(value) => Ok(Value::String(value.to_string())),
-        Value::Bytes(value) => Ok(Value::String(general_purpose::STANDARD.encode(value))),
-        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::String),
-        Value::Duration { seconds, nanos } => Ok(Value::String(format_duration(seconds, nanos))),
+        Value::Uint(value) => Ok(Value::from(value.to_string())),
+        Value::Bytes(value) => Ok(Value::from(general_purpose::STANDARD.encode(value))),
+        Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::from),
+        Value::Duration { seconds, nanos } => Ok(Value::from(format_duration(seconds, nanos))),
         Value::Object { type_name, fields } if type_name == "google.protobuf.FieldMask" => {
-            adapt_google_protobuf_field_mask(fields)
+            adapt_google_protobuf_field_mask(fields.to_vec())
         }
         Value::Object { type_name, fields }
             if type_name == "google.protobuf.Empty" && fields.is_empty() =>
         {
-            Ok(Value::Map(Vec::new()))
+            Ok(Value::Map(MapValue::new()))
         }
         value => Ok(value),
     }
@@ -1831,15 +1836,15 @@ fn adapt_protobuf_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> 
             Ok((key, adapt_protobuf_json_value(value)?))
         })
         .collect::<Result<Vec<_>>>()
-        .map(Value::Map)
+        .map(|entries| Value::Map(MapValue::from_entries(entries)))
 }
 
 fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Value> {
     match fields.as_slice() {
-        [] => Ok(Value::String(String::new())),
+        [] => Ok(Value::from(String::new())),
         [(field, Value::List(paths))] if field == "paths" => {
             let mut encoded_paths = Vec::with_capacity(paths.len());
-            for path in paths {
+            for path in paths.iter() {
                 let Value::String(path) = path else {
                     return Err(no_overload(
                         "google.protobuf.FieldMask paths must be strings",
@@ -1847,11 +1852,11 @@ fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Valu
                 };
                 encoded_paths.push(path.clone());
             }
-            Ok(Value::String(encoded_paths.join(",")))
+            Ok(Value::from(encoded_paths.join(",")))
         }
         _ => Ok(Value::Object {
             type_name: "google.protobuf.FieldMask".to_owned(),
-            fields,
+            fields: fields.into(),
         }),
     }
 }
@@ -1931,10 +1936,10 @@ fn adapt_well_known_message_literal(
         return Ok(object);
     };
     match type_name.as_str() {
-        "google.protobuf.Any" => adapt_google_protobuf_any(fields, descriptor),
-        "google.protobuf.Value" => adapt_google_protobuf_value(fields),
-        "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields),
-        "google.protobuf.Struct" => adapt_google_protobuf_struct(fields),
+        "google.protobuf.Any" => adapt_google_protobuf_any(fields.to_vec(), descriptor),
+        "google.protobuf.Value" => adapt_google_protobuf_value(fields.to_vec()),
+        "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields.to_vec()),
+        "google.protobuf.Struct" => adapt_google_protobuf_struct(fields.to_vec()),
         _ => Ok(Value::Object { type_name, fields }),
     }
 }
@@ -1951,7 +1956,7 @@ fn adapt_google_protobuf_any(
     unpack_google_protobuf_any_fields(&fields, descriptor).map(|value| {
         value.unwrap_or_else(|| Value::Object {
             type_name: "google.protobuf.Any".to_owned(),
-            fields,
+            fields: fields.into(),
         })
     })
 }
@@ -1962,7 +1967,7 @@ fn adapt_google_protobuf_any_object(
 ) -> Result<Value> {
     match value {
         Value::Object { type_name, fields } if type_name == "google.protobuf.Any" => {
-            adapt_google_protobuf_any(fields, descriptor)
+            adapt_google_protobuf_any(fields.to_vec(), descriptor)
         }
         value => Ok(value),
     }
@@ -1977,7 +1982,7 @@ fn unpack_google_protobuf_any_fields(
             return None;
         }
         match value {
-            Value::String(value) => Some(value.as_str()),
+            Value::String(value) => Some(&**value),
             _ => None,
         }
     }) else {
@@ -1993,7 +1998,7 @@ fn unpack_google_protobuf_any_fields(
                 return None;
             }
             match value {
-                Value::Bytes(value) => Some(value.as_slice()),
+                Value::Bytes(value) => Some(&**value),
                 Value::String(value) => Some(value.as_bytes()),
                 _ => None,
             }
@@ -2028,10 +2033,11 @@ fn wrap_message_in_any(
         fields: vec![
             (
                 "type_url".to_owned(),
-                Value::String(format!("type.googleapis.com/{type_name}")),
+                Value::from(format!("type.googleapis.com/{type_name}")),
             ),
-            ("value".to_owned(), Value::Bytes(value)),
-        ],
+            ("value".to_owned(), Value::Bytes(value.into())),
+        ]
+        .into(),
     })
 }
 
@@ -2044,35 +2050,35 @@ fn adapt_google_protobuf_value(fields: Vec<(String, Value)>) -> Result<Value> {
         [(field, value)] if field == "bool_value" => Ok(value.clone()),
         [(field, Value::List(values))] if field == "list_value" => Ok(Value::List(values.clone())),
         [(field, Value::Map(entries))] if field == "struct_value" => {
-            validate_well_known_struct_entries(entries.clone())
+            validate_well_known_struct_entries(entries.entries().to_vec())
         }
         _ => Ok(Value::Object {
             type_name: "google.protobuf.Value".to_owned(),
-            fields,
+            fields: fields.into(),
         }),
     }
 }
 
 fn adapt_google_protobuf_list_value(fields: Vec<(String, Value)>) -> Result<Value> {
     match fields.as_slice() {
-        [] => Ok(Value::List(Vec::new())),
+        [] => Ok(Value::List(Vec::new().into())),
         [(field, Value::List(values))] if field == "values" => Ok(Value::List(values.clone())),
         _ => Ok(Value::Object {
             type_name: "google.protobuf.ListValue".to_owned(),
-            fields,
+            fields: fields.into(),
         }),
     }
 }
 
 fn adapt_google_protobuf_struct(fields: Vec<(String, Value)>) -> Result<Value> {
     match fields.as_slice() {
-        [] => Ok(Value::Map(Vec::new())),
+        [] => Ok(Value::Map(MapValue::new())),
         [(field, Value::Map(entries))] if field == "fields" => {
-            validate_well_known_struct_entries(entries.clone())
+            validate_well_known_struct_entries(entries.entries().to_vec())
         }
         _ => Ok(Value::Object {
             type_name: "google.protobuf.Struct".to_owned(),
-            fields,
+            fields: fields.into(),
         }),
     }
 }
@@ -2082,7 +2088,7 @@ fn validate_well_known_struct_entries(entries: Vec<(Value, Value)>) -> Result<Va
         .iter()
         .all(|(key, _)| matches!(key, Value::String(_)))
     {
-        Ok(Value::Map(entries))
+        Ok(Value::Map(MapValue::from_entries(entries)))
     } else {
         Err(ErrorSet::eval(
             "bad key type: google.protobuf.Struct requires string keys",
@@ -2171,17 +2177,35 @@ fn eval_add(left: Value, right: Value) -> Result<Value> {
             duration_total_nanos(left_seconds, left_nanos)
                 + duration_total_nanos(right_seconds, right_nanos),
         ),
-        (Value::String(mut left), Value::String(right)) => {
-            left.push_str(&right);
-            Ok(Value::String(left))
+        (Value::String(left), Value::String(right)) => {
+            // `Arc<str>` is immutable: build the concatenation in an owned
+            // `String` and convert once.
+            let mut combined = String::with_capacity(left.len() + right.len());
+            combined.push_str(&left);
+            combined.push_str(&right);
+            Ok(Value::from(combined))
         }
-        (Value::Bytes(mut left), Value::Bytes(right)) => {
-            left.extend(right);
-            Ok(Value::Bytes(left))
+        (Value::Bytes(left), Value::Bytes(right)) => {
+            // `Arc<[u8]>` is immutable: build the concatenation in an owned
+            // `Vec<u8>` and convert once.
+            let mut combined = Vec::with_capacity(left.len() + right.len());
+            combined.extend_from_slice(&left);
+            combined.extend_from_slice(&right);
+            Ok(Value::Bytes(combined.into()))
         }
-        (Value::List(mut left), Value::List(right)) => {
-            left.extend(right);
-            Ok(Value::List(left))
+        (Value::List(left), Value::List(right)) => {
+            // Concatenation produces a fresh list, but an empty operand lets the
+            // other be returned by sharing its `Arc` rather than copying.
+            if right.is_empty() {
+                Ok(Value::List(left))
+            } else if left.is_empty() {
+                Ok(Value::List(right))
+            } else {
+                let mut combined = Vec::with_capacity(left.len() + right.len());
+                combined.extend_from_slice(&left);
+                combined.extend_from_slice(&right);
+                Ok(Value::List(combined.into()))
+            }
         }
         (left, right) => eval_int_uint_double_op(left, right, NumericOp::Add),
     }
@@ -2414,8 +2438,8 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
             "invalid_argument: unsupported list index {index:?}"
         ))),
         (Value::Map(entries), index) => entries
-            .into_iter()
-            .find_map(|(key, value)| values_equal(&key, &index).then_some(value))
+            .get(&index)
+            .cloned()
             .ok_or_else(|| ErrorSet::eval("no such key")),
         (Value::String(value), Value::Int(index)) if index >= 0 => {
             // `try_from` rather than `as`: on a 32-bit target a large i64 index
@@ -2424,7 +2448,7 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
             usize::try_from(index)
                 .ok()
                 .and_then(|index| char_at_scalar_index(&value, index))
-                .map(|ch| Value::String(ch.to_owned()))
+                .map(|ch| Value::String(ch.to_string().into()))
                 .ok_or_else(|| ErrorSet::eval("string index out of range"))
         }
         (target, index) => Err(no_overload(format!(
@@ -2443,14 +2467,14 @@ fn eval_optional_index_value(target: Value, index: Value) -> Result<Value> {
         },
         Value::List(values) => optional_list_index(values, index),
         Value::Map(entries) => Ok(entries
-            .into_iter()
-            .find_map(|(key, value)| values_equal(&key, &index).then_some(optional_some(value)))
+            .get(&index)
+            .map(|value| optional_some(value.clone()))
             .unwrap_or_else(optional_none)),
         target => eval_strict_index(target, index).map(optional_some),
     }
 }
 
-fn optional_list_index(values: Vec<Value>, index: Value) -> Result<Value> {
+fn optional_list_index(values: Arc<[Value]>, index: Value) -> Result<Value> {
     let index = match index {
         Value::Int(index) if index >= 0 => index as usize,
         Value::Uint(index) => index as usize,
@@ -2511,7 +2535,7 @@ fn unknown_for_dynamic_index(
 
 fn attribute_qualifier_from_value(value: &Value) -> Option<AttributeQualifier> {
     match value {
-        Value::String(value) => Some(AttributeQualifier::String(value.clone())),
+        Value::String(value) => Some(AttributeQualifier::String(value.to_string())),
         Value::Int(value) => Some(AttributeQualifier::Int(*value)),
         Value::Uint(value) => Some(AttributeQualifier::Uint(*value)),
         Value::Bool(value) => Some(AttributeQualifier::Bool(*value)),
@@ -2580,15 +2604,13 @@ fn eval_strict_select(
             )))
         }
         Value::Map(entries) => entries
-            .into_iter()
-            .find_map(|(key, value)| {
-                values_equal(&key, &Value::String(field.to_owned())).then_some(value)
-            })
+            .get(&Value::String(Arc::from(field)))
+            .cloned()
             .ok_or_else(|| ErrorSet::eval(format!("no such key: '{field}'"))),
         Value::Object { type_name, fields } => {
             let explicit_value = fields
-                .into_iter()
-                .find_map(|(key, value)| (key == field).then_some(value));
+                .iter()
+                .find_map(|(key, value)| (key == field).then_some(value.clone()));
             // A descriptor-derived default for an absent field is the single
             // source of truth.  When the provider has no default, the field is
             // either unknown on a registered message (a `no_such_field` error) or
@@ -2637,10 +2659,8 @@ fn eval_optional_select_value(
             None => Ok(optional_none()),
         },
         Value::Map(entries) => Ok(entries
-            .into_iter()
-            .find_map(|(key, value)| {
-                values_equal(&key, &Value::String(field.to_owned())).then_some(optional_some(value))
-            })
+            .get(&Value::String(Arc::from(field)))
+            .map(|value| optional_some(value.clone()))
             .unwrap_or_else(optional_none)),
         Value::Object { type_name, fields } => {
             if descriptor.field_type(&type_name, field).is_none()
@@ -2649,8 +2669,8 @@ fn eval_optional_select_value(
                 return Err(ErrorSet::eval(format!("no_such_field: {field}")));
             }
             let Some(value) = fields
-                .into_iter()
-                .find_map(|(key, value)| (key == field).then_some(value))
+                .iter()
+                .find_map(|(key, value)| (key == field).then_some(value.clone()))
             else {
                 return Ok(optional_none());
             };
@@ -2816,9 +2836,9 @@ fn collect_select_path(expr: &Expr, path: &mut Vec<String>) -> bool {
 fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
     let contains = match haystack {
         Value::List(values) => values.iter().any(|value| values_equal(&needle, value)),
-        Value::Map(entries) => entries.iter().any(|(key, _)| values_equal(&needle, key)),
+        Value::Map(entries) => entries.contains_key(&needle),
         Value::String(haystack) => match needle {
-            Value::String(needle) => haystack.contains(&needle),
+            Value::String(needle) => haystack.contains(&*needle),
             other => return Err(no_overload(format!("cannot test {other:?} in string"))),
         },
         other => {
@@ -3154,7 +3174,7 @@ fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             ));
         }
     };
-    let mut map = match eval_outcome(map_expr, context) {
+    let map = match eval_outcome(map_expr, context) {
         EvalResult::Value(Value::Map(entries)) => entries,
         EvalResult::Value(other) => {
             return EvalResult::Error(no_overload(format!(
@@ -3195,12 +3215,16 @@ fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
                 EvalResult::Error(error) => return EvalResult::Error(error),
                 EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
             };
-            entries
+            entries.into_entries()
         }
         _ => unreachable!("map insert argument count validated before value evaluation"),
     };
-    match insert_map_entries(&mut map, inserted) {
-        Ok(()) => EvalResult::Value(Value::Map(map)),
+    // `MapValue` is backed by immutable shared storage, so collect the
+    // accumulator's entries into an owned `Vec`, apply the duplicate-key-checked
+    // inserts, and rebuild a `MapValue` once.
+    let mut entries = map.into_entries();
+    match insert_map_entries(&mut entries, inserted) {
+        Ok(()) => EvalResult::Value(Value::Map(MapValue::from_entries(entries))),
         Err(error) => EvalResult::Error(error),
     }
 }
@@ -3518,7 +3542,7 @@ fn eval_optional_unwrap(value: Value) -> Result<Value> {
     let Value::List(values) = value else {
         return Err(no_overload("optional.unwrap argument must be a list"));
     };
-    unwrap_optional_list(values)
+    unwrap_optional_list(values.to_vec())
 }
 
 fn unwrap_optional_list(values: Vec<Value>) -> Result<Value> {
@@ -3537,7 +3561,7 @@ fn unwrap_optional_list(values: Vec<Value>) -> Result<Value> {
             }
         }
     }
-    Ok(Value::List(unwrapped))
+    Ok(Value::List(unwrapped.into()))
 }
 
 fn is_zero_value(value: &Value) -> bool {
@@ -3623,9 +3647,7 @@ fn presence_for_field(
 ) -> EvalResult {
     match target {
         Value::Map(entries) => EvalResult::Value(Value::Bool(
-            entries
-                .iter()
-                .any(|(key, _)| values_equal(key, &Value::String(field.to_owned()))),
+            entries.contains_key(&Value::String(Arc::from(field))),
         )),
         Value::Object { type_name, fields } => {
             match descriptor_backed_object_field_presence(&type_name, &fields, field, descriptor) {
@@ -4296,7 +4318,7 @@ fn eval_filter_macro(
             BoolOutcome::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
     }
-    EvalResult::Value(Value::List(selected))
+    EvalResult::Value(Value::List(selected.into()))
 }
 
 fn eval_map_macro(
@@ -4326,7 +4348,7 @@ fn eval_map_macro(
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
     }
-    EvalResult::Value(Value::List(mapped))
+    EvalResult::Value(Value::List(mapped.into()))
 }
 
 fn eval_transform_list_macro(
@@ -4357,7 +4379,7 @@ fn eval_transform_list_macro(
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
     }
-    EvalResult::Value(Value::List(mapped))
+    EvalResult::Value(Value::List(mapped.into()))
 }
 
 fn eval_transform_map_macro(
@@ -4372,7 +4394,7 @@ fn eval_transform_map_macro(
         return EvalResult::Error(no_overload("transformMap receiver must be a map"));
     };
     let mut mapped = Vec::with_capacity(entries.len());
-    for (key, value) in entries {
+    for (key, value) in entries.iter() {
         if let Err(error) = context.note_comprehension_iteration() {
             return EvalResult::Error(error);
         }
@@ -4391,7 +4413,7 @@ fn eval_transform_map_macro(
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
     }
-    EvalResult::Value(Value::Map(mapped))
+    EvalResult::Value(Value::Map(MapValue::from_entries(mapped)))
 }
 
 fn eval_transform_map_entry_macro(
@@ -4426,11 +4448,11 @@ fn eval_transform_map_entry_macro(
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         };
-        if let Err(error) = insert_map_entries(&mut mapped, entries) {
+        if let Err(error) = insert_map_entries(&mut mapped, entries.into_entries()) {
             return EvalResult::Error(error);
         }
     }
-    EvalResult::Value(Value::Map(mapped))
+    EvalResult::Value(Value::Map(MapValue::from_entries(mapped)))
 }
 
 struct ComprehensionEval<'a> {
@@ -4735,14 +4757,15 @@ fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>)
     };
     let key_expr = &args[1];
     let mut keys = Vec::with_capacity(values.len());
-    for value in &values {
+    for value in values.iter() {
         match eval_outcome_with_bindings(key_expr, context, &[(var.to_owned(), value.clone())]) {
             EvalResult::Value(key) => keys.push(key),
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
     }
-    sort_list_by_associated_keys(values, keys).map_or_else(EvalResult::Error, EvalResult::Value)
+    sort_list_by_associated_keys(values.to_vec(), keys)
+        .map_or_else(EvalResult::Error, EvalResult::Value)
 }
 
 fn validate_sort_by_args(args: &[Expr]) -> Result<&str> {
@@ -4856,7 +4879,7 @@ fn eval_receiver_call(
                     Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
                     Err(error) => return EvalResult::Error(error),
                 };
-                return match eval_list_receiver_method(target, name, &args) {
+                return match eval_list_receiver_method(target.to_vec(), name, &args) {
                     Ok(value) => EvalResult::Value(value),
                     Err(error) => EvalResult::Error(error),
                 };
@@ -5143,8 +5166,8 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             let start = args.get(1).map(expect_int_arg);
             eval_string_last_index_of(target, expect_string_arg(&args[0]), start)
         }
-        "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase())),
-        "upperAscii" => Ok(Value::String(target.to_ascii_uppercase())),
+        "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase().into())),
+        "upperAscii" => Ok(Value::String(target.to_ascii_uppercase().into())),
         "replace" => eval_string_replace(target, args),
         "split" => eval_string_split(target, args),
         "substring" => {
@@ -5153,9 +5176,11 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             eval_string_substring(target, start, end)
         }
         "trim" => Ok(Value::String(
-            target.trim_matches(is_cel_trim_whitespace).to_owned(),
+            target.trim_matches(is_cel_trim_whitespace).into(),
         )),
-        "reverse" => Ok(Value::String(target.chars().rev().collect())),
+        "reverse" => Ok(Value::String(
+            target.chars().rev().collect::<String>().into(),
+        )),
         "format" => {
             let Value::List(values) = &args[0] else {
                 unreachable!("format arguments are validated before evaluation")
@@ -5178,8 +5203,10 @@ fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> 
             let depth = args.first().map(expect_int_arg).unwrap_or(1);
             eval_list_flatten(target, depth)
         }
-        "reverse" => Ok(Value::List(target.into_iter().rev().collect())),
-        "distinct" => Ok(Value::List(distinct_list_values(target))),
+        "reverse" => Ok(Value::List(
+            target.into_iter().rev().collect::<Vec<_>>().into(),
+        )),
+        "distinct" => Ok(Value::List(distinct_list_values(target).into())),
         "sort" => sort_list_values(target),
         _ => unreachable!("list receiver method is known before evaluation"),
     }
@@ -5241,7 +5268,7 @@ fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
         arg_index += 1;
         output.push_str(&format_cel_clause(verb, precision, value)?);
     }
-    Ok(Value::String(output))
+    Ok(Value::String(output.into()))
 }
 
 fn format_cel_clause(verb: char, precision: Option<usize>, value: &Value) -> Result<String> {
@@ -5267,8 +5294,8 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
         Value::Int(value) => Ok(value.to_string()),
         Value::Uint(value) => Ok(value.to_string()),
         Value::Double(value) => Ok(format_cel_double_display(*value)),
-        Value::String(value) => Ok(value.clone()),
-        Value::Bytes(value) => String::from_utf8(value.clone())
+        Value::String(value) => Ok(value.to_string()),
+        Value::Bytes(value) => String::from_utf8(value.to_vec())
             .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
         Value::Timestamp { seconds, nanos } => format_timestamp(*seconds, *nanos),
         Value::Duration { seconds, nanos } => Ok(format_duration(*seconds, *nanos)),
@@ -5276,7 +5303,7 @@ fn format_cel_string_clause(value: &Value) -> Result<String> {
         Value::Cidr(value) => Ok(format_cidr(value)),
         Value::Type(value) => Ok(value.clone()),
         Value::List(values) => format_cel_list(values),
-        Value::Map(entries) => format_cel_map(entries),
+        Value::Map(entries) => format_cel_map(entries.entries()),
         Value::Enum { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Object { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Optional(None) => Ok("optional.none()".to_owned()),
@@ -5733,7 +5760,9 @@ fn eval_regex_extract(target: &str, pattern: &str) -> Result<Value> {
         captures.get(0).map(|capture| capture.as_str())
     };
     match extracted {
-        Some(value) if !value.is_empty() => Ok(optional_some(Value::String(value.to_owned()))),
+        Some(value) if !value.is_empty() => {
+            Ok(optional_some(Value::String(value.to_owned().into())))
+        }
         _ => Ok(optional_none()),
     }
 }
@@ -5753,15 +5782,15 @@ fn eval_regex_extract_all(target: &str, pattern: &str) -> Result<Value> {
         .filter_map(|captures| captures.get(group_index))
         .filter_map(|capture| {
             let value = capture.as_str();
-            (!value.is_empty()).then(|| Value::String(value.to_owned()))
+            (!value.is_empty()).then(|| Value::String(value.to_owned().into()))
         })
-        .collect();
-    Ok(Value::List(values))
+        .collect::<Vec<_>>();
+    Ok(Value::List(values.into()))
 }
 
 fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64) -> Result<Value> {
     if count == 0 {
-        return Ok(Value::String(target.to_owned()));
+        return Ok(Value::String(target.to_owned().into()));
     }
     let regex = compile_regex_extension_pattern("regex.replace", pattern)?;
     let group_count = regex.captures_len().saturating_sub(1);
@@ -5792,7 +5821,7 @@ fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64
     }
 
     output.push_str(&target[last_index..]);
-    Ok(Value::String(output))
+    Ok(Value::String(output.into()))
 }
 
 fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Arc<Regex>> {

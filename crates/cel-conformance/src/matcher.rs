@@ -130,16 +130,17 @@ impl From<Value> for ConformanceValue {
             Value::Int(value) => Self::Int(value),
             Value::Uint(value) => Self::Uint(value),
             Value::Double(value) => Self::Double(value),
-            Value::String(value) => Self::String(value),
-            Value::Bytes(value) => Self::Bytes(value),
+            Value::String(value) => Self::String(value.to_string()),
+            Value::Bytes(value) => Self::Bytes(value.to_vec()),
             Value::Enum { type_name, value } => Self::Enum { type_name, value },
             Value::Timestamp { seconds, nanos } => Self::Timestamp { seconds, nanos },
             Value::Duration { seconds, nanos } => Self::Duration { seconds, nanos },
             Value::Ip(value) => Self::Ip(value),
             Value::Cidr(value) => Self::Cidr(value),
-            Value::List(values) => Self::List(values.into_iter().map(Self::from).collect()),
+            Value::List(values) => Self::List(values.iter().cloned().map(Self::from).collect()),
             Value::Map(entries) => Self::Map(
                 entries
+                    .into_entries()
                     .into_iter()
                     .map(|(key, value)| (Self::from(key), Self::from(value)))
                     .collect(),
@@ -147,7 +148,8 @@ impl From<Value> for ConformanceValue {
             Value::Object { type_name, fields } => Self::Object {
                 type_name,
                 fields: fields
-                    .into_iter()
+                    .iter()
+                    .cloned()
                     .map(|(field, value)| (field, Self::from(value)))
                     .collect(),
             },

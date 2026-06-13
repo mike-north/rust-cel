@@ -81,7 +81,7 @@ pub use eval::{
     DEFAULT_MAX_EVALUATION_DEPTH,
 };
 pub use types::{AttributePattern, AttributeQualifier, Type, UnknownSet};
-pub use value::{Cidr, Value};
+pub use value::{Cidr, MapValue, Value};
 
 /// Result alias used by the CEL API.
 pub type Result<T> = std::result::Result<T, ErrorSet>;

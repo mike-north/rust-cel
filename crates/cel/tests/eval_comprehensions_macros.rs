@@ -2,7 +2,7 @@
 //! (map/filter/exists/all, transform macros, cel.bind, cel.block, optional extension).
 
 use cel::ast::{BinaryOp, Expr, ExprKind, UnaryOp};
-use cel::{Activation, Env, Value};
+use cel::{Activation, Env, MapValue, Value};
 
 mod common;
 use common::{eval, eval_error};
@@ -22,19 +22,19 @@ fn evals_cel_spec_comprehension_macros() {
         ("[6, 7, 8].exists_one(foo, foo % 5 == 2)", Value::Bool(true)),
         (
             "[0, 1, 2, 3, 4].filter(x, x % 2 == 1)",
-            Value::List(vec![Value::Int(1), Value::Int(3)]),
+            Value::List(vec![Value::Int(1), Value::Int(3)].into()),
         ),
         (
             "[2, 4, 6].map(n, n / 2)",
-            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)]),
+            Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into()),
         ),
         (
             "{'John': 'smart'}.map(key, key)",
-            Value::List(vec![Value::String("John".to_owned())]),
+            Value::List(vec![Value::String("John".to_owned().into())].into()),
         ),
         (
             "['signer'].filter(signer, ['artifact'].all(artifact, true))",
-            Value::List(vec![Value::String("signer".to_owned())]),
+            Value::List(vec![Value::String("signer".to_owned().into())].into()),
         ),
         (
             "[1, 2, 3].exists(i, v, i == 1 && v == 2)",
@@ -44,14 +44,14 @@ fn evals_cel_spec_comprehension_macros() {
         ("[5, 7, 8].existsOne(i, v, v % 5 == i)", Value::Bool(true)),
         (
             "[2, 4, 6].transformList(i, v, v / 2 + i)",
-            Value::List(vec![Value::Int(1), Value::Int(3), Value::Int(5)]),
+            Value::List(vec![Value::Int(1), Value::Int(3), Value::Int(5)].into()),
         ),
         (
             "{'foo': 'bar'}.transformMap(k, v, k + v)",
-            Value::Map(vec![(
-                Value::String("foo".to_owned()),
-                Value::String("foobar".to_owned()),
-            )]),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("foo".to_owned().into()),
+                Value::String("foobar".to_owned().into()),
+            )])),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
@@ -60,8 +60,8 @@ fn evals_cel_spec_comprehension_macros() {
     let namespaced = Env::builder().with_container("com.example").build();
     let mut activation = Activation::new();
     activation.insert("com.example.y", Value::Int(42));
-    activation.insert("y", Value::String("global".to_owned()));
-    activation.insert("y.z", Value::String("global.z".to_owned()));
+    activation.insert("y", Value::String("global".to_owned().into()));
+    activation.insert("y.z", Value::String("global.z".to_owned().into()));
     assert_eq!(
         namespaced
             .compile("[0].exists(y, y == 0)")
@@ -310,7 +310,7 @@ fn evals_cel_spec_bindings_extension_macro() {
         ("cel.bind(t, true, t)", Value::Bool(true)),
         (
             r#"cel.bind(msg, "hello", msg + msg + msg)"#,
-            Value::String("hellohellohello".to_owned()),
+            Value::String("hellohellohello".to_owned().into()),
         ),
         (
             "cel.bind(t1, true, cel.bind(t2, true, t1 && t2))",
@@ -392,9 +392,9 @@ fn evals_cel_spec_block_extension_macro() {
         (
             "[1, 2].map(cel.iterVar(0, 0), [1, 2, 3].filter(cel.iterVar(1, 0), cel.iterVar(1, 0) == cel.iterVar(0, 0)))",
             Value::List(vec![
-                Value::List(vec![Value::Int(1)]),
-                Value::List(vec![Value::Int(2)]),
-            ]),
+                Value::List(vec![Value::Int(1)].into()),
+                Value::List(vec![Value::Int(2)].into()),
+            ].into()),
         ),
         (
             "cel.block([[1].exists(cel.iterVar(0, 0), cel.iterVar(0, 0) > 0), size([cel.index(0)]), [2].exists(cel.iterVar(0, 0), cel.iterVar(0, 0) > 1), size([cel.index(2)])], cel.index(1) + cel.index(1) + cel.index(3) + cel.index(3))",
@@ -440,7 +440,7 @@ fn evals_cel_spec_block_extension_optional_cases() {
         ),
         (
             "cel.block([{\"key\": \"test\"}, optional.of(\"test\"), {?\"key\": cel.index(1)}, cel.index(2)[?\"bogus\"], cel.index(0)[?\"bogus\"], cel.index(3).or(cel.index(4)), cel.index(0)[\"key\"], cel.index(5).orValue(cel.index(6))], cel.index(7))",
-            Value::String("test".to_owned()),
+            Value::String("test".to_owned().into()),
         ),
     ] {
         assert_eq!(

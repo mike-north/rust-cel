@@ -1,7 +1,7 @@
 //! Descriptor-backed objects and protobuf semantics
 //! (presence edges, proto enums, wrappers/well-known types, JSON message literals, extensions).
 
-use cel::{Activation, Env, ProtoEnumSemantics, Type, Value};
+use cel::{Activation, Env, MapValue, ProtoEnumSemantics, Type, Value};
 
 mod common;
 use common::{eval, eval_error, eval_error_with_activation};
@@ -34,16 +34,17 @@ fn descriptor_backed_objects_apply_proto3_presence_edges() {
             fields: vec![
                 ("score".to_owned(), Value::Int(0)),
                 ("enabled".to_owned(), Value::Bool(false)),
-                ("name".to_owned(), Value::String(String::new())),
-                ("values".to_owned(), Value::List(Vec::new())),
+                ("name".to_owned(), Value::String(String::new().into())),
+                ("values".to_owned(), Value::List(Vec::new().into())),
                 (
                     "child".to_owned(),
                     Value::Object {
                         type_name: "example.Presence.Child".to_owned(),
-                        fields: Vec::new(),
+                        fields: Vec::new().into(),
                     },
                 ),
-            ],
+            ]
+            .into(),
         },
     );
 
@@ -100,7 +101,7 @@ fn descriptor_backed_objects_proto3_oneof_member_at_zero_has_explicit_presence()
         "event",
         Value::Object {
             type_name: "analytics.Event".to_owned(),
-            fields: vec![("count".to_owned(), Value::Int(0))],
+            fields: vec![("count".to_owned(), Value::Int(0))].into(),
         },
     );
 
@@ -127,7 +128,7 @@ fn descriptor_backed_objects_proto3_oneof_member_at_zero_has_explicit_presence()
         "holder",
         Value::Object {
             type_name: "example.Scalar".to_owned(),
-            fields: vec![("score".to_owned(), Value::Int(0))],
+            fields: vec![("score".to_owned(), Value::Int(0))].into(),
         },
     );
     assert_eq!(
@@ -173,7 +174,7 @@ fn descriptor_backed_objects_proto2_singular_scalar_at_zero_has_explicit_presenc
         "holder",
         Value::Object {
             type_name: "example.Proto2Counter".to_owned(),
-            fields: vec![("score".to_owned(), Value::Int(0))],
+            fields: vec![("score".to_owned(), Value::Int(0))].into(),
         },
     );
 
@@ -194,7 +195,7 @@ fn descriptor_backed_objects_proto2_singular_scalar_at_zero_has_explicit_presenc
         "holder",
         Value::Object {
             type_name: "example.Proto2Counter".to_owned(),
-            fields: vec![("enabled".to_owned(), Value::Bool(false))],
+            fields: vec![("enabled".to_owned(), Value::Bool(false))].into(),
         },
     );
     assert_eq!(
@@ -213,7 +214,7 @@ fn descriptor_backed_objects_proto2_singular_scalar_at_zero_has_explicit_presenc
         "holder",
         Value::Object {
             type_name: "example.Proto2Counter".to_owned(),
-            fields: vec![],
+            fields: vec![].into(),
         },
     );
     assert_eq!(
@@ -240,7 +241,7 @@ fn descriptor_backed_objects_proto2_singular_scalar_at_zero_has_explicit_presenc
         "holder",
         Value::Object {
             type_name: "example.Proto3Counter".to_owned(),
-            fields: vec![("score".to_owned(), Value::Int(0))],
+            fields: vec![("score".to_owned(), Value::Int(0))].into(),
         },
     );
     assert_eq!(
@@ -286,7 +287,7 @@ fn descriptor_backed_objects_use_descriptor_defaults_for_unset_fields() {
         "holder",
         Value::Object {
             type_name: "example.Presence".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
     );
 
@@ -445,12 +446,15 @@ fn evals_cel_spec_wrapper_literals_as_primitives() {
         ("google.protobuf.BoolValue{}", Value::Bool(false)),
         (
             "google.protobuf.BytesValue{value: b'foo\\123'}",
-            Value::Bytes(b"fooS".to_vec()),
+            Value::Bytes(b"fooS".to_vec().into()),
         ),
-        ("google.protobuf.BytesValue{}", Value::Bytes(Vec::new())),
+        (
+            "google.protobuf.BytesValue{}",
+            Value::Bytes(Vec::new().into()),
+        ),
         (
             "google.protobuf.BytesValue{value: b'flambé'}",
-            Value::Bytes("flambé".as_bytes().to_vec()),
+            Value::Bytes("flambé".as_bytes().to_vec().into()),
         ),
         (
             "google.protobuf.DoubleValue{value: -1.5e3}",
@@ -468,11 +472,11 @@ fn evals_cel_spec_wrapper_literals_as_primitives() {
         ("google.protobuf.Int64Value{}", Value::Int(0)),
         (
             "google.protobuf.StringValue{value: 'flambé'}",
-            Value::String("flambé".to_owned()),
+            Value::String("flambé".to_owned().into()),
         ),
         (
             "google.protobuf.StringValue{}",
-            Value::String(String::new()),
+            Value::String(String::new().into()),
         ),
         ("google.protobuf.UInt32Value{value: 123u}", Value::Uint(123)),
         ("google.protobuf.UInt32Value{}", Value::Uint(0)),
@@ -521,7 +525,7 @@ fn evals_cel_spec_well_known_json_message_literals() {
     );
     assert_eq!(
         eval(&env, "google.protobuf.Value{string_value: 'foo'}"),
-        Value::String("foo".to_owned())
+        Value::String("foo".to_owned().into())
     );
     assert_eq!(
         eval(&env, "google.protobuf.Value{bool_value: true}"),
@@ -529,41 +533,44 @@ fn evals_cel_spec_well_known_json_message_literals() {
     );
     assert_eq!(
         eval(&env, "google.protobuf.Value{list_value: ['a', 3.0]}"),
-        Value::List(vec![Value::String("a".to_owned()), Value::Double(3.0)])
+        Value::List(vec![Value::String("a".to_owned().into()), Value::Double(3.0)].into())
     );
     assert_eq!(
         eval(
             &env,
             "google.protobuf.Value{struct_value: {'a': 1.0, 'b': 'two'}}"
         ),
-        Value::Map(vec![
-            (Value::String("a".to_owned()), Value::Double(1.0)),
+        Value::Map(MapValue::from_entries(vec![
+            (Value::String("a".to_owned().into()), Value::Double(1.0)),
             (
-                Value::String("b".to_owned()),
-                Value::String("two".to_owned())
+                Value::String("b".to_owned().into()),
+                Value::String("two".to_owned().into())
             ),
-        ])
+        ]))
     );
     assert_eq!(
         eval(
             &env,
             "google.protobuf.ListValue{values: [3.0, 'foo', null]}"
         ),
-        Value::List(vec![
-            Value::Double(3.0),
-            Value::String("foo".to_owned()),
-            Value::Null,
-        ])
+        Value::List(
+            vec![
+                Value::Double(3.0),
+                Value::String("foo".to_owned().into()),
+                Value::Null,
+            ]
+            .into()
+        )
     );
     assert_eq!(
         eval(
             &env,
             "google.protobuf.Struct{fields: {'uno': 1.0, 'dos': 2.0}}"
         ),
-        Value::Map(vec![
-            (Value::String("uno".to_owned()), Value::Double(1.0)),
-            (Value::String("dos".to_owned()), Value::Double(2.0)),
-        ])
+        Value::Map(MapValue::from_entries(vec![
+            (Value::String("uno".to_owned().into()), Value::Double(1.0)),
+            (Value::String("dos".to_owned().into()), Value::Double(2.0)),
+        ]))
     );
 
     for source in [

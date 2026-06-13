@@ -15,13 +15,19 @@ fn evals_cel_spec_base64_encoder_extension() {
     for (source, expected) in [
         (
             "base64.encode(b'hello')",
-            Value::String("aGVsbG8=".to_owned()),
+            Value::String("aGVsbG8=".to_owned().into()),
         ),
-        ("base64.decode('aGVsbG8=')", Value::Bytes(b"hello".to_vec())),
-        ("base64.decode('aGVsbG8')", Value::Bytes(b"hello".to_vec())),
+        (
+            "base64.decode('aGVsbG8=')",
+            Value::Bytes(b"hello".to_vec().into()),
+        ),
+        (
+            "base64.decode('aGVsbG8')",
+            Value::Bytes(b"hello".to_vec().into()),
+        ),
         (
             "base64.decode(base64.encode(b'Hello World!'))",
-            Value::Bytes(b"Hello World!".to_vec()),
+            Value::Bytes(b"Hello World!".to_vec().into()),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");
@@ -99,8 +105,8 @@ fn evals_cel_spec_string_extension_scalar_methods() {
     // scalar string extension methods that do not require list formatting or
     // namespace libraries.
     for (source, expected) in [
-        ("'tacocat'.charAt(3)", Value::String("o".to_owned())),
-        ("'tacocat'.charAt(7)", Value::String(String::new())),
+        ("'tacocat'.charAt(3)", Value::String("o".to_owned().into())),
+        ("'tacocat'.charAt(7)", Value::String(String::new().into())),
         (
             "'©αT'.charAt(0) == '©' && '©αT'.charAt(1) == 'α' && '©αT'.charAt(2) == 'T'",
             Value::Bool(true),
@@ -191,7 +197,7 @@ fn evals_cel_spec_strings_quote_extension() {
     ] {
         assert_eq!(
             eval(&env, source),
-            Value::String(expected.to_owned()),
+            Value::String(expected.to_owned().into()),
             "{source}"
         );
     }
@@ -264,19 +270,19 @@ fn evals_cel_spec_string_format_extension_core_clauses() {
     ] {
         assert_eq!(
             eval(&env, source),
-            Value::String(expected.to_owned()),
+            Value::String(expected.to_owned().into()),
             "{source}"
         );
     }
 
     let mut activation = Activation::new();
-    activation.insert("str_var", Value::String("%%%s%%".to_owned()));
+    activation.insert("str_var", Value::String("%%%s%%".to_owned().into()));
     assert_eq!(
         env.compile(r#"str_var.format(["text"])"#)
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::String("%text%".to_owned())
+        Value::String("%text%".to_owned().into())
     );
 
     assert!(eval_error(&env, r#""%a".format([1])"#).contains("unrecognized formatting clause"));
@@ -441,7 +447,10 @@ fn evals_cel_spec_network_extension_ip_values() {
         ("string(ip('192.168.0.1'))", "192.168.0.1"),
         ("string(ip('2001:db8::68'))", "2001:db8::68"),
     ] {
-        assert_eq!(eval(&env, source), Value::String(expected.to_owned()));
+        assert_eq!(
+            eval(&env, source),
+            Value::String(expected.to_owned().into())
+        );
     }
 
     for (source, expected) in [
@@ -531,7 +540,10 @@ fn evals_cel_spec_network_extension_cidr_values() {
         ("string(cidr('2001:db8::/32'))", "2001:db8::/32"),
         ("string(cidr('192.168.0.0/24'))", "192.168.0.0/24"),
     ] {
-        assert_eq!(eval(&env, source), Value::String(expected.to_owned()));
+        assert_eq!(
+            eval(&env, source),
+            Value::String(expected.to_owned().into())
+        );
     }
 
     for (source, expected) in [
@@ -755,7 +767,7 @@ fn evals_cel_spec_timestamp_duration_core_clauses() {
         ),
         (
             "string(timestamp('9999-12-31T23:59:59.999999999Z'))",
-            Value::String("9999-12-31T23:59:59.999999999Z".to_owned()),
+            Value::String("9999-12-31T23:59:59.999999999Z".to_owned().into()),
         ),
         (
             "type(timestamp('2009-02-13T23:31:30Z'))",
@@ -771,7 +783,7 @@ fn evals_cel_spec_timestamp_duration_core_clauses() {
         ),
         (
             "string(duration('1000000s'))",
-            Value::String("1000000s".to_owned()),
+            Value::String("1000000s".to_owned().into()),
         ),
         (
             "type(duration('1000000s'))",
@@ -843,19 +855,19 @@ fn evals_cel_spec_timestamp_duration_formatting_clauses() {
     for (source, expected) in [
         (
             "'%s'.format([timestamp('2023-02-03T23:31:20Z')])",
-            Value::String("2023-02-03T23:31:20Z".to_owned()),
+            Value::String("2023-02-03T23:31:20Z".to_owned().into()),
         ),
         (
             "'%s'.format([duration('6347s')])",
-            Value::String("6347s".to_owned()),
+            Value::String("6347s".to_owned().into()),
         ),
         (
             "'%s'.format([[\"abc\", 3.14, null, [9, 8, 7, 6], timestamp('2023-02-03T23:31:20Z')]])",
-            Value::String("[abc, 3.14, null, [9, 8, 7, 6], 2023-02-03T23:31:20Z]".to_owned()),
+            Value::String("[abc, 3.14, null, [9, 8, 7, 6], 2023-02-03T23:31:20Z]".to_owned().into()),
         ),
         (
             "'%s'.format([{'key1': 'xyz', 'key2': duration('7200s'), 'key3': 2.71828, 'key4': true, 'key5': null}])",
-            Value::String("{key1: xyz, key2: 7200s, key3: 2.71828, key4: true, key5: null}".to_owned()),
+            Value::String("{key1: xyz, key2: 7200s, key3: 2.71828, key4: true, key5: null}".to_owned().into()),
         ),
     ] {
         assert_eq!(eval(&env, source), expected, "{source}");

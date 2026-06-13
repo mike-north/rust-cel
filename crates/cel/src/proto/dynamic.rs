@@ -13,7 +13,7 @@ use protobuf::reflect::{
 };
 use protobuf::MessageDyn;
 
-use crate::Value;
+use crate::{MapValue, Value};
 
 /// Decodes serialized protobuf `bytes` of message type `descriptor` into a CEL
 /// object value.
@@ -67,7 +67,7 @@ fn message_to_value(
     }
     Ok(Value::Object {
         type_name: descriptor.full_name().to_owned(),
-        fields,
+        fields: fields.into(),
     })
 }
 
@@ -76,7 +76,7 @@ fn repeated_to_value(repeated: &ReflectRepeatedRef<'_>) -> Result<Value, String>
     for index in 0..repeated.len() {
         values.push(reflect_ref_to_value(repeated.get(index))?);
     }
-    Ok(Value::List(values))
+    Ok(Value::List(values.into()))
 }
 
 fn map_to_value(map: &ReflectMapRef<'_>) -> Result<Value, String> {
@@ -84,7 +84,7 @@ fn map_to_value(map: &ReflectMapRef<'_>) -> Result<Value, String> {
     for (key, value) in map {
         entries.push((reflect_ref_to_value(key)?, reflect_ref_to_value(value)?));
     }
-    Ok(Value::Map(entries))
+    Ok(Value::Map(MapValue::from_entries(entries)))
 }
 
 /// Converts a single reflective field value to a CEL value.
@@ -97,8 +97,8 @@ fn reflect_ref_to_value(value: ReflectValueRef<'_>) -> Result<Value, String> {
         ReflectValueRef::F32(v) => Value::Double(f64::from(v)),
         ReflectValueRef::F64(v) => Value::Double(v),
         ReflectValueRef::Bool(v) => Value::Bool(v),
-        ReflectValueRef::String(v) => Value::String(v.to_owned()),
-        ReflectValueRef::Bytes(v) => Value::Bytes(v.to_vec()),
+        ReflectValueRef::String(v) => Value::String(v.into()),
+        ReflectValueRef::Bytes(v) => Value::Bytes(v.into()),
         // Enum values decode to their numeric form (CEL legacy-int semantics);
         // strong-enum adaptation happens later in the evaluator if requested.
         ReflectValueRef::Enum(_descriptor, number) => Value::Int(i64::from(number)),
@@ -140,7 +140,7 @@ pub(crate) fn encode_message_dyn(
                     ));
                 };
                 let mut repeated = field.mut_repeated(message.as_mut());
-                for item in items {
+                for item in items.iter() {
                     repeated.push(value_to_reflect_box(item, &elem, name)?);
                 }
             }
@@ -151,7 +151,7 @@ pub(crate) fn encode_message_dyn(
                     ));
                 };
                 let mut map = field.mut_map(message.as_mut());
-                for (key, val) in items {
+                for (key, val) in items.iter() {
                     let key_box = value_to_reflect_box(key, &key_type, name)?;
                     let value_box = value_to_reflect_box(val, &value_type, name)?;
                     map.insert(key_box, value_box);
@@ -190,8 +190,8 @@ fn value_to_reflect_box(
         (RuntimeType::F32, Value::Double(v)) => ReflectValueBox::F32(*v as f32),
         (RuntimeType::F64, Value::Double(v)) => ReflectValueBox::F64(*v),
         (RuntimeType::Bool, Value::Bool(v)) => ReflectValueBox::Bool(*v),
-        (RuntimeType::String, Value::String(v)) => ReflectValueBox::String(v.clone()),
-        (RuntimeType::VecU8, Value::Bytes(v)) => ReflectValueBox::Bytes(v.clone()),
+        (RuntimeType::String, Value::String(v)) => ReflectValueBox::String(v.to_string()),
+        (RuntimeType::VecU8, Value::Bytes(v)) => ReflectValueBox::Bytes(v.to_vec()),
         (RuntimeType::Enum(enum_descriptor), Value::Int(v)) => {
             let number = i32::try_from(*v).map_err(|_| mismatch())?;
             ReflectValueBox::Enum(enum_descriptor.clone(), number)

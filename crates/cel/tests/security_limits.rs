@@ -318,7 +318,7 @@ fn s4_boundary_small_precision_still_formats() {
     let env = Env::default();
     assert_eq!(
         eval(&env, "'%.2f'.format([3.14159])"),
-        Value::String("3.14".to_owned())
+        Value::String("3.14".to_owned().into())
     );
     // A precision exactly at the cap (1024) is still accepted: it produces a
     // long but bounded string rather than an error.
@@ -646,6 +646,6 @@ fn s3c_format_precision_without_width_still_works() {
     let env = Env::default();
     assert_eq!(
         eval(&env, "'%.3f'.format([3.14159])"),
-        Value::String("3.142".to_owned())
+        Value::String("3.142".to_owned().into())
     );
 }

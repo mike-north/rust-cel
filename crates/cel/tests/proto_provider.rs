@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use cel::proto::FileDescriptorSetProvider;
-use cel::{Activation, Env, ProtoEnumSemantics, Type, Value};
+use cel::{Activation, Env, MapValue, ProtoEnumSemantics, Type, Value};
 
 use protobuf::descriptor::field_descriptor_proto::{Label, Type as ProtoType};
 use protobuf::descriptor::{
@@ -302,7 +302,7 @@ fn empty_widget() -> Activation {
         "w",
         Value::Object {
             type_name: "example.Widget".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
     );
     activation
@@ -319,7 +319,7 @@ fn runtime_absent_proto3_scalar_fields_observe_zero_defaults() {
     );
     assert_eq!(
         env.compile("w.name").unwrap().eval(&activation).unwrap(),
-        Value::String(String::new())
+        Value::String(String::new().into())
     );
     assert_eq!(
         env.compile("w.active").unwrap().eval(&activation).unwrap(),
@@ -327,11 +327,11 @@ fn runtime_absent_proto3_scalar_fields_observe_zero_defaults() {
     );
     assert_eq!(
         env.compile("w.tags").unwrap().eval(&activation).unwrap(),
-        Value::List(Vec::new())
+        Value::List(Vec::new().into())
     );
     assert_eq!(
         env.compile("w.counts").unwrap().eval(&activation).unwrap(),
-        Value::Map(Vec::new())
+        Value::Map(MapValue::from_entries(Vec::new()))
     );
     assert_eq!(
         env.compile("w.color").unwrap().eval(&activation).unwrap(),
@@ -347,7 +347,7 @@ fn runtime_absent_message_field_is_empty_object() {
         env.compile("w.inner").unwrap().eval(&activation).unwrap(),
         Value::Object {
             type_name: "example.Widget.Inner".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         }
     );
 }
@@ -363,7 +363,7 @@ fn runtime_proto2_explicit_defaults_are_honored() {
         "c",
         Value::Object {
             type_name: "example2.Config".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
     );
     // proto2 `[default = 3]` / `[default = "off"]` must override zero-values.
@@ -373,7 +373,7 @@ fn runtime_proto2_explicit_defaults_are_honored() {
     );
     assert_eq!(
         env.compile("c.label").unwrap().eval(&activation).unwrap(),
-        Value::String("off".to_owned())
+        Value::String("off".to_owned().into())
     );
 }
 
@@ -390,7 +390,7 @@ fn runtime_presence_proto3_zero_value_scalar_is_absent() {
         "w",
         Value::Object {
             type_name: "example.Widget".to_owned(),
-            fields: vec![("id".to_owned(), Value::Int(0))],
+            fields: vec![("id".to_owned(), Value::Int(0))].into(),
         },
     );
     // proto3 non-oneof scalar at zero is absent for has().
@@ -409,7 +409,7 @@ fn runtime_presence_oneof_member_at_zero_is_present() {
         "w",
         Value::Object {
             type_name: "example.Widget".to_owned(),
-            fields: vec![("number".to_owned(), Value::Int(0))],
+            fields: vec![("number".to_owned(), Value::Int(0))].into(),
         },
     );
     assert_eq!(
@@ -432,7 +432,7 @@ fn runtime_presence_proto2_singular_at_zero_is_present() {
         "c",
         Value::Object {
             type_name: "example2.Config".to_owned(),
-            fields: vec![("retries".to_owned(), Value::Int(0))],
+            fields: vec![("retries".to_owned(), Value::Int(0))].into(),
         },
     );
     // proto2 singular fields have explicit presence even at the zero value.
@@ -461,7 +461,7 @@ fn runtime_strong_enum_field_adapts_to_enum_value() {
         "w",
         Value::Object {
             type_name: "example.Widget".to_owned(),
-            fields: vec![("color".to_owned(), Value::Int(2))],
+            fields: vec![("color".to_owned(), Value::Int(2))].into(),
         },
     );
     // Under strong-enum semantics, selecting an enum field yields a typed Enum
@@ -521,15 +521,18 @@ fn provider_any_round_trip_through_dynamic_reflection() {
     // path must preserve every present scalar/repeated/map field.
     let original = vec![
         ("id".to_owned(), Value::Int(42)),
-        ("name".to_owned(), Value::String("gadget".to_owned())),
+        ("name".to_owned(), Value::String("gadget".to_owned().into())),
         ("active".to_owned(), Value::Bool(true)),
         (
             "tags".to_owned(),
-            Value::List(vec![Value::Int(1), Value::Int(2)]),
+            Value::List(vec![Value::Int(1), Value::Int(2)].into()),
         ),
         (
             "counts".to_owned(),
-            Value::Map(vec![(Value::String("hits".to_owned()), Value::Int(7))]),
+            Value::Map(MapValue::from_entries(vec![(
+                Value::String("hits".to_owned().into()),
+                Value::Int(7),
+            )])),
         ),
         ("color".to_owned(), Value::Int(2)),
     ];
@@ -548,23 +551,23 @@ fn provider_any_round_trip_through_dynamic_reflection() {
         panic!("decoded value must be an object");
     };
     assert_eq!(type_name, "example.Widget");
-    let by_name: BTreeMap<_, _> = fields.into_iter().collect();
+    let by_name: BTreeMap<_, _> = fields.iter().cloned().collect();
     assert_eq!(by_name.get("id"), Some(&Value::Int(42)));
     assert_eq!(
         by_name.get("name"),
-        Some(&Value::String("gadget".to_owned()))
+        Some(&Value::String("gadget".to_owned().into()))
     );
     assert_eq!(by_name.get("active"), Some(&Value::Bool(true)));
     assert_eq!(
         by_name.get("tags"),
-        Some(&Value::List(vec![Value::Int(1), Value::Int(2)]))
+        Some(&Value::List(vec![Value::Int(1), Value::Int(2)].into()))
     );
     assert_eq!(
         by_name.get("counts"),
-        Some(&Value::Map(vec![(
-            Value::String("hits".to_owned()),
+        Some(&Value::Map(MapValue::from_entries(vec![(
+            Value::String("hits".to_owned().into()),
             Value::Int(7)
-        )]))
+        )])))
     );
     assert_eq!(by_name.get("color"), Some(&Value::Int(2)));
 }
@@ -596,7 +599,7 @@ fn provider_returns_none_for_unregistered_decode_type() {
 // Regression: absent `google.protobuf.Any` field must default to null
 //
 // Before the fix, `default_value_for_type` returned
-// `Value::Object { type_name: "google.protobuf.Any", fields: [] }` for an
+// `Value::Object { type_name: "google.protobuf.Any", fields: [] .into()}` for an
 // absent Any field. Selecting that default value then triggered
 // `adapt_google_protobuf_any` → "google.protobuf.Any is empty" eval error.
 // After the fix, absent Any fields return `Value::Null` — matching both the
@@ -609,7 +612,7 @@ fn empty_envelope() -> Activation {
         "e",
         Value::Object {
             type_name: "envelopes.Envelope".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
     );
     activation

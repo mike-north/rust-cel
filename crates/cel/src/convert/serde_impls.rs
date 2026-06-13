@@ -49,7 +49,7 @@ use std::fmt;
 use serde::de::{self, Deserialize, Deserializer, MapAccess, SeqAccess, Visitor};
 use serde::ser::{Serialize, SerializeMap, SerializeSeq, Serializer};
 
-use crate::value::Value;
+use crate::value::{MapValue, Value};
 
 impl Serialize for Value {
     fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
@@ -65,14 +65,14 @@ impl Serialize for Value {
             Value::String(value) => serializer.serialize_str(value),
             Value::List(values) => {
                 let mut seq = serializer.serialize_seq(Some(values.len()))?;
-                for value in values {
+                for value in values.iter() {
                     seq.serialize_element(value)?;
                 }
                 seq.end()
             }
-            Value::Map(entries) => serialize_map(serializer, entries),
+            Value::Map(entries) => serialize_map(serializer, entries.entries()),
             // Non-JSON-native variants: tag by variant name to stay lossless.
-            Value::Bytes(value) => serialize_tagged(serializer, "bytes", value),
+            Value::Bytes(value) => serialize_tagged(serializer, "bytes", &value.as_ref()),
             Value::Enum { type_name, value } => serialize_tagged(
                 serializer,
                 "enum",
@@ -138,7 +138,7 @@ where
             let Value::String(key) = key else {
                 unreachable!("all keys checked to be strings above");
             };
-            map.serialize_entry(key, value)?;
+            map.serialize_entry(key.as_ref(), value)?;
         }
         map.end()
     } else {
@@ -274,14 +274,14 @@ impl<'de> Visitor<'de> for ValueVisitor {
     where
         E: de::Error,
     {
-        Ok(Value::String(value.to_owned()))
+        Ok(Value::String(value.into()))
     }
 
     fn visit_string<E>(self, value: String) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        Ok(Value::String(value))
+        Ok(Value::String(value.into()))
     }
 
     fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
@@ -292,7 +292,7 @@ impl<'de> Visitor<'de> for ValueVisitor {
         while let Some(value) = seq.next_element()? {
             values.push(value);
         }
-        Ok(Value::List(values))
+        Ok(Value::List(values.into()))
     }
 
     fn visit_map<A>(self, mut map: A) -> Result<Self::Value, A::Error>
@@ -301,8 +301,8 @@ impl<'de> Visitor<'de> for ValueVisitor {
     {
         let mut entries = Vec::with_capacity(map.size_hint().unwrap_or(0));
         while let Some((key, value)) = map.next_entry::<String, Value>()? {
-            entries.push((Value::String(key), value));
+            entries.push((Value::String(key.into()), value));
         }
-        Ok(Value::Map(entries))
+        Ok(Value::Map(MapValue::from_entries(entries)))
     }
 }

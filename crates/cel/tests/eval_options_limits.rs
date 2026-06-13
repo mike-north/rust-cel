@@ -18,11 +18,9 @@ fn eval_options_bound_total_comprehension_iterations() {
             &Activation::new(),
             EvalOptions::new().with_max_comprehension_iterations(3),
         ),
-        EvalResult::Value(Value::List(vec![
-            Value::Int(2),
-            Value::Int(4),
-            Value::Int(6)
-        ]))
+        EvalResult::Value(Value::List(
+            vec![Value::Int(2), Value::Int(4), Value::Int(6)].into()
+        ))
     );
 
     let error = program.eval_result_with_options(
@@ -49,10 +47,13 @@ fn eval_options_bound_total_comprehension_iterations() {
                 EvalOptions::new().with_max_comprehension_iterations(6),
             )
             .unwrap(),
-        Value::List(vec![
-            Value::List(vec![Value::Int(4), Value::Int(5)]),
-            Value::List(vec![Value::Int(5), Value::Int(6)]),
-        ]),
+        Value::List(
+            vec![
+                Value::List(vec![Value::Int(4), Value::Int(5)].into()),
+                Value::List(vec![Value::Int(5), Value::Int(6)].into()),
+            ]
+            .into()
+        ),
         "nested comprehensions should share one total iteration budget"
     );
     let nested_error = nested.eval_result_with_options(

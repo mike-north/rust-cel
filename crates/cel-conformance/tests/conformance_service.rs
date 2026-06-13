@@ -66,8 +66,8 @@ fn value_to_proto(value: &cel::Value) -> pb::value::Value {
         cel::Value::Int(value) => pb_value.set_int64_value(*value),
         cel::Value::Uint(value) => pb_value.set_uint64_value(*value),
         cel::Value::Double(value) => pb_value.set_double_value(*value),
-        cel::Value::String(value) => pb_value.set_string_value(value.clone()),
-        cel::Value::Bytes(value) => pb_value.set_bytes_value(value.clone()),
+        cel::Value::String(value) => pb_value.set_string_value(value.to_string()),
+        cel::Value::Bytes(value) => pb_value.set_bytes_value(value.to_vec()),
         cel::Value::Enum { type_name, value } => {
             let mut enum_value = pb::value::EnumValue::new();
             enum_value.type_ = type_name.clone();
@@ -81,7 +81,7 @@ fn value_to_proto(value: &cel::Value) -> pb::value::Value {
         }
         cel::Value::Map(entries) => {
             let mut map = pb::value::MapValue::new();
-            for (key, value) in entries {
+            for (key, value) in entries.iter() {
                 let mut entry = pb::value::map_value::Entry::new();
                 entry.key = protobuf::MessageField::some(value_to_proto(key));
                 entry.value = protobuf::MessageField::some(value_to_proto(value));
@@ -1206,13 +1206,13 @@ fn conformance_test_all_types_to_wire(type_name: &str, fields: &[(String, cel::V
                 write_length_delimited(102, &timestamp_to_wire(*seconds, *nanos), &mut bytes);
             }
             ("single_struct", cel::Value::Map(entries)) => {
-                write_length_delimited(103, &json_struct_to_wire(entries), &mut bytes);
+                write_length_delimited(103, &json_struct_to_wire(entries.entries()), &mut bytes);
             }
             ("single_value", value) => {
                 write_length_delimited(104, &json_value_to_wire(value), &mut bytes);
             }
             ("repeated_nested_enum", cel::Value::List(values)) => {
-                for value in values {
+                for value in values.iter() {
                     let value = match value {
                         cel::Value::Int(value) => *value as i32,
                         cel::Value::Enum { value, .. } => *value,
@@ -1224,7 +1224,7 @@ fn conformance_test_all_types_to_wire(type_name: &str, fields: &[(String, cel::V
             }
             ("repeated_nested_message", cel::Value::List(values)) => {
                 let expected_type = nested_message_type_name_for_test_all_types(type_name);
-                for value in values {
+                for value in values.iter() {
                     let cel::Value::Object {
                         type_name: nested_type,
                         fields,
@@ -1251,7 +1251,7 @@ fn conformance_test_all_types_to_wire(type_name: &str, fields: &[(String, cel::V
                 write_length_delimited(114, &json_list_to_wire(values), &mut bytes);
             }
             ("map_string_string", cel::Value::Map(entries)) => {
-                for (key, value) in entries {
+                for (key, value) in entries.iter() {
                     let (cel::Value::String(key), cel::Value::String(value)) = (key, value) else {
                         panic!("map_string_string entries must be string:string");
                     };
@@ -1259,7 +1259,7 @@ fn conformance_test_all_types_to_wire(type_name: &str, fields: &[(String, cel::V
                 }
             }
             ("map_int32_int64", cel::Value::Map(entries)) => {
-                for (key, value) in entries {
+                for (key, value) in entries.iter() {
                     let (cel::Value::Int(key), cel::Value::Int(value)) = (key, value) else {
                         panic!("map_int32_int64 entries must be int:int");
                     };
@@ -1358,7 +1358,7 @@ fn write_proto2_extension_value(
             );
         }
         (Proto2ExtensionKind::RepeatedMessage, cel::Value::List(values)) => {
-            for value in values {
+            for value in values.iter() {
                 let cel::Value::Object { type_name, fields } = value else {
                     panic!("repeated proto2 extension entries must be TestAllTypes objects");
                 };
@@ -1591,8 +1591,8 @@ fn google_protobuf_any_to_wire(fields: &[(String, cel::Value)]) -> Vec<u8> {
     let mut any = Any::new();
     for (field, value) in fields {
         match (field.as_str(), value) {
-            ("type_url", cel::Value::String(value)) => any.type_url = value.clone(),
-            ("value", cel::Value::Bytes(value)) => any.value = value.clone(),
+            ("type_url", cel::Value::String(value)) => any.type_url = value.to_string(),
+            ("value", cel::Value::Bytes(value)) => any.value = value.to_vec(),
             other => panic!("test helper cannot encode google.protobuf.Any field {other:?}"),
         }
     }
@@ -1643,9 +1643,9 @@ fn json_value_from_cel(value: &cel::Value) -> PbJsonValue {
         cel::Value::Int(value) => json.set_number_value(*value as f64),
         cel::Value::Uint(value) => json.set_number_value(*value as f64),
         cel::Value::Double(value) => json.set_number_value(*value),
-        cel::Value::String(value) => json.set_string_value(value.clone()),
+        cel::Value::String(value) => json.set_string_value(value.to_string()),
         cel::Value::List(values) => json.set_list_value(json_list_from_cel(values)),
-        cel::Value::Map(entries) => json.set_struct_value(json_struct_from_cel(entries)),
+        cel::Value::Map(entries) => json.set_struct_value(json_struct_from_cel(entries.entries())),
         other => panic!("test helper cannot encode JSON protobuf value {other:?}"),
     }
     json
@@ -1657,7 +1657,8 @@ fn json_struct_from_cel(entries: &[(cel::Value, cel::Value)]) -> PbStruct {
         let cel::Value::String(key) = key else {
             panic!("google.protobuf.Struct keys must be strings");
         };
-        json.fields.insert(key.clone(), json_value_from_cel(value));
+        json.fields
+            .insert(key.to_string(), json_value_from_cel(value));
     }
     json
 }
@@ -2118,9 +2119,11 @@ fn descriptor_default_value(
         field_descriptor_proto::Type::TYPE_FLOAT => {
             parse_descriptor_default_float(raw, true).map(cel::Value::Double)
         }
-        field_descriptor_proto::Type::TYPE_STRING => Some(cel::Value::String(raw.to_owned())),
+        field_descriptor_proto::Type::TYPE_STRING => {
+            Some(cel::Value::String(raw.to_owned().into()))
+        }
         field_descriptor_proto::Type::TYPE_BYTES => {
-            Some(cel::Value::Bytes(raw.as_bytes().to_vec()))
+            Some(cel::Value::Bytes(raw.as_bytes().to_vec().into()))
         }
         field_descriptor_proto::Type::TYPE_ENUM => {
             let enum_type = field.enum_type.as_deref()?;
@@ -6958,7 +6961,8 @@ fn conformance_service_round_trips_proto2_extension_bindings() {
             fields: vec![(
                 "cel.expr.conformance.proto2.int32_ext".to_owned(),
                 cel::Value::Int(42),
-            )],
+            )]
+            .into(),
         }),
     );
     let eval_response = service.eval(eval_request);

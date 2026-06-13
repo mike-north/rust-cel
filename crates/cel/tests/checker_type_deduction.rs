@@ -898,7 +898,7 @@ fn checks_cel_spec_type_deduction_declared_function_result_types() {
 fn host_function_dispatch_uses_declared_overload_types() {
     fn label_int(args: &[Value]) -> EvalResult {
         match args {
-            [Value::Int(value)] => EvalResult::Value(Value::String(format!("int:{value}"))),
+            [Value::Int(value)] => EvalResult::Value(Value::String(format!("int:{value}").into())),
             other => EvalResult::Error(cel::ErrorSet::eval(format!(
                 "label_int received unexpected args: {other:?}"
             ))),
@@ -907,7 +907,9 @@ fn host_function_dispatch_uses_declared_overload_types() {
 
     fn label_string(args: &[Value]) -> EvalResult {
         match args {
-            [Value::String(value)] => EvalResult::Value(Value::String(format!("string:{value}"))),
+            [Value::String(value)] => {
+                EvalResult::Value(Value::String(format!("string:{value}").into()))
+            }
             other => EvalResult::Error(cel::ErrorSet::eval(format!(
                 "label_string received unexpected args: {other:?}"
             ))),
@@ -941,14 +943,14 @@ fn host_function_dispatch_uses_declared_overload_types() {
             .unwrap()
             .eval(&Activation::new())
             .unwrap(),
-        Value::String("int:7".to_owned())
+        Value::String("int:7".to_owned().into())
     );
     assert_eq!(
         env.compile("label('x')")
             .unwrap()
             .eval(&Activation::new())
             .unwrap(),
-        Value::String("string:x".to_owned())
+        Value::String("string:x".to_owned().into())
     );
 
     let no_overload = env.check(env.parse("label(true)").unwrap()).unwrap_err();
@@ -988,7 +990,7 @@ fn host_receiver_functions_dispatch_and_preserve_unknowns() {
     fn suffix(args: &[Value]) -> EvalResult {
         match args {
             [Value::String(target), Value::String(suffix)] => {
-                EvalResult::Value(Value::String(format!("{target}{suffix}")))
+                EvalResult::Value(Value::String(format!("{target}{suffix}").into()))
             }
             other => EvalResult::Error(cel::ErrorSet::eval(format!(
                 "suffix received unexpected args: {other:?}"
@@ -1018,13 +1020,13 @@ fn host_receiver_functions_dispatch_and_preserve_unknowns() {
     );
 
     let mut activation = Activation::new();
-    activation.insert("s", Value::String("go".to_owned()));
+    activation.insert("s", Value::String("go".to_owned().into()));
     assert_eq!(
         env.compile("s.suffix('!')")
             .unwrap()
             .eval(&activation)
             .unwrap(),
-        Value::String("go!".to_owned())
+        Value::String("go!".to_owned().into())
     );
 
     let mut partial = Activation::new();
@@ -1122,7 +1124,7 @@ fn checks_cel_spec_type_deduction_legacy_nullable_message_and_time_types() {
         "msg",
         Value::Object {
             type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         },
     );
 
@@ -1133,7 +1135,7 @@ fn checks_cel_spec_type_deduction_legacy_nullable_message_and_time_types() {
             .unwrap(),
         Value::Object {
             type_name: "cel.expr.conformance.proto3.TestAllTypes".to_owned(),
-            fields: Vec::new(),
+            fields: Vec::new().into(),
         }
     );
     assert_eq!(

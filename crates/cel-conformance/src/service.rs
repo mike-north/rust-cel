@@ -4,7 +4,7 @@ use std::sync::{Arc, Mutex};
 
 use cel::ast::{BinaryOp, Expr, ExprKind, NodeId, UnaryOp};
 use cel::{
-    Activation, Env, EvalResult, HostFunctionDecl, ParsedAst, ProtoEnumConstant,
+    Activation, Env, EvalResult, HostFunctionDecl, MapValue, ParsedAst, ProtoEnumConstant,
     ProtoEnumSemantics, Type, UnknownSet, Value,
 };
 use protobuf::well_known_types::any::Any;
@@ -2239,7 +2239,7 @@ impl ProtoAstBuilder {
         target: &Expr,
         field: &str,
     ) -> Result<pb::syntax::expr::Call, String> {
-        let field = Expr::synthetic(ExprKind::Literal(Value::String(field.to_owned())));
+        let field = Expr::synthetic(ExprKind::Literal(Value::String(field.into())));
         self.call_expr("_?._".to_owned(), None, [target, &field])
     }
 
@@ -2505,8 +2505,8 @@ fn constant_from_value(value: &Value) -> Result<pb::syntax::Constant, String> {
         Value::Int(value) => constant.set_int64_value(*value),
         Value::Uint(value) => constant.set_uint64_value(*value),
         Value::Double(value) => constant.set_double_value(*value),
-        Value::String(value) => constant.set_string_value(value.clone()),
-        Value::Bytes(value) => constant.set_bytes_value(value.clone()),
+        Value::String(value) => constant.set_string_value(value.to_string()),
+        Value::Bytes(value) => constant.set_bytes_value(value.to_vec()),
         other => {
             return Err(format!(
                 "canonical AST constant conversion is not implemented for {other:?}"
@@ -2884,8 +2884,8 @@ fn constant_from_proto(constant: &pb::syntax::Constant) -> Result<Value, String>
         Constant_kind::Int64Value(value) => Ok(Value::Int(*value)),
         Constant_kind::Uint64Value(value) => Ok(Value::Uint(*value)),
         Constant_kind::DoubleValue(value) => Ok(Value::Double(*value)),
-        Constant_kind::StringValue(value) => Ok(Value::String(value.clone())),
-        Constant_kind::BytesValue(value) => Ok(Value::Bytes(value.clone())),
+        Constant_kind::StringValue(value) => Ok(Value::String(value.as_str().into())),
+        Constant_kind::BytesValue(value) => Ok(Value::Bytes(value.as_slice().into())),
         Constant_kind::DurationValue(value) => Ok(Value::Duration {
             seconds: value.seconds,
             nanos: value.nanos,
@@ -3306,14 +3306,16 @@ fn adapt_value_for_declared_type(
         }
         Some(Type::List(element_type)) => match value {
             Value::List(values) => values
-                .into_iter()
+                .iter()
+                .cloned()
                 .map(|value| adapt_value_for_declared_type(value, Some(element_type), type_env))
                 .collect::<Result<Vec<_>, _>>()
-                .map(Value::List),
+                .map(|values| Value::List(values.into())),
             other => Ok(other),
         },
         Some(Type::Map(_, value_type)) => match value {
             Value::Map(entries) => entries
+                .into_entries()
                 .into_iter()
                 .map(|(key, value)| {
                     Ok((
@@ -3322,7 +3324,7 @@ fn adapt_value_for_declared_type(
                     ))
                 })
                 .collect::<Result<Vec<_>, String>>()
-                .map(Value::Map),
+                .map(|entries| Value::Map(MapValue::from_entries(entries))),
             other => Ok(other),
         },
         _ => Ok(value),
@@ -3338,7 +3340,7 @@ fn adapt_value_to_declared_message(
     match value {
         Value::Map(entries) => {
             let mut fields = Vec::with_capacity(entries.len());
-            for (key, value) in entries {
+            for (key, value) in entries.into_entries() {
                 let Value::String(field_name) = key else {
                     return Err(format!(
                         "message binding {type_name} has non-string field key {key:?}"
@@ -3346,14 +3348,14 @@ fn adapt_value_to_declared_message(
                 };
                 let value = adapt_value_for_declared_type(
                     value,
-                    field_types.and_then(|fields| fields.get(&field_name)),
+                    field_types.and_then(|fields| fields.get(field_name.as_ref())),
                     type_env,
                 )?;
-                fields.push((field_name, value));
+                fields.push((field_name.to_string(), value));
             }
             Ok(Value::Object {
                 type_name: type_name.to_owned(),
-                fields,
+                fields: fields.into(),
             })
         }
         other => Ok(other),
@@ -3382,8 +3384,8 @@ fn value_from_proto(value: &pb::value::Value) -> Result<Value, String> {
         Some(Kind::Int64Value(value)) => Ok(Value::Int(*value)),
         Some(Kind::Uint64Value(value)) => Ok(Value::Uint(*value)),
         Some(Kind::DoubleValue(value)) => Ok(Value::Double(*value)),
-        Some(Kind::StringValue(value)) => Ok(Value::String(value.clone())),
-        Some(Kind::BytesValue(value)) => Ok(Value::Bytes(value.clone())),
+        Some(Kind::StringValue(value)) => Ok(Value::String(value.as_str().into())),
+        Some(Kind::BytesValue(value)) => Ok(Value::Bytes(value.as_slice().into())),
         Some(Kind::EnumValue(value)) => Ok(Value::Enum {
             type_name: value.type_.clone(),
             value: value.value,
@@ -3393,7 +3395,7 @@ fn value_from_proto(value: &pb::value::Value) -> Result<Value, String> {
             .iter()
             .map(value_from_proto)
             .collect::<Result<Vec<_>, _>>()
-            .map(Value::List),
+            .map(|values| Value::List(values.into())),
         Some(Kind::MapValue(value)) => {
             let mut entries = Vec::with_capacity(value.entries.len());
             for entry in &value.entries {
@@ -3409,7 +3411,7 @@ fn value_from_proto(value: &pb::value::Value) -> Result<Value, String> {
                     .and_then(value_from_proto)?;
                 entries.push((key, value));
             }
-            Ok(Value::Map(entries))
+            Ok(Value::Map(MapValue::from_entries(entries)))
         }
         Some(Kind::TypeValue(value)) => Ok(Value::Type(value.clone())),
         Some(Kind::ObjectValue(value)) => value_from_any(value),
@@ -3445,7 +3447,7 @@ fn value_from_any(value: &Any) -> Result<Value, String> {
         EMPTY_TYPE_URL => Empty::parse_from_bytes(&value.value)
             .map(|_| Value::Object {
                 type_name: "google.protobuf.Empty".to_owned(),
-                fields: Vec::new(),
+                fields: Vec::new().into(),
             })
             .map_err(|error| format!("invalid Empty Any payload: {error}")),
         type_url if is_conformance_test_all_types_type_url(type_url) => {
@@ -3497,8 +3499,8 @@ fn value_to_proto(value: &Value) -> Result<pb::value::Value, String> {
         Value::Int(value) => pb_value.set_int64_value(*value),
         Value::Uint(value) => pb_value.set_uint64_value(*value),
         Value::Double(value) => pb_value.set_double_value(*value),
-        Value::String(value) => pb_value.set_string_value(value.clone()),
-        Value::Bytes(value) => pb_value.set_bytes_value(value.clone()),
+        Value::String(value) => pb_value.set_string_value(value.to_string()),
+        Value::Bytes(value) => pb_value.set_bytes_value(value.to_vec()),
         Value::Enum { type_name, value } => {
             let mut enum_value = pb::value::EnumValue::new();
             enum_value.type_ = type_name.clone();
@@ -3507,14 +3509,14 @@ fn value_to_proto(value: &Value) -> Result<pb::value::Value, String> {
         }
         Value::List(values) => {
             let mut list = pb::value::ListValue::new();
-            for value in values {
+            for value in values.iter() {
                 list.values.push(value_to_proto(value)?);
             }
             pb_value.set_list_value(list);
         }
         Value::Map(entries) => {
             let mut map = pb::value::MapValue::new();
-            for (key, value) in entries {
+            for (key, value) in entries.iter() {
                 let mut entry = pb::value::map_value::Entry::new();
                 entry.key = MessageField::some(value_to_proto(key)?);
                 entry.value = MessageField::some(value_to_proto(value)?);
@@ -3776,14 +3778,14 @@ fn conformance_test_all_types_from_wire(type_name: &str, bytes: &[u8]) -> Result
             )),
             (14, 2) => Some((
                 "single_string".to_owned(),
-                Value::String(read_string(bytes, &mut index, "single_string")?),
+                Value::String(read_string(bytes, &mut index, "single_string")?.into()),
             )),
             (15, 2) => Some((
                 "single_bytes".to_owned(),
                 Value::Bytes(
                     read_length_delimited_field(bytes, &mut index)
                         .ok_or_else(|| "malformed TestAllTypes single_bytes field".to_owned())?
-                        .to_vec(),
+                        .into(),
                 ),
             )),
             (18, 0) => Some((
@@ -3812,12 +3814,15 @@ fn conformance_test_all_types_from_wire(type_name: &str, bytes: &[u8]) -> Result
             )),
             (51, 2) => Some((
                 "repeated_nested_message".to_owned(),
-                Value::List(vec![conformance_test_all_types_nested_message_from_wire(
-                    nested_message_type_name_for_test_all_types(type_name)?,
-                    read_length_delimited_field(bytes, &mut index).ok_or_else(|| {
-                        "malformed TestAllTypes repeated_nested_message".to_owned()
-                    })?,
-                )?]),
+                Value::List(
+                    vec![conformance_test_all_types_nested_message_from_wire(
+                        nested_message_type_name_for_test_all_types(type_name)?,
+                        read_length_delimited_field(bytes, &mut index).ok_or_else(|| {
+                            "malformed TestAllTypes repeated_nested_message".to_owned()
+                        })?,
+                    )?]
+                    .into(),
+                ),
             )),
             (1000..=1008, _) => {
                 if let Some((field_name, kind)) = proto2_extension_field_name(field_number) {
@@ -3870,11 +3875,14 @@ fn conformance_test_all_types_from_wire(type_name: &str, bytes: &[u8]) -> Result
             )),
             (52, 0) => Some((
                 "repeated_nested_enum".to_owned(),
-                Value::List(vec![Value::Int(read_i32_varint(
-                    bytes,
-                    &mut index,
-                    "repeated_nested_enum",
-                )?)]),
+                Value::List(
+                    vec![Value::Int(read_i32_varint(
+                        bytes,
+                        &mut index,
+                        "repeated_nested_enum",
+                    )?)]
+                    .into(),
+                ),
             )),
             (61, 2) => Some((
                 "map_string_string".to_owned(),
@@ -3916,7 +3924,8 @@ fn conformance_test_all_types_from_wire(type_name: &str, bytes: &[u8]) -> Result
                     fields: nested_test_all_types_from_wire(
                         read_length_delimited_field(bytes, &mut index)
                             .ok_or_else(|| "malformed TestAllTypes oneof_type".to_owned())?,
-                    )?,
+                    )?
+                    .into(),
                 },
             )),
             (500..=516, 0) => Some((
@@ -3937,7 +3946,7 @@ fn conformance_test_all_types_from_wire(type_name: &str, bytes: &[u8]) -> Result
     }
     Ok(Value::Object {
         type_name: type_name.to_owned(),
-        fields,
+        fields: fields.into(),
     })
 }
 
@@ -3957,7 +3966,8 @@ fn nested_test_all_types_from_wire(bytes: &[u8]) -> Result<Vec<(String, Value)>,
                     fields: nested_test_all_types_from_wire(
                         read_length_delimited_field(bytes, &mut index)
                             .ok_or_else(|| "malformed NestedTestAllTypes child".to_owned())?,
-                    )?,
+                    )?
+                    .into(),
                 },
             )),
             (2, 2) => Some((
@@ -4011,7 +4021,7 @@ fn conformance_test_all_types_nested_message_from_wire(
     }
     Ok(Value::Object {
         type_name: type_name.to_owned(),
-        fields,
+        fields: fields.into(),
     })
 }
 
@@ -4043,7 +4053,7 @@ fn read_proto2_extension_value(
             read_length_delimited_field(bytes, index)
                 .ok_or_else(|| "malformed TestAllTypes repeated message extension".to_owned())?,
         )
-        .map(|value| Value::List(vec![value])),
+        .map(|value| Value::List(vec![value].into())),
         _ => Err(format!(
             "unsupported TestAllTypes extension wire type {wire_type} for {kind:?}"
         )),
@@ -4064,10 +4074,10 @@ fn read_map_int32_int64_entry(bytes: &[u8]) -> Result<Value, String> {
                 .ok_or_else(|| "malformed map_int32_int64 unknown field".to_owned())?,
         }
     }
-    Ok(Value::Map(vec![(
+    Ok(Value::Map(MapValue::from_entries(vec![(
         key.ok_or_else(|| "map_int32_int64 key missing".to_owned())?,
         value.ok_or_else(|| "map_int32_int64 value missing".to_owned())?,
-    )]))
+    )])))
 }
 
 fn read_map_string_string_entry(bytes: &[u8]) -> Result<Value, String> {
@@ -4078,39 +4088,57 @@ fn read_map_string_string_entry(bytes: &[u8]) -> Result<Value, String> {
         let tag = read_varint(bytes, &mut index)
             .ok_or_else(|| "malformed map_string_string entry tag".to_owned())?;
         match (tag >> 3, tag & 0x07) {
-            (1, 2) => key = Some(Value::String(read_string(bytes, &mut index, "map key")?)),
-            (2, 2) => value = Some(Value::String(read_string(bytes, &mut index, "map value")?)),
+            (1, 2) => {
+                key = Some(Value::String(
+                    read_string(bytes, &mut index, "map key")?.into(),
+                ))
+            }
+            (2, 2) => {
+                value = Some(Value::String(
+                    read_string(bytes, &mut index, "map value")?.into(),
+                ))
+            }
             (_, wire_type) => skip_wire_field(bytes, &mut index, wire_type)
                 .ok_or_else(|| "malformed map_string_string unknown field".to_owned())?,
         }
     }
-    Ok(Value::Map(vec![(
+    Ok(Value::Map(MapValue::from_entries(vec![(
         key.ok_or_else(|| "map_string_string key missing".to_owned())?,
         value.ok_or_else(|| "map_string_string value missing".to_owned())?,
-    )]))
+    )])))
 }
 
 fn push_object_field(fields: &mut Vec<(String, Value)>, name: String, value: Value) {
     if is_repeated_list_field(&name) {
-        if let Some((_, Value::List(existing_values))) =
-            fields.iter_mut().find(|(field, _)| field == &name)
+        if let Some(existing) = fields
+            .iter_mut()
+            .find_map(|(field, value)| (field == &name).then_some(value))
         {
-            let Value::List(next_values) = value else {
+            if let Value::List(existing_values) = existing {
+                let Value::List(next_values) = value else {
+                    return;
+                };
+                let mut merged = existing_values.to_vec();
+                merged.extend(next_values.iter().cloned());
+                *existing = Value::List(merged.into());
                 return;
-            };
-            existing_values.extend(next_values);
-            return;
+            }
         }
         fields.push((name, value));
         return;
     }
 
     if let Value::Map(next_entries) = value {
-        if let Some((_, Value::Map(existing_entries))) =
-            fields.iter_mut().find(|(field, _)| field == &name)
+        if let Some(existing) = fields
+            .iter_mut()
+            .find_map(|(field, value)| (field == &name).then_some(value))
         {
-            existing_entries.extend(next_entries);
-            return;
+            if let Value::Map(existing_entries) = existing {
+                let mut merged = existing_entries.clone().into_entries();
+                merged.extend(next_entries.into_entries());
+                *existing = Value::Map(MapValue::from_entries(merged));
+                return;
+            }
         }
         fields.push((name, Value::Map(next_entries)));
         return;
@@ -4252,13 +4280,17 @@ fn conformance_test_all_types_to_wire(
                 write_length_delimited(102, &timestamp_to_wire(*seconds, *nanos)?, &mut bytes);
             }
             ("single_struct", Value::Map(entries)) => {
-                write_length_delimited(103, &well_known_json_struct_to_wire(entries)?, &mut bytes);
+                write_length_delimited(
+                    103,
+                    &well_known_json_struct_to_wire(entries.entries())?,
+                    &mut bytes,
+                );
             }
             ("single_value", value) => {
                 write_length_delimited(104, &well_known_json_value_to_wire(value)?, &mut bytes);
             }
             ("repeated_nested_enum", Value::List(values)) => {
-                for value in values {
+                for value in values.iter() {
                     let value = match value {
                         Value::Int(value) => i32::try_from(*value)
                             .map_err(|_| "repeated_nested_enum is out of int32 range".to_owned())?,
@@ -4275,7 +4307,7 @@ fn conformance_test_all_types_to_wire(
             }
             ("repeated_nested_message", Value::List(values)) => {
                 let expected_type = nested_message_type_name_for_test_all_types(type_name)?;
-                for value in values {
+                for value in values.iter() {
                     let Value::Object {
                         type_name: nested_type,
                         fields,
@@ -4308,7 +4340,7 @@ fn conformance_test_all_types_to_wire(
                 write_length_delimited(114, &well_known_json_list_to_wire(values)?, &mut bytes);
             }
             ("map_string_string", Value::Map(entries)) => {
-                for (key, value) in entries {
+                for (key, value) in entries.iter() {
                     let (Value::String(key), Value::String(value)) = (key, value) else {
                         return Err("map_string_string entries must be string:string".to_owned());
                     };
@@ -4316,7 +4348,7 @@ fn conformance_test_all_types_to_wire(
                 }
             }
             ("map_int32_int64", Value::Map(entries)) => {
-                for (key, value) in entries {
+                for (key, value) in entries.iter() {
                     let (Value::Int(key), Value::Int(value)) = (key, value) else {
                         return Err("map_int32_int64 entries must be int:int".to_owned());
                     };
@@ -4430,7 +4462,7 @@ fn write_proto2_extension_value(
             Ok(())
         }
         (Proto2ExtensionKind::RepeatedMessage, Value::List(values)) => {
-            for value in values {
+            for value in values.iter() {
                 let Value::Object { type_name, fields } = value else {
                     return Err(format!(
                         "proto2 extension {number} repeated entries must be TestAllTypes objects"
@@ -4470,9 +4502,10 @@ fn google_protobuf_any_object(value: Any) -> Value {
     Value::Object {
         type_name: PROTOBUF_ANY.to_owned(),
         fields: vec![
-            ("type_url".to_owned(), Value::String(value.type_url)),
-            ("value".to_owned(), Value::Bytes(value.value)),
-        ],
+            ("type_url".to_owned(), Value::String(value.type_url.into())),
+            ("value".to_owned(), Value::Bytes(value.value.into())),
+        ]
+        .into(),
     }
 }
 
@@ -4486,8 +4519,8 @@ fn google_protobuf_any_to_wire(fields: &[(String, Value)]) -> Result<Vec<u8>, St
     let mut any = Any::new();
     for (field, value) in fields {
         match (field.as_str(), value) {
-            ("type_url", Value::String(value)) => any.type_url = value.clone(),
-            ("value", Value::Bytes(value)) => any.value = value.clone(),
+            ("type_url", Value::String(value)) => any.type_url = value.to_string(),
+            ("value", Value::Bytes(value)) => any.value = value.to_vec(),
             (field, _) => return Err(format!("unsupported google.protobuf.Any field {field:?}")),
         }
     }
@@ -4558,7 +4591,7 @@ fn value_from_well_known_json_value(value: &PbJsonValue) -> Result<Value, String
     match value.kind.as_ref() {
         None | Some(pb_struct_value::Kind::NullValue(_)) => Ok(Value::Null),
         Some(pb_struct_value::Kind::NumberValue(value)) => Ok(Value::Double(*value)),
-        Some(pb_struct_value::Kind::StringValue(value)) => Ok(Value::String(value.clone())),
+        Some(pb_struct_value::Kind::StringValue(value)) => Ok(Value::String(value.as_str().into())),
         Some(pb_struct_value::Kind::BoolValue(value)) => Ok(Value::Bool(*value)),
         Some(pb_struct_value::Kind::StructValue(value)) => value_from_well_known_json_struct(value),
         Some(pb_struct_value::Kind::ListValue(value)) => value_from_well_known_json_list(value),
@@ -4576,12 +4609,12 @@ fn value_from_well_known_json_struct(value: &PbStruct) -> Result<Value, String> 
         .into_iter()
         .map(|(key, value)| {
             Ok((
-                Value::String(key.clone()),
+                Value::String(key.as_str().into()),
                 value_from_well_known_json_value(value)?,
             ))
         })
         .collect::<Result<Vec<_>, _>>()
-        .map(Value::Map)
+        .map(|entries| Value::Map(MapValue::from_entries(entries)))
 }
 
 fn value_from_well_known_json_list(value: &PbListValue) -> Result<Value, String> {
@@ -4590,7 +4623,7 @@ fn value_from_well_known_json_list(value: &PbListValue) -> Result<Value, String>
         .iter()
         .map(value_from_well_known_json_value)
         .collect::<Result<Vec<_>, _>>()
-        .map(Value::List)
+        .map(|values| Value::List(values.into()))
 }
 
 fn well_known_json_value_to_wire(value: &Value) -> Result<Vec<u8>, String> {
@@ -4619,9 +4652,11 @@ fn value_to_well_known_json_value(value: &Value) -> Result<PbJsonValue, String> 
         Value::Int(value) => json.set_number_value(*value as f64),
         Value::Uint(value) => json.set_number_value(*value as f64),
         Value::Double(value) => json.set_number_value(*value),
-        Value::String(value) => json.set_string_value(value.clone()),
+        Value::String(value) => json.set_string_value(value.to_string()),
         Value::List(values) => json.set_list_value(well_known_json_list_from_values(values)?),
-        Value::Map(entries) => json.set_struct_value(well_known_json_struct_from_map(entries)?),
+        Value::Map(entries) => {
+            json.set_struct_value(well_known_json_struct_from_map(entries.entries())?)
+        }
         value => {
             return Err(format!(
                 "unsupported google.protobuf.Value payload {value:?}"
@@ -4638,7 +4673,7 @@ fn well_known_json_struct_from_map(entries: &[(Value, Value)]) -> Result<PbStruc
             return Err("google.protobuf.Struct keys must be strings".to_owned());
         };
         json.fields
-            .insert(key.clone(), value_to_well_known_json_value(value)?);
+            .insert(key.to_string(), value_to_well_known_json_value(value)?);
     }
     Ok(json)
 }
@@ -4720,13 +4755,13 @@ fn read_wrapper_value(field: &str, bytes: &[u8]) -> Result<Value, String> {
                 )));
             }
             (1, 2, "single_string_wrapper") => {
-                value = Value::String(read_string(bytes, &mut index, field)?);
+                value = Value::String(read_string(bytes, &mut index, field)?.into());
             }
             (1, 2, "single_bytes_wrapper") => {
                 value = Value::Bytes(
                     read_length_delimited_field(bytes, &mut index)
                         .ok_or_else(|| format!("malformed wrapper {field} value"))?
-                        .to_vec(),
+                        .into(),
                 );
             }
             (_, wire_type, _) => skip_wire_field(bytes, &mut index, wire_type)
@@ -4739,10 +4774,10 @@ fn read_wrapper_value(field: &str, bytes: &[u8]) -> Result<Value, String> {
 fn wrapper_default_value(field: &str) -> Value {
     match field {
         "single_bool_wrapper" => Value::Bool(false),
-        "single_bytes_wrapper" => Value::Bytes(Vec::new()),
+        "single_bytes_wrapper" => Value::Bytes(Vec::new().into()),
         "single_double_wrapper" | "single_float_wrapper" => Value::Double(0.0),
         "single_int32_wrapper" | "single_int64_wrapper" => Value::Int(0),
-        "single_string_wrapper" => Value::String(String::new()),
+        "single_string_wrapper" => Value::String(String::new().into()),
         "single_uint32_wrapper" | "single_uint64_wrapper" => Value::Uint(0),
         _ => Value::Null,
     }
