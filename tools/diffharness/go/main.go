@@ -37,7 +37,7 @@
 //	string    -> {"string": "hi"}
 //	bytes     -> {"bytes": "aGk="}      (standard base64)
 //	list      -> {"list": [<tagged>...]}
-//	map       -> {"map": [[<k>,<v>]...]} (insertion-ordered key/value pairs)
+//	map       -> {"map": [[<k>,<v>]...]} (key/value pairs sorted by json.Marshal(keyTag) for determinism)
 //	type      -> {"type": "int"}
 //	timestamp -> {"timestamp": "1970-01-01T00:00:01Z"} (RFC3339, UTC)
 //	duration  -> {"duration": "3600s"}  (CEL canonical seconds form)

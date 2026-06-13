@@ -72,9 +72,16 @@ impl std::fmt::Display for CelGoError {
 impl std::error::Error for CelGoError {}
 
 /// A live cel-go shim subprocess that evaluates one expression per call.
+///
+/// The `stdin` pipe is stored as `Option<ChildStdin>` so both the cooperative
+/// [`shutdown`][Self::shutdown] path and the [`Drop`] safety-net can close it
+/// without moving out of the struct (which Rust disallows for types that
+/// implement `Drop`).
 pub struct CelGoShim {
     child: Child,
-    stdin: ChildStdin,
+    /// The child's stdin pipe. Held as `Option` so it can be closed via
+    /// [`Option::take`] without a field move in the presence of a `Drop` impl.
+    stdin: Option<ChildStdin>,
     stdout: BufReader<ChildStdout>,
     line_buf: String,
 }
@@ -103,7 +110,7 @@ impl CelGoShim {
             .ok_or_else(|| CelGoError::Spawn("child stdout was not piped".to_owned()))?;
         Ok(Self {
             child,
-            stdin,
+            stdin: Some(stdin),
             stdout: BufReader::new(stdout),
             line_buf: String::new(),
         })
@@ -111,14 +118,18 @@ impl CelGoShim {
 
     /// Evaluates a single expression, returning the shim's structured response.
     pub fn eval(&mut self, expr: &str) -> Result<CelGoResponse, CelGoError> {
+        let stdin = self
+            .stdin
+            .as_mut()
+            .ok_or_else(|| CelGoError::Io("shim stdin already closed".to_owned()))?;
         let request = Request { op: None, expr };
         let mut line = serde_json::to_string(&request)
             .map_err(|e| CelGoError::Protocol(format!("serialize request: {e}")))?;
         line.push('\n');
-        self.stdin
+        stdin
             .write_all(line.as_bytes())
             .map_err(|e| CelGoError::Io(format!("write request: {e}")))?;
-        self.stdin
+        stdin
             .flush()
             .map_err(|e| CelGoError::Io(format!("flush request: {e}")))?;
 
@@ -137,19 +148,25 @@ impl CelGoShim {
     }
 
     /// Sends the cooperative shutdown op and waits for the child to exit.
+    ///
+    /// This is the normal clean-shutdown path. The [`Drop`] impl is a safety net
+    /// that kills the child if `shutdown` is never reached (e.g. because
+    /// `run_inner` returned early via `?`).
     pub fn shutdown(mut self) -> Result<(), CelGoError> {
-        let request = Request {
-            op: Some("shutdown"),
-            expr: "",
-        };
-        if let Ok(mut line) = serde_json::to_string(&request) {
-            line.push('\n');
-            // Best-effort: if the child already exited, ignore the broken pipe.
-            let _ = self.stdin.write_all(line.as_bytes());
-            let _ = self.stdin.flush();
+        if let Some(mut stdin) = self.stdin.take() {
+            let request = Request {
+                op: Some("shutdown"),
+                expr: "",
+            };
+            if let Ok(mut line) = serde_json::to_string(&request) {
+                line.push('\n');
+                // Best-effort: if the child already exited, ignore the broken pipe.
+                let _ = stdin.write_all(line.as_bytes());
+                let _ = stdin.flush();
+            }
+            // Dropping stdin signals EOF, which also terminates the shim's loop.
+            drop(stdin);
         }
-        // Dropping stdin signals EOF, which also terminates the shim's loop.
-        drop(self.stdin);
         self.child
             .wait()
             .map_err(|e| CelGoError::Io(format!("wait for shim exit: {e}")))?;
@@ -157,18 +174,59 @@ impl CelGoShim {
     }
 }
 
+impl Drop for CelGoShim {
+    /// Safety-net cleanup: kill and reap the child if it was not shut down
+    /// cooperatively (e.g. when `run_inner` returned early via `?`). Closing
+    /// stdin first gives the shim a chance to exit cleanly before we kill it.
+    ///
+    /// This is idempotent with explicit `shutdown`: if the child has already
+    /// exited and been waited, `kill` is a no-op on an exited process and
+    /// `wait` returns an error we ignore.
+    fn drop(&mut self) {
+        // Close stdin first so the shim's read loop sees EOF and exits on its
+        // own before the kill arrives.
+        drop(self.stdin.take());
+        // Best-effort: ignore all errors — we are in a destructor.
+        let _ = self.child.kill();
+        let _ = self.child.wait();
+    }
+}
+
+/// Returns `true` when `path` points to a regular file that the current process
+/// can execute. On Unix we do a best-effort permission-bit check (mode & 0o111);
+/// on other platforms we test only that the path is a file.
+fn is_executable_file(path: &Path) -> bool {
+    let Ok(meta) = std::fs::metadata(path) else {
+        return false;
+    };
+    if !meta.is_file() {
+        return false;
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt as _;
+        if meta.permissions().mode() & 0o111 == 0 {
+            return false;
+        }
+    }
+    true
+}
+
 /// Resolves the `go` executable, honoring a `GO` env override and falling back
 /// to the homebrew path used by this environment, then `PATH`.
 fn resolve_go() -> Result<PathBuf, CelGoError> {
     if let Ok(explicit) = std::env::var("GO") {
-        let path = PathBuf::from(explicit);
-        if path.exists() {
+        let path = PathBuf::from(&explicit);
+        if is_executable_file(&path) {
             return Ok(path);
         }
+        // The env var was set but does not point to a usable executable; fall
+        // through so the user gets the clear "Go unavailable" error rather than
+        // a cryptic spawn failure later.
     }
     // Common macOS homebrew location, then bare `go` resolved via PATH.
     let homebrew = PathBuf::from("/opt/homebrew/bin/go");
-    if homebrew.exists() {
+    if is_executable_file(&homebrew) {
         return Ok(homebrew);
     }
     // Probe a bare `go` to confirm it is on PATH before committing to it.

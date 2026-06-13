@@ -209,7 +209,15 @@ impl TaggedValue {
             }
         };
         match tag.as_str() {
-            "null" => Ok(TaggedValue::Null),
+            "null" => {
+                if payload.is_null() {
+                    Ok(TaggedValue::Null)
+                } else {
+                    Err(TaggedDecodeError(format!(
+                        "null tag payload must be JSON null, got {payload}"
+                    )))
+                }
+            }
             "bool" => payload
                 .as_bool()
                 .map(TaggedValue::Bool)
@@ -316,9 +324,12 @@ fn go_double_json(d: f64) -> String {
             "\"-Inf\"".to_owned()
         }
     } else {
-        // serde_json renders integral floats as `1.0`; Go renders `1`. For key
-        // *ordering* the exact text only needs to be internally consistent, so
-        // this approximation is acceptable — value comparison uses the f64.
+        // serde_json renders integral floats as `1.0`; Go renders `1`. The
+        // difference is harmless here: CEL's type checker restricts map keys to
+        // int, uint, bool, and string — doubles are never valid map keys in a
+        // well-typed program. `go_double_json` therefore cannot influence any
+        // real key sort order; it exists only as a stable fallback in case a
+        // type-check bypass or future extension ever produces a double key.
         serde_json::Number::from_f64(d)
             .map(|n| n.to_string())
             .unwrap_or_else(|| d.to_string())
@@ -582,6 +593,29 @@ mod tests {
         assert!(
             list.contains_unrepresentable().is_some(),
             "a list containing an optional must be flagged unrepresentable"
+        );
+    }
+
+    #[test]
+    fn null_tag_accepts_json_null() {
+        let ok = TaggedValue::from_go_json(&json!({"null": null}));
+        assert_eq!(ok.unwrap(), TaggedValue::Null);
+    }
+
+    #[test]
+    fn null_tag_rejects_non_null_payload() {
+        // Protocol validation: {"null": 1} is a malformed wire message and must
+        // be rejected, not silently decoded as Null (regression for the case
+        // where any payload was accepted for the "null" tag).
+        let err = TaggedValue::from_go_json(&json!({"null": 1}));
+        assert!(
+            err.is_err(),
+            "null tag with non-null payload must be rejected"
+        );
+        let err = TaggedValue::from_go_json(&json!({"null": "something"}));
+        assert!(
+            err.is_err(),
+            "null tag with string payload must be rejected"
         );
     }
 

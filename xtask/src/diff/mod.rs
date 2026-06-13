@@ -344,6 +344,19 @@ fn corpus_skip_reason(case: &cel_conformance::SimpleTestCase) -> Option<String> 
 /// extension. cel-go's shim enables neither (the block extension is an internal
 /// optimization rewrite, and cel-go has no first-party network extension), so
 /// these are extension-parity gaps recorded in the README's parity table.
+///
+/// # Matching accuracy
+///
+/// The checks are substring heuristics, not a full tokenizer. False positives
+/// (where a substring accidentally matches text inside a string literal or an
+/// unrelated identifier) would cause a false SKIP — a reduction in coverage
+/// rather than a wrong AGREE/DIFFER, so the severity is low.
+///
+/// The `ip.` and `cidr.` selector markers use a small set of non-identifier
+/// prefix chars to avoid matching identifiers that merely end in `ip` or `cidr`
+/// (e.g. `ship.color` would match the bare `"ip."` pattern). A perfect fix
+/// would require tokenization; the prefix narrowing is an acceptable middle
+/// ground for the CEL corpus.
 fn extension_gap_reason(expr: &str) -> Option<String> {
     const BLOCK_MARKERS: [&str; 3] = ["cel.block(", "cel.index(", "cel.iterVar("];
     if BLOCK_MARKERS.iter().any(|m| expr.contains(m)) {
@@ -365,10 +378,34 @@ fn extension_gap_reason(expr: &str) -> Option<String> {
         );
     }
     // Network functions are receiver-or-global calls on `ip`/`cidr` plus the
-    // `isIP`/`isCIDR` predicates. Match the call/selector forms the corpus uses
-    // to avoid skipping unrelated text.
-    const NETWORK_MARKERS: [&str; 6] = ["ip(", "ip.", "cidr(", "cidr.", "isIP(", "isCIDR("];
-    if NETWORK_MARKERS.iter().any(|m| expr.contains(m)) {
+    // `isIP`/`isCIDR` predicates.
+    //
+    // `ip(` and `cidr(` are matched directly: a function call form starting
+    // with those names is unambiguous (identifiers can't start mid-word here).
+    //
+    // `ip.` and `cidr.` as member-access selectors are narrowed to require a
+    // non-identifier character before them (space, `(`, `[`, `,`, `!`, `=`)
+    // so that identifiers *ending* in `ip` or `cidr` (e.g. `ship.route`) do
+    // not trigger a false SKIP. This is not a full word-boundary tokenizer;
+    // residual false positives inside string literals are possible but
+    // negligible for the conformance corpus.
+    if expr.contains("ip(")
+        || expr.contains("isIP(")
+        || expr.contains("cidr(")
+        || expr.contains("isCIDR(")
+    {
+        return Some(
+            "uses rust-cel's net.IP/net.CIDR extension, absent from the cel-go shim".to_owned(),
+        );
+    }
+    // Selector forms: require a non-identifier char before `ip.` / `cidr.`
+    // to avoid matching `ship.`, `equip.`, etc.
+    const IP_SELECTOR_PREFIXES: [&str; 6] = [" ip.", "(ip.", "[ip.", ",ip.", "!ip.", "=ip."];
+    const CIDR_SELECTOR_PREFIXES: [&str; 6] =
+        [" cidr.", "(cidr.", "[cidr.", ",cidr.", "!cidr.", "=cidr."];
+    if IP_SELECTOR_PREFIXES.iter().any(|m| expr.contains(m))
+        || CIDR_SELECTOR_PREFIXES.iter().any(|m| expr.contains(m))
+    {
         return Some(
             "uses rust-cel's net.IP/net.CIDR extension, absent from the cel-go shim".to_owned(),
         );
@@ -894,6 +931,31 @@ mod tests {
         assert!(extension_gap_reason("ip('1.2.3.4')").is_some());
         assert!(extension_gap_reason("isIP('1.2.3.4')").is_some());
         assert!(extension_gap_reason("'1.2.3.4'").is_none());
+    }
+
+    #[test]
+    fn network_ip_selector_form_is_extension_gap() {
+        // Receiver-call form: "x.ip.version" after a space-delimited token.
+        assert!(extension_gap_reason("(ip.version)").is_some());
+        assert!(extension_gap_reason("cidr('10.0.0.0/8')").is_some());
+    }
+
+    #[test]
+    fn identifier_ending_in_ip_is_not_extension_gap() {
+        // `ship.color` and `equip.count` must not be mistaken for ip/cidr
+        // extension calls (regression guard for false-positive SKIP).
+        assert!(
+            extension_gap_reason("ship.color").is_none(),
+            "identifier ending in `ip` before `.` must not be flagged"
+        );
+        assert!(
+            extension_gap_reason("equip.count == 3").is_none(),
+            "identifier ending in `ip` before `.` must not be flagged"
+        );
+        assert!(
+            extension_gap_reason("acidrize(x)").is_none(),
+            "identifier starting with `cidr` prefix but not `cidr(` must not be flagged"
+        );
     }
 
     #[test]
