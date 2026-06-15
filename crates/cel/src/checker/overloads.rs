@@ -164,6 +164,13 @@ pub(crate) fn validate_standard_function_overload(
     {
         return Err(no_matching_overload_error(name, actual_types));
     }
+    // Global `matches(string, string) -> bool` (overload `matches_string_string`).
+    // The receiver form `<string>.matches(string)` is covered above; this gates
+    // the free-function spelling so non-string arguments fail checking rather
+    // than passing through as `dyn`.
+    if !receiver && name == "matches" && !standard_global_matches_accepts_call(actual_types) {
+        return Err(no_matching_overload_error(name, actual_types));
+    }
     if receiver
         && is_standard_time_accessor(name)
         && !standard_time_accessor_accepts_call(name, actual_types)
@@ -934,6 +941,18 @@ fn standard_string_predicate_accepts_call(actual_types: &[Type]) -> bool {
 
 fn accepts_static_string_argument(ty: &Type) -> bool {
     matches!(ty, Type::Dyn | Type::TypeParam(_) | Type::String)
+}
+
+/// Accepts the global `matches(string, string) -> bool` overload
+/// (`matches_string_string`). Both arguments must be string-like (or gradual),
+/// mirroring the receiver predicate's argument rule.
+fn standard_global_matches_accepts_call(actual_types: &[Type]) -> bool {
+    match actual_types {
+        [first, second] => {
+            accepts_static_string_argument(first) && accepts_static_string_argument(second)
+        }
+        _ => false,
+    }
 }
 
 fn standard_conversion_accepts_call(name: &str, actual_types: &[Type]) -> Option<bool> {
