@@ -505,17 +505,119 @@ impl EvalRuntime {
     }
 }
 
+/// Resolves CEL variables on demand instead of materializing them up front.
+///
+/// CEL's reference `interpreter.Activation` lets an embedder supply variable
+/// values lazily — looked up from a request context, a database, or any other
+/// source — only when an expression actually reads them. This trait is the Rust
+/// equivalent: install an implementation on an [`Activation`] with
+/// [`Activation::with_resolver`] and the evaluator calls
+/// [`resolve`](VariableResolver::resolve) the first time it needs a variable
+/// that is not already bound eagerly.
+///
+/// # Resolution order
+///
+/// An [`Activation`] always consults its eager bindings (those added with
+/// [`insert`](Activation::insert) / [`insert_unknown`](Activation::insert_unknown))
+/// **first**; the resolver is a fallback for names the eager map does not
+/// contain. This makes hierarchical activations natural: eager overrides layered
+/// over a lazy base.
+///
+/// # Thread-safety
+///
+/// Compiled programs are shared across threads, so a resolver must be
+/// `Send + Sync`. This keeps [`Activation`] itself `Send + Sync` (the same
+/// contract its eager-only form already upholds).
+///
+/// # Example
+///
+/// ```rust
+/// use cel::{Activation, Env, ResolvedValue, Value, VariableResolver};
+///
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// struct Doubler;
+/// impl VariableResolver for Doubler {
+///     fn resolve(&self, name: &str) -> Option<ResolvedValue> {
+///         name.strip_prefix("x")?
+///             .parse::<i64>()
+///             .ok()
+///             .map(|n| ResolvedValue::Value(Value::Int(n * 2)))
+///     }
+/// }
+///
+/// let env = Env::builder().with_variable("x21", cel::Type::Int).build();
+/// let program = env.compile("x21")?;
+/// let activation = Activation::new().with_resolver(Doubler);
+/// assert_eq!(program.eval(&activation)?, Value::Int(42));
+/// # Ok(())
+/// # }
+/// ```
+pub trait VariableResolver: Send + Sync {
+    /// Resolves `name` to a concrete value or an unknown marker, or returns
+    /// `None` when this resolver does not provide the variable.
+    ///
+    /// `None` means "I don't have this name" — the evaluator then falls back to
+    /// the same undeclared-reference handling it uses for any unbound variable.
+    /// To make a variable *known to be unknown* (for partial evaluation), return
+    /// [`ResolvedValue::Unknown`].
+    fn resolve(&self, name: &str) -> Option<ResolvedValue>;
+}
+
+/// A value produced by a [`VariableResolver`]: either a concrete [`Value`] or an
+/// unknown marker for partial evaluation.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ResolvedValue {
+    /// A concrete bound value.
+    Value(Value),
+    /// The variable is known to be unknown; its [`UnknownSet`] propagates
+    /// through evaluation exactly as an eagerly inserted unknown would.
+    Unknown(UnknownSet),
+}
+
 /// Variable bindings supplied at evaluation time.
 ///
-/// `Activation` holds only `Send + Sync` data — concrete [`Value`] bindings and
-/// unknown markers — so it can be shared across threads. Evaluator-internal
-/// binding state (such as `cel.block` lazy slots, which are backed by `Rc`) is
-/// kept in a separate evaluator-private structure threaded through evaluation
-/// rather than stored here.
-#[derive(Debug, Default, Clone, PartialEq)]
+/// `Activation` holds only `Send + Sync` data — concrete [`Value`] bindings,
+/// unknown markers, and an optional `Send + Sync` [`VariableResolver`] — so it
+/// can be shared across threads. Evaluator-internal binding state (such as
+/// `cel.block` lazy slots, which are backed by `Rc`) is kept in a separate
+/// evaluator-private structure threaded through evaluation rather than stored
+/// here.
+///
+/// Bindings are resolved eager-map-first: a name present in the eager map (from
+/// [`insert`](Activation::insert) / [`insert_unknown`](Activation::insert_unknown))
+/// shadows the optional [`VariableResolver`] fallback installed with
+/// [`with_resolver`](Activation::with_resolver).
+#[derive(Default, Clone)]
 pub struct Activation {
     values: BTreeMap<String, ActivationValue>,
     unknown_attributes: Vec<(AttributePattern, UnknownSet)>,
+    /// Optional lazy fallback consulted only for names absent from `values`.
+    /// `Arc` keeps `Activation: Clone` cheap and `Send + Sync`.
+    resolver: Option<Arc<dyn VariableResolver>>,
+}
+
+impl fmt::Debug for Activation {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Activation")
+            .field("values", &self.values)
+            .field("unknown_attributes", &self.unknown_attributes)
+            .field(
+                "resolver",
+                &self.resolver.as_ref().map(|_| format_args!("<resolver>")),
+            )
+            .finish()
+    }
+}
+
+impl PartialEq for Activation {
+    /// Compares only the eager bindings and unknown attributes. A
+    /// [`VariableResolver`] is an opaque closure-like object with no meaningful
+    /// structural equality, so two activations that differ only in their
+    /// resolver compare equal — matching how the rest of the API treats
+    /// closure-backed state (see [`HostFunctionDecl`]).
+    fn eq(&self, other: &Self) -> bool {
+        self.values == other.values && self.unknown_attributes == other.unknown_attributes
+    }
 }
 
 /// A user-visible activation binding: either a concrete value or an unknown
@@ -528,6 +630,15 @@ pub struct Activation {
 enum ActivationValue {
     Value(Value),
     Unknown(UnknownSet),
+}
+
+impl From<ResolvedValue> for ActivationValue {
+    fn from(resolved: ResolvedValue) -> Self {
+        match resolved {
+            ResolvedValue::Value(value) => ActivationValue::Value(value),
+            ResolvedValue::Unknown(unknown) => ActivationValue::Unknown(unknown),
+        }
+    }
 }
 
 /// An evaluator-internal binding used for lexical locals and `cel.block` lazy
@@ -695,7 +806,30 @@ impl Activation {
         self.unknown_attributes.push((pattern, unknown));
     }
 
+    /// Installs a lazy [`VariableResolver`] fallback, returning the modified
+    /// activation.
+    ///
+    /// The resolver is consulted only for names **not** present in this
+    /// activation's eager bindings, so eager bindings (added via
+    /// [`insert`](Activation::insert) /
+    /// [`insert_unknown`](Activation::insert_unknown)) layer over — and shadow —
+    /// the resolver. This is the hierarchical "overrides over a lazy base"
+    /// pattern. A later call replaces any previously installed resolver.
+    ///
+    /// The resolver must be `Send + Sync`, which preserves
+    /// [`Activation`]'s own thread-safety contract.
+    #[must_use]
+    pub fn with_resolver(mut self, resolver: impl VariableResolver + 'static) -> Self {
+        self.resolver = Some(Arc::new(resolver));
+        self
+    }
+
     /// Returns a concrete variable binding by name.
+    ///
+    /// This accessor reads only the **eager** bindings; it does not consult a
+    /// [`VariableResolver`] installed with [`with_resolver`](Activation::with_resolver),
+    /// because the resolver may return owned values with no stable storage to
+    /// borrow from. Lazy resolution is observed through expression evaluation.
     pub fn get(&self, name: &str) -> Option<&Value> {
         match self.values.get(name) {
             Some(ActivationValue::Value(value)) => Some(value),
@@ -703,8 +837,18 @@ impl Activation {
         }
     }
 
-    fn get_binding(&self, name: &str) -> Option<&ActivationValue> {
-        self.values.get(name)
+    /// Resolves a binding for the evaluator: the eager map first, then the lazy
+    /// [`VariableResolver`] fallback. Returns an owned [`Cow`] so a
+    /// resolver-produced value (which has no borrowable storage) and an eager
+    /// borrow share one return type.
+    fn get_binding(&self, name: &str) -> Option<Cow<'_, ActivationValue>> {
+        if let Some(binding) = self.values.get(name) {
+            return Some(Cow::Borrowed(binding));
+        }
+        self.resolver
+            .as_ref()
+            .and_then(|resolver| resolver.resolve(name))
+            .map(|resolved| Cow::Owned(ActivationValue::from(resolved)))
     }
 
     fn unknown_for_attribute(
@@ -1246,7 +1390,7 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match lookup_identifier(name, context) {
-        Some(binding) => activation_value_outcome(binding, context.descriptor.as_ref()),
+        Some(binding) => activation_value_outcome(&binding, context.descriptor.as_ref()),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1353,7 +1497,7 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match context.activation.get_binding(name) {
-        Some(binding) => activation_value_outcome(binding, context.descriptor.as_ref()),
+        Some(binding) => activation_value_outcome(&binding, context.descriptor.as_ref()),
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1391,7 +1535,7 @@ fn adapt_bound_value(value: Value, descriptor: &dyn DescriptorProvider) -> Resul
     adapt_google_protobuf_any_object(value, descriptor)
 }
 
-fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<&'a ActivationValue> {
+fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<Cow<'a, ActivationValue>> {
     // CEL namespace resolution searches the current container and then each
     // parent container before falling back to the global identifier. This is
     // what lets a test with container `com.example` resolve `y` as
@@ -2900,7 +3044,7 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         let Some(binding) = context.activation.get_binding(&prefix) else {
             continue;
         };
-        let mut outcome = activation_value_outcome(binding, context.descriptor.as_ref());
+        let mut outcome = activation_value_outcome(&binding, context.descriptor.as_ref());
         for field in &path[prefix_len..] {
             outcome = eval_select_outcome(
                 outcome,

@@ -5,6 +5,7 @@
 //! function registry. The main entry point is [`validate_standard_function_overload`],
 //! which fans out to the individual family validators.
 
+use crate::stdlib::{Extension, LibrarySelection};
 use crate::types::Type;
 use crate::{ErrorSet, Result};
 
@@ -15,6 +16,136 @@ use super::infer::{
 use super::unify::{
     is_duration_like_type, is_nullable_type, is_timestamp_like_type, is_well_known_type,
 };
+
+/// Classifies a checker-visible function name as belonging to one of the
+/// built-in [`Extension`] groups, or `None` when it is a core standard-library
+/// function (or an unrecognized name the standard tables defer on).
+///
+/// The classification is intentionally name-based and kept beside the
+/// per-extension acceptance validators above so the two stay in sync: every
+/// name the extension acceptance tables recognize is mapped here to its group.
+/// `reverse` is resolved by receiver shape because it is shared between the
+/// strings extension (string receiver) and the lists extension (list receiver).
+pub(crate) fn extension_group_for_function(
+    name: &str,
+    receiver: bool,
+    actual_types: &[Type],
+) -> Option<Extension> {
+    // Qualified, dotted extension functions are unambiguous by prefix.
+    if let Some((namespace, _)) = name.split_once('.') {
+        return match namespace {
+            "strings" => Some(Extension::Strings),
+            "math" => Some(Extension::Math),
+            "lists" => Some(Extension::Lists),
+            "sets" => Some(Extension::Sets),
+            "base64" => Some(Extension::Encoders),
+            "regex" => Some(Extension::Regex),
+            "proto" => Some(Extension::Protos),
+            "optional" => Some(Extension::Optional),
+            "ip" => Some(Extension::Network),
+            _ => None,
+        };
+    }
+
+    if receiver {
+        if is_strings_extension_integer_arg_method(name)
+            || is_strings_extension_string_arg_method(name)
+            || is_strings_extension_format_method(name)
+            || is_strings_extension_join_method(name)
+            || is_strings_extension_no_arg_method(name)
+        {
+            return Some(Extension::Strings);
+        }
+        if is_lists_extension_receiver_method(name) || is_lists_extension_inferred_method(name) {
+            return Some(Extension::Lists);
+        }
+        // `reverse` is shared: lists ship a list reverse, strings ship a string
+        // reverse. Disambiguate by the receiver type so each group only governs
+        // its own overload.
+        if name == "reverse" {
+            return match actual_types.first() {
+                Some(Type::List(_)) => Some(Extension::Lists),
+                Some(Type::String) => Some(Extension::Strings),
+                // Gradual receivers (dyn) could be either; do not gate them so
+                // the runtime still dispatches. This matches the permissive
+                // default-environment behavior for unknown receiver shapes.
+                _ => None,
+            };
+        }
+    } else if is_math_extension_bit_operation(name) || is_math_extension_scalar_function(name) {
+        return Some(Extension::Math);
+    }
+    None
+}
+
+/// Returns whether `name` is a core CEL standard-library function or operator
+/// (the always-on `cel.StdLib` surface), as opposed to an extension function, a
+/// user-declared function, or a non-function identifier.
+///
+/// Used to scope standard-library subsetting: only names recognized here are
+/// gated by a [`StdLibSubset`](crate::StdLibSubset). Names that are not standard
+/// functions (message constructors, declared functions, type denotations) are
+/// never rejected by a stdlib subset.
+pub(crate) fn is_standard_library_function(name: &str) -> bool {
+    matches!(
+        name,
+        // Logical, arithmetic, comparison, equality, membership, index, ternary,
+        // and unary operators.
+        "_&&_" | "_||_" | "!_" | "_+_" | "_-_" | "_*_" | "_/_" | "_%_" | "-_"
+            | "_<_" | "_<=_" | "_>_" | "_>=_" | "_==_" | "_!=_" | "@in" | "_[_]" | "_?_:_"
+            // Type-conversion functions.
+            | "bool" | "bytes" | "double" | "duration" | "int" | "string" | "timestamp" | "uint"
+            // Aggregate size and string predicates.
+            | "size" | "contains" | "startsWith" | "endsWith" | "matches"
+    ) || is_standard_time_accessor(name)
+}
+
+/// Builds the check-time diagnostic raised when an environment's library
+/// selection does not expose `name`.
+///
+/// The message names the unavailable function and matches the style of the
+/// `found no matching overload` diagnostics so embedders see one consistent
+/// "this function is not available" failure mode regardless of whether the
+/// cause was a type mismatch or an environment restriction.
+pub(crate) fn unavailable_function_error(name: &str) -> ErrorSet {
+    ErrorSet::check(format!(
+        "undeclared reference to '{name}' (function is not available in this environment)"
+    ))
+}
+
+/// Rejects a call to `name` when the environment's [`LibrarySelection`] does not
+/// expose it: a disabled standard function, or an extension function whose group
+/// was not opted in.
+///
+/// Returns `Ok(())` when the call is permitted (the common, unrestricted case is
+/// short-circuited by the caller before this runs).
+pub(crate) fn validate_library_availability(
+    name: &str,
+    actual_types: &[Type],
+    receiver: bool,
+    library: &LibrarySelection,
+) -> Result<()> {
+    match extension_group_for_function(name, receiver, actual_types) {
+        Some(extension) => {
+            if library.allows_extension(extension) {
+                Ok(())
+            } else {
+                Err(unavailable_function_error(name))
+            }
+        }
+        None => {
+            // Only recognized standard functions are subject to the stdlib
+            // subset. Unrecognized names (user-declared functions are handled by
+            // the caller; message constructors, type denotations, etc.) are
+            // never rejected here.
+            if !is_standard_library_function(name) || library.allows_standard_function(name) {
+                Ok(())
+            } else {
+                Err(unavailable_function_error(name))
+            }
+        }
+    }
+}
 
 pub(crate) fn validate_standard_function_overload(
     name: &str,
@@ -467,6 +598,30 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+/// Zero-argument string-receiver helpers from the strings extension.
+///
+/// These take only the receiver (no arguments) and have no list counterpart, so
+/// — unlike `reverse`, which is shared with the lists extension and disambiguated
+/// by receiver type — they classify unconditionally as [`Extension::Strings`].
+/// They are evaluated by `eval::eval_string_receiver_method`; classifying them
+/// here is what gates them behind the strings opt-in for restricted
+/// environments.
+fn is_strings_extension_no_arg_method(name: &str) -> bool {
+    matches!(name, "lowerAscii" | "upperAscii" | "trim")
+}
+
+/// List-receiver helpers whose overloads are validated through type inference
+/// (`checker::infer`) rather than the [`standard_lists_extension_receiver_accepts_call`]
+/// table, and so are *not* covered by [`is_lists_extension_receiver_method`].
+///
+/// They are still part of the lists extension surface and are evaluated by
+/// `eval::eval_list_receiver_method`; classifying them here gates them behind the
+/// lists opt-in so a restricted environment cannot reach them when
+/// [`Extension::Lists`] was not enabled.
+fn is_lists_extension_inferred_method(name: &str) -> bool {
+    matches!(name, "first" | "last" | "unwrapOpt")
 }
 
 fn is_extension_qualified_function(name: &str) -> bool {

@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 use crate::ast::{BinaryOp, Expr, ExprKind};
 use crate::decls::FunctionDecl;
 use crate::descriptor::DescriptorProvider;
+use crate::stdlib::LibrarySelection;
 use crate::types::Type;
 use crate::Result;
 
@@ -15,7 +16,7 @@ use super::infer::{
 };
 use super::overloads::{
     arithmetic_operator_function_name, declared_function_has_matching_overload,
-    no_matching_overload_error, validate_standard_function_overload,
+    no_matching_overload_error, validate_library_availability, validate_standard_function_overload,
 };
 use super::unify::unify_type;
 
@@ -129,23 +130,26 @@ pub(crate) fn validate_declared_function_calls(
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
     descriptor: &dyn DescriptorProvider,
+    library: &LibrarySelection,
 ) -> Result<()> {
     match &expr.kind {
         ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => Ok(()),
-        ExprKind::List(values) => {
-            validate_declared_function_exprs(values, container, variables, functions, descriptor)
-        }
+        ExprKind::List(values) => validate_declared_function_exprs(
+            values, container, variables, functions, descriptor, library,
+        ),
         ExprKind::OptionalListElement(value)
         | ExprKind::OptionalMapEntryKey(value)
         | ExprKind::OptionalMessageField(value)
-        | ExprKind::OptionalIndexSelector(value) => {
-            validate_declared_function_calls(value, container, variables, functions, descriptor)
-        }
+        | ExprKind::OptionalIndexSelector(value) => validate_declared_function_calls(
+            value, container, variables, functions, descriptor, library,
+        ),
         ExprKind::Map(entries) => {
             for (key, value) in entries {
-                validate_declared_function_calls(key, container, variables, functions, descriptor)?;
                 validate_declared_function_calls(
-                    value, container, variables, functions, descriptor,
+                    key, container, variables, functions, descriptor, library,
+                )?;
+                validate_declared_function_calls(
+                    value, container, variables, functions, descriptor, library,
                 )?;
             }
             Ok(())
@@ -153,26 +157,32 @@ pub(crate) fn validate_declared_function_calls(
         ExprKind::Message { fields, .. } => {
             for (_, value) in fields {
                 validate_declared_function_calls(
-                    value, container, variables, functions, descriptor,
+                    value, container, variables, functions, descriptor, library,
                 )?;
             }
             Ok(())
         }
         ExprKind::Unary { op, expr } => {
-            validate_declared_function_calls(expr, container, variables, functions, descriptor)?;
+            validate_declared_function_calls(
+                expr, container, variables, functions, descriptor, library,
+            )?;
             if let Some(function) = logical_unary_operator_function_name(*op)
                 .or_else(|| arithmetic_unary_operator_function_name(*op))
             {
                 let actual_types = [infer_type(
                     expr, container, variables, functions, descriptor,
                 )];
-                validate_function_overload(function, &actual_types, functions, false)?;
+                validate_function_overload(function, &actual_types, functions, false, library)?;
             }
             Ok(())
         }
         ExprKind::Binary { op, left, right } => {
-            validate_declared_function_calls(left, container, variables, functions, descriptor)?;
-            validate_declared_function_calls(right, container, variables, functions, descriptor)?;
+            validate_declared_function_calls(
+                left, container, variables, functions, descriptor, library,
+            )?;
+            validate_declared_function_calls(
+                right, container, variables, functions, descriptor, library,
+            )?;
             if let Some(function) = arithmetic_operator_function_name(*op)
                 .or_else(|| {
                     // Relation overload metadata already uses CEL checked.proto
@@ -189,7 +199,7 @@ pub(crate) fn validate_declared_function_calls(
                     infer_type(left, container, variables, functions, descriptor),
                     infer_type(right, container, variables, functions, descriptor),
                 ];
-                validate_function_overload(function, &actual_types, functions, false)?;
+                validate_function_overload(function, &actual_types, functions, false, library)?;
             }
             Ok(())
         }
@@ -204,6 +214,7 @@ pub(crate) fn validate_declared_function_calls(
                 variables,
                 functions,
                 descriptor,
+                library,
             )?;
             // Ternary condition must be bool (or gradual). Then/else types are
             // unified by infer_type and are not constrained here.
@@ -215,6 +226,7 @@ pub(crate) fn validate_declared_function_calls(
                 &[condition_type, then_type, else_type],
                 functions,
                 false,
+                library,
             )
         }
         ExprKind::Index { target, index } => {
@@ -224,27 +236,36 @@ pub(crate) fn validate_declared_function_calls(
                 variables,
                 functions,
                 descriptor,
+                library,
             )?;
             let actual_types = [
                 infer_type(target, container, variables, functions, descriptor),
                 infer_type(index, container, variables, functions, descriptor),
             ];
-            validate_function_overload("_[_]", &actual_types, functions, false)
+            validate_function_overload("_[_]", &actual_types, functions, false, library)
         }
         ExprKind::Select { target, .. } | ExprKind::OptionalSelect { target, .. } => {
-            validate_declared_function_calls(target, container, variables, functions, descriptor)
+            validate_declared_function_calls(
+                target, container, variables, functions, descriptor, library,
+            )
         }
         ExprKind::Call { name, args } => {
-            validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
+            validate_declared_function_exprs(
+                args, container, variables, functions, descriptor, library,
+            )?;
             let actual_types = args
                 .iter()
                 .map(|arg| infer_type(arg, container, variables, functions, descriptor))
                 .collect::<Vec<_>>();
-            validate_function_overload(name, &actual_types, functions, false)
+            validate_function_overload(name, &actual_types, functions, false, library)
         }
         ExprKind::ReceiverCall { target, name, args } => {
-            validate_declared_function_calls(target, container, variables, functions, descriptor)?;
-            validate_declared_function_exprs(args, container, variables, functions, descriptor)?;
+            validate_declared_function_calls(
+                target, container, variables, functions, descriptor, library,
+            )?;
+            validate_declared_function_exprs(
+                args, container, variables, functions, descriptor, library,
+            )?;
             let mut actual_types = Vec::with_capacity(args.len() + 1);
             actual_types.push(infer_type(
                 target, container, variables, functions, descriptor,
@@ -260,9 +281,9 @@ pub(crate) fn validate_declared_function_calls(
             // module receiver.
             if let Some(qualified) = qualified_receiver_call_name(target, name) {
                 let arg_types: Vec<Type> = actual_types[1..].to_vec();
-                validate_function_overload(&qualified, &arg_types, functions, false)?;
+                validate_function_overload(&qualified, &arg_types, functions, false, library)?;
             }
-            validate_function_overload(name, &actual_types, functions, true)
+            validate_function_overload(name, &actual_types, functions, true, library)
         }
         ExprKind::Comprehension {
             iter_var,
@@ -280,6 +301,7 @@ pub(crate) fn validate_declared_function_calls(
                 variables,
                 functions,
                 descriptor,
+                library,
             )?;
 
             let range_type = infer_type(iter_range, container, variables, functions, descriptor);
@@ -299,6 +321,7 @@ pub(crate) fn validate_declared_function_calls(
                 &loop_variables,
                 functions,
                 descriptor,
+                library,
             )?;
 
             let accu_type = unify_type(
@@ -313,6 +336,7 @@ pub(crate) fn validate_declared_function_calls(
                 &result_variables,
                 functions,
                 descriptor,
+                library,
             )
         }
     }
@@ -324,9 +348,12 @@ fn validate_declared_function_exprs<'a>(
     variables: &BTreeMap<String, Type>,
     functions: &BTreeMap<String, FunctionDecl>,
     descriptor: &dyn DescriptorProvider,
+    library: &LibrarySelection,
 ) -> Result<()> {
     for expr in exprs {
-        validate_declared_function_calls(expr, container, variables, functions, descriptor)?;
+        validate_declared_function_calls(
+            expr, container, variables, functions, descriptor, library,
+        )?;
     }
     Ok(())
 }
@@ -336,12 +363,19 @@ fn validate_function_overload(
     actual_types: &[Type],
     functions: &BTreeMap<String, FunctionDecl>,
     receiver: bool,
+    library: &LibrarySelection,
 ) -> Result<()> {
     if let Some(decl) = functions.get(name) {
         if declared_function_has_matching_overload(decl, actual_types, receiver) {
             return Ok(());
         }
         return Err(no_matching_overload_error(name, actual_types));
+    }
+    // Enforce the environment's library selection before standard-overload type
+    // checking so a disabled function reports an availability error rather than a
+    // type-mismatch error. The unrestricted default short-circuits cheaply.
+    if !library.is_unrestricted() {
+        validate_library_availability(name, actual_types, receiver, library)?;
     }
     validate_standard_function_overload(name, actual_types, receiver)
 }

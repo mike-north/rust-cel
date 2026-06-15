@@ -58,6 +58,7 @@ mod parser;
 mod plan;
 #[cfg(feature = "proto")]
 pub mod proto;
+pub mod stdlib;
 mod types;
 mod value;
 
@@ -81,9 +82,10 @@ pub use descriptor::{
     DescriptorProvider, FieldPresenceRule, FlatMapDescriptorProvider, ProtoScalarKind,
 };
 pub use eval::{
-    Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr,
-    DEFAULT_MAX_EVALUATION_DEPTH,
+    Activation, CancellationToken, EvalOptions, EvalResult, EvalTrace, ResidualExpr, ResolvedValue,
+    VariableResolver, DEFAULT_MAX_EVALUATION_DEPTH,
 };
+pub use stdlib::{Extension, LibrarySelection, StdLibSubset};
 pub use types::{AttributePattern, AttributeQualifier, Type, UnknownSet};
 pub use value::{Cidr, MapValue, Value};
 
@@ -324,6 +326,10 @@ pub struct EnvBuilder {
     cross_type_numeric_comparisons: bool,
     json_field_names: bool,
     max_parse_recursion_depth: usize,
+    /// Standard-library and extension availability. Defaults to the full library
+    /// (every standard function and every extension group), so an environment
+    /// that never calls the subsetting builders behaves exactly as before.
+    library: LibrarySelection,
 }
 
 impl Default for EnvBuilder {
@@ -340,6 +346,7 @@ impl Default for EnvBuilder {
             cross_type_numeric_comparisons: false,
             json_field_names: false,
             max_parse_recursion_depth: parser::DEFAULT_MAX_PARSE_RECURSION_DEPTH,
+            library: LibrarySelection::default(),
         }
     }
 }
@@ -636,6 +643,70 @@ impl EnvBuilder {
         self.max_parse_recursion_depth
     }
 
+    /// Restricts the standard library to a [`StdLibSubset`].
+    ///
+    /// CEL is frequently embedded to evaluate untrusted expressions. Subsetting
+    /// the standard library lets a deployment expose only the functions a given
+    /// surface needs, so an untrusted expression cannot reach a builtin that was
+    /// not allowed. An expression that calls a standard function outside the
+    /// subset fails *static checking* with an
+    /// "undeclared reference … (function is not available in this environment)"
+    /// diagnostic before evaluation.
+    ///
+    /// This mirrors cel-go's `cel.StdLib(cel.IncludeFunctions(...))` /
+    /// `cel.ExcludeFunctions(...)` `LibrarySubset` configuration. It governs the
+    /// standard library only; extension groups are controlled separately by
+    /// [`with_extension`](EnvBuilder::with_extension).
+    ///
+    /// The default environment imposes no subset (the full standard library is
+    /// available).
+    ///
+    /// ```rust
+    /// use cel::{Env, StdLibSubset, Type};
+    ///
+    /// // Expose only `size` and addition to untrusted expressions.
+    /// let env = Env::builder()
+    ///     .with_variable("xs", Type::List(Box::new(Type::Int)))
+    ///     .with_stdlib_subset(StdLibSubset::including(["size", "_+_"]))
+    ///     .build();
+    /// assert!(env.compile("size(xs) + 1").is_ok());
+    /// assert!(env.compile("size(xs) - 1").is_err()); // subtraction excluded
+    /// ```
+    pub fn with_stdlib_subset(mut self, subset: StdLibSubset) -> Self {
+        self.library.set_stdlib_subset(subset);
+        self
+    }
+
+    /// Enables a single built-in [`Extension`] group.
+    ///
+    /// By default **all** extension groups are available, matching cel-go's
+    /// promoted extension libraries. The first call to this method switches the
+    /// environment into explicit opt-in mode: from then on **only** the groups
+    /// named by `with_extension` (plus the standard library) are exposed, so a
+    /// deployment can present a minimal extension surface to untrusted
+    /// expressions. Calling a function from a group that was not opted in fails
+    /// static checking.
+    ///
+    /// This mirrors cel-go's per-extension enablement (`ext.Strings()`,
+    /// `ext.Math()`, …): once you opt into any group explicitly you list every
+    /// group you want.
+    ///
+    /// ```rust
+    /// use cel::{Env, Extension, Type};
+    ///
+    /// // Enable only the strings extension; math helpers are now unavailable.
+    /// let env = Env::builder()
+    ///     .with_variable("s", Type::String)
+    ///     .with_extension(Extension::Strings)
+    ///     .build();
+    /// assert!(env.compile("s.charAt(0)").is_ok());
+    /// assert!(env.compile("math.abs(-1)").is_err()); // math not opted in
+    /// ```
+    pub fn with_extension(mut self, extension: Extension) -> Self {
+        self.library.enable_extension(extension);
+        self
+    }
+
     /// Finishes the environment configuration.
     pub fn build(self) -> Env {
         let (descriptor, descriptor_is_custom): (Arc<dyn DescriptorProvider>, bool) =
@@ -655,6 +726,7 @@ impl EnvBuilder {
             cross_type_numeric_comparisons: self.cross_type_numeric_comparisons,
             json_field_names: self.json_field_names,
             max_parse_recursion_depth: self.max_parse_recursion_depth,
+            library: self.library,
         }
     }
 }
@@ -722,6 +794,10 @@ pub struct Env {
     cross_type_numeric_comparisons: bool,
     json_field_names: bool,
     max_parse_recursion_depth: usize,
+    /// Standard-library and extension availability consulted by the checker to
+    /// reject calls to functions the environment does not expose. Defaults to
+    /// the full library.
+    library: LibrarySelection,
 }
 
 impl Env {
@@ -833,6 +909,7 @@ impl Env {
             &self.variables,
             &self.functions,
             self.descriptor.as_ref(),
+            &self.library,
         )?;
         let output_type = finalize_inferred_type(infer_type(
             &parsed.expr,
@@ -987,6 +1064,30 @@ impl Env {
     /// enabled or disabled.
     pub fn with_json_field_names(mut self, enabled: bool) -> Self {
         self.json_field_names = enabled;
+        self
+    }
+
+    /// Returns a copy of this environment whose standard library is restricted to
+    /// `subset`.
+    ///
+    /// This is the post-build counterpart to
+    /// [`EnvBuilder::with_stdlib_subset`]; see that method for semantics and
+    /// security framing. A later call replaces any previously installed subset.
+    #[must_use]
+    pub fn with_stdlib_subset(mut self, subset: StdLibSubset) -> Self {
+        self.library.set_stdlib_subset(subset);
+        self
+    }
+
+    /// Returns a copy of this environment with one additional built-in extension
+    /// group enabled.
+    ///
+    /// This is the post-build counterpart to [`EnvBuilder::with_extension`]; see
+    /// that method for the all-on default and opt-in semantics. The first call
+    /// switches the environment into explicit extension opt-in mode.
+    #[must_use]
+    pub fn with_extension(mut self, extension: Extension) -> Self {
+        self.library.enable_extension(extension);
         self
     }
 
