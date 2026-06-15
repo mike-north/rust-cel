@@ -407,14 +407,16 @@ const SEEDS: &[Seed] = &[
     seed(Strings, "\"abc\".matches(\"a.c\")", "regex matches"),
     seed(Strings, "\"abc\".matches(\"^a\")", "regex anchored match"),
     seed(Strings, "\"abc\".matches(\"z+\")", "regex non-match"),
-    // NOTE: the global `matches(string, string)` form is intentionally omitted.
-    // The CEL spec defines BOTH `string.matches(string) -> bool` (receiver) and
-    // `matches(string, string) -> bool` (global); rust-cel implements only the
-    // receiver form, so `matches("abc", "b")` fails with "unbound function:
-    // matches" while cel-go (and the spec) return a value. This is a confirmed
-    // rust-cel spec gap, documented as the headline finding in the harness
-    // report. It is NOT added as a seed because it would (correctly) gate; the
-    // fix belongs in the `cel` crate, out of scope for this tooling change.
+    // The global `matches(string, string)` overload (`matches_string_string`),
+    // the spec's free-function counterpart of the receiver form. This was the
+    // gap originally surfaced by this harness; rust-cel now implements both
+    // forms, so these agree with cel-go.
+    seed(Strings, "matches(\"abc\", \"a.c\")", "global regex matches"),
+    seed(
+        Strings,
+        "matches(\"abc\", \"z+\")",
+        "global regex non-match",
+    ),
     seed(Strings, "\"\\u00e9\" == \"é\"", "unicode escape equality"),
     seed(
         Strings,

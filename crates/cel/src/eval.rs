@@ -3187,6 +3187,7 @@ fn is_builtin_free_call(name: &str) -> bool {
                 | "cidr"
                 | "duration"
                 | "has"
+                | "matches"
                 | "ip"
                 | "ip.isCanonical"
                 | "isIP"
@@ -3319,6 +3320,7 @@ fn eval_builtin_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> Eva
         "duration" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_duration_conversion),
         "has" => eval_has(args, context),
+        "matches" => eval_matches_global_call(args, context),
         "ip" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_ip_conversion)
         }
@@ -6203,6 +6205,27 @@ fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {
         Err(error) => return EvalResult::Error(error),
     };
     EvalResult::Value(Value::Bool(regex.is_match(target)))
+}
+
+/// Evaluates the global `matches(string, string) -> bool` overload
+/// (`matches_string_string`), the free-function counterpart of the
+/// `<string>.matches(string)` receiver method. Both share
+/// [`eval_regex_match`], so a malformed pattern yields the same error.
+fn eval_matches_global_call(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
+    let values = match eval_function_args(args, context) {
+        Ok(FunctionArgs::Values(values)) => values,
+        Ok(FunctionArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
+        Err(error) => return EvalResult::Error(error),
+    };
+    match values.as_slice() {
+        [Value::String(target), Value::String(pattern)] => eval_regex_match(target, pattern),
+        [left, right] => EvalResult::Error(no_overload(format!(
+            "matches expects string arguments, got {left:?} and {right:?}"
+        ))),
+        _ => EvalResult::Error(ErrorSet::eval(
+            "matches expects exactly two arguments".to_owned(),
+        )),
+    }
 }
 
 fn eval_exactly_one_arg_outcome(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {

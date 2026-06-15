@@ -336,6 +336,50 @@ fn matches_invalid_regex_error_message() {
 }
 
 #[test]
+fn matches_global_overload_equivalent_to_receiver() {
+    // The CEL standard library defines `matches` with two overloads: the
+    // receiver form `<string>.matches(string)` and the global form
+    // `matches(string, string) -> bool` (overload id `matches_string_string`).
+    // Both must evaluate identically.
+    // @see https://github.com/google/cel-spec/blob/master/doc/langdef.md#string-functions
+    let env = Env::default();
+    assert_eq!(eval(&env, "matches('foobar', 'o+')"), Value::Bool(true));
+    assert_eq!(eval(&env, "matches('foobar', 'z+')"), Value::Bool(false));
+    // Equivalence with the receiver spelling on the same inputs.
+    assert_eq!(
+        eval(&env, "matches('foobar', 'o+') == 'foobar'.matches('o+')"),
+        Value::Bool(true)
+    );
+}
+
+#[test]
+fn matches_global_invalid_regex_error_message() {
+    // The global form shares the receiver form's bounded-regex compiler, so a
+    // malformed pattern produces the same evaluation error.
+    let env = Env::default();
+    let message = eval_error(&env, "matches('x', '(')");
+    assert!(
+        message.starts_with("invalid regex for matches(): "),
+        "unexpected message: {message}"
+    );
+}
+
+#[test]
+fn matches_global_rejects_non_string_arguments() {
+    // The global overload accepts only (string, string); a non-string argument
+    // must fail static checking, not silently pass through as `dyn`.
+    let env = Env::default();
+    let error = env
+        .compile("matches(1, 'o+')")
+        .expect_err("matches(int, string) should fail checking");
+    let message = join_messages(error);
+    assert!(
+        message.contains("matches"),
+        "diagnostic should name the matches overload, got: {message}"
+    );
+}
+
+#[test]
 fn regex_extract_basic_and_repeated() {
     let env = Env::default();
     // Use `.value()` so the assertion does not couple to the internal optional

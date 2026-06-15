@@ -212,6 +212,9 @@ pub(crate) fn infer_type(
         {
             Type::Bool
         }
+        // Global `matches(string, string) -> bool` (overload `matches_string_string`),
+        // the free-function counterpart of the `<string>.matches(string)` receiver.
+        ExprKind::Call { name, args } if name == "matches" && args.len() == 2 => Type::Bool,
         ExprKind::Call { name, args } if name == "optional.none" && args.is_empty() => {
             optional_type(Type::TypeParam("_optional_none".to_owned()))
         }
