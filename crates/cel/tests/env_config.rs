@@ -189,6 +189,85 @@ fn stdlib_stays_available_under_extension_opt_in() {
 }
 
 // ---------------------------------------------------------------------------
+// Built-in receiver-method gating: every extension receiver helper implemented
+// in the evaluator must be gated behind its extension opt-in, so a restricted
+// environment cannot reach a built-in that was never enabled. These guard the
+// "minimal surface for untrusted expressions" guarantee against classifier gaps
+// where a method is dispatchable at eval time but unclassified by the checker.
+// ---------------------------------------------------------------------------
+
+#[test]
+fn zero_arg_string_helpers_are_gated_by_the_strings_extension() {
+    // Regression: `lowerAscii`/`upperAscii`/`trim` are zero-argument string
+    // receiver methods implemented in `eval_string_receiver_method`. They were
+    // not classified as the strings extension, so a restricted environment that
+    // opted into some *other* extension still permitted them — defeating the
+    // opt-in. Enabling only the lists extension must leave them unavailable.
+    let lists_only = Env::builder()
+        .with_variable("s", Type::String)
+        .with_extension(Extension::Lists)
+        .build();
+    assert_unavailable(&lists_only, "s.lowerAscii()", "lowerAscii");
+    assert_unavailable(&lists_only, "s.upperAscii()", "upperAscii");
+    assert_unavailable(&lists_only, "s.trim()", "trim");
+
+    // Opting into the strings extension makes them available again.
+    let strings = Env::builder()
+        .with_variable("s", Type::String)
+        .with_extension(Extension::Strings)
+        .build();
+    assert!(strings.compile("s.lowerAscii()").is_ok(), "lowerAscii");
+    assert!(strings.compile("s.upperAscii()").is_ok(), "upperAscii");
+    assert!(strings.compile("s.trim()").is_ok(), "trim");
+}
+
+#[test]
+fn inferred_list_helpers_are_gated_by_the_lists_extension() {
+    // `first`/`last`/`unwrapOpt` are list receiver methods whose result type is
+    // resolved by inference rather than the overload-acceptance table, so they
+    // were unclassified and slipped past the lists opt-in. A strings-only
+    // environment must reject them; enabling the lists extension restores them.
+    let strings_only = Env::builder()
+        .with_variable("xs", Type::List(Box::new(Type::Int)))
+        .with_extension(Extension::Strings)
+        .build();
+    assert_unavailable(&strings_only, "xs.first()", "first");
+    assert_unavailable(&strings_only, "xs.last()", "last");
+    assert_unavailable(&strings_only, "xs.unwrapOpt()", "unwrapOpt");
+
+    let lists = Env::builder()
+        .with_variable("xs", Type::List(Box::new(Type::Int)))
+        .with_extension(Extension::Lists)
+        .build();
+    assert!(lists.compile("xs.first()").is_ok(), "first");
+    assert!(lists.compile("xs.last()").is_ok(), "last");
+    assert!(lists.compile("xs.unwrapOpt()").is_ok(), "unwrapOpt");
+}
+
+#[test]
+fn default_env_still_exposes_the_newly_gated_helpers() {
+    // The default (all-extensions) environment must keep exposing these helpers
+    // so existing embedders and the conformance corpus are unaffected.
+    let env = Env::builder()
+        .with_variable("s", Type::String)
+        .with_variable("xs", Type::List(Box::new(Type::Int)))
+        .build();
+    for source in [
+        "s.lowerAscii()",
+        "s.upperAscii()",
+        "s.trim()",
+        "xs.first()",
+        "xs.last()",
+        "xs.unwrapOpt()",
+    ] {
+        assert!(
+            env.compile(source).is_ok(),
+            "default env should allow {source}"
+        );
+    }
+}
+
+// ---------------------------------------------------------------------------
 // Lazy variable resolution (interpreter.Activation parity).
 // ---------------------------------------------------------------------------
 

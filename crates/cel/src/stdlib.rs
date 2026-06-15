@@ -39,13 +39,15 @@ use std::collections::BTreeSet;
 #[non_exhaustive]
 pub enum Extension {
     /// String helpers: `charAt`, `indexOf`, `lastIndexOf`, `substring`,
-    /// `replace`, `split`, `join`, `format`, `strings.quote`, `reverse`.
+    /// `replace`, `split`, `join`, `format`, `lowerAscii`, `upperAscii`, `trim`,
+    /// `reverse`, and `strings.quote`.
     Strings,
     /// Numeric helpers under the `math.` namespace: `math.abs`, `math.sign`,
     /// `math.ceil`/`floor`/`round`/`trunc`, `math.sqrt`, `math.isInf`/`isNaN`/
     /// `isFinite`, and the `math.bit*` family.
     Math,
-    /// List helpers: `slice`, `distinct`, `sort`, `flatten`, and `lists.range`.
+    /// List helpers: `slice`, `distinct`, `sort`, `flatten`, `reverse`, `first`,
+    /// `last`, `unwrapOpt`, and `lists.range`.
     Lists,
     /// Set helpers under the `sets.` namespace: `sets.contains`,
     /// `sets.equivalent`, `sets.intersects`.

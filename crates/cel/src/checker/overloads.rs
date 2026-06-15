@@ -52,10 +52,11 @@ pub(crate) fn extension_group_for_function(
             || is_strings_extension_string_arg_method(name)
             || is_strings_extension_format_method(name)
             || is_strings_extension_join_method(name)
+            || is_strings_extension_no_arg_method(name)
         {
             return Some(Extension::Strings);
         }
-        if is_lists_extension_receiver_method(name) {
+        if is_lists_extension_receiver_method(name) || is_lists_extension_inferred_method(name) {
             return Some(Extension::Lists);
         }
         // `reverse` is shared: lists ship a list reverse, strings ship a string
@@ -71,17 +72,8 @@ pub(crate) fn extension_group_for_function(
                 _ => None,
             };
         }
-    } else {
-        if is_math_extension_bit_operation(name) || is_math_extension_scalar_function(name) {
-            return Some(Extension::Math);
-        }
-        if is_extension_qualified_function(name) {
-            // A handful of extension entry points are recognized as bare names
-            // by `is_extension_qualified_function` even though their canonical
-            // spelling is dotted; map those that the parser may surface
-            // unqualified.
-            return bare_extension_name_group(name);
-        }
+    } else if is_math_extension_bit_operation(name) || is_math_extension_scalar_function(name) {
+        return Some(Extension::Math);
     }
     None
 }
@@ -106,20 +98,6 @@ pub(crate) fn is_standard_library_function(name: &str) -> bool {
             // Aggregate size and string predicates.
             | "size" | "contains" | "startsWith" | "endsWith" | "matches"
     ) || is_standard_time_accessor(name)
-}
-
-fn bare_extension_name_group(name: &str) -> Option<Extension> {
-    match name {
-        "regex.extract" | "regex.extractAll" | "regex.replace" => Some(Extension::Regex),
-        "sets.contains" | "sets.equivalent" | "sets.intersects" => Some(Extension::Sets),
-        "base64.encode" | "base64.decode" => Some(Extension::Encoders),
-        "strings.quote" => Some(Extension::Strings),
-        "lists.range" => Some(Extension::Lists),
-        "proto.hasExt" | "proto.getExt" => Some(Extension::Protos),
-        "ip.isCanonical" => Some(Extension::Network),
-        "optional.of" | "optional.ofNonZeroValue" | "optional.none" => Some(Extension::Optional),
-        _ => None,
-    }
 }
 
 /// Builds the check-time diagnostic raised when an environment's library
@@ -620,6 +598,30 @@ fn standard_strings_extension_format_accepts_call(actual_types: &[Type]) -> bool
 
 fn is_strings_extension_join_method(name: &str) -> bool {
     matches!(name, "join")
+}
+
+/// Zero-argument string-receiver helpers from the strings extension.
+///
+/// These take only the receiver (no arguments) and have no list counterpart, so
+/// — unlike `reverse`, which is shared with the lists extension and disambiguated
+/// by receiver type — they classify unconditionally as [`Extension::Strings`].
+/// They are evaluated by `eval::eval_string_receiver_method`; classifying them
+/// here is what gates them behind the strings opt-in for restricted
+/// environments.
+fn is_strings_extension_no_arg_method(name: &str) -> bool {
+    matches!(name, "lowerAscii" | "upperAscii" | "trim")
+}
+
+/// List-receiver helpers whose overloads are validated through type inference
+/// (`checker::infer`) rather than the [`standard_lists_extension_receiver_accepts_call`]
+/// table, and so are *not* covered by [`is_lists_extension_receiver_method`].
+///
+/// They are still part of the lists extension surface and are evaluated by
+/// `eval::eval_list_receiver_method`; classifying them here gates them behind the
+/// lists opt-in so a restricted environment cannot reach them when
+/// [`Extension::Lists`] was not enabled.
+fn is_lists_extension_inferred_method(name: &str) -> bool {
+    matches!(name, "first" | "last" | "unwrapOpt")
 }
 
 fn is_extension_qualified_function(name: &str) -> bool {

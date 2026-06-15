@@ -58,7 +58,7 @@ mod parser;
 mod plan;
 #[cfg(feature = "proto")]
 pub mod proto;
-mod stdlib;
+pub mod stdlib;
 mod types;
 mod value;
 
