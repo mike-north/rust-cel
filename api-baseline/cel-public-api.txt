@@ -581,6 +581,87 @@ impl<T> core::clone::CloneToUninit for cel::cost::CostEstimator where T: core::c
 pub unsafe fn cel::cost::CostEstimator::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::cost::CostEstimator
 pub fn cel::cost::CostEstimator::from(T) -> T
+pub mod cel::macros
+pub enum cel::macros::MacroArity
+pub cel::macros::MacroArity::Exact(usize)
+pub cel::macros::MacroArity::VarArg
+impl cel::macros::MacroArity
+pub fn cel::macros::MacroArity::matches(self, usize) -> bool
+impl core::clone::Clone for cel::macros::MacroArity
+pub fn cel::macros::MacroArity::clone(&self) -> cel::macros::MacroArity
+impl core::cmp::Eq for cel::macros::MacroArity
+impl core::cmp::PartialEq for cel::macros::MacroArity
+pub fn cel::macros::MacroArity::eq(&self, &cel::macros::MacroArity) -> bool
+impl core::fmt::Debug for cel::macros::MacroArity
+pub fn cel::macros::MacroArity::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::macros::MacroArity
+impl core::marker::StructuralPartialEq for cel::macros::MacroArity
+impl core::marker::Freeze for cel::macros::MacroArity
+impl core::marker::Send for cel::macros::MacroArity
+impl core::marker::Sync for cel::macros::MacroArity
+impl core::marker::Unpin for cel::macros::MacroArity
+impl core::marker::UnsafeUnpin for cel::macros::MacroArity
+impl core::panic::unwind_safe::RefUnwindSafe for cel::macros::MacroArity
+impl core::panic::unwind_safe::UnwindSafe for cel::macros::MacroArity
+impl<T, U> core::convert::Into<U> for cel::macros::MacroArity where U: core::convert::From<T>
+pub fn cel::macros::MacroArity::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::macros::MacroArity where U: core::convert::Into<T>
+pub type cel::macros::MacroArity::Error = core::convert::Infallible
+pub fn cel::macros::MacroArity::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::macros::MacroArity where U: core::convert::TryFrom<T>
+pub type cel::macros::MacroArity::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::macros::MacroArity::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::macros::MacroArity where T: core::clone::Clone
+pub type cel::macros::MacroArity::Owned = T
+pub fn cel::macros::MacroArity::clone_into(&self, &mut T)
+pub fn cel::macros::MacroArity::to_owned(&self) -> T
+impl<T> core::any::Any for cel::macros::MacroArity where T: 'static + ?core::marker::Sized
+pub fn cel::macros::MacroArity::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::macros::MacroArity where T: ?core::marker::Sized
+pub fn cel::macros::MacroArity::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::macros::MacroArity where T: ?core::marker::Sized
+pub fn cel::macros::MacroArity::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::macros::MacroArity where T: core::clone::Clone
+pub unsafe fn cel::macros::MacroArity::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::macros::MacroArity
+pub fn cel::macros::MacroArity::from(T) -> T
+pub struct cel::macros::MacroExprFactory<'a>
+impl<'a> cel::macros::MacroExprFactory<'a>
+pub fn cel::macros::MacroExprFactory<'a>::alloc_id(&mut self) -> cel::ast::NodeId
+pub fn cel::macros::MacroExprFactory<'a>::copy(&mut self, &cel::ast::Expr) -> cel::ast::Expr
+pub fn cel::macros::MacroExprFactory<'a>::ident(&mut self, impl core::convert::Into<alloc::string::String>) -> cel::ast::Expr
+pub fn cel::macros::MacroExprFactory<'a>::node(&mut self, cel::ast::ExprKind) -> cel::ast::Expr
+pub fn cel::macros::MacroExprFactory<'a>::span(&self) -> cel::ast::Span
+impl<'a> core::fmt::Debug for cel::macros::MacroExprFactory<'a>
+pub fn cel::macros::MacroExprFactory<'a>::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl<'a> core::marker::Freeze for cel::macros::MacroExprFactory<'a>
+impl<'a> core::marker::Send for cel::macros::MacroExprFactory<'a>
+impl<'a> core::marker::Sync for cel::macros::MacroExprFactory<'a>
+impl<'a> core::marker::Unpin for cel::macros::MacroExprFactory<'a>
+impl<'a> core::marker::UnsafeUnpin for cel::macros::MacroExprFactory<'a>
+impl<'a> core::panic::unwind_safe::RefUnwindSafe for cel::macros::MacroExprFactory<'a>
+impl<'a> !core::panic::unwind_safe::UnwindSafe for cel::macros::MacroExprFactory<'a>
+impl<T, U> core::convert::Into<U> for cel::macros::MacroExprFactory<'a> where U: core::convert::From<T>
+pub fn cel::macros::MacroExprFactory<'a>::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::macros::MacroExprFactory<'a> where U: core::convert::Into<T>
+pub type cel::macros::MacroExprFactory<'a>::Error = core::convert::Infallible
+pub fn cel::macros::MacroExprFactory<'a>::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::macros::MacroExprFactory<'a> where U: core::convert::TryFrom<T>
+pub type cel::macros::MacroExprFactory<'a>::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::macros::MacroExprFactory<'a>::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for cel::macros::MacroExprFactory<'a> where T: 'static + ?core::marker::Sized
+pub fn cel::macros::MacroExprFactory<'a>::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::macros::MacroExprFactory<'a> where T: ?core::marker::Sized
+pub fn cel::macros::MacroExprFactory<'a>::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::macros::MacroExprFactory<'a> where T: ?core::marker::Sized
+pub fn cel::macros::MacroExprFactory<'a>::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for cel::macros::MacroExprFactory<'a>
+pub fn cel::macros::MacroExprFactory<'a>::from(T) -> T
+pub trait cel::macros::Macro: core::fmt::Debug + core::marker::Send + core::marker::Sync
+pub fn cel::macros::Macro::arity(&self) -> cel::macros::MacroArity
+pub fn cel::macros::Macro::expand(&self, core::option::Option<&cel::ast::Expr>, &[cel::ast::Expr], &mut cel::macros::MacroExprFactory<'_>) -> core::option::Option<cel::ast::Expr>
+pub fn cel::macros::Macro::is_receiver_style(&self) -> bool
+pub fn cel::macros::Macro::name(&self) -> &str
 pub mod cel::optimize
 pub struct cel::optimize::Optimizer
 impl cel::optimize::Optimizer
@@ -764,6 +845,227 @@ impl<T> core::clone::CloneToUninit for cel::stdlib::StdLibSubset where T: core::
 pub unsafe fn cel::stdlib::StdLibSubset::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::stdlib::StdLibSubset
 pub fn cel::stdlib::StdLibSubset::from(T) -> T
+pub mod cel::validate
+pub struct cel::validate::DurationLiteralValidator
+impl cel::validate::DurationLiteralValidator
+pub const cel::validate::DurationLiteralValidator::NAME: &'static str
+pub fn cel::validate::DurationLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::name(&self) -> &str
+pub fn cel::validate::DurationLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::clone(&self) -> cel::validate::DurationLiteralValidator
+impl core::default::Default for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::default() -> cel::validate::DurationLiteralValidator
+impl core::fmt::Debug for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::DurationLiteralValidator
+impl core::marker::Freeze for cel::validate::DurationLiteralValidator
+impl core::marker::Send for cel::validate::DurationLiteralValidator
+impl core::marker::Sync for cel::validate::DurationLiteralValidator
+impl core::marker::Unpin for cel::validate::DurationLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::DurationLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::DurationLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::DurationLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::DurationLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::DurationLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::DurationLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::DurationLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::DurationLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::DurationLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::DurationLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::DurationLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::DurationLiteralValidator where T: core::clone::Clone
+pub type cel::validate::DurationLiteralValidator::Owned = T
+pub fn cel::validate::DurationLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::DurationLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::DurationLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::DurationLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::DurationLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::DurationLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::DurationLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::from(T) -> T
+pub struct cel::validate::HomogeneousAggregateLiteralValidator
+impl cel::validate::HomogeneousAggregateLiteralValidator
+pub const cel::validate::HomogeneousAggregateLiteralValidator::NAME: &'static str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::name(&self) -> &str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::clone(&self) -> cel::validate::HomogeneousAggregateLiteralValidator
+impl core::default::Default for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::default() -> cel::validate::HomogeneousAggregateLiteralValidator
+impl core::fmt::Debug for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Freeze for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Send for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Sync for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Unpin for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::HomogeneousAggregateLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::HomogeneousAggregateLiteralValidator where T: core::clone::Clone
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Owned = T
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::HomogeneousAggregateLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::HomogeneousAggregateLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::HomogeneousAggregateLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::HomogeneousAggregateLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::HomogeneousAggregateLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::from(T) -> T
+pub struct cel::validate::RegexLiteralValidator
+impl cel::validate::RegexLiteralValidator
+pub const cel::validate::RegexLiteralValidator::NAME: &'static str
+pub fn cel::validate::RegexLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::name(&self) -> &str
+pub fn cel::validate::RegexLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::clone(&self) -> cel::validate::RegexLiteralValidator
+impl core::default::Default for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::default() -> cel::validate::RegexLiteralValidator
+impl core::fmt::Debug for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::RegexLiteralValidator
+impl core::marker::Freeze for cel::validate::RegexLiteralValidator
+impl core::marker::Send for cel::validate::RegexLiteralValidator
+impl core::marker::Sync for cel::validate::RegexLiteralValidator
+impl core::marker::Unpin for cel::validate::RegexLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::RegexLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::RegexLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::RegexLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::RegexLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::RegexLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::RegexLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::RegexLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::RegexLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::RegexLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::RegexLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::RegexLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::RegexLiteralValidator where T: core::clone::Clone
+pub type cel::validate::RegexLiteralValidator::Owned = T
+pub fn cel::validate::RegexLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::RegexLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::RegexLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::RegexLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::RegexLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::RegexLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::RegexLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::from(T) -> T
+pub struct cel::validate::TimestampLiteralValidator
+impl cel::validate::TimestampLiteralValidator
+pub const cel::validate::TimestampLiteralValidator::NAME: &'static str
+pub fn cel::validate::TimestampLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::name(&self) -> &str
+pub fn cel::validate::TimestampLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::clone(&self) -> cel::validate::TimestampLiteralValidator
+impl core::default::Default for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::default() -> cel::validate::TimestampLiteralValidator
+impl core::fmt::Debug for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::TimestampLiteralValidator
+impl core::marker::Freeze for cel::validate::TimestampLiteralValidator
+impl core::marker::Send for cel::validate::TimestampLiteralValidator
+impl core::marker::Sync for cel::validate::TimestampLiteralValidator
+impl core::marker::Unpin for cel::validate::TimestampLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::TimestampLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::TimestampLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::TimestampLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::TimestampLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::TimestampLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::TimestampLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::TimestampLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::TimestampLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::TimestampLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::TimestampLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::TimestampLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::TimestampLiteralValidator where T: core::clone::Clone
+pub type cel::validate::TimestampLiteralValidator::Owned = T
+pub fn cel::validate::TimestampLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::TimestampLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::TimestampLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::TimestampLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::TimestampLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::TimestampLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::TimestampLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::from(T) -> T
+pub struct cel::validate::ValidatorIssues
+impl cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::errors(&self) -> &[cel::CelError]
+pub fn cel::validate::ValidatorIssues::is_empty(&self) -> bool
+pub fn cel::validate::ValidatorIssues::new() -> Self
+pub fn cel::validate::ValidatorIssues::report(&mut self, impl core::convert::Into<alloc::string::String>)
+impl core::default::Default for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::default() -> cel::validate::ValidatorIssues
+impl core::fmt::Debug for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for cel::validate::ValidatorIssues
+impl core::marker::Send for cel::validate::ValidatorIssues
+impl core::marker::Sync for cel::validate::ValidatorIssues
+impl core::marker::Unpin for cel::validate::ValidatorIssues
+impl core::marker::UnsafeUnpin for cel::validate::ValidatorIssues
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::ValidatorIssues
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::ValidatorIssues
+impl<T, U> core::convert::Into<U> for cel::validate::ValidatorIssues where U: core::convert::From<T>
+pub fn cel::validate::ValidatorIssues::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::ValidatorIssues where U: core::convert::Into<T>
+pub type cel::validate::ValidatorIssues::Error = core::convert::Infallible
+pub fn cel::validate::ValidatorIssues::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::ValidatorIssues where U: core::convert::TryFrom<T>
+pub type cel::validate::ValidatorIssues::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::ValidatorIssues::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for cel::validate::ValidatorIssues where T: 'static + ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::ValidatorIssues where T: ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::ValidatorIssues where T: ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::from(T) -> T
+pub trait cel::validate::Validator: core::fmt::Debug + core::marker::Send + core::marker::Sync
+pub fn cel::validate::Validator::name(&self) -> &str
+pub fn cel::validate::Validator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::name(&self) -> &str
+pub fn cel::validate::DurationLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::name(&self) -> &str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::name(&self) -> &str
+pub fn cel::validate::RegexLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::name(&self) -> &str
+pub fn cel::validate::TimestampLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
 pub enum cel::AttributeQualifier
 pub cel::AttributeQualifier::Bool(bool)
 pub cel::AttributeQualifier::Int(i64)
@@ -1743,6 +2045,49 @@ impl<T> core::clone::CloneToUninit for cel::cost::CostEstimator where T: core::c
 pub unsafe fn cel::cost::CostEstimator::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::cost::CostEstimator
 pub fn cel::cost::CostEstimator::from(T) -> T
+pub struct cel::DurationLiteralValidator
+impl cel::validate::DurationLiteralValidator
+pub const cel::validate::DurationLiteralValidator::NAME: &'static str
+pub fn cel::validate::DurationLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::name(&self) -> &str
+pub fn cel::validate::DurationLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::clone(&self) -> cel::validate::DurationLiteralValidator
+impl core::default::Default for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::default() -> cel::validate::DurationLiteralValidator
+impl core::fmt::Debug for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::DurationLiteralValidator
+impl core::marker::Freeze for cel::validate::DurationLiteralValidator
+impl core::marker::Send for cel::validate::DurationLiteralValidator
+impl core::marker::Sync for cel::validate::DurationLiteralValidator
+impl core::marker::Unpin for cel::validate::DurationLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::DurationLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::DurationLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::DurationLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::DurationLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::DurationLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::DurationLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::DurationLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::DurationLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::DurationLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::DurationLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::DurationLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::DurationLiteralValidator where T: core::clone::Clone
+pub type cel::validate::DurationLiteralValidator::Owned = T
+pub fn cel::validate::DurationLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::DurationLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::DurationLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::DurationLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::DurationLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::DurationLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::DurationLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::DurationLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::from(T) -> T
 pub struct cel::Env
 impl cel::Env
 pub fn cel::Env::builder() -> cel::EnvBuilder
@@ -1816,6 +2161,8 @@ pub fn cel::EnvBuilder::with_extension(self, cel::stdlib::Extension) -> Self
 pub fn cel::EnvBuilder::with_function(self, impl core::convert::Into<alloc::string::String>, cel::FunctionDecl) -> Self
 pub fn cel::EnvBuilder::with_host_function(self, impl core::convert::Into<alloc::string::String>, cel::HostFunctionDecl) -> Self
 pub fn cel::EnvBuilder::with_json_field_names(self, bool) -> Self
+pub fn cel::EnvBuilder::with_macro(self, impl cel::macros::Macro + 'static) -> Self
+pub fn cel::EnvBuilder::with_macro_arc(self, alloc::sync::Arc<dyn cel::macros::Macro>) -> Self
 pub fn cel::EnvBuilder::with_max_parse_recursion_depth(self, usize) -> Self
 pub fn cel::EnvBuilder::with_message_type_field_defaults(self, impl core::convert::Into<alloc::string::String>, alloc::collections::btree::map::BTreeMap<alloc::string::String, cel::Value>) -> Self
 pub fn cel::EnvBuilder::with_message_type_fields(self, impl core::convert::Into<alloc::string::String>, alloc::collections::btree::map::BTreeMap<alloc::string::String, cel::Type>) -> Self
@@ -1825,6 +2172,9 @@ pub fn cel::EnvBuilder::with_proto_enum_constant(self, impl core::convert::Into<
 pub fn cel::EnvBuilder::with_proto_enum_semantics(self, cel::ProtoEnumSemantics) -> Self
 pub fn cel::EnvBuilder::with_stdlib_subset(self, cel::stdlib::StdLibSubset) -> Self
 pub fn cel::EnvBuilder::with_type_import(self, impl core::convert::Into<alloc::string::String>) -> Self
+pub fn cel::EnvBuilder::with_validator(self, impl cel::validate::Validator + 'static) -> Self
+pub fn cel::EnvBuilder::with_validator_arc(self, alloc::sync::Arc<dyn cel::validate::Validator>) -> Self
+pub fn cel::EnvBuilder::with_validators(self, impl core::iter::traits::collect::IntoIterator<Item = alloc::sync::Arc<dyn cel::validate::Validator>>) -> Self
 pub fn cel::EnvBuilder::with_variable(self, impl core::convert::Into<alloc::string::String>, cel::Type) -> Self
 impl core::clone::Clone for cel::EnvBuilder
 pub fn cel::EnvBuilder::clone(&self) -> cel::EnvBuilder
@@ -2164,6 +2514,49 @@ impl<T> core::clone::CloneToUninit for cel::FunctionOverload where T: core::clon
 pub unsafe fn cel::FunctionOverload::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::FunctionOverload
 pub fn cel::FunctionOverload::from(T) -> T
+pub struct cel::HomogeneousAggregateLiteralValidator
+impl cel::validate::HomogeneousAggregateLiteralValidator
+pub const cel::validate::HomogeneousAggregateLiteralValidator::NAME: &'static str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::name(&self) -> &str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::clone(&self) -> cel::validate::HomogeneousAggregateLiteralValidator
+impl core::default::Default for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::default() -> cel::validate::HomogeneousAggregateLiteralValidator
+impl core::fmt::Debug for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Freeze for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Send for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Sync for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::Unpin for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::HomogeneousAggregateLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::HomogeneousAggregateLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::HomogeneousAggregateLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::HomogeneousAggregateLiteralValidator where T: core::clone::Clone
+pub type cel::validate::HomogeneousAggregateLiteralValidator::Owned = T
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::HomogeneousAggregateLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::HomogeneousAggregateLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::HomogeneousAggregateLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::HomogeneousAggregateLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::HomogeneousAggregateLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::from(T) -> T
 pub struct cel::HostFunctionDecl
 impl cel::HostFunctionDecl
 pub fn cel::HostFunctionDecl::new(alloc::vec::Vec<cel::HostFunctionOverload>) -> Self
@@ -2463,6 +2856,49 @@ impl<T> core::clone::CloneToUninit for cel::ProtoEnumConstant where T: core::clo
 pub unsafe fn cel::ProtoEnumConstant::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::ProtoEnumConstant
 pub fn cel::ProtoEnumConstant::from(T) -> T
+pub struct cel::RegexLiteralValidator
+impl cel::validate::RegexLiteralValidator
+pub const cel::validate::RegexLiteralValidator::NAME: &'static str
+pub fn cel::validate::RegexLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::name(&self) -> &str
+pub fn cel::validate::RegexLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::clone(&self) -> cel::validate::RegexLiteralValidator
+impl core::default::Default for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::default() -> cel::validate::RegexLiteralValidator
+impl core::fmt::Debug for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::RegexLiteralValidator
+impl core::marker::Freeze for cel::validate::RegexLiteralValidator
+impl core::marker::Send for cel::validate::RegexLiteralValidator
+impl core::marker::Sync for cel::validate::RegexLiteralValidator
+impl core::marker::Unpin for cel::validate::RegexLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::RegexLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::RegexLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::RegexLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::RegexLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::RegexLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::RegexLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::RegexLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::RegexLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::RegexLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::RegexLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::RegexLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::RegexLiteralValidator where T: core::clone::Clone
+pub type cel::validate::RegexLiteralValidator::Owned = T
+pub fn cel::validate::RegexLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::RegexLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::RegexLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::RegexLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::RegexLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::RegexLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::RegexLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::RegexLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::from(T) -> T
 pub struct cel::ResidualExpr
 impl cel::ResidualExpr
 pub fn cel::ResidualExpr::expr(&self) -> &cel::ast::Expr
@@ -2547,6 +2983,49 @@ impl<T> core::clone::CloneToUninit for cel::stdlib::StdLibSubset where T: core::
 pub unsafe fn cel::stdlib::StdLibSubset::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::stdlib::StdLibSubset
 pub fn cel::stdlib::StdLibSubset::from(T) -> T
+pub struct cel::TimestampLiteralValidator
+impl cel::validate::TimestampLiteralValidator
+pub const cel::validate::TimestampLiteralValidator::NAME: &'static str
+pub fn cel::validate::TimestampLiteralValidator::new() -> Self
+impl cel::validate::Validator for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::name(&self) -> &str
+pub fn cel::validate::TimestampLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl core::clone::Clone for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::clone(&self) -> cel::validate::TimestampLiteralValidator
+impl core::default::Default for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::default() -> cel::validate::TimestampLiteralValidator
+impl core::fmt::Debug for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Copy for cel::validate::TimestampLiteralValidator
+impl core::marker::Freeze for cel::validate::TimestampLiteralValidator
+impl core::marker::Send for cel::validate::TimestampLiteralValidator
+impl core::marker::Sync for cel::validate::TimestampLiteralValidator
+impl core::marker::Unpin for cel::validate::TimestampLiteralValidator
+impl core::marker::UnsafeUnpin for cel::validate::TimestampLiteralValidator
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::TimestampLiteralValidator
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::TimestampLiteralValidator
+impl<T, U> core::convert::Into<U> for cel::validate::TimestampLiteralValidator where U: core::convert::From<T>
+pub fn cel::validate::TimestampLiteralValidator::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::TimestampLiteralValidator where U: core::convert::Into<T>
+pub type cel::validate::TimestampLiteralValidator::Error = core::convert::Infallible
+pub fn cel::validate::TimestampLiteralValidator::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::TimestampLiteralValidator where U: core::convert::TryFrom<T>
+pub type cel::validate::TimestampLiteralValidator::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::TimestampLiteralValidator::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> alloc::borrow::ToOwned for cel::validate::TimestampLiteralValidator where T: core::clone::Clone
+pub type cel::validate::TimestampLiteralValidator::Owned = T
+pub fn cel::validate::TimestampLiteralValidator::clone_into(&self, &mut T)
+pub fn cel::validate::TimestampLiteralValidator::to_owned(&self) -> T
+impl<T> core::any::Any for cel::validate::TimestampLiteralValidator where T: 'static + ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::TimestampLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::TimestampLiteralValidator where T: ?core::marker::Sized
+pub fn cel::validate::TimestampLiteralValidator::borrow_mut(&mut self) -> &mut T
+impl<T> core::clone::CloneToUninit for cel::validate::TimestampLiteralValidator where T: core::clone::Clone
+pub unsafe fn cel::validate::TimestampLiteralValidator::clone_to_uninit(&self, *mut u8)
+impl<T> core::convert::From<T> for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::from(T) -> T
 pub struct cel::UnknownSet
 impl cel::UnknownSet
 pub fn cel::UnknownSet::expr_ids(&self) -> &[i64]
@@ -2590,6 +3069,39 @@ impl<T> core::clone::CloneToUninit for cel::UnknownSet where T: core::clone::Clo
 pub unsafe fn cel::UnknownSet::clone_to_uninit(&self, *mut u8)
 impl<T> core::convert::From<T> for cel::UnknownSet
 pub fn cel::UnknownSet::from(T) -> T
+pub struct cel::ValidatorIssues
+impl cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::errors(&self) -> &[cel::CelError]
+pub fn cel::validate::ValidatorIssues::is_empty(&self) -> bool
+pub fn cel::validate::ValidatorIssues::new() -> Self
+pub fn cel::validate::ValidatorIssues::report(&mut self, impl core::convert::Into<alloc::string::String>)
+impl core::default::Default for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::default() -> cel::validate::ValidatorIssues
+impl core::fmt::Debug for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::fmt(&self, &mut core::fmt::Formatter<'_>) -> core::fmt::Result
+impl core::marker::Freeze for cel::validate::ValidatorIssues
+impl core::marker::Send for cel::validate::ValidatorIssues
+impl core::marker::Sync for cel::validate::ValidatorIssues
+impl core::marker::Unpin for cel::validate::ValidatorIssues
+impl core::marker::UnsafeUnpin for cel::validate::ValidatorIssues
+impl core::panic::unwind_safe::RefUnwindSafe for cel::validate::ValidatorIssues
+impl core::panic::unwind_safe::UnwindSafe for cel::validate::ValidatorIssues
+impl<T, U> core::convert::Into<U> for cel::validate::ValidatorIssues where U: core::convert::From<T>
+pub fn cel::validate::ValidatorIssues::into(self) -> U
+impl<T, U> core::convert::TryFrom<U> for cel::validate::ValidatorIssues where U: core::convert::Into<T>
+pub type cel::validate::ValidatorIssues::Error = core::convert::Infallible
+pub fn cel::validate::ValidatorIssues::try_from(U) -> core::result::Result<T, <T as core::convert::TryFrom<U>>::Error>
+impl<T, U> core::convert::TryInto<U> for cel::validate::ValidatorIssues where U: core::convert::TryFrom<T>
+pub type cel::validate::ValidatorIssues::Error = <U as core::convert::TryFrom<T>>::Error
+pub fn cel::validate::ValidatorIssues::try_into(self) -> core::result::Result<U, <U as core::convert::TryFrom<T>>::Error>
+impl<T> core::any::Any for cel::validate::ValidatorIssues where T: 'static + ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::type_id(&self) -> core::any::TypeId
+impl<T> core::borrow::Borrow<T> for cel::validate::ValidatorIssues where T: ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::borrow(&self) -> &T
+impl<T> core::borrow::BorrowMut<T> for cel::validate::ValidatorIssues where T: ?core::marker::Sized
+pub fn cel::validate::ValidatorIssues::borrow_mut(&mut self) -> &mut T
+impl<T> core::convert::From<T> for cel::validate::ValidatorIssues
+pub fn cel::validate::ValidatorIssues::from(T) -> T
 #[non_exhaustive] pub struct cel::ValueConversionError
 impl cel::convert::ValueConversionError
 pub fn cel::convert::ValueConversionError::actual(&self) -> cel::convert::ValueKind
@@ -2695,6 +3207,21 @@ impl cel::convert::IntoMapKey for u16
 impl cel::convert::IntoMapKey for u32
 impl cel::convert::IntoMapKey for u64
 impl cel::convert::IntoMapKey for u8
+pub trait cel::Validator: core::fmt::Debug + core::marker::Send + core::marker::Sync
+pub fn cel::Validator::name(&self) -> &str
+pub fn cel::Validator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::DurationLiteralValidator
+pub fn cel::validate::DurationLiteralValidator::name(&self) -> &str
+pub fn cel::validate::DurationLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::HomogeneousAggregateLiteralValidator
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::name(&self) -> &str
+pub fn cel::validate::HomogeneousAggregateLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::RegexLiteralValidator
+pub fn cel::validate::RegexLiteralValidator::name(&self) -> &str
+pub fn cel::validate::RegexLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
+impl cel::validate::Validator for cel::validate::TimestampLiteralValidator
+pub fn cel::validate::TimestampLiteralValidator::name(&self) -> &str
+pub fn cel::validate::TimestampLiteralValidator::validate(&self, &cel::CheckedAst, &mut cel::validate::ValidatorIssues)
 pub trait cel::VariableResolver: core::marker::Send + core::marker::Sync
 pub fn cel::VariableResolver::resolve(&self, &str) -> core::option::Option<cel::ResolvedValue>
 pub fn cel::standard_builtin_function_overloads() -> &'static alloc::collections::btree::map::BTreeMap<alloc::string::String, cel::FunctionDecl>

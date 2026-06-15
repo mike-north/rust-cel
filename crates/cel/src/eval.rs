@@ -6151,6 +6151,49 @@ fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
     Ok(regex)
 }
 
+/// Crate-internal reuse surface for static (check-time) literal validation.
+///
+/// The post-check [`Validator`](crate::validate::Validator) framework reuses the
+/// evaluator's already-tested timestamp, duration, and regex parsers to validate
+/// constant literal arguments at check time, instead of reimplementing those
+/// grammars. Each helper accepts the raw literal text and returns the parser's
+/// error verbatim when the literal is malformed or out of range. That error
+/// carries the evaluator's own kind (an `eval`-kind [`ErrorSet`](crate::ErrorSet),
+/// since these are the evaluation-path parsers); the validators consume only its
+/// message and re-emit it as a [`Check`](crate::CelErrorKind::Check) diagnostic,
+/// so the kind here is irrelevant to callers that route through a validator.
+pub(crate) mod literal_validation {
+    use crate::{Result, Value};
+
+    /// Validates a `timestamp("…")` string literal by running it through the
+    /// evaluator's RFC 3339 timestamp parser. Returns the parser's error when
+    /// the literal is malformed or outside the supported range.
+    pub(crate) fn validate_timestamp_string_literal(value: &str) -> Result<()> {
+        super::time::eval_timestamp_conversion(Value::String(value.into())).map(|_| ())
+    }
+
+    /// Validates a `timestamp(<int>)` integer-seconds literal by running it
+    /// through the evaluator's timestamp constructor, which enforces the
+    /// supported epoch-seconds range.
+    pub(crate) fn validate_timestamp_int_literal(seconds: i64) -> Result<()> {
+        super::time::eval_timestamp_conversion(Value::Int(seconds)).map(|_| ())
+    }
+
+    /// Validates a `duration("…")` string literal by running it through the
+    /// evaluator's duration parser. Returns the parser's error when the literal
+    /// is malformed or outside the supported range.
+    pub(crate) fn validate_duration_string_literal(value: &str) -> Result<()> {
+        super::time::eval_duration_conversion(Value::String(value.into())).map(|_| ())
+    }
+
+    /// Validates a `matches` regex pattern literal by compiling it through the
+    /// evaluator's bounded-regex compiler. Returns the compiler's error when the
+    /// pattern is not a valid RE2-subset regular expression.
+    pub(crate) fn validate_regex_pattern_literal(pattern: &str) -> Result<()> {
+        super::compile_bounded_regex("matches()", pattern).map(|_| ())
+    }
+}
+
 fn eval_regex_match(target: &str, pattern: &str) -> EvalResult {
     // CEL specifies RE2 syntax and search semantics for `matches`. Rust's
     // regex crate is deliberately close for this conformance subset, and

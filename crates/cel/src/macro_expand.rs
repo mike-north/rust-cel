@@ -15,15 +15,31 @@
 //! the macro in source.
 
 use crate::ast::{BinaryOp, Expr, ExprKind, NodeId, Span, UnaryOp};
+use crate::macro_registry::{MacroExprFactory, MacroRegistry};
 use crate::Value;
 
-/// Expands standard receiver macros throughout an expression tree.
+/// Expands the standard receiver macros throughout an expression tree, using an
+/// empty custom-macro registry. Retained as a test entry point for the standard
+/// macro lowering; production code calls [`expand_macros`] with the env's
+/// registry.
+#[cfg(test)]
 pub(crate) fn expand_receiver_macros(expr: Expr) -> Expr {
+    expand_macros(expr, &MacroRegistry::new())
+}
+
+/// Expands macros throughout an expression tree, consulting `registry` for
+/// embedder-registered custom macros before falling back to the standard
+/// comprehension macro set.
+///
+/// Custom macros take precedence over standard macros with the same name,
+/// receiver/global style, and arity, matching cel-go's behavior where a
+/// registered macro shadows a like-named standard one.
+pub(crate) fn expand_macros(expr: Expr, registry: &MacroRegistry) -> Expr {
     let mut expr = expr;
     // Seed the synthesized-id counter just past the largest existing id so
     // expansion never reuses a parser-assigned id.
     let mut next_id = max_node_id(&expr) + 1;
-    expand_receiver_macros_in_place(&mut expr, &mut next_id);
+    expand_macros_in_place(&mut expr, &mut next_id, registry);
     expr
 }
 
@@ -96,81 +112,103 @@ fn visit_children(expr: &Expr, f: &mut impl FnMut(&Expr)) {
     }
 }
 
-/// Recursively expands receiver macros in place, avoiding moves out of `Expr`
-/// (which are disallowed because `Expr: Drop`).
-fn expand_receiver_macros_in_place(expr: &mut Expr, next_id: &mut u64) {
+/// Recursively expands macros in place, avoiding moves out of `Expr`
+/// (which are disallowed because `Expr: Drop`). Children are expanded first
+/// (post-order) so a macro expander observes already-expanded arguments.
+fn expand_macros_in_place(expr: &mut Expr, next_id: &mut u64, registry: &MacroRegistry) {
     match &mut expr.kind {
         ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
         ExprKind::List(elements) => {
             for e in elements.iter_mut() {
-                expand_receiver_macros_in_place(e, next_id);
+                expand_macros_in_place(e, next_id, registry);
             }
         }
         ExprKind::OptionalListElement(element) => {
-            expand_receiver_macros_in_place(element, next_id);
+            expand_macros_in_place(element, next_id, registry);
         }
         ExprKind::Map(entries) => {
             for (key, value) in entries.iter_mut() {
-                expand_receiver_macros_in_place(key, next_id);
-                expand_receiver_macros_in_place(value, next_id);
+                expand_macros_in_place(key, next_id, registry);
+                expand_macros_in_place(value, next_id, registry);
             }
         }
         ExprKind::OptionalMapEntryKey(key) => {
-            expand_receiver_macros_in_place(key, next_id);
+            expand_macros_in_place(key, next_id, registry);
         }
         ExprKind::Message { fields, .. } => {
             for (_, value) in fields.iter_mut() {
-                expand_receiver_macros_in_place(value, next_id);
+                expand_macros_in_place(value, next_id, registry);
             }
         }
         ExprKind::OptionalMessageField(value) => {
-            expand_receiver_macros_in_place(value, next_id);
+            expand_macros_in_place(value, next_id, registry);
         }
         ExprKind::Unary { expr: child, .. } => {
-            expand_receiver_macros_in_place(child, next_id);
+            expand_macros_in_place(child, next_id, registry);
         }
         ExprKind::Binary { left, right, .. } => {
-            expand_receiver_macros_in_place(left, next_id);
-            expand_receiver_macros_in_place(right, next_id);
+            expand_macros_in_place(left, next_id, registry);
+            expand_macros_in_place(right, next_id, registry);
         }
         ExprKind::Conditional {
             condition,
             then_expr,
             else_expr,
         } => {
-            expand_receiver_macros_in_place(condition, next_id);
-            expand_receiver_macros_in_place(then_expr, next_id);
-            expand_receiver_macros_in_place(else_expr, next_id);
+            expand_macros_in_place(condition, next_id, registry);
+            expand_macros_in_place(then_expr, next_id, registry);
+            expand_macros_in_place(else_expr, next_id, registry);
         }
         ExprKind::Index { target, index } => {
-            expand_receiver_macros_in_place(target, next_id);
-            expand_receiver_macros_in_place(index, next_id);
+            expand_macros_in_place(target, next_id, registry);
+            expand_macros_in_place(index, next_id, registry);
         }
         ExprKind::OptionalIndexSelector(index) => {
-            expand_receiver_macros_in_place(index, next_id);
+            expand_macros_in_place(index, next_id, registry);
         }
         ExprKind::Select { target, .. } => {
-            expand_receiver_macros_in_place(target, next_id);
+            expand_macros_in_place(target, next_id, registry);
         }
         ExprKind::OptionalSelect { target, .. } => {
-            expand_receiver_macros_in_place(target, next_id);
+            expand_macros_in_place(target, next_id, registry);
         }
-        ExprKind::Call { args, .. } => {
+        ExprKind::Call { name, args } => {
             for a in args.iter_mut() {
-                expand_receiver_macros_in_place(a, next_id);
+                expand_macros_in_place(a, next_id, registry);
+            }
+            // Custom *global* macros are matched on the call name and arity. The
+            // standard global macro `has` is intentionally not registry-driven:
+            // it stays an `ExprKind::Call` and is handled by the checker and
+            // evaluator, matching the existing pipeline.
+            let macro_span = expr.span;
+            if let Some(expanded) =
+                registry.expand_global(name, args, &mut MacroExprFactory::new(next_id, macro_span))
+            {
+                *expr = expanded;
             }
         }
         ExprKind::ReceiverCall { target, name, args } => {
             // First recursively expand children.
-            expand_receiver_macros_in_place(target, next_id);
+            expand_macros_in_place(target, next_id, registry);
             for a in args.iter_mut() {
-                expand_receiver_macros_in_place(a, next_id);
+                expand_macros_in_place(a, next_id, registry);
             }
-            // Then try to lower to a comprehension. The helper reads target/name/args
-            // by reference and clones what it needs. The whole receiver-call's span
-            // is inherited by every synthesized node so diagnostics point at the
-            // macro in source.
             let macro_span = expr.span;
+            // Custom receiver macros take precedence over the standard set so an
+            // embedder can shadow a like-named standard macro (cel-go behavior).
+            if let Some(expanded) = registry.expand_receiver(
+                target,
+                name,
+                args,
+                &mut MacroExprFactory::new(next_id, macro_span),
+            ) {
+                *expr = expanded;
+                return;
+            }
+            // Then try to lower to a standard comprehension. The helper reads
+            // target/name/args by reference and clones what it needs. The whole
+            // receiver-call's span is inherited by every synthesized node so
+            // diagnostics point at the macro in source.
             let mut builder = MacroBuilder::new(next_id, macro_span);
             if let Some(comprehension) = builder.receiver_macro(target, name, args) {
                 // Replacing *expr drops the old ReceiverCall via our iterative Drop.
@@ -185,11 +223,11 @@ fn expand_receiver_macros_in_place(expr: &mut Expr, next_id: &mut u64) {
             result,
             ..
         } => {
-            expand_receiver_macros_in_place(iter_range, next_id);
-            expand_receiver_macros_in_place(accu_init, next_id);
-            expand_receiver_macros_in_place(loop_condition, next_id);
-            expand_receiver_macros_in_place(loop_step, next_id);
-            expand_receiver_macros_in_place(result, next_id);
+            expand_macros_in_place(iter_range, next_id, registry);
+            expand_macros_in_place(accu_init, next_id, registry);
+            expand_macros_in_place(loop_condition, next_id, registry);
+            expand_macros_in_place(loop_step, next_id, registry);
+            expand_macros_in_place(result, next_id, registry);
         }
     }
 }
@@ -537,7 +575,7 @@ impl<'a> MacroBuilder<'a> {
 /// in deterministic pre-order. Each node's span is preserved. Used to lift a
 /// cloned source subtree into a synthesized comprehension without duplicating
 /// source ids.
-fn renumber_in_place(expr: &mut Expr, next_id: &mut u64) {
+pub(crate) fn renumber_in_place(expr: &mut Expr, next_id: &mut u64) {
     expr.id = NodeId(*next_id);
     *next_id += 1;
     match &mut expr.kind {

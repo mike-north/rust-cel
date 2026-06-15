@@ -53,6 +53,7 @@ mod decls;
 mod descriptor;
 mod eval;
 mod macro_expand;
+mod macro_registry;
 pub mod optimize;
 mod parser;
 mod plan;
@@ -60,6 +61,7 @@ mod plan;
 pub mod proto;
 pub mod stdlib;
 mod types;
+pub mod validate;
 mod value;
 
 use ast::{Expr, ExprKind};
@@ -86,7 +88,19 @@ pub use eval::{
     VariableResolver, DEFAULT_MAX_EVALUATION_DEPTH,
 };
 pub use stdlib::{Extension, LibrarySelection, StdLibSubset};
+/// Custom parse-time macro registration (cel-go `cel.Macros(...)` parity).
+///
+/// See [`Macro`](macros::Macro) and
+/// [`EnvBuilder::with_macro`](crate::EnvBuilder::with_macro).
+pub mod macros {
+    pub use crate::macro_registry::{Macro, MacroArity, MacroExprFactory};
+}
+
 pub use types::{AttributePattern, AttributeQualifier, Type, UnknownSet};
+pub use validate::{
+    DurationLiteralValidator, HomogeneousAggregateLiteralValidator, RegexLiteralValidator,
+    TimestampLiteralValidator, Validator, ValidatorIssues,
+};
 pub use value::{Cidr, MapValue, Value};
 
 /// Result alias used by the CEL API.
@@ -141,6 +155,22 @@ impl ErrorSet {
     fn single(error: CelError) -> Self {
         Self {
             errors: vec![error],
+            source: None,
+        }
+    }
+
+    /// Builds an error set from one or more static-checking diagnostics.
+    ///
+    /// Used by the post-check [`Validator`](crate::validate::Validator) framework
+    /// to aggregate every diagnostic reported by the registered validators into a
+    /// single set. The caller guarantees the vector is non-empty.
+    pub(crate) fn from_check_errors(errors: Vec<CelError>) -> Self {
+        debug_assert!(
+            !errors.is_empty(),
+            "from_check_errors requires at least one diagnostic"
+        );
+        Self {
+            errors,
             source: None,
         }
     }
@@ -330,6 +360,13 @@ pub struct EnvBuilder {
     /// (every standard function and every extension group), so an environment
     /// that never calls the subsetting builders behaves exactly as before.
     library: LibrarySelection,
+    /// Post-check AST validators (cel-go `WithValidators`). Empty by default, so
+    /// a default environment runs no extra validation; see
+    /// [`with_validator`](EnvBuilder::with_validator).
+    validators: Vec<Arc<dyn validate::Validator>>,
+    /// Embedder-registered custom parse-time macros (cel-go `cel.Macros`). Empty
+    /// by default, so a default environment expands only the standard macro set.
+    macros: macro_registry::MacroRegistry,
 }
 
 impl Default for EnvBuilder {
@@ -347,6 +384,8 @@ impl Default for EnvBuilder {
             json_field_names: false,
             max_parse_recursion_depth: parser::DEFAULT_MAX_PARSE_RECURSION_DEPTH,
             library: LibrarySelection::default(),
+            validators: Vec::new(),
+            macros: macro_registry::MacroRegistry::new(),
         }
     }
 }
@@ -619,6 +658,86 @@ impl EnvBuilder {
         self
     }
 
+    /// Registers a post-check AST [`Validator`]
+    /// (cel-go `cel.NewEnv(cel.WithValidators(...))`).
+    ///
+    /// Registered validators run in [`Env::check`](Env::check) *after* type
+    /// inference; any diagnostics they report are aggregated into the
+    /// [`ErrorSet`] returned by `check`/`compile`. Validators are opt-in: a
+    /// default environment registers none, so existing behavior is unchanged.
+    ///
+    /// The crate ships the standard cel-go validators in [`crate::validate`],
+    /// for example [`HomogeneousAggregateLiteralValidator`] and
+    /// [`TimestampLiteralValidator`].
+    ///
+    /// ```rust
+    /// use cel::validate::HomogeneousAggregateLiteralValidator;
+    /// use cel::Env;
+    ///
+    /// let env = Env::builder()
+    ///     .with_validator(HomogeneousAggregateLiteralValidator::new())
+    ///     .build();
+    /// // A mixed-type list literal is now a check-time error.
+    /// assert!(env.compile(r#"[1, "a"]"#).is_err());
+    /// ```
+    pub fn with_validator(mut self, validator: impl validate::Validator + 'static) -> Self {
+        self.validators.push(Arc::new(validator));
+        self
+    }
+
+    /// Registers a post-check AST [`Validator`] already wrapped in an [`Arc`],
+    /// for callers that share one validator instance across multiple
+    /// environments.
+    ///
+    /// See [`with_validator`](EnvBuilder::with_validator) for semantics.
+    pub fn with_validator_arc(mut self, validator: Arc<dyn validate::Validator>) -> Self {
+        self.validators.push(validator);
+        self
+    }
+
+    /// Registers several post-check AST validators at once.
+    ///
+    /// Equivalent to calling [`with_validator_arc`](EnvBuilder::with_validator_arc)
+    /// for each element. See [`with_validator`](EnvBuilder::with_validator) for
+    /// semantics.
+    pub fn with_validators(
+        mut self,
+        validators: impl IntoIterator<Item = Arc<dyn validate::Validator>>,
+    ) -> Self {
+        self.validators.extend(validators);
+        self
+    }
+
+    /// Registers a custom parse-time [`Macro`](crate::macros::Macro) (cel-go
+    /// `cel.Macros(...)`).
+    ///
+    /// During parsing (via [`Env::parse`](Env::parse) /
+    /// [`Env::compile`](Env::compile)) a call matching the macro's name, call
+    /// style, and arity is rewritten to the expression its expander produces,
+    /// before type-checking. The standard macro set (`has`, `all`, `exists`,
+    /// `exists_one`, `map`, `filter`, the two-variable comprehension macros, …)
+    /// always remains available; custom macros are additive. A custom macro
+    /// takes precedence over a standard macro with the same name, call style,
+    /// and arity, allowing deliberate shadowing.
+    ///
+    /// Macros are opt-in: a default environment registers none, so the standard
+    /// expansion pipeline (and the conformance corpus) is unchanged.
+    ///
+    /// See [`crate::macros`] for an example.
+    pub fn with_macro(mut self, macro_def: impl macros::Macro + 'static) -> Self {
+        self.macros.register(Arc::new(macro_def));
+        self
+    }
+
+    /// Registers a custom parse-time macro already wrapped in an [`Arc`], for
+    /// callers that share one macro instance across environments.
+    ///
+    /// See [`with_macro`](EnvBuilder::with_macro) for semantics.
+    pub fn with_macro_arc(mut self, macro_def: Arc<dyn macros::Macro>) -> Self {
+        self.macros.register(macro_def);
+        self
+    }
+
     /// Sets the maximum expression nesting depth accepted by the parser.
     ///
     /// CEL is frequently embedded to evaluate untrusted expressions. The
@@ -727,6 +846,8 @@ impl EnvBuilder {
             json_field_names: self.json_field_names,
             max_parse_recursion_depth: self.max_parse_recursion_depth,
             library: self.library,
+            validators: self.validators,
+            macros: self.macros,
         }
     }
 }
@@ -798,6 +919,14 @@ pub struct Env {
     /// reject calls to functions the environment does not expose. Defaults to
     /// the full library.
     library: LibrarySelection,
+    /// Post-check AST validators registered via
+    /// [`EnvBuilder::with_validator`]. Run after type inference in
+    /// [`check`](Env::check); empty for a default environment.
+    validators: Vec<Arc<dyn validate::Validator>>,
+    /// Custom parse-time macros registered via
+    /// [`EnvBuilder::with_macro`]. Consulted during macro expansion in
+    /// [`parse`](Env::parse); empty for a default environment.
+    macros: macro_registry::MacroRegistry,
 }
 
 impl Env {
@@ -844,7 +973,10 @@ impl Env {
         let mut expr = parser::parse_with_max_depth(&source, self.max_parse_recursion_depth)
             .map_err(|error| error.with_source(source.clone()))?;
         if expand_macros {
-            expr = macro_expand::expand_receiver_macros(expr);
+            // The standard macro set is always expanded; the env's registry adds
+            // any embedder-registered custom macros (empty for a default env, so
+            // this matches the prior standard-only pipeline exactly).
+            expr = macro_expand::expand_macros(expr, &self.macros);
         }
         Ok(ParsedAst { source, expr })
     }
@@ -918,13 +1050,22 @@ impl Env {
             &self.functions,
             self.descriptor.as_ref(),
         ));
-        Ok(CheckedAst {
+        let checked = CheckedAst {
             parsed,
             output_type,
             container: self.container.clone(),
             descriptor: Arc::clone(&self.descriptor),
             proto_enum_semantics: self.proto_enum_semantics,
-        })
+        };
+        // Post-check validators (cel-go `WithValidators`) run last, after type
+        // inference has produced the CheckedAst they inspect. They are opt-in:
+        // a default environment registers none, so this is a no-op and the
+        // checked AST is returned unchanged. When validators report diagnostics,
+        // they are aggregated into a single Check-kind ErrorSet.
+        if !self.validators.is_empty() {
+            validate::run_validators(&checked, &self.validators)?;
+        }
+        Ok(checked)
     }
 
     /// Parses and checks source text, returning a program ready for evaluation.
