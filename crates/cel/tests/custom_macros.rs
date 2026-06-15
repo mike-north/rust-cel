@@ -102,6 +102,24 @@ fn custom_macro_argument_is_an_expression_not_just_a_literal() {
 }
 
 #[test]
+fn standard_macro_inside_custom_macro_argument_is_expanded_first() {
+    // Composition guarantee: a macro's arguments are macro-expanded before the
+    // enclosing custom macro is matched, so a standard macro nested in the
+    // argument is lowered to its comprehension first. The custom macro's own
+    // output is final AST and is not re-scanned, but the input side composes.
+    //
+    // double(size([1, 2, 3].map(x, x * 2)))
+    //   inner .map lowers to a comprehension -> [2, 4, 6]
+    //   size(...) == 3
+    //   double(3) -> 3 + 3 == 6
+    let env = Env::builder().with_macro(DoubleMacro).build();
+    let program = env
+        .compile("double(size([1, 2, 3].map(x, x * 2)))")
+        .unwrap();
+    assert_eq!(program.eval(&Activation::new()).unwrap(), Value::Int(6));
+}
+
+#[test]
 fn standard_macros_still_work_alongside_custom_macros() {
     // Registering a custom macro must not disturb the standard macro set.
     let env = Env::builder().with_macro(DoubleMacro).build();

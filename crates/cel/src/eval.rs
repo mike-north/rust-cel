@@ -6156,9 +6156,12 @@ fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
 /// The post-check [`Validator`](crate::validate::Validator) framework reuses the
 /// evaluator's already-tested timestamp, duration, and regex parsers to validate
 /// constant literal arguments at check time, instead of reimplementing those
-/// grammars. Each helper accepts the raw literal text and returns the parse
-/// error verbatim (with a `Check` kind) when the literal is malformed or out of
-/// range.
+/// grammars. Each helper accepts the raw literal text and returns the parser's
+/// error verbatim when the literal is malformed or out of range. That error
+/// carries the evaluator's own kind (an `eval`-kind [`ErrorSet`](crate::ErrorSet),
+/// since these are the evaluation-path parsers); the validators consume only its
+/// message and re-emit it as a [`Check`](crate::CelErrorKind::Check) diagnostic,
+/// so the kind here is irrelevant to callers that route through a validator.
 pub(crate) mod literal_validation {
     use crate::{Result, Value};
 

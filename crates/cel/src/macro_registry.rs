@@ -22,6 +22,21 @@
 //! Custom macros take precedence over a standard macro with the same name, call
 //! style, and arity, so an embedder can deliberately shadow a built-in.
 //!
+//! # The expander produces final AST
+//!
+//! An expander must return the **fully-lowered** replacement: the expansion pass
+//! does not re-scan the returned expression for further macro calls. This
+//! matches cel-go, whose macro expanders build their target AST directly (e.g.
+//! via `NewComprehension`) rather than emitting surface-syntax macro calls. To
+//! produce a comprehension, build an [`ExprKind::Comprehension`] node through the
+//! factory — do not emit a `target.map(...)` / `target.filter(...)` receiver
+//! call expecting it to be lowered afterward, as it will be left as a literal
+//! call.
+//!
+//! Macro **arguments**, by contrast, are already macro-expanded when the expander
+//! receives them (children are expanded before the enclosing call is matched), so
+//! standard or custom macros *inside a macro's arguments* compose normally.
+//!
 //! # Example
 //!
 //! ```rust
