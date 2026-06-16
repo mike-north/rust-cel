@@ -1,0 +1,68 @@
+id	slug	base	extra_deps	phase	est_lines	cluster	depth	branch	summary
+01	bootstrap	ROOT	-	P0	~120	seed	0	pr/01-bootstrap	Workspace Cargo.toml, rust-toolchain, .gitignore, deny.toml, LICENSE, 4 CI workflows, scripts/pr-size.sh, empty cel crate. Conformance seed: vendor third_party/cel-spec + conformance/** testdata + manifest with every case unsupported + thin loader/runner reporting N skipped.
+02	types	01	-	P1	173	-	1	pr/02-types	src/types.rs (Type, AttributePattern, UnknownSet) + unit tests.
+03	value-core	01	-	P1	~600	basic	1	pr/03-value-core	src/value.rs scalar Value core (int/uint/double/bool/string/bytes/null) + tests.
+04	value-collections	03	-	P1	~460	-	2	pr/04-value-collections	MapValue, Cidr, equality/ordering on top of value-core + value_conversions tests.
+05	ast	01	-	P1	572	-	1	pr/05-ast	src/ast.rs (Expr, ExprKind, NodeId, ops) + tests.
+06	decls	01	-	P1	~600	-	1	pr/06-decls	src/decls.rs (FunctionDecl, overloads, Env declarations).
+07	stdlib	01	-	P1	308	-	1	pr/07-stdlib	src/stdlib.rs (LibrarySelection, StdLibSubset, Extension).
+08	descriptor	04	-	P1	596	-	3	pr/08-descriptor	src/descriptor.rs DescriptorProvider trait + FlatMapDescriptorProvider.
+09	convert-core	04	-	P1	~470	-	3	pr/09-convert-core	src/convert.rs ValueKind/IntoMapKey conversions.
+10	convert-serde	09	-	P1	308	-	4	pr/10-convert-serde	src/convert/serde_impls.rs (serde feature) + value_conversions tests.
+11	parser-lexer	05	-	P2	~540	parser	2	pr/11-parser-lexer	src/parser.rs lexer/token layer.
+12	parser-expr	11	-	P2	~600	parser	3	pr/12-parser-expr	src/parser.rs expression grammar.
+13	parser-recovery	12	-	P2	~470	parser	4	pr/13-parser-recovery	error recovery + diagnostics tests.
+14	macros-expand	05	-	P3	~620	macros	2	pr/14-macros-expand	src/macro_expand.rs with macro_registry stub seam.
+15	macros-registry	14	-	P3	~480	macros	3	pr/15-macros-registry	src/macro_registry.rs + custom_macros tests (closes macro cycle).
+16	cost	05	06	P5	307	-	2	pr/16-cost	src/cost.rs static cost estimator + cost tests.
+17	checker-depth	05	-	P4	152	-	2	pr/17-checker-depth	src/checker/depth.rs AST depth guard.
+18	checker-unify	02	-	P4	331	-	2	pr/18-checker-unify	src/checker/unify.rs type unification.
+19	checker-overloads-a	06	18	P4	~530	-	2	pr/19-checker-overloads-a	src/checker/overloads.rs part 1.
+20	checker-overloads-b	19	-	P4	~530	-	3	pr/20-checker-overloads-b	src/checker/overloads.rs part 2.
+21	checker-infer-a	19	18	P4	~600	type_deduction	3	pr/21-checker-infer-a	src/checker/infer.rs part 1.
+22	checker-infer-b	21	-	P4	~600	type_deduction	4	pr/22-checker-infer-b	src/checker/infer.rs part 2 + checker_type_deduction tests.
+23	checker-validate	21	-	P4	562	checker	4	pr/23-checker-validate	src/checker/validate.rs + checker_unification tests.
+24	plan-ir	05	06	P5	94	-	2	pr/24-plan-ir	src/plan/ir.rs.
+25	plan-planner	24	23	P5	~340	-	3	pr/25-plan-planner	src/plan/planner.rs dispatch pre-resolution + plan_dispatch tests.
+26	eval-scaffold	25	08,04,06	P6	~520	-	4	pr/26-eval-scaffold	EvalContext/EvalResult/Activation/EvalOptions + dispatch skeleton; unimplemented arms return CEL unsupported errors.
+27	eval-identifiers	26	-	P6	~300	namespace	5	pr/27-eval-identifiers	identifier + namespace/container resolution.
+28	eval-literals	26	-	P6	~360	basic	5	pr/28-eval-literals	literal/list/map evaluation.
+29	eval-logical	26	-	P6	~260	logic	5	pr/29-eval-logical	logical and/or/not short-circuit + errors-as-values.
+30	eval-comparisons	26	-	P6	~500	comparisons	5	pr/30-eval-comparisons	equality + ordering across types.
+31	eval-arithmetic	26	-	P6	~520	integer_math,fp_math	5	pr/31-eval-arithmetic	arithmetic with overflow/error semantics.
+32	eval-conversions	26	-	P6	198	conversions	5	pr/32-eval-conversions	eval/conversions.rs type-conversion builtins.
+33	eval-strings	26	-	P6	195	string,string_ext	5	pr/33-eval-strings	eval/strings.rs + string_ops tests.
+34	eval-math-ext	26	-	P6	169	math_ext	5	pr/34-eval-math-ext	eval/math_ext.rs.
+35	eval-time	26	-	P6	414	timestamps	5	pr/35-eval-time	eval/time.rs timestamp/duration.
+36	eval-network	26	-	P6	334	network_ext	5	pr/36-eval-network	eval/network.rs CIDR/IP.
+37	eval-sets-lists	26	-	P6	655	lists	5	pr/37-eval-sets-lists	eval/sets_lists.rs set/list builtins.
+38	eval-comprehensions	26	15	P6	464	macros	5	pr/38-eval-comprehensions	comprehension/macro evaluation + eval_comprehensions_macros tests.
+39	eval-message	26	08	P6	~520	fields	5	pr/39-eval-message	message construction + field selection.
+40	eval-wkt	39	-	P6	~520	wrappers	6	pr/40-eval-wkt	well-known-type adaptation.
+41	eval-enums	39	-	P6	~360	enums	6	pr/41-eval-enums	enum adaptation (legacy/strong).
+42	eval-unknowns	26	-	P6	~600	-	5	pr/42-eval-unknowns	unknowns/residuals + unknowns_residuals tests.
+43	eval-validate	26	-	P6	494	-	5	pr/43-eval-validate	src/validate.rs post-check validators (closes validate<->eval) + validators tests.
+44	eval-security	26	-	P6	~600	security	5	pr/44-eval-security	depth guards/cancellation/limits + security_limits + panic_regression tests.
+45	optimize	26	05	P7	434	-	5	pr/45-optimize	src/optimize/ constant folding + optimizer tests.
+46	proto-type-map	08	-	P7	198	protobuf	4	pr/46-proto-type-map	src/proto/type_map.rs.
+47	proto-dynamic	46	-	P7	207	protobuf,dynamic	5	pr/47-proto-dynamic	src/proto/dynamic.rs Any wire decode/encode.
+48	proto-provider-a	46	08	P7	~360	protobuf	5	pr/48-proto-provider-a	src/proto/provider.rs part 1.
+49	proto-provider-b	48	-	P7	~360	protobuf,proto2,proto3	6	pr/49-proto-provider-b	src/proto/provider.rs part 2 + proto_provider/descriptors_protobuf/descriptor_provider_gaps tests.
+50	lib-api-lock	44	45,49,38,23,25	P8	147	-	6	pr/50-lib-api-lock	public_api test + regenerate api-baseline + CI gate; doc finalize.
+51	benches	26	-	P8	167	-	5	pr/51-benches	criterion conformance_baselines benches + archived baselines.
+52	fuzz	13	-	P8	38	-	5	pr/52-fuzz	fuzz targets (parse, etc.).
+53	conf-runner-core	26	-	P10	~600	-	5	pr/53-conf-runner-core	runner.rs decomposed: executor/expected/match.
+54	conf-corpus-loader	53	-	P10	~600	-	6	pr/54-conf-corpus-loader	corpus/ decomposition: loader + bindings.
+55	conf-corpus-cases	54	-	P10	~600	-	7	pr/55-conf-corpus-cases	corpus/cases case-building.
+56	conf-corpus-wkt	55	49	P10	~600	protobuf,wrappers	8	pr/56-conf-corpus-wkt	corpus/ wkt + enums case-building.
+57	conf-service-parse	53	-	P10	~600	suite_format	6	pr/57-conf-service-parse	service/ decomposition: parse + eval surfaces.
+58	conf-service-adapt	57	49	P10	~600	suite_format,protobuf	7	pr/58-conf-service-adapt	service/ adapt + wire surfaces.
+59	conf-native-runner	53	-	P10	~600	-	6	pr/59-conf-native-runner	native_runner.rs decomposition.
+60	conf-native-descsem	59	49	P10	~600	protobuf,dynamic	7	pr/60-conf-native-descsem	native_descriptor_semantics.rs decomposition.
+61	conf-progress-audit	54	-	P10	~600	-	7	pr/61-conf-progress-audit	progress.rs + audit.rs + corpus_manifest tests.
+62	conf-performance	53	-	P10	524	-	6	pr/62-conf-performance	performance.rs + perf baselines.
+63	conf-service-tests	58	-	P10	~600	suite_format	8	pr/63-conf-service-tests	conformance_service.rs test split by surface.
+64	xtask-main	26	-	P9	~460	-	5	pr/64-xtask-main	xtask main + diff/celgo.rs (compiles on eval scaffold; full diffs need feature PRs).
+65	xtask-diff-mod	64	-	P9	~600	-	6	pr/65-xtask-diff-mod	xtask diff/mod.rs.
+66	xtask-diff-seeds	64	-	P9	~600	-	6	pr/66-xtask-diff-seeds	xtask diff/seeds.rs.
+67	xtask-diff-tagged	64	-	P9	~600	-	6	pr/67-xtask-diff-tagged	xtask diff/tagged.rs.
