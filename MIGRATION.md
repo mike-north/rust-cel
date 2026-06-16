@@ -113,18 +113,32 @@ At 3–5 rigorous reviews/week, **~3–5 months**.
 
 ## Oversized files
 
-A few harness files exceed the 1000-line hard cap as single files. Handle in
-this order of preference:
+A few harness files exceed the 1000-line hard cap as single files
+(`corpus.rs` ~9.8k, `service.rs` ~5.2k, `runner.rs` ~2.8k, `native_runner.rs`
+~2.1k, `native_descriptor_semantics.rs` ~1.5k, `support.rs` ~1.0k, and the
+`conformance_service.rs` test ~7.6k).
 
-1. **Decompose into submodules while porting** (e.g.
-   `corpus/{loader,cases,wkt,enums}.rs`) — improves the code and fits the
-   budget. Most of `corpus.rs`/`service.rs` is repetitive case wiring that
-   submodularizes cleanly.
-2. **Audit whether it's really data** — move static case tables into
-   `conformance/**` data files the harness loads, which both shrinks review and
-   drops them into the non-counting bucket.
-3. **`oversize-waiver` label** for a genuinely atomic file, reviewed as a
-   near-verbatim vendored port.
+**Decision: decompose into submodules as we port.** Each oversized file is
+split into a module folder whose parts land across the phases that bring the
+API they call — never as a single atomic drop. Most of `corpus.rs`/`service.rs`
+is repetitive case wiring that submodularizes cleanly along existing seams.
+Indicative target shapes:
+
+- `corpus.rs` → `corpus/{loader,cases,bindings,wkt,enums,extensions}.rs`
+- `service.rs` → `service/{conformance,parse,eval,adapt,wire}.rs`
+- `runner.rs` → `runner/{executor,expected,match}.rs`
+- `conformance_service.rs` (test) → split by surface (`parse`, `eval`,
+  `adapt`, `wkt`) into sibling test files
+
+Constraints on the decomposition:
+
+- **Behavior-preserving only** — module boundaries, not logic changes; a
+  reviewer can diff each part against the original file region.
+- Each part stays within the size budget on its own.
+- The split is introduced *as the code is ported*, not as a separate
+  refactor PR on already-ported code.
+- The `oversize-waiver` label remains available as a rare escape hatch for a
+  genuinely atomic file, but is not the default.
 
 ## History preservation
 
