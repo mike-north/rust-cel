@@ -58,9 +58,10 @@ today's `2878/2878 pass`:
 
 1. **PR #1 seeds the acceptance target** — vendor `third_party/cel-spec`,
    `conformance/suite/testdata`, and a manifest with **every case
-   `unsupported`** (see `scripts/invert-manifest.py`), plus a thin loader/runner
-   that reports "N skipped." This is almost entirely non-counting data, so it is
-   a cheap, high-value first PR that compiles green against a near-empty `cel`.
+   `unsupported`** (a mechanical seed transform; see
+   [Appendix](#appendix-manifest-inversion)), plus a thin loader/runner that
+   reports "N skipped." This is almost entirely non-counting data, so it is a
+   cheap, high-value first PR that compiles green against a near-empty `cel`.
 2. **Every later library PR flips its cluster** of manifest entries
    `unsupported → pass` and updates each entry's `reason`. The `conformance-audit`
    gate mechanically refuses to let a case be marked `pass` unless it actually
@@ -150,6 +151,20 @@ original record stays recoverable.
 
 ## Appendix: manifest inversion
 
-`scripts/invert-manifest.py` rewrites `conformance/manifest.toml` so every case
-starts `unsupported` for the new repo's PR #1, then entries are walked back to
-`pass` cluster by cluster. See the script header for usage.
+The seed PR needs `conformance/manifest.toml` rewritten so every `[[case]]`
+starts `unsupported`; later PRs walk entries back to `pass` cluster by cluster.
+This is a small, line-oriented transform to specify and build during execution
+(not part of this plan):
+
+- **Seed:** for every case, set `status = "unsupported"` and replace `reason`
+  with a migration placeholder. Touch only the `status`/`reason` lines so the
+  diff stays reviewable.
+- **Enable a cluster:** given a `features` tag (e.g. `integer_math`), set
+  `status = "pass"` and a covering `reason` on just the matching cases.
+- **Guard:** the existing `xtask conformance-audit` already refuses a `pass`
+  entry that does not actually pass, so the transform needs no correctness
+  logic of its own — it only moves statuses.
+
+Manifest cluster sizes (from `manifest_cases.tsv`) for sequencing the
+walk-up are reflected in the [phase table](#phase-sequence)'s "Lights up"
+column.
