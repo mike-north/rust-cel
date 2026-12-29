@@ -2269,6 +2269,7 @@ impl cel::EvalOptions
 pub fn cel::EvalOptions::cancellation_token(&self) -> core::option::Option<&cel::CancellationToken>
 pub fn cel::EvalOptions::deadline(&self) -> core::option::Option<std::time::Instant>
 pub fn cel::EvalOptions::hardened() -> Self
+pub fn cel::EvalOptions::max_allocated_bytes(&self) -> core::option::Option<u64>
 pub fn cel::EvalOptions::max_comprehension_iterations(&self) -> core::option::Option<usize>
 pub fn cel::EvalOptions::max_evaluation_cost(&self) -> core::option::Option<u64>
 pub fn cel::EvalOptions::max_evaluation_depth(&self) -> usize
@@ -2276,6 +2277,7 @@ pub fn cel::EvalOptions::max_evaluation_steps(&self) -> core::option::Option<usi
 pub fn cel::EvalOptions::new() -> Self
 pub fn cel::EvalOptions::with_cancellation_token(self, cel::CancellationToken) -> Self
 pub fn cel::EvalOptions::with_deadline(self, std::time::Instant) -> Self
+pub fn cel::EvalOptions::with_max_allocated_bytes(self, u64) -> Self
 pub fn cel::EvalOptions::with_max_comprehension_iterations(self, usize) -> Self
 pub fn cel::EvalOptions::with_max_evaluation_cost(self, u64) -> Self
 pub fn cel::EvalOptions::with_max_evaluation_depth(self, usize) -> Self

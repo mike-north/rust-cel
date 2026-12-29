@@ -3,7 +3,6 @@
 //! Rust structural equality remains available through `PartialEq`; evaluator
 //! code uses the helpers in this module when CEL equality rules differ.
 
-use std::collections::BTreeMap;
 use std::collections::HashMap;
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -356,6 +355,17 @@ impl MapValue {
         self.get(key).is_some()
     }
 
+    /// Appends an entry whose key the caller has checked is not present.
+    ///
+    /// Extends the backing storage in place when it is not shared; otherwise
+    /// copies it first.
+    pub(crate) fn insert_unique(&mut self, key: Value, value: Value) {
+        if let Some(normalized) = NormalizedKey::from_value(&key) {
+            Arc::make_mut(&mut self.index).insert(normalized, self.entries.len());
+        }
+        Arc::make_mut(&mut self.entries).push((key, value));
+    }
+
     /// Consumes the map and returns its insertion-ordered entries.
     ///
     /// Reuses the backing allocation when this is the only reference to it;
@@ -492,13 +502,12 @@ fn well_known_comparison_values(left: &Value, right: &Value) -> Option<(Value, V
         (None, None) => {}
     }
 
-    match (
-        protobuf_any_unpacked_value(left),
-        protobuf_any_unpacked_value(right),
-    ) {
-        (Some(left), Some(right)) => Some((left, right)),
-        _ => None,
-    }
+    // Two `Any` values that both name a type and hold well-formed wire data are
+    // equal exactly when those contents are, so compare a verdict for the pair.
+    let (left_type, left_fields) = protobuf_any_contents(left)?;
+    let (right_type, right_fields) = protobuf_any_contents(right)?;
+    let equal = left_type == right_type && left_fields == right_fields;
+    Some((Value::Bool(true), Value::Bool(equal)))
 }
 
 fn protobuf_json_null_value(value: &Value) -> Option<Value> {
@@ -515,51 +524,40 @@ fn protobuf_json_null_value(value: &Value) -> Option<Value> {
     }
 }
 
-fn protobuf_any_unpacked_value(value: &Value) -> Option<Value> {
+/// Returns the message type name and canonical wire fields of a
+/// `google.protobuf.Any`, or `None` when `value` is not a well-formed one.
+fn protobuf_any_contents(value: &Value) -> Option<(&str, Vec<WireField<'_>>)> {
     let Value::Object { type_name, fields } = value else {
         return None;
     };
     if type_name != "google.protobuf.Any" {
         return None;
     }
-    let type_url = object_string_field(fields, "type_url")?;
-    let type_name = type_url.strip_prefix("type.googleapis.com/")?.to_owned();
+    let type_name =
+        object_string_field(fields, "type_url")?.strip_prefix("type.googleapis.com/")?;
     let value = object_bytes_field(fields, "value").unwrap_or_default();
-    let fields = canonical_proto_wire_fields(&value)?;
-    Some(Value::Object {
-        type_name,
-        fields: fields.into(),
+    Some((type_name, canonical_proto_wire_fields(value)?))
+}
+
+fn object_string_field<'a>(fields: &'a [(String, Value)], name: &str) -> Option<&'a str> {
+    fields.iter().find_map(|(field, value)| match value {
+        Value::String(value) if field == name => Some(&**value),
+        _ => None,
     })
 }
 
-fn object_string_field(fields: &[(String, Value)], name: &str) -> Option<String> {
-    fields.iter().find_map(|(field, value)| {
-        if field == name {
-            match value {
-                Value::String(value) => Some(value.to_string()),
-                _ => None,
-            }
-        } else {
-            None
-        }
+fn object_bytes_field<'a>(fields: &'a [(String, Value)], name: &str) -> Option<&'a [u8]> {
+    fields.iter().find_map(|(field, value)| match value {
+        Value::Bytes(value) if field == name => Some(&**value),
+        Value::String(value) if field == name => Some(value.as_bytes()),
+        _ => None,
     })
 }
 
-fn object_bytes_field(fields: &[(String, Value)], name: &str) -> Option<Vec<u8>> {
-    fields.iter().find_map(|(field, value)| {
-        if field == name {
-            match value {
-                Value::Bytes(value) => Some(value.to_vec()),
-                Value::String(value) => Some(value.as_bytes().to_vec()),
-                _ => None,
-            }
-        } else {
-            None
-        }
-    })
-}
+/// One top-level protobuf field: its number, wire type, and raw payload.
+type WireField<'a> = (u64, u64, &'a [u8]);
 
-fn canonical_proto_wire_fields(bytes: &[u8]) -> Option<Vec<(String, Value)>> {
+fn canonical_proto_wire_fields(bytes: &[u8]) -> Option<Vec<WireField<'_>>> {
     // Any equality needs protobuf field-order-insensitive comparison, but this
     // crate does not have descriptors yet. Canonicalize only the top-level wire
     // fields and keep each field payload raw; this preserves bytewise fallback
@@ -601,30 +599,12 @@ fn canonical_proto_wire_fields(bytes: &[u8]) -> Option<Vec<(String, Value)>> {
             }
             _ => return None,
         }
-        fields.push((
-            field_number,
-            wire_type,
-            bytes[payload_start..index].to_vec(),
-        ));
+        fields.push((field_number, wire_type, &bytes[payload_start..index]));
     }
 
+    // The sort is stable, so repeated occurrences of a field keep their order.
     fields.sort_by_key(|(field_number, wire_type, _)| (*field_number, *wire_type));
-    let mut occurrences = BTreeMap::<(u64, u64), usize>::new();
-    Some(
-        fields
-            .into_iter()
-            .map(|(field_number, wire_type, payload)| {
-                let occurrence = occurrences
-                    .entry((field_number, wire_type))
-                    .and_modify(|count| *count += 1)
-                    .or_insert(0);
-                (
-                    format!("{field_number}:{wire_type}:{}", *occurrence),
-                    Value::Bytes(payload.into()),
-                )
-            })
-            .collect(),
-    )
+    Some(fields)
 }
 
 fn read_varint(bytes: &[u8], index: &mut usize) -> Option<u64> {

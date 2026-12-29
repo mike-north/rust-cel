@@ -8,6 +8,7 @@ use base64::{engine::general_purpose, Engine as _};
 
 use crate::{ErrorSet, Result, Value};
 
+use super::memory::{brief, MemoryMeter};
 use super::network::{format_cidr, format_ip};
 use super::no_overload;
 use super::time::{format_duration, format_timestamp};
@@ -26,7 +27,10 @@ pub(crate) fn eval_int_conversion(value: Value) -> Result<Value> {
             .map(Value::Int)
             .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
         Value::Timestamp { seconds, .. } => Ok(Value::Int(seconds)),
-        other => Err(no_overload(format!("cannot convert {other:?} to int"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to int",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -44,7 +48,10 @@ pub(crate) fn eval_uint_conversion(value: Value) -> Result<Value> {
             .parse::<u64>()
             .map(Value::Uint)
             .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
-        other => Err(no_overload(format!("cannot convert {other:?} to uint"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to uint",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -58,18 +65,28 @@ pub(crate) fn eval_bool_conversion(value: Value) -> Result<Value> {
             "1" | "t" | "T" | "true" | "TRUE" | "True" => Ok(Value::Bool(true)),
             "0" | "f" | "F" | "false" | "FALSE" | "False" => Ok(Value::Bool(false)),
             _ => Err(ErrorSet::eval(format!(
-                "Type conversion error: cannot convert string {value:?} to bool"
+                "Type conversion error: cannot convert string {value:?} to bool",
+                value = brief(&value)
             ))),
         },
-        other => Err(no_overload(format!("cannot convert {other:?} to bool"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to bool",
+            other = brief(&other)
+        ))),
     }
 }
 
-pub(crate) fn eval_bytes_conversion(value: Value) -> Result<Value> {
+pub(crate) fn eval_bytes_conversion(value: Value, memory: &MemoryMeter) -> Result<Value> {
     match value {
         Value::Bytes(value) => Ok(Value::Bytes(value)),
-        Value::String(value) => Ok(Value::Bytes(value.as_bytes().into())),
-        other => Err(no_overload(format!("cannot convert {other:?} to bytes"))),
+        Value::String(value) => {
+            memory.charge_buffer(value.len())?;
+            Ok(Value::Bytes(value.as_bytes().into()))
+        }
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to bytes",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -82,49 +99,78 @@ pub(crate) fn eval_double_conversion(value: Value) -> Result<Value> {
             .parse::<f64>()
             .map(Value::Double)
             .map_err(|error| ErrorSet::eval(format!("Type conversion error: {error}"))),
-        other => Err(no_overload(format!("cannot convert {other:?} to double"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to double",
+            other = brief(&other)
+        ))),
     }
 }
 
-pub(crate) fn eval_string_conversion(value: Value) -> Result<Value> {
+pub(crate) fn eval_string_conversion(value: Value, memory: &MemoryMeter) -> Result<Value> {
     match value {
         Value::String(value) => Ok(Value::String(value)),
         Value::Bool(value) => Ok(Value::from(value.to_string())),
         Value::Int(value) => Ok(Value::from(value.to_string())),
         Value::Uint(value) => Ok(Value::from(value.to_string())),
         Value::Double(value) => Ok(Value::from(value.to_string())),
-        Value::Bytes(value) => String::from_utf8(value.to_vec())
-            .map(Value::from)
-            .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        Value::Bytes(value) => {
+            memory.charge_buffer(value.len())?;
+            String::from_utf8(value.to_vec())
+                .map(Value::from)
+                .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}")))
+        }
         Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::from),
         Value::Duration { seconds, nanos } => Ok(Value::from(format_duration(seconds, nanos))),
         Value::Ip(value) => Ok(Value::from(format_ip(value))),
         Value::Cidr(value) => Ok(Value::from(format_cidr(&value))),
-        other => Err(no_overload(format!("cannot convert {other:?} to string"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to string",
+            other = brief(&other)
+        ))),
     }
 }
 
-pub(crate) fn eval_base64_encode(value: Value) -> Result<Value> {
+pub(crate) fn eval_base64_encode(value: Value, memory: &MemoryMeter) -> Result<Value> {
     match value {
-        Value::Bytes(value) => Ok(Value::from(general_purpose::STANDARD.encode(value))),
-        other => Err(no_overload(format!("cannot base64 encode {other:?}"))),
+        Value::Bytes(value) => {
+            // Four output characters for every three input bytes, rounded up.
+            memory.charge_buffer(value.len().div_ceil(3).saturating_mul(4))?;
+            Ok(Value::from(general_purpose::STANDARD.encode(value)))
+        }
+        other => Err(no_overload(format!(
+            "cannot base64 encode {other:?}",
+            other = brief(&other)
+        ))),
     }
 }
 
-pub(crate) fn eval_base64_decode(value: Value) -> Result<Value> {
+pub(crate) fn eval_base64_decode(value: Value, memory: &MemoryMeter) -> Result<Value> {
     match value {
         Value::String(value) => {
+            memory.charge_buffer(value.len())?;
             decode_base64_string(&value).map(|bytes| Value::Bytes(bytes.into()))
         }
-        other => Err(no_overload(format!("cannot base64 decode {other:?}"))),
+        other => Err(no_overload(format!(
+            "cannot base64 decode {other:?}",
+            other = brief(&other)
+        ))),
     }
 }
 
-pub(crate) fn eval_strings_quote(value: Value) -> Result<Value> {
+pub(crate) fn eval_strings_quote(value: Value, memory: &MemoryMeter) -> Result<Value> {
     match value {
-        Value::String(value) => Ok(Value::from(quote_cel_string_literal(&value))),
+        Value::String(value) => {
+            // Every escape is at most six characters longer than its source.
+            let escaped = value
+                .chars()
+                .filter(|ch| ch.is_control() || matches!(ch, '"' | '\\'))
+                .count();
+            memory.charge_buffer(value.len().saturating_add(escaped.saturating_mul(6)))?;
+            Ok(Value::from(quote_cel_string_literal(&value)))
+        }
         other => Err(no_overload(format!(
-            "cannot quote {other:?} as a CEL string"
+            "cannot quote {other:?} as a CEL string",
+            other = brief(&other)
         ))),
     }
 }

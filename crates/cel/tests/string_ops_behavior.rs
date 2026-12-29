@@ -244,6 +244,31 @@ fn last_index_of_multibyte() {
 }
 
 #[test]
+fn last_index_of_start_before_a_wider_scalar() {
+    // `start` plus the needle's byte length falls inside `é`, `日`, or `😀`.
+    assert_eq!(
+        eval(&Env::default(), "'aéa'.lastIndexOf('a', 1)"),
+        Value::Int(0)
+    );
+    assert_eq!(
+        eval(&Env::default(), "'ab日b'.lastIndexOf('bb', 1)"),
+        Value::Int(-1)
+    );
+    assert_eq!(
+        eval(&Env::default(), "'ab😀b'.lastIndexOf('b', 2)"),
+        Value::Int(1)
+    );
+    assert_eq!(
+        eval(&Env::default(), "'日本日本'.lastIndexOf('日本', 1)"),
+        Value::Int(0)
+    );
+    assert_eq!(
+        eval(&Env::default(), "'日本日本'.lastIndexOf('日本', 2)"),
+        Value::Int(2)
+    );
+}
+
+#[test]
 fn last_index_of_out_of_range_start_errors() {
     let env = Env::default();
     assert_eq!(

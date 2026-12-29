@@ -15,11 +15,11 @@ use std::sync::{
 };
 use std::time::Instant;
 
-use base64::{engine::general_purpose, Engine as _};
 use regex::{Regex, RegexBuilder};
 
 use crate::ast::{BinaryOp, Expr, ExprKind, NodeId, UnaryOp};
 use crate::descriptor::{DescriptorProvider, ProtoScalarKind};
+use crate::macro_expand::visit_children;
 use crate::value::{numeric_ordering, values_equal, MapValue};
 use crate::{
     AttributePattern, AttributeQualifier, ErrorSet, HostFunctionDecl, ProtoEnumConstant,
@@ -28,6 +28,7 @@ use crate::{
 
 mod conversions;
 mod math_ext;
+mod memory;
 mod network;
 mod sets_lists;
 mod strings;
@@ -43,6 +44,7 @@ use math_ext::{
     eval_math_double_unary, eval_math_sign, eval_math_sqrt, flatten_extremum_args, select_extremum,
     Extremum, ShiftDirection,
 };
+use memory::{brief, MemoryMeter};
 use network::{
     eval_cidr_conversion, eval_ip_conversion, eval_ip_is_canonical, eval_network_receiver_method,
     format_cidr, format_ip, parse_ip_addr_for_cel, validate_network_receiver_args,
@@ -89,9 +91,9 @@ const MAX_FORMAT_PRECISION: usize = 1024;
 /// # Security note: `default()` is mostly unbounded
 ///
 /// [`EvalOptions::default`] (and [`EvalOptions::new`]) leave the evaluation
-/// **step**, **cost**, and **comprehension-iteration** budgets unbounded so
-/// existing embedders retain CEL's default behavior. The **only** limit enabled
-/// by default is the evaluator recursion depth ([`DEFAULT_MAX_EVALUATION_DEPTH`]),
+/// **step**, **cost**, **comprehension-iteration**, and **allocated-bytes**
+/// budgets unbounded so existing embedders retain CEL's default behavior. The
+/// **only** budget enabled by default is the evaluator recursion depth ([`DEFAULT_MAX_EVALUATION_DEPTH`]),
 /// which is always on because exceeding the native stack would abort the
 /// process rather than return a recoverable error.
 ///
@@ -104,6 +106,7 @@ pub struct EvalOptions {
     max_comprehension_iterations: Option<usize>,
     max_evaluation_steps: Option<usize>,
     max_evaluation_cost: Option<u64>,
+    max_allocated_bytes: Option<u64>,
     /// Maximum evaluator recursion depth. Unlike the other limits this is
     /// always finite (never `None`): the recursive evaluator would otherwise
     /// overflow the native stack on deeply nested ASTs, including left-nested
@@ -133,12 +136,16 @@ pub struct EvalOptions {
 /// stacks can raise it via [`EvalOptions::with_max_evaluation_depth`].
 pub const DEFAULT_MAX_EVALUATION_DEPTH: usize = 128;
 
+/// Allocation budget used by [`EvalOptions::hardened`]: 64 MiB.
+const HARDENED_MAX_ALLOCATED_BYTES: u64 = 64 << 20;
+
 impl Default for EvalOptions {
     fn default() -> Self {
         Self {
             max_comprehension_iterations: None,
             max_evaluation_steps: None,
             max_evaluation_cost: None,
+            max_allocated_bytes: None,
             max_evaluation_depth: DEFAULT_MAX_EVALUATION_DEPTH,
             cancellation_token: None,
             deadline: None,
@@ -184,8 +191,8 @@ impl Eq for CancellationToken {}
 impl EvalOptions {
     /// Creates default evaluation options.
     ///
-    /// The step, cost, and comprehension-iteration budgets are left unbounded
-    /// (`None`) so existing embedders keep CEL's default unbounded evaluation.
+    /// The step, cost, comprehension-iteration, and allocated-bytes budgets are
+    /// left unbounded (`None`) so existing embedders keep CEL's default unbounded evaluation.
     /// The evaluator recursion depth is *always* bounded
     /// ([`DEFAULT_MAX_EVALUATION_DEPTH`]) because exceeding the native stack
     /// would abort the process rather than return a recoverable error; this is
@@ -199,9 +206,10 @@ impl EvalOptions {
     /// Creates a fully bounded options preset suitable for untrusted input.
     ///
     /// Every resource control is set to a finite value: evaluation steps,
-    /// accumulated cost, total comprehension iterations, and recursion depth.
+    /// accumulated cost, total comprehension iterations, allocated bytes, and
+    /// recursion depth.
     /// CEL is commonly embedded to evaluate attacker-influenced expressions, and
-    /// [`EvalOptions::default`] deliberately leaves the step/cost/iteration
+    /// [`EvalOptions::default`] deliberately leaves the step/cost/iteration/memory
     /// budgets unbounded for backward compatibility. Servers and other
     /// multi-tenant hosts should prefer this preset (or set explicit finite
     /// limits) so a single expression cannot exhaust CPU or memory.
@@ -213,6 +221,7 @@ impl EvalOptions {
             .with_max_evaluation_steps(10_000_000)
             .with_max_evaluation_cost(10_000_000)
             .with_max_comprehension_iterations(1_000_000)
+            .with_max_allocated_bytes(HARDENED_MAX_ALLOCATED_BYTES)
     }
 
     /// Limits the total number of comprehension iterations for one eval call.
@@ -264,6 +273,31 @@ impl EvalOptions {
     /// Returns the configured total evaluation-cost limit.
     pub fn max_evaluation_cost(&self) -> Option<u64> {
         self.max_evaluation_cost
+    }
+
+    /// Limits the total memory allocated for values built during one eval call.
+    ///
+    /// Operations whose result grows with their operands (concatenation,
+    /// `replace`, `join`, `format`, list and map construction, and so on) are
+    /// charged for the size of that result before it is allocated, and
+    /// evaluation fails with a CEL error once the budget would be exceeded.
+    ///
+    /// The budget is cumulative: memory is not credited back when an
+    /// intermediate value is dropped, so an expression that builds many
+    /// short-lived values needs more than its peak usage. Sizes are
+    /// approximate, and an operation may briefly hold a second copy of the value
+    /// it is building, so allow headroom above the configured limit.
+    ///
+    /// Values supplied by the host are not charged: neither variables bound in
+    /// the [`Activation`] nor the results of host functions.
+    pub fn with_max_allocated_bytes(mut self, max: u64) -> Self {
+        self.max_allocated_bytes = Some(max);
+        self
+    }
+
+    /// Returns the configured allocation limit, in bytes.
+    pub fn max_allocated_bytes(&self) -> Option<u64> {
+        self.max_allocated_bytes
     }
 
     /// Sets the maximum evaluator recursion depth for one eval call.
@@ -332,6 +366,7 @@ struct EvalRuntime {
     comprehension_iterations: Cell<usize>,
     evaluation_steps: Cell<usize>,
     evaluation_cost: Cell<u64>,
+    memory: MemoryMeter,
     /// Live evaluator recursion depth, incremented on entry to `eval_outcome`
     /// and decremented on exit via [`DepthGuard`].
     evaluation_depth: Cell<usize>,
@@ -355,12 +390,14 @@ impl EvalRuntime {
     fn new(options: EvalOptions) -> Self {
         let interruption_checks_enabled =
             options.cancellation_token.is_some() || options.deadline.is_some();
+        let memory = MemoryMeter::new(options.max_allocated_bytes);
         Self {
             options,
             interruption_checks_enabled,
             comprehension_iterations: Cell::new(0),
             evaluation_steps: Cell::new(0),
             evaluation_cost: Cell::new(0),
+            memory,
             evaluation_depth: Cell::new(0),
         }
     }
@@ -1091,6 +1128,21 @@ pub(crate) fn eval_expr_result_with_cost(
     (outcome, runtime.consumed_cost())
 }
 
+/// Evaluates `expr` for constant folding, charging everything it allocates to
+/// `remaining_bytes`. An evaluation that would exceed the remainder errors.
+pub(crate) fn eval_expr_result_for_folding(
+    expr: &Expr,
+    activation: &Activation,
+    deps: EvalDeps<'_>,
+    remaining_bytes: &Cell<u64>,
+) -> EvalResult {
+    let options = EvalOptions::default().with_max_allocated_bytes(remaining_bytes.get());
+    let runtime = Rc::new(EvalRuntime::new(options));
+    let outcome = eval_outcome(expr, EvalContext::new(activation, deps, &runtime));
+    remaining_bytes.set(remaining_bytes.get() - runtime.memory.used());
+    outcome
+}
+
 #[derive(Clone, Copy)]
 pub(crate) struct EvalDeps<'a> {
     container: &'a str,
@@ -1224,6 +1276,20 @@ impl<'a> EvalContext<'a> {
         self.runtime.note_evaluation_step()
     }
 
+    /// Accounts for entering one AST node: a recursion frame, released when the
+    /// returned guard drops, and one evaluation step.
+    fn enter_node(&self) -> Result<DepthGuard<'a>> {
+        // The depth check comes first so a deeply nested AST cannot recurse one
+        // level too far before erroring.
+        let guard = self.runtime.enter_evaluation_frame()?;
+        self.note_evaluation_step()?;
+        Ok(guard)
+    }
+
+    fn memory(&self) -> &'a MemoryMeter {
+        &self.runtime.memory
+    }
+
     fn charge_builtin_weight(&self, name: &str) -> Result<()> {
         self.runtime.charge_builtin_weight(name)
     }
@@ -1243,16 +1309,11 @@ impl<'a> EvalContext<'a> {
 fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
     // Bound the live native stack depth before doing any other work. The guard
     // decrements the depth when this frame returns, so the counter tracks live
-    // recursion rather than total nodes visited. This is checked first so a
-    // deeply nested AST cannot recurse one level too far before erroring.
-    let _depth_guard = match context.runtime.enter_evaluation_frame() {
+    // recursion rather than total nodes visited.
+    let _depth_guard = match context.enter_node() {
         Ok(guard) => guard,
         Err(error) => return EvalResult::Error(error),
     };
-
-    if let Err(error) = context.note_evaluation_step() {
-        return EvalResult::Error(error);
-    }
 
     match &expr.kind {
         ExprKind::Literal(value) => EvalResult::Value(value.clone()),
@@ -1287,6 +1348,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
             *op,
             eval_outcome(left, context),
             eval_outcome(right, context),
+            context.memory(),
         ),
         ExprKind::Conditional {
             condition,
@@ -1320,6 +1382,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                         field,
                         context.descriptor.as_ref(),
                         context.proto_enum_semantics,
+                        context.memory(),
                     )
                 })
         }
@@ -1333,6 +1396,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 field,
                 context.descriptor.as_ref(),
                 context.proto_enum_semantics,
+                context.memory(),
             )
         }
         ExprKind::Call { name, args } => {
@@ -1382,7 +1446,7 @@ fn eval_outcome(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
 
 fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     if let Some(binding) = context.local_binding(name) {
-        return binding_outcome(binding, context.descriptor.as_ref());
+        return binding_outcome(binding, context.descriptor.as_ref(), context.memory());
     }
     if context.match_unknown_attributes {
         if let Some(unknown) = context.activation.unknown_for_attribute(name, &[]) {
@@ -1390,7 +1454,9 @@ fn eval_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match lookup_identifier(name, context) {
-        Some(binding) => activation_value_outcome(&binding, context.descriptor.as_ref()),
+        Some(binding) => {
+            activation_value_outcome(&binding, context.descriptor.as_ref(), context.memory())
+        }
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1497,7 +1563,9 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
         }
     }
     match context.activation.get_binding(name) {
-        Some(binding) => activation_value_outcome(&binding, context.descriptor.as_ref()),
+        Some(binding) => {
+            activation_value_outcome(&binding, context.descriptor.as_ref(), context.memory())
+        }
         None => type_denotation(name)
             .map(EvalResult::Value)
             .unwrap_or_else(|| {
@@ -1508,9 +1576,13 @@ fn eval_global_identifier(name: &str, context: EvalContext<'_>) -> EvalResult {
     }
 }
 
-fn binding_outcome(binding: &LocalBinding, descriptor: &dyn DescriptorProvider) -> EvalResult {
+fn binding_outcome(
+    binding: &LocalBinding,
+    descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
+) -> EvalResult {
     match binding {
-        LocalBinding::Value(value) => adapt_bound_value(value.clone(), descriptor).into(),
+        LocalBinding::Value(value) => adapt_bound_value(value.clone(), descriptor, memory).into(),
         LocalBinding::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
         LocalBinding::LazyBlockSlot(scope, index) => scope.upgrade().map_or_else(
             || EvalResult::Error(ErrorSet::eval("expired cel.block slot binding")),
@@ -1522,17 +1594,24 @@ fn binding_outcome(binding: &LocalBinding, descriptor: &dyn DescriptorProvider) 
 fn activation_value_outcome(
     binding: &ActivationValue,
     descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
 ) -> EvalResult {
     match binding {
-        ActivationValue::Value(value) => adapt_bound_value(value.clone(), descriptor).into(),
+        ActivationValue::Value(value) => {
+            adapt_bound_value(value.clone(), descriptor, memory).into()
+        }
         ActivationValue::Unknown(unknown) => EvalResult::Unknown(unknown.clone()),
     }
 }
 
-fn adapt_bound_value(value: Value, descriptor: &dyn DescriptorProvider) -> Result<Value> {
+fn adapt_bound_value(
+    value: Value,
+    descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     // The conformance dynamic.Any binding cases provide a protobuf Any object
     // as an activation value. CEL observes the unpacked payload at runtime.
-    adapt_google_protobuf_any_object(value, descriptor)
+    adapt_google_protobuf_any_object(value, descriptor, memory)
 }
 
 fn lookup_identifier<'a>(name: &str, context: EvalContext<'a>) -> Option<Cow<'a, ActivationValue>> {
@@ -1585,7 +1664,10 @@ fn eval_list(values: &[Expr], context: EvalContext<'_>) -> EvalResult {
     }
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
-        None => EvalResult::Value(Value::List(evaluated.into())),
+        None => match context.memory().charge_values(&evaluated) {
+            Ok(()) => EvalResult::Value(Value::List(evaluated.into())),
+            Err(error) => EvalResult::Error(error),
+        },
     }
 }
 
@@ -1602,12 +1684,18 @@ fn eval_unary(op: UnaryOp, value: Value) -> Result<Value> {
             ErrorSet::eval("integer overflow while negating value; return error for overflow")
         }),
         (UnaryOp::Neg, Value::Double(value)) => Ok(Value::Double(-value)),
-        (UnaryOp::Not, other) => Err(no_overload(format!("cannot apply unary '!' to {other:?}"))),
-        (UnaryOp::Neg, other) => Err(no_overload(format!("cannot apply unary '-' to {other:?}"))),
+        (UnaryOp::Not, other) => Err(no_overload(format!(
+            "cannot apply unary '!' to {other:?}",
+            other = brief(&other)
+        ))),
+        (UnaryOp::Neg, other) => Err(no_overload(format!(
+            "cannot apply unary '-' to {other:?}",
+            other = brief(&other)
+        ))),
     }
 }
 
-fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
+fn eval_binary(op: BinaryOp, left: Value, right: Value, memory: &MemoryMeter) -> Result<Value> {
     match op {
         BinaryOp::Eq => Ok(Value::Bool(values_equal(&left, &right))),
         BinaryOp::Ne => Ok(Value::Bool(!values_equal(&left, &right))),
@@ -1616,7 +1704,7 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
         BinaryOp::Gt => compare_values(left, right, |ordering| ordering.is_gt()),
         BinaryOp::Ge => compare_values(left, right, |ordering| ordering.is_ge()),
         BinaryOp::In => eval_in(left, right),
-        BinaryOp::Add => eval_add(left, right),
+        BinaryOp::Add => eval_add(left, right, memory),
         BinaryOp::Sub => eval_subtract(left, right),
         BinaryOp::Mul => eval_int_uint_double_op(left, right, NumericOp::Multiply),
         BinaryOp::Div => eval_div(left, right),
@@ -1629,12 +1717,17 @@ fn eval_binary(op: BinaryOp, left: Value, right: Value) -> Result<Value> {
     }
 }
 
-fn eval_binary_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> EvalResult {
+fn eval_binary_outcome(
+    op: BinaryOp,
+    left: EvalResult,
+    right: EvalResult,
+    memory: &MemoryMeter,
+) -> EvalResult {
     match op {
-        BinaryOp::Eq | BinaryOp::Ne => eval_equality_outcome(op, left, right),
+        BinaryOp::Eq | BinaryOp::Ne => eval_equality_outcome(op, left, right, memory),
         _ => match (left, right) {
             (EvalResult::Value(left), EvalResult::Value(right)) => {
-                eval_binary(op, left, right).into()
+                eval_binary(op, left, right, memory).into()
             }
             (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
                 EvalResult::Error(error)
@@ -1649,9 +1742,16 @@ fn eval_binary_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> Eva
     }
 }
 
-fn eval_equality_outcome(op: BinaryOp, left: EvalResult, right: EvalResult) -> EvalResult {
+fn eval_equality_outcome(
+    op: BinaryOp,
+    left: EvalResult,
+    right: EvalResult,
+    memory: &MemoryMeter,
+) -> EvalResult {
     match (left, right) {
-        (EvalResult::Value(left), EvalResult::Value(right)) => eval_binary(op, left, right).into(),
+        (EvalResult::Value(left), EvalResult::Value(right)) => {
+            eval_binary(op, left, right, memory).into()
+        }
         (EvalResult::Error(error), _) | (_, EvalResult::Error(error)) => {
             // Equality against an error is still a no-overload result, but keep
             // the underlying error text so conformance cases can match
@@ -1750,7 +1850,10 @@ fn eval_bool_expr(expr: &Expr, context: EvalContext<'_>) -> BoolOutcome {
 fn eval_bool_value(value: Value) -> Result<bool> {
     match value {
         Value::Bool(value) => Ok(value),
-        other => Err(no_overload(format!("expected bool, got {other:?}"))),
+        other => Err(no_overload(format!(
+            "expected bool, got {other:?}",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -1789,7 +1892,10 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
             }
         };
         if !is_supported_map_key(&key) {
-            return EvalResult::Error(no_overload(format!("unsupported key type for {key:?}")));
+            return EvalResult::Error(no_overload(format!(
+                "unsupported key type for {key:?}",
+                key = brief(&key)
+            )));
         }
         if evaluated
             .iter()
@@ -1803,7 +1909,10 @@ fn eval_map(entries: &[(Expr, Expr)], context: EvalContext<'_>) -> EvalResult {
     }
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
-        None => EvalResult::Value(Value::Map(MapValue::from_entries(evaluated))),
+        None => match context.memory().charge_entries(&evaluated) {
+            Ok(()) => EvalResult::Value(Value::Map(MapValue::from_entries(evaluated))),
+            Err(error) => EvalResult::Error(error),
+        },
     }
 }
 
@@ -1841,6 +1950,7 @@ fn eval_message(
                         value,
                         context.descriptor.as_ref(),
                         context.proto_enum_semantics,
+                        context.memory(),
                     ) {
                         Ok(AdaptedMessageField::Store(value)) => {
                             evaluated.push((field.clone(), value));
@@ -1866,6 +1976,7 @@ fn eval_message(
                     value,
                     context.descriptor.as_ref(),
                     context.proto_enum_semantics,
+                    context.memory(),
                 ) {
                     Ok(AdaptedMessageField::Store(value)) => {
                         evaluated.push((field.clone(), value));
@@ -1881,11 +1992,18 @@ fn eval_message(
     match unknown {
         Some(unknown) => EvalResult::Unknown(unknown),
         None => {
+            if let Err(error) = context.memory().charge_fields(&evaluated) {
+                return EvalResult::Error(error);
+            }
             let object = Value::Object {
                 type_name,
                 fields: evaluated.into(),
             };
-            match adapt_well_known_message_literal(object, context.descriptor.as_ref()) {
+            match adapt_well_known_message_literal(
+                object,
+                context.descriptor.as_ref(),
+                context.memory(),
+            ) {
                 Ok(value) => EvalResult::Value(value),
                 Err(error) => EvalResult::Error(error),
             }
@@ -1948,6 +2066,7 @@ fn adapt_message_field_value(
     value: Value,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> Result<AdaptedMessageField> {
     // Field adaptation is driven entirely by the field's descriptor type.  An
     // unregistered field (or unregistered message) has nothing to adapt.
@@ -1958,6 +2077,9 @@ fn adapt_message_field_value(
     // Enum-typed fields adapt their value(s) under the active enum semantics.
     // A repeated enum field carries a list of enum values to adapt element-wise.
     if descriptor.field_enum_type(type_name, field).is_some() {
+        if let Value::List(values) = &value {
+            memory.charge_values(values)?;
+        }
         return match value {
             Value::List(values) => values
                 .iter()
@@ -1977,10 +2099,10 @@ fn adapt_message_field_value(
         // google.protobuf.Value / Struct / ListValue accept their JSON
         // projection of arbitrary CEL inputs.
         (Type::WellKnown(name), value) if name == "value" => {
-            adapt_protobuf_json_value(value).map(AdaptedMessageField::Store)
+            adapt_protobuf_json_value(value, memory).map(AdaptedMessageField::Store)
         }
         (Type::WellKnown(name), Value::Map(entries)) if name == "struct" => {
-            adapt_protobuf_struct_entries(entries.into_entries()).map(AdaptedMessageField::Store)
+            adapt_protobuf_struct_entries(entries, memory).map(AdaptedMessageField::Store)
         }
         (Type::WellKnown(name), Value::List(values)) if name == "list_value" => {
             Ok(AdaptedMessageField::Store(Value::List(values)))
@@ -1992,6 +2114,10 @@ fn adapt_message_field_value(
         (Type::WellKnown(name), Value::Object { type_name, fields })
             if name == "any" && descriptor.has_message_type(&type_name) =>
         {
+            // The wire format repeats every shared sub-value in full.
+            for (_, value) in fields.iter() {
+                memory.charge_expanded(value)?;
+            }
             wrap_message_in_any(type_name, fields.to_vec(), descriptor)
                 .map(AdaptedMessageField::Store)
         }
@@ -2013,10 +2139,14 @@ fn adapt_message_field_value(
             "unsupported field type: cannot assign null to {field}"
         ))),
         // Repeated/map fields whose element/value is nullable prune null entries.
-        (Type::List(element), Value::List(values)) if type_is_nullable_message(element) => Ok(
-            AdaptedMessageField::Store(Value::List(prune_null_list_values(values.to_vec()).into())),
-        ),
+        (Type::List(element), Value::List(values)) if type_is_nullable_message(element) => {
+            memory.charge_values(&values)?;
+            Ok(AdaptedMessageField::Store(Value::List(
+                prune_null_list_values(values.to_vec()).into(),
+            )))
+        }
         (Type::Map(_, value_type), Value::Map(entries)) if type_is_nullable_message(value_type) => {
+            memory.charge_entries(entries.entries())?;
             Ok(AdaptedMessageField::Store(Value::Map(
                 MapValue::from_entries(prune_null_map_entries(entries.into_entries())),
             )))
@@ -2065,30 +2195,33 @@ fn type_is_nullable_message(ty: &Type) -> bool {
     }
 }
 
-fn adapt_protobuf_json_value(value: Value) -> Result<Value> {
+fn adapt_protobuf_json_value(value: Value, memory: &MemoryMeter) -> Result<Value> {
     // TestAllTypes.single_value stores a google.protobuf.Value payload. CEL
     // inputs therefore need the protobuf JSON projection rather than their raw
     // CEL domains when assigning wrappers and other well-known protobuf types.
     match value {
         Value::Null | Value::Bool(_) | Value::Double(_) | Value::String(_) => Ok(value),
-        Value::List(values) => values
-            .iter()
-            .cloned()
-            .map(adapt_protobuf_json_value)
-            .collect::<Result<Vec<_>>>()
-            .map(|values| Value::List(values.into())),
-        Value::Map(entries) => adapt_protobuf_struct_entries(entries.into_entries()),
+        Value::List(values) => {
+            memory.charge_values(&values)?;
+            values
+                .iter()
+                .cloned()
+                .map(|value| adapt_protobuf_json_value(value, memory))
+                .collect::<Result<Vec<_>>>()
+                .map(|values| Value::List(values.into()))
+        }
+        Value::Map(entries) => adapt_protobuf_struct_entries(entries, memory),
         Value::Int(value) if value.unsigned_abs() <= JSON_SAFE_INTEGER_LIMIT => {
             Ok(Value::Double(value as f64))
         }
         Value::Int(value) => Ok(Value::from(value.to_string())),
         Value::Uint(value) if value <= JSON_SAFE_INTEGER_LIMIT => Ok(Value::Double(value as f64)),
         Value::Uint(value) => Ok(Value::from(value.to_string())),
-        Value::Bytes(value) => Ok(Value::from(general_purpose::STANDARD.encode(value))),
+        Value::Bytes(_) => eval_base64_encode(value, memory),
         Value::Timestamp { seconds, nanos } => format_timestamp(seconds, nanos).map(Value::from),
         Value::Duration { seconds, nanos } => Ok(Value::from(format_duration(seconds, nanos))),
         Value::Object { type_name, fields } if type_name == "google.protobuf.FieldMask" => {
-            adapt_google_protobuf_field_mask(fields.to_vec())
+            adapt_google_protobuf_field_mask(fields.to_vec(), memory)
         }
         Value::Object { type_name, fields }
             if type_name == "google.protobuf.Empty" && fields.is_empty() =>
@@ -2099,8 +2232,10 @@ fn adapt_protobuf_json_value(value: Value) -> Result<Value> {
     }
 }
 
-fn adapt_protobuf_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> {
+fn adapt_protobuf_struct_entries(entries: MapValue, memory: &MemoryMeter) -> Result<Value> {
+    memory.charge_entries(entries.entries())?;
     entries
+        .into_entries()
         .into_iter()
         .map(|(key, value)| {
             if !matches!(key, Value::String(_)) {
@@ -2108,13 +2243,16 @@ fn adapt_protobuf_struct_entries(entries: Vec<(Value, Value)>) -> Result<Value> 
                     "bad key type: google.protobuf.Struct requires string keys",
                 ));
             }
-            Ok((key, adapt_protobuf_json_value(value)?))
+            Ok((key, adapt_protobuf_json_value(value, memory)?))
         })
         .collect::<Result<Vec<_>>>()
         .map(|entries| Value::Map(MapValue::from_entries(entries)))
 }
 
-fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Value> {
+fn adapt_google_protobuf_field_mask(
+    fields: Vec<(String, Value)>,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     match fields.as_slice() {
         [] => Ok(Value::from(String::new())),
         [(field, Value::List(paths))] if field == "paths" => {
@@ -2125,6 +2263,7 @@ fn adapt_google_protobuf_field_mask(fields: Vec<(String, Value)>) -> Result<Valu
                         "google.protobuf.FieldMask paths must be strings",
                     ));
                 };
+                memory.charge(path.len() + 1)?;
                 encoded_paths.push(path.clone());
             }
             Ok(Value::from(encoded_paths.join(",")))
@@ -2155,7 +2294,8 @@ fn adapt_legacy_enum_value(value: Value) -> Result<Value> {
     // ints while protobuf storage stays int32-shaped.
     let Value::Int(value) = value else {
         return Err(no_overload(format!(
-            "enum field requires an int-compatible value, got {value:?}"
+            "enum field requires an int-compatible value, got {value:?}",
+            value = brief(&value)
         )));
     };
     i32::try_from(value)
@@ -2194,7 +2334,8 @@ fn adapt_strong_enum_value(enum_type: &str, value: Value) -> Result<Value> {
             })
             .map_err(|_| ErrorSet::eval("range error: enum field out of int32 range")),
         other => Err(no_overload(format!(
-            "enum field requires an enum-compatible value, got {other:?}"
+            "enum field requires an enum-compatible value, got {other:?}",
+            other = brief(&other)
         ))),
     }
 }
@@ -2202,6 +2343,7 @@ fn adapt_strong_enum_value(enum_type: &str, value: Value) -> Result<Value> {
 fn adapt_well_known_message_literal(
     object: Value,
     descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     if let Some(value) = object.to_protobuf_wrapper_value() {
         return Ok(value);
@@ -2211,7 +2353,7 @@ fn adapt_well_known_message_literal(
         return Ok(object);
     };
     match type_name.as_str() {
-        "google.protobuf.Any" => adapt_google_protobuf_any(fields.to_vec(), descriptor),
+        "google.protobuf.Any" => adapt_google_protobuf_any(fields.to_vec(), descriptor, memory),
         "google.protobuf.Value" => adapt_google_protobuf_value(fields.to_vec()),
         "google.protobuf.ListValue" => adapt_google_protobuf_list_value(fields.to_vec()),
         "google.protobuf.Struct" => adapt_google_protobuf_struct(fields.to_vec()),
@@ -2222,13 +2364,14 @@ fn adapt_well_known_message_literal(
 fn adapt_google_protobuf_any(
     fields: Vec<(String, Value)>,
     descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     if fields.is_empty() {
         return Err(ErrorSet::eval(
             "conversion error: google.protobuf.Any is empty",
         ));
     }
-    unpack_google_protobuf_any_fields(&fields, descriptor).map(|value| {
+    unpack_google_protobuf_any_fields(&fields, descriptor, memory).map(|value| {
         value.unwrap_or_else(|| Value::Object {
             type_name: "google.protobuf.Any".to_owned(),
             fields: fields.into(),
@@ -2239,18 +2382,23 @@ fn adapt_google_protobuf_any(
 fn adapt_google_protobuf_any_object(
     value: Value,
     descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     match value {
         Value::Object { type_name, fields } if type_name == "google.protobuf.Any" => {
-            adapt_google_protobuf_any(fields.to_vec(), descriptor)
+            adapt_google_protobuf_any(fields.to_vec(), descriptor, memory)
         }
         value => Ok(value),
     }
 }
 
+/// Largest `google.protobuf.Any` payload charged by its actual decoded size.
+const MAX_ANY_BYTES_CHARGED_AFTER_DECODE: usize = 64 << 10;
+
 fn unpack_google_protobuf_any_fields(
     fields: &[(String, Value)],
     descriptor: &dyn DescriptorProvider,
+    memory: &MemoryMeter,
 ) -> Result<Option<Value>> {
     let Some(type_url) = fields.iter().find_map(|(field, value)| {
         if field != "type_url" {
@@ -2282,8 +2430,16 @@ fn unpack_google_protobuf_any_fields(
 
     // The descriptor provider decodes the named message type via reflection; an
     // unregistered type yields `None` so the Any value stays opaque.
+    // A packed scalar field can decode to one element per payload byte, so a
+    // large payload is charged for that worst case up front. For small ones the
+    // decoded size is charged once it is known.
+    if value.len() > MAX_ANY_BYTES_CHARGED_AFTER_DECODE && descriptor.has_message_type(type_name) {
+        memory.charge_slots(value.len())?;
+    }
     if let Some(decoded) = descriptor.decode_message(type_name, value) {
-        return decoded.map(Some).map_err(ErrorSet::eval);
+        let decoded = decoded.map_err(ErrorSet::eval)?;
+        memory.charge_expanded(&decoded)?;
+        return Ok(Some(decoded));
     }
     Ok(None)
 }
@@ -2421,7 +2577,7 @@ fn merge_unknown_sets(left: UnknownSet, right: UnknownSet) -> UnknownSet {
     UnknownSet::new(expr_ids)
 }
 
-fn eval_add(left: Value, right: Value) -> Result<Value> {
+fn eval_add(left: Value, right: Value, memory: &MemoryMeter) -> Result<Value> {
     match (left, right) {
         (
             Value::Timestamp { seconds, nanos },
@@ -2453,6 +2609,7 @@ fn eval_add(left: Value, right: Value) -> Result<Value> {
                 + duration_total_nanos(right_seconds, right_nanos),
         ),
         (Value::String(left), Value::String(right)) => {
+            memory.charge_buffer(left.len() + right.len())?;
             // `Arc<str>` is immutable: build the concatenation in an owned
             // `String` and convert once.
             let mut combined = String::with_capacity(left.len() + right.len());
@@ -2461,6 +2618,7 @@ fn eval_add(left: Value, right: Value) -> Result<Value> {
             Ok(Value::from(combined))
         }
         (Value::Bytes(left), Value::Bytes(right)) => {
+            memory.charge_buffer(left.len() + right.len())?;
             // `Arc<[u8]>` is immutable: build the concatenation in an owned
             // `Vec<u8>` and convert once.
             let mut combined = Vec::with_capacity(left.len() + right.len());
@@ -2476,6 +2634,8 @@ fn eval_add(left: Value, right: Value) -> Result<Value> {
             } else if left.is_empty() {
                 Ok(Value::List(right))
             } else {
+                memory.charge_values(&left)?;
+                memory.charge_values(&right)?;
                 let mut combined = Vec::with_capacity(left.len() + right.len());
                 combined.extend_from_slice(&left);
                 combined.extend_from_slice(&right);
@@ -2589,7 +2749,9 @@ fn eval_int_uint_double_op(left: Value, right: Value, op: NumericOp) -> Result<V
             Ok(Value::Double(op.apply_double(left, right)))
         }
         (left, right) => Err(no_overload(format!(
-            "no overload for {op_name} on {left:?} and {right:?}"
+            "no overload for {op_name} on {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
     }
 }
@@ -2605,7 +2767,9 @@ fn eval_div(left: Value, right: Value) -> Result<Value> {
         (Value::Uint(left), Value::Uint(right)) => Ok(Value::Uint(left / right)),
         (Value::Double(left), Value::Double(right)) => Ok(Value::Double(left / right)),
         (left, right) => Err(no_overload(format!(
-            "no overload for divide on {left:?} and {right:?}"
+            "no overload for divide on {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
     }
 }
@@ -2628,7 +2792,9 @@ fn eval_rem(left: Value, right: Value) -> Result<Value> {
             ))
         }
         (left, right) => Err(no_overload(format!(
-            "no overload for modulus on {left:?} and {right:?}"
+            "no overload for modulus on {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
     }
 }
@@ -2672,7 +2838,9 @@ fn compare_values(
         _ => {
             let Some(ordering) = numeric_ordering(&left, &right) else {
                 return Err(no_overload(format!(
-                    "no overload for comparison on {left:?} and {right:?}"
+                    "no overload for comparison on {left:?} and {right:?}",
+                    left = brief(&left),
+                    right = brief(&right)
                 )));
             };
             ordering
@@ -2710,7 +2878,8 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
                 .ok_or_else(|| ErrorSet::eval("invalid_argument: list index out of range"))
         }
         (Value::List(_), index) => Err(ErrorSet::eval(format!(
-            "invalid_argument: unsupported list index {index:?}"
+            "invalid_argument: unsupported list index {index:?}",
+            index = brief(&index)
         ))),
         (Value::Map(entries), index) => entries
             .get(&index)
@@ -2727,7 +2896,9 @@ fn eval_strict_index(target: Value, index: Value) -> Result<Value> {
                 .ok_or_else(|| ErrorSet::eval("string index out of range"))
         }
         (target, index) => Err(no_overload(format!(
-            "no overload for index on {target:?} with {index:?}"
+            "no overload for index on {target:?} with {index:?}",
+            target = brief(&target),
+            index = brief(&index)
         ))),
     }
 }
@@ -2758,7 +2929,8 @@ fn optional_list_index(values: Arc<[Value]>, index: Value) -> Result<Value> {
         }
         index => {
             return Err(ErrorSet::eval(format!(
-                "invalid_argument: unsupported list index {index:?}"
+                "invalid_argument: unsupported list index {index:?}",
+                index = brief(&index)
             )));
         }
     };
@@ -2851,11 +3023,12 @@ fn eval_select(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     if matches!(target, Value::Optional(_)) {
-        return eval_optional_select_value(target, field, descriptor, proto_enum_semantics);
+        return eval_optional_select_value(target, field, descriptor, proto_enum_semantics, memory);
     }
-    eval_strict_select(target, field, descriptor, proto_enum_semantics)
+    eval_strict_select(target, field, descriptor, proto_enum_semantics, memory)
 }
 
 fn eval_strict_select(
@@ -2863,6 +3036,7 @@ fn eval_strict_select(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     match target {
         Value::Bool(_)
@@ -2901,7 +3075,7 @@ fn eval_strict_select(
                     return Err(ErrorSet::eval(format!("no such field: '{field}'")));
                 }
             };
-            adapt_selected_field(&type_name, field, value, descriptor, proto_enum_semantics)
+            adapt_selected_field(&type_name, field, value, descriptor, proto_enum_semantics, memory)
         }
         Value::List(values) if values.iter().all(|value| matches!(value, Value::String(_))) => {
             Err(ErrorSet::eval(
@@ -2912,8 +3086,7 @@ fn eval_strict_select(
             "type 'int64_type' does not support field selection",
         )),
         other => Err(no_overload(format!(
-            "cannot select field {field:?} on {other:?}"
-        ))),
+            "cannot select field {field:?} on {other:?}", other = brief(&other)))),
     }
 }
 
@@ -2922,6 +3095,7 @@ fn eval_optional_select_value(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     // Optional selection powers both `.?field` and optional chaining through
     // present optionals: missing map/object fields become optional.none(),
@@ -2929,7 +3103,7 @@ fn eval_optional_select_value(
     match target {
         Value::Optional(target) => match target {
             Some(target) => {
-                eval_optional_select_value(*target, field, descriptor, proto_enum_semantics)
+                eval_optional_select_value(*target, field, descriptor, proto_enum_semantics, memory)
             }
             None => Ok(optional_none()),
         },
@@ -2949,8 +3123,15 @@ fn eval_optional_select_value(
             else {
                 return Ok(optional_none());
             };
-            adapt_selected_field(&type_name, field, value, descriptor, proto_enum_semantics)
-                .map(optional_some)
+            adapt_selected_field(
+                &type_name,
+                field,
+                value,
+                descriptor,
+                proto_enum_semantics,
+                memory,
+            )
+            .map(optional_some)
         }
         Value::Null
         | Value::Bool(_)
@@ -2975,11 +3156,12 @@ fn adapt_selected_field(
     value: Value,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> Result<Value> {
     // Selecting a `google.protobuf.Any`-typed field unpacks the stored message.
     if matches!(descriptor.field_type(type_name, field), Some(Type::WellKnown(name)) if name == "any")
     {
-        return adapt_google_protobuf_any_object(value, descriptor);
+        return adapt_google_protobuf_any_object(value, descriptor, memory);
     }
     // The descriptor's field→enum-type mapping decides whether to apply strong
     // enum semantics to a selected field.
@@ -2996,10 +3178,11 @@ fn eval_select_outcome(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> EvalResult {
     match target {
         EvalResult::Value(target) => {
-            eval_select(target, field, descriptor, proto_enum_semantics).into()
+            eval_select(target, field, descriptor, proto_enum_semantics, memory).into()
         }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -3011,10 +3194,12 @@ fn eval_optional_select_outcome(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> EvalResult {
     match target {
         EvalResult::Value(target) => {
-            eval_optional_select_value(target, field, descriptor, proto_enum_semantics).into()
+            eval_optional_select_value(target, field, descriptor, proto_enum_semantics, memory)
+                .into()
         }
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -3025,13 +3210,15 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
     let path = select_path(expr)?;
     if !select_path_starts_absolute(expr) {
         if let Some(binding) = context.local_binding(&path[0]) {
-            let mut outcome = binding_outcome(binding, context.descriptor.as_ref());
+            let mut outcome =
+                binding_outcome(binding, context.descriptor.as_ref(), context.memory());
             for field in &path[1..] {
                 outcome = eval_select_outcome(
                     outcome,
                     field,
                     context.descriptor.as_ref(),
                     context.proto_enum_semantics,
+                    context.memory(),
                 );
             }
             return Some(outcome);
@@ -3044,13 +3231,15 @@ fn eval_qualified_select(expr: &Expr, context: EvalContext<'_>) -> Option<EvalRe
         let Some(binding) = context.activation.get_binding(&prefix) else {
             continue;
         };
-        let mut outcome = activation_value_outcome(&binding, context.descriptor.as_ref());
+        let mut outcome =
+            activation_value_outcome(&binding, context.descriptor.as_ref(), context.memory());
         for field in &path[prefix_len..] {
             outcome = eval_select_outcome(
                 outcome,
                 field,
                 context.descriptor.as_ref(),
                 context.proto_enum_semantics,
+                context.memory(),
             );
         }
         return Some(outcome);
@@ -3114,11 +3303,17 @@ fn eval_in(needle: Value, haystack: Value) -> Result<Value> {
         Value::Map(entries) => entries.contains_key(&needle),
         Value::String(haystack) => match needle {
             Value::String(needle) => haystack.contains(&*needle),
-            other => return Err(no_overload(format!("cannot test {other:?} in string"))),
+            other => {
+                return Err(no_overload(format!(
+                    "cannot test {other:?} in string",
+                    other = brief(&other)
+                )))
+            }
         },
         other => {
             return Err(no_overload(format!(
-                "right operand of 'in' must be list, map, or string, got {other:?}"
+                "right operand of 'in' must be list, map, or string, got {other:?}",
+                other = brief(&other)
             )))
         }
     };
@@ -3280,15 +3475,12 @@ fn eval_call_planned(
 fn eval_builtin_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     match name {
         name if is_supported_math_function(name) => eval_math_call(name, args, context),
-        "lists.range" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_lists_range)
-        }
-        "base64.decode" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_decode)
-        }
-        "base64.encode" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_base64_encode)
-        }
+        "lists.range" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_lists_range(value, context.memory())),
+        "base64.decode" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_base64_decode(value, context.memory())),
+        "base64.encode" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_base64_encode(value, context.memory())),
         "regex.extract" | "regex.extractAll" | "regex.replace" => {
             eval_regex_call(name, args, context)
         }
@@ -3296,20 +3488,18 @@ fn eval_builtin_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> Eva
             eval_sets_call(name, args, context)
         }
         "cel.@block" | "cel.block" => eval_cel_block(args, context),
-        "cel.@mapInsert" => eval_cel_map_insert(args, context),
+        MAP_INSERT => eval_cel_map_insert(args, context),
         "cel.bind" => eval_cel_bind(args, context),
         "cel.index" => eval_cel_index(args, context),
         "cel.iterVar" => eval_cel_synthetic_variable(args, context, "cel.iterVar", "@it"),
         "cel.accuVar" => eval_cel_synthetic_variable(args, context, "cel.accuVar", "@ac"),
-        "strings.quote" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_strings_quote)
-        }
+        "strings.quote" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_strings_quote(value, context.memory())),
         "bool" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_bool_conversion)
         }
-        "bytes" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_bytes_conversion)
-        }
+        "bytes" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_bytes_conversion(value, context.memory())),
         "double" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_double_conversion)
         }
@@ -3333,16 +3523,14 @@ fn eval_builtin_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> Eva
             .and_then_value(|value| Ok(optional_some(value))),
         "optional.ofNonZeroValue" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_optional_of_non_zero_value),
-        "optional.unwrap" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_optional_unwrap)
-        }
+        "optional.unwrap" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_optional_unwrap(value, context.memory())),
         "size" => eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_size),
         "int" => {
             eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_int_conversion)
         }
-        "string" => {
-            eval_exactly_one_arg_outcome(name, args, context).and_then_value(eval_string_conversion)
-        }
+        "string" => eval_exactly_one_arg_outcome(name, args, context)
+            .and_then_value(|value| eval_string_conversion(value, context.memory())),
         "timestamp" => eval_exactly_one_arg_outcome(name, args, context)
             .and_then_value(eval_timestamp_conversion),
         "type" => {
@@ -3392,7 +3580,8 @@ fn dispatch_host_function(
     let matches = decl.matching_overloads_for_values(values, receiver);
     match matches.as_slice() {
         [] => EvalResult::Error(no_overload(format!(
-            "{name} has no matching host overload for {values:?}"
+            "{name} has no matching host overload for {values:?}",
+            values = brief(&values)
         ))),
         [overload] => {
             // Charge the *resolved* host overload's own cost weight — never the
@@ -3407,7 +3596,8 @@ fn dispatch_host_function(
             (overload.implementation())(values)
         }
         _ => EvalResult::Error(ErrorSet::eval(format!(
-            "{name} has ambiguous host overloads for {values:?}"
+            "{name} has ambiguous host overloads for {values:?}",
+            values = brief(&values)
         ))),
     }
 }
@@ -3468,6 +3658,7 @@ fn eval_proto_has_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
             &field,
             context.descriptor.as_ref(),
             context.proto_enum_semantics,
+            context.memory(),
         ),
         EvalResult::Error(error) => EvalResult::Error(error),
         EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -3487,6 +3678,7 @@ fn eval_proto_get_ext(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         &field,
         context.descriptor.as_ref(),
         context.proto_enum_semantics,
+        context.memory(),
     )
 }
 
@@ -3580,7 +3772,8 @@ fn construct_descriptor_enum_value(
             proto_enum_semantics,
         )),
         other => Err(no_overload(format!(
-            "cannot convert {other:?} to enum {enum_type}"
+            "cannot convert {other:?} to enum {enum_type}",
+            other = brief(&other)
         ))),
     }
 }
@@ -3608,6 +3801,9 @@ fn eval_cel_block(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     )
 }
 
+/// Function that the map-building macros expand to.
+const MAP_INSERT: &str = "cel.@mapInsert";
+
 fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let map_expr = match args {
         [map, _, _] | [map, _] => map,
@@ -3621,88 +3817,104 @@ fn eval_cel_map_insert(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
         EvalResult::Value(Value::Map(entries)) => entries,
         EvalResult::Value(other) => {
             return EvalResult::Error(no_overload(format!(
-                "cel.@mapInsert accumulator must be a map, got {other:?}"
+                "cel.@mapInsert accumulator must be a map, got {other:?}",
+                other = brief(&other)
             )));
         }
         EvalResult::Error(error) => return EvalResult::Error(error),
         EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
     };
 
-    let inserted = match args {
-        [_, key, value] => {
-            let key = match eval_outcome(key, context) {
-                EvalResult::Value(key) if is_supported_map_key(&key) => key,
-                EvalResult::Value(other) => {
-                    return EvalResult::Error(no_overload(format!(
-                        "unsupported key type for {other:?}"
-                    )));
-                }
-                EvalResult::Error(error) => return EvalResult::Error(error),
-                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-            };
-            let value = match eval_outcome(value, context) {
-                EvalResult::Value(value) => value,
-                EvalResult::Error(error) => return EvalResult::Error(error),
-                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-            };
-            vec![(key, value)]
-        }
-        [_, entries] => {
-            let entries = match eval_outcome(entries, context) {
-                EvalResult::Value(Value::Map(entries)) => entries,
-                EvalResult::Value(other) => {
-                    return EvalResult::Error(no_overload(format!(
-                        "cel.@mapInsert entries must be a map, got {other:?}"
-                    )));
-                }
-                EvalResult::Error(error) => return EvalResult::Error(error),
-                EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
-            };
-            entries.into_entries()
-        }
-        // Safety: the outer match above already rejects any arity other than 2 or 3
-        // by returning an error, so this inner arm is structurally unreachable
-        // (the outer guard and inner patterns are exhaustive over the same domain).
-        _ => unreachable!("map insert argument count validated before value evaluation"),
+    let entries = match eval_map_insert_operands(&args[1..], context) {
+        Ok(entries) => entries,
+        Err(outcome) => return outcome,
     };
-    // `MapValue` is backed by immutable shared storage, so collect the
-    // accumulator's entries into an owned `Vec`, apply the duplicate-key-checked
-    // inserts, and rebuild a `MapValue` once.
-    let mut entries = map.into_entries();
-    match insert_map_entries(&mut entries, inserted) {
-        Ok(()) => EvalResult::Value(Value::Map(MapValue::from_entries(entries))),
+    // The accumulator is shared with whatever produced it, so inserting copies
+    // its storage once.
+    if let Err(error) = context.memory().charge_entries(map.entries()) {
+        return EvalResult::Error(error);
+    }
+    let mut map = map;
+    match insert_map_entries(&mut map, entries, context.memory()) {
+        Ok(()) => EvalResult::Value(Value::Map(map)),
         Err(error) => EvalResult::Error(error),
     }
 }
 
-fn insert_map_entries(
-    target: &mut Vec<(Value, Value)>,
-    entries: Vec<(Value, Value)>,
-) -> Result<()> {
-    for (key, value) in entries {
-        insert_map_entry(target, key, value)?;
+/// Evaluates the operands of `cel.@mapInsert` that follow the accumulator:
+/// either a key and a value, or a map of entries to merge.
+fn eval_map_insert_operands(
+    operands: &[Expr],
+    context: EvalContext<'_>,
+) -> std::result::Result<Vec<(Value, Value)>, EvalResult> {
+    match operands {
+        [key, value] => {
+            let key = match eval_outcome(key, context) {
+                EvalResult::Value(key) if is_supported_map_key(&key) => key,
+                EvalResult::Value(other) => {
+                    return Err(EvalResult::Error(no_overload(format!(
+                        "unsupported key type for {:?}",
+                        brief(&other)
+                    ))));
+                }
+                outcome => return Err(outcome),
+            };
+            match eval_outcome(value, context) {
+                EvalResult::Value(value) => Ok(vec![(key, value)]),
+                outcome => Err(outcome),
+            }
+        }
+        [entries] => match eval_outcome(entries, context) {
+            EvalResult::Value(Value::Map(entries)) => Ok(entries.into_entries()),
+            EvalResult::Value(other) => Err(EvalResult::Error(no_overload(format!(
+                "cel.@mapInsert entries must be a map, got {:?}",
+                brief(&other)
+            )))),
+            outcome => Err(outcome),
+        },
+        _ => Err(EvalResult::Error(ErrorSet::eval(
+            "cel.@mapInsert expects either two or three arguments",
+        ))),
     }
-    Ok(())
 }
 
-fn insert_map_entry(target: &mut Vec<(Value, Value)>, key: Value, value: Value) -> Result<()> {
-    if !is_supported_map_key(&key) {
-        return Err(no_overload(format!("unsupported key type for {key:?}")));
+/// Inserts `entries` into `target`, rejecting unsupported and duplicate keys.
+///
+/// Storage that `target` does not share is extended in place.
+fn insert_map_entries(
+    target: &mut MapValue,
+    entries: Vec<(Value, Value)>,
+    memory: &MemoryMeter,
+) -> Result<()> {
+    memory.charge_entries(&entries)?;
+    for (key, value) in entries {
+        if !is_supported_map_key(&key) {
+            return Err(no_overload(format!(
+                "unsupported key type for {:?}",
+                brief(&key)
+            )));
+        }
+        if target.contains_key(&key) {
+            return Err(duplicate_map_insert_error(&key));
+        }
+        target.insert_unique(key, value);
     }
-    if target
-        .iter()
-        .any(|(existing_key, _)| values_equal(existing_key, &key))
-    {
-        return Err(duplicate_map_insert_error(&key));
-    }
-    target.push((key, value));
     Ok(())
 }
 
 fn duplicate_map_insert_error(key: &Value) -> ErrorSet {
-    let key = format_cel_string_clause(key).unwrap_or_else(|_| format!("{key:?}"));
+    let key = match key {
+        Value::Bool(key) => key.to_string(),
+        Value::Int(key) => key.to_string(),
+        Value::Uint(key) => key.to_string(),
+        Value::String(key) if key.len() <= MAX_ERROR_KEY_BYTES => key.to_string(),
+        key => format!("{:?}", brief(key)),
+    };
     ErrorSet::eval(format!("insert failed: key {key} already exists"))
 }
+
+/// Longest string key repeated verbatim in a duplicate-key error.
+const MAX_ERROR_KEY_BYTES: usize = 1024;
 
 fn eval_cel_bind(args: &[Expr], context: EvalContext<'_>) -> EvalResult {
     let [name, init, body] = args else {
@@ -3964,47 +4176,52 @@ fn eval_size(value: Value) -> Result<Value> {
         Value::Bytes(value) => Ok(Value::Int(value.len() as i64)),
         Value::List(value) => Ok(Value::Int(value.len() as i64)),
         Value::Map(value) => Ok(Value::Int(value.len() as i64)),
-        other => Err(no_overload(format!("size({other:?}) is not supported"))),
+        other => Err(no_overload(format!(
+            "size({other:?}) is not supported",
+            other = brief(&other)
+        ))),
     }
 }
 
-fn eval_list_first(values: Vec<Value>) -> Value {
+fn eval_list_first(values: &[Value]) -> Value {
     // Optional library v2 list accessors never fail on empty lists; they return
     // optional.none() when no element exists and optional.of(element) otherwise.
     values
-        .into_iter()
-        .next()
+        .first()
+        .cloned()
         .map(optional_some)
         .unwrap_or_else(optional_none)
 }
 
-fn eval_list_last(values: Vec<Value>) -> Value {
+fn eval_list_last(values: &[Value]) -> Value {
     values
-        .into_iter()
         .last()
+        .cloned()
         .map(optional_some)
         .unwrap_or_else(optional_none)
 }
 
-fn eval_optional_unwrap(value: Value) -> Result<Value> {
+fn eval_optional_unwrap(value: Value, memory: &MemoryMeter) -> Result<Value> {
     let Value::List(values) = value else {
         return Err(no_overload("optional.unwrap argument must be a list"));
     };
-    unwrap_optional_list(values.to_vec())
+    unwrap_optional_list(&values, memory)
 }
 
-fn unwrap_optional_list(values: Vec<Value>) -> Result<Value> {
+fn unwrap_optional_list(values: &[Value], memory: &MemoryMeter) -> Result<Value> {
     // CEL optional library v2 treats unwrap as a filter-map over optional
     // elements: present payloads are preserved in order and absent optionals
     // are discarded. Non-optional elements fail closed instead of guessing.
+    memory.charge_values(values)?;
     let mut unwrapped = Vec::new();
     for value in values {
         match value {
-            Value::Optional(Some(value)) => unwrapped.push(*value),
+            Value::Optional(Some(value)) => unwrapped.push((**value).clone()),
             Value::Optional(None) => {}
             other => {
                 return Err(no_overload(format!(
-                    "optional unwrap element must be optional, got {other:?}"
+                    "optional unwrap element must be optional, got {other:?}",
+                    other = brief(&other)
                 )))
             }
         }
@@ -4061,6 +4278,7 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                     field,
                     context.descriptor.as_ref(),
                     context.proto_enum_semantics,
+                    context.memory(),
                 ),
                 EvalResult::Error(error) => EvalResult::Error(error),
                 EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -4072,12 +4290,14 @@ fn eval_presence(expr: &Expr, context: EvalContext<'_>) -> EvalResult {
                 field,
                 context.descriptor.as_ref(),
                 context.proto_enum_semantics,
+                context.memory(),
             ) {
                 EvalResult::Value(Value::Optional(value)) => {
                     EvalResult::Value(Value::Bool(value.is_some()))
                 }
                 EvalResult::Value(value) => EvalResult::Error(no_overload(format!(
-                    "optional field selection produced non-optional value {value:?}"
+                    "optional field selection produced non-optional value {value:?}",
+                    value = brief(&value)
                 ))),
                 EvalResult::Error(error) => EvalResult::Error(error),
                 EvalResult::Unknown(unknown) => EvalResult::Unknown(unknown),
@@ -4092,6 +4312,7 @@ fn presence_for_field(
     field: &str,
     descriptor: &dyn DescriptorProvider,
     proto_enum_semantics: ProtoEnumSemantics,
+    memory: &MemoryMeter,
 ) -> EvalResult {
     match target {
         Value::Map(entries) => EvalResult::Value(Value::Bool(
@@ -4105,16 +4326,24 @@ fn presence_for_field(
         }
         Value::Optional(None) => EvalResult::Value(Value::Bool(false)),
         Value::Optional(Some(target)) => {
-            match eval_optional_select_value(*target, field, descriptor, proto_enum_semantics) {
+            match eval_optional_select_value(
+                *target,
+                field,
+                descriptor,
+                proto_enum_semantics,
+                memory,
+            ) {
                 Ok(Value::Optional(value)) => EvalResult::Value(Value::Bool(value.is_some())),
                 Ok(value) => EvalResult::Error(no_overload(format!(
-                    "optional field selection produced non-optional value {value:?}"
+                    "optional field selection produced non-optional value {value:?}",
+                    value = brief(&value)
                 ))),
                 Err(error) => EvalResult::Error(error),
             }
         }
         other => EvalResult::Error(no_overload(format!(
-            "has() requires map field selection, got {other:?}"
+            "has() requires map field selection, got {other:?}",
+            other = brief(&other)
         ))),
     }
 }
@@ -4783,7 +5012,12 @@ fn eval_filter_macro(
             return EvalResult::Error(error);
         }
         match eval_bool_with_bindings(predicate, context, &bindings) {
-            BoolOutcome::Bool(true) => selected.push(value),
+            BoolOutcome::Bool(true) => {
+                if let Err(error) = context.memory().charge_values(std::slice::from_ref(&value)) {
+                    return EvalResult::Error(error);
+                }
+                selected.push(value);
+            }
             BoolOutcome::Bool(false) => {}
             BoolOutcome::Error(error) => return EvalResult::Error(error),
             BoolOutcome::Unknown(unknown) => return EvalResult::Unknown(unknown),
@@ -4814,7 +5048,12 @@ fn eval_map_macro(
             Err(outcome) => return outcome,
         }
         match eval_outcome_with_bindings(transform, context, &bindings) {
-            EvalResult::Value(value) => mapped.push(value),
+            EvalResult::Value(value) => {
+                if let Err(error) = context.memory().charge_values(std::slice::from_ref(&value)) {
+                    return EvalResult::Error(error);
+                }
+                mapped.push(value);
+            }
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
@@ -4845,7 +5084,12 @@ fn eval_transform_list_macro(
             Err(outcome) => return outcome,
         }
         match eval_outcome_with_bindings(transform, context, &binding) {
-            EvalResult::Value(value) => mapped.push(value),
+            EvalResult::Value(value) => {
+                if let Err(error) = context.memory().charge_values(std::slice::from_ref(&value)) {
+                    return EvalResult::Error(error);
+                }
+                mapped.push(value);
+            }
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
@@ -4864,7 +5108,7 @@ fn eval_transform_map_macro(
     let Value::Map(entries) = target else {
         return EvalResult::Error(no_overload("transformMap receiver must be a map"));
     };
-    let mut mapped = Vec::with_capacity(entries.len());
+    let mut mapped = Vec::new();
     for (key, value) in entries.iter() {
         if let Err(error) = context.note_comprehension_iteration() {
             return EvalResult::Error(error);
@@ -4879,7 +5123,16 @@ fn eval_transform_map_macro(
             Err(outcome) => return outcome,
         }
         match eval_outcome_with_bindings(transform, context, &bindings) {
-            EvalResult::Value(value) => mapped.push((key.clone(), value)),
+            EvalResult::Value(value) => {
+                let entry = (key.clone(), value);
+                if let Err(error) = context
+                    .memory()
+                    .charge_entries(std::slice::from_ref(&entry))
+                {
+                    return EvalResult::Error(error);
+                }
+                mapped.push(entry);
+            }
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         }
@@ -4899,7 +5152,7 @@ fn eval_transform_map_entry_macro(
         Ok(bindings) => bindings,
         Err(error) => return EvalResult::Error(error),
     };
-    let mut mapped = Vec::new();
+    let mut mapped = MapValue::new();
     for binding in bindings {
         if let Err(error) = context.note_comprehension_iteration() {
             return EvalResult::Error(error);
@@ -4913,17 +5166,20 @@ fn eval_transform_map_entry_macro(
             EvalResult::Value(Value::Map(entries)) => entries,
             EvalResult::Value(other) => {
                 return EvalResult::Error(no_overload(format!(
-                    "transformMapEntry transform must produce a map, got {other:?}"
+                    "transformMapEntry transform must produce a map, got {other:?}",
+                    other = brief(&other)
                 )));
             }
             EvalResult::Error(error) => return EvalResult::Error(error),
             EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
         };
-        if let Err(error) = insert_map_entries(&mut mapped, entries.into_entries()) {
+        if let Err(error) =
+            insert_map_entries(&mut mapped, entries.into_entries(), context.memory())
+        {
             return EvalResult::Error(error);
         }
     }
-    EvalResult::Value(Value::Map(MapValue::from_entries(mapped)))
+    EvalResult::Value(Value::Map(mapped))
 }
 
 struct ComprehensionEval<'a> {
@@ -4974,6 +5230,7 @@ fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) ->
         EvalResult::Error(error) => return EvalResult::Error(error),
         EvalResult::Unknown(unknown) => return EvalResult::Unknown(unknown),
     };
+    let mut append_step = AppendStep::recognize(&parts, &accumulator, context);
     let bindings = match iteration_bindings(
         &range,
         parts.iter_var2.map(|_| parts.iter_var),
@@ -4986,6 +5243,12 @@ fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) ->
     for mut binding in bindings {
         if let Err(error) = context.note_comprehension_iteration() {
             return EvalResult::Error(error);
+        }
+        if let Some(append_step) = &mut append_step {
+            match append_step.run(parts.loop_condition, context, &binding) {
+                Ok(()) => continue,
+                Err(outcome) => return outcome,
+            }
         }
         binding.insert(0, (parts.accu_var.to_owned(), accumulator.clone()));
         match eval_bool_with_bindings(parts.loop_condition, context, &binding) {
@@ -5001,11 +5264,220 @@ fn eval_comprehension(parts: ComprehensionEval<'_>, context: EvalContext<'_>) ->
         };
     }
 
+    if let Some(append_step) = append_step {
+        accumulator = append_step.accumulated.into_value();
+    }
     eval_outcome_with_bindings(
         parts.result,
         context,
         &[(parts.accu_var.to_owned(), accumulator)],
     )
+}
+
+/// The aggregate an [`AppendStep`] extends, held unshared so that each append
+/// is in place.
+enum Accumulated {
+    List(Vec<Value>),
+    Map(MapValue),
+}
+
+impl Accumulated {
+    fn into_value(self) -> Value {
+        match self {
+            Self::List(values) => Value::List(values.into()),
+            Self::Map(entries) => Value::Map(entries),
+        }
+    }
+}
+
+/// A loop step that only ever appends to its accumulator.
+///
+/// `map`, `filter`, `transformList`, `transformMap`, and `transformMapEntry`
+/// expand to `accu + <list>` or `cel.@mapInsert(accu, ...)`, optionally guarded
+/// by `<filter> ? <append> : accu`. Evaluated literally, every iteration copies
+/// everything accumulated so far. This runs the same step in place, visiting
+/// the same nodes in the same order so that step, cost, and depth accounting and
+/// the reported outcome are unchanged.
+struct AppendStep<'a> {
+    filter: Option<&'a Expr>,
+    append: &'a Expr,
+    accumulated: Accumulated,
+}
+
+impl<'a> AppendStep<'a> {
+    fn recognize(
+        parts: &ComprehensionEval<'a>,
+        initial: &Value,
+        context: EvalContext<'_>,
+    ) -> Option<Self> {
+        if !matches!(
+            parts.loop_condition.kind,
+            ExprKind::Literal(Value::Bool(true))
+        ) {
+            return None;
+        }
+        let (filter, append) = match &parts.loop_step.kind {
+            ExprKind::Conditional {
+                condition,
+                then_expr,
+                else_expr,
+            } if is_accu_ident(else_expr, parts.accu_var) => {
+                (Some(condition.as_ref()), then_expr.as_ref())
+            }
+            _ => (None, parts.loop_step),
+        };
+        let (accu, operands, accumulated) = match (&append.kind, initial) {
+            (
+                ExprKind::Binary {
+                    op: BinaryOp::Add,
+                    left,
+                    right,
+                },
+                Value::List(values),
+            ) => (
+                left.as_ref(),
+                std::slice::from_ref(right.as_ref()),
+                Accumulated::List(values.to_vec()),
+            ),
+            (ExprKind::Call { name, args }, Value::Map(entries))
+                if name == MAP_INSERT
+                    && matches!(args.len(), 2 | 3)
+                    && matches!(
+                        planned_call_kind(append.id, name, &context).as_ref(),
+                        crate::plan::CallKind::Builtin
+                    ) =>
+            {
+                (&args[0], &args[1..], Accumulated::Map(entries.clone()))
+            }
+            _ => return None,
+        };
+        // The accumulator is not bound while it is being extended, so nothing
+        // else in the step may read it.
+        let reads_accu = |expr: &Expr| may_read_variable(expr, parts.accu_var);
+        if !is_accu_ident(accu, parts.accu_var)
+            || operands.iter().any(reads_accu)
+            || filter.is_some_and(reads_accu)
+            || parts.iter_var == parts.accu_var
+            || parts.iter_var2 == Some(parts.accu_var)
+        {
+            return None;
+        }
+        Some(Self {
+            filter,
+            append,
+            accumulated,
+        })
+    }
+
+    /// Runs one iteration, or returns the outcome that ends the comprehension.
+    fn run(
+        &mut self,
+        loop_condition: &Expr,
+        context: EvalContext<'_>,
+        bindings: &[(String, Value)],
+    ) -> std::result::Result<(), EvalResult> {
+        // `recognize` admits only a literal `true` condition; evaluating it
+        // keeps the accounting identical.
+        if let BoolOutcome::Error(error) = eval_bool_expr(loop_condition, context) {
+            return Err(EvalResult::Error(error));
+        }
+        let locals = merged_locals(context, bindings);
+        let context =
+            EvalContext::with_locals(context.activation, context.deps(), context.runtime, &locals);
+
+        let _conditional_guard = match self.filter {
+            Some(filter) => {
+                let guard = context.enter_node().map_err(EvalResult::Error)?;
+                match eval_bool_expr(filter, context) {
+                    BoolOutcome::Bool(true) => {}
+                    // The `else` branch is a read of the accumulator.
+                    BoolOutcome::Bool(false) => return visit_leaf(context),
+                    BoolOutcome::Error(error) => return Err(EvalResult::Error(error)),
+                    BoolOutcome::Unknown(unknown) => return Err(EvalResult::Unknown(unknown)),
+                }
+                Some(guard)
+            }
+            None => None,
+        };
+
+        let _append_guard = context.enter_node().map_err(EvalResult::Error)?;
+        match (&self.append.kind, &mut self.accumulated) {
+            (ExprKind::Binary { right, .. }, Accumulated::List(accumulated)) => {
+                visit_leaf(context)?;
+                match eval_outcome(right, context) {
+                    EvalResult::Value(Value::List(values)) => {
+                        context
+                            .memory()
+                            .charge_values(&values)
+                            .map_err(EvalResult::Error)?;
+                        accumulated.extend_from_slice(&values);
+                        Ok(())
+                    }
+                    // Not a list: report it exactly as `+` would.
+                    EvalResult::Value(other) => Err(eval_add(
+                        Value::List(std::mem::take(accumulated).into()),
+                        other,
+                        context.memory(),
+                    )
+                    .into()),
+                    outcome => Err(outcome),
+                }
+            }
+            (ExprKind::Call { name, args }, Accumulated::Map(accumulated)) => {
+                context
+                    .charge_builtin_weight(name)
+                    .map_err(EvalResult::Error)?;
+                visit_leaf(context)?;
+                let entries = eval_map_insert_operands(&args[1..], context)?;
+                insert_map_entries(accumulated, entries, context.memory())
+                    .map_err(EvalResult::Error)
+            }
+            _ => unreachable!("recognize pairs each append form with its accumulator"),
+        }
+    }
+}
+
+/// Accounts for evaluating a leaf node whose value is not needed.
+fn visit_leaf(context: EvalContext<'_>) -> std::result::Result<(), EvalResult> {
+    context.enter_node().map(drop).map_err(EvalResult::Error)
+}
+
+/// Returns true unless evaluating `expr` certainly never reads the variable
+/// `name` from the enclosing scope.
+///
+/// Scoping is modeled only for comprehensions, whose nested macro expansions
+/// reuse one accumulator name. Any other binding of `name` counts as a read.
+fn may_read_variable(expr: &Expr, name: &str) -> bool {
+    match &expr.kind {
+        ExprKind::Ident(ident) => ident == name,
+        ExprKind::Comprehension {
+            iter_var,
+            iter_var2,
+            iter_range,
+            accu_var,
+            accu_init,
+            loop_condition,
+            loop_step,
+            result,
+        } => {
+            let accu_shadows = accu_var == name;
+            let loop_shadows =
+                accu_shadows || iter_var == name || iter_var2.as_deref() == Some(name);
+            may_read_variable(iter_range, name)
+                || may_read_variable(accu_init, name)
+                || (!loop_shadows
+                    && (may_read_variable(loop_condition, name)
+                        || may_read_variable(loop_step, name)))
+                || (!accu_shadows && may_read_variable(result, name))
+        }
+        _ => {
+            let mut found = false;
+            visit_children(expr, &mut |child| {
+                found = found || may_read_variable(child, name);
+            });
+            found
+        }
+    }
 }
 
 fn canonical_quantifier_macro<'a>(
@@ -5163,59 +5635,55 @@ fn merged_locals(
     locals
 }
 
-fn iteration_bindings(
-    target: &Value,
-    key_var: Option<&str>,
-    value_var: &str,
-) -> Result<Vec<MacroBindings>> {
+/// Yields the variable bindings for each iteration over `target`.
+///
+/// Bindings are produced on demand, so iterating a large aggregate needs no
+/// storage proportional to its size.
+fn iteration_bindings<'a>(
+    target: &'a Value,
+    key_var: Option<&'a str>,
+    value_var: &'a str,
+) -> Result<Box<dyn Iterator<Item = MacroBindings> + 'a>> {
     match target {
-        Value::List(values) => values
-            .iter()
-            .enumerate()
-            .map(|(index, value)| {
+        Value::List(values) => Ok(Box::new(values.iter().enumerate().map(
+            move |(index, value)| {
                 let mut bindings = Vec::with_capacity(if key_var.is_some() { 2 } else { 1 });
                 if let Some(key_var) = key_var {
-                    let index = i64::try_from(index)
-                        .map_err(|_| ErrorSet::eval("list index does not fit in int"))?;
-                    bindings.push((key_var.to_owned(), Value::Int(index)));
+                    // A list index always fits: allocations are capped at
+                    // `isize::MAX` bytes.
+                    bindings.push((key_var.to_owned(), Value::Int(index as i64)));
                 }
                 bindings.push((value_var.to_owned(), value.clone()));
-                Ok(bindings)
-            })
-            .collect(),
-        Value::Map(entries) => Ok(entries
-            .iter()
-            .map(|(key, value)| {
-                if let Some(key_var) = key_var {
-                    vec![
-                        (key_var.to_owned(), key.clone()),
-                        (value_var.to_owned(), value.clone()),
-                    ]
-                } else {
-                    vec![(value_var.to_owned(), key.clone())]
-                }
-            })
-            .collect()),
+                bindings
+            },
+        ))),
+        Value::Map(entries) => Ok(Box::new(entries.iter().map(move |(key, value)| {
+            if let Some(key_var) = key_var {
+                vec![
+                    (key_var.to_owned(), key.clone()),
+                    (value_var.to_owned(), value.clone()),
+                ]
+            } else {
+                vec![(value_var.to_owned(), key.clone())]
+            }
+        }))),
         other => Err(no_overload(format!(
-            "comprehension receiver must be a list or map, got {other:?}"
+            "comprehension receiver must be a list or map, got {:?}",
+            brief(other)
         ))),
     }
 }
 
-fn single_var_iteration_items(target: &Value, var: &str) -> Result<Vec<MacroIterationItem>> {
-    match target {
-        Value::List(values) => Ok(values
-            .iter()
-            .map(|value| (vec![(var.to_owned(), value.clone())], value.clone()))
-            .collect()),
-        Value::Map(entries) => Ok(entries
-            .iter()
-            .map(|(key, _)| (vec![(var.to_owned(), key.clone())], key.clone()))
-            .collect()),
-        other => Err(no_overload(format!(
-            "comprehension receiver must be a list or map, got {other:?}"
-        ))),
-    }
+/// Yields, for each iteration over `target`, the binding of `var` together with
+/// the element it is bound to.
+fn single_var_iteration_items<'a>(
+    target: &'a Value,
+    var: &'a str,
+) -> Result<impl Iterator<Item = MacroIterationItem> + 'a> {
+    Ok(iteration_bindings(target, None, var)?.map(|bindings| {
+        let element = bindings[0].1.clone();
+        (bindings, element)
+    }))
 }
 
 fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>) -> EvalResult {
@@ -5227,6 +5695,13 @@ fn eval_sort_by_receiver(target: Value, args: &[Expr], context: EvalContext<'_>)
         return EvalResult::Error(no_overload("sortBy receiver must be a list"));
     };
     let key_expr = &args[1];
+    // The list is paired with its keys and reordered before the result is built.
+    if let Err(error) = context
+        .memory()
+        .charge_slots(values.len().saturating_mul(4))
+    {
+        return EvalResult::Error(error);
+    }
     let mut keys = Vec::with_capacity(values.len());
     for value in values.iter() {
         match eval_outcome_with_bindings(key_expr, context, &[(var.to_owned(), value.clone())]) {
@@ -5367,14 +5842,15 @@ fn eval_receiver_call(
                     Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
                     Err(error) => return EvalResult::Error(error),
                 };
-                return match eval_list_receiver_method(target.to_vec(), name, &args) {
+                return match eval_list_receiver_method(&target, name, &args, context.memory()) {
                     Ok(value) => EvalResult::Value(value),
                     Err(error) => EvalResult::Error(error),
                 };
             }
             other if !is_supported_string_receiver(name) => {
                 return EvalResult::Error(no_overload(format!(
-                    "{name} receiver must be a list, got {other:?}"
+                    "{name} receiver must be a list, got {other:?}",
+                    other = brief(&other)
                 )));
             }
             other => other,
@@ -5392,7 +5868,7 @@ fn eval_receiver_call(
             Ok(ReceiverArgs::Unknown(unknown)) => return EvalResult::Unknown(unknown),
             Err(error) => return EvalResult::Error(error),
         };
-        match eval_string_receiver_method(&target, name, &args) {
+        match eval_string_receiver_method(&target, name, &args, context.memory()) {
             Ok(value) => EvalResult::Value(value),
             Err(error) => EvalResult::Error(error),
         }
@@ -5416,7 +5892,8 @@ fn eval_receiver_call(
                 "{name} receiver method is not defined for durations"
             ))),
             other => Err(no_overload(format!(
-                "{name} receiver must be a timestamp or duration, got {other:?}"
+                "{name} receiver must be a timestamp or duration, got {other:?}",
+                other = brief(&other)
             ))),
         };
         match result {
@@ -5542,24 +6019,28 @@ fn validate_list_receiver_args(name: &str, args: &[Value]) -> Result<()> {
         "join" => match args {
             [] | [Value::String(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "join separator must be a string, got {other:?}"
+                "join separator must be a string, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload("join expects zero or one argument")),
         },
         "slice" => match args {
             [Value::Int(_), Value::Int(_)] => Ok(()),
             [first, _] if !matches!(first, Value::Int(_)) => Err(no_overload(format!(
-                "slice start argument must be an int, got {first:?}"
+                "slice start argument must be an int, got {first:?}",
+                first = brief(&first)
             ))),
             [_, second] => Err(no_overload(format!(
-                "slice end argument must be an int, got {second:?}"
+                "slice end argument must be an int, got {second:?}",
+                second = brief(&second)
             ))),
             _ => Err(no_overload("slice expects exactly two arguments")),
         },
         "flatten" => match args {
             [] | [Value::Int(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "flatten depth argument must be an int, got {other:?}"
+                "flatten depth argument must be an int, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload("flatten expects zero or one argument")),
         },
@@ -5574,34 +6055,40 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
         "startsWith" | "endsWith" | "contains" | "matches" => match args {
             [Value::String(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "{name} argument must be a string, got {other:?}"
+                "{name} argument must be a string, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
         "charAt" => match args {
             [Value::Int(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "{name} argument must be an int, got {other:?}"
+                "{name} argument must be an int, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
         "indexOf" | "lastIndexOf" => match args {
             [Value::String(_)] | [Value::String(_), Value::Int(_)] => Ok(()),
             [other] | [Value::String(_), other] => Err(no_overload(format!(
-                "{name} argument must be a string and optional int, got {other:?}"
+                "{name} argument must be a string and optional int, got {other:?}",
+                other = brief(&other)
             ))),
             [first, _] => Err(no_overload(format!(
-                "{name} first argument must be a string, got {first:?}"
+                "{name} first argument must be a string, got {first:?}",
+                first = brief(&first)
             ))),
             _ => Err(no_overload(format!("{name} expects one or two arguments"))),
         },
         "substring" => match args {
             [Value::Int(_)] | [Value::Int(_), Value::Int(_)] => Ok(()),
             [other] | [Value::Int(_), other] => Err(no_overload(format!(
-                "{name} argument must be an int, got {other:?}"
+                "{name} argument must be an int, got {other:?}",
+                other = brief(&other)
             ))),
             [first, _] => Err(no_overload(format!(
-                "{name} argument must be an int, got {first:?}"
+                "{name} argument must be an int, got {first:?}",
+                first = brief(&first)
             ))),
             _ => Err(no_overload(format!("{name} expects one or two arguments"))),
         },
@@ -5609,13 +6096,16 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
             [Value::String(_), Value::String(_)]
             | [Value::String(_), Value::String(_), Value::Int(_)] => Ok(()),
             [first, ..] if !matches!(first, Value::String(_)) => Err(no_overload(format!(
-                "{name} first argument must be a string, got {first:?}"
+                "{name} first argument must be a string, got {first:?}",
+                first = brief(&first)
             ))),
             [_, second, ..] if !matches!(second, Value::String(_)) => Err(no_overload(format!(
-                "{name} second argument must be a string, got {second:?}"
+                "{name} second argument must be a string, got {second:?}",
+                second = brief(&second)
             ))),
             [_, _, third] => Err(no_overload(format!(
-                "{name} third argument must be an int, got {third:?}"
+                "{name} third argument must be an int, got {third:?}",
+                third = brief(&third)
             ))),
             _ => Err(no_overload(format!(
                 "{name} expects two or three arguments"
@@ -5624,7 +6114,8 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
         "split" => match args {
             [Value::String(_)] | [Value::String(_), Value::Int(_)] => Ok(()),
             [other] | [Value::String(_), other] => Err(no_overload(format!(
-                "{name} argument must be a string and optional int, got {other:?}"
+                "{name} argument must be a string and optional int, got {other:?}",
+                other = brief(&other)
             ))),
             [_, _] => Err(no_overload(format!(
                 "{name} first argument must be a string"
@@ -5638,7 +6129,8 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
         "format" => match args {
             [Value::List(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "{name} argument must be a list, got {other:?}"
+                "{name} argument must be a list, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload(format!("{name} expects exactly one argument"))),
         },
@@ -5648,7 +6140,12 @@ pub(in crate::eval) fn validate_string_receiver_args(name: &str, args: &[Value])
     }
 }
 
-fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Result<Value> {
+fn eval_string_receiver_method(
+    target: &str,
+    name: &str,
+    args: &[Value],
+    memory: &MemoryMeter,
+) -> Result<Value> {
     validate_string_receiver_args(name, args)?;
     match name {
         "startsWith" => Ok(Value::Bool(target.starts_with(expect_string_arg(&args[0])))),
@@ -5664,28 +6161,39 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
             let start = args.get(1).map(expect_int_arg);
             eval_string_last_index_of(target, expect_string_arg(&args[0]), start)
         }
-        "lowerAscii" => Ok(Value::String(target.to_ascii_lowercase().into())),
-        "upperAscii" => Ok(Value::String(target.to_ascii_uppercase().into())),
-        "replace" => eval_string_replace(target, args),
-        "split" => eval_string_split(target, args),
+        "lowerAscii" => {
+            memory.charge_buffer(target.len())?;
+            Ok(Value::String(target.to_ascii_lowercase().into()))
+        }
+        "upperAscii" => {
+            memory.charge_buffer(target.len())?;
+            Ok(Value::String(target.to_ascii_uppercase().into()))
+        }
+        "replace" => eval_string_replace(target, args, memory),
+        "split" => eval_string_split(target, args, memory),
         "substring" => {
             let start = expect_int_arg(&args[0]);
             let end = args.get(1).map(expect_int_arg);
-            eval_string_substring(target, start, end)
+            eval_string_substring(target, start, end, memory)
         }
-        "trim" => Ok(Value::String(
-            target.trim_matches(is_cel_trim_whitespace).into(),
-        )),
-        "reverse" => Ok(Value::String(
-            target.chars().rev().collect::<String>().into(),
-        )),
+        "trim" => {
+            let trimmed = target.trim_matches(is_cel_trim_whitespace);
+            memory.charge_buffer(trimmed.len())?;
+            Ok(Value::String(trimmed.into()))
+        }
+        "reverse" => {
+            memory.charge_buffer(target.len())?;
+            Ok(Value::String(
+                target.chars().rev().collect::<String>().into(),
+            ))
+        }
         "format" => {
             // Safety: validate_string_receiver_args checks args[0] is Value::List
             // before returning Ok(()); this arm is only reached after that guard.
             let Value::List(values) = &args[0] else {
                 unreachable!("format arguments are validated before evaluation")
             };
-            eval_string_format(target, values)
+            eval_string_format(target, values, memory)
         }
         _ => Err(no_overload(format!(
             "unbound string receiver method in evaluation: {name}"
@@ -5693,30 +6201,49 @@ fn eval_string_receiver_method(target: &str, name: &str, args: &[Value]) -> Resu
     }
 }
 
-fn eval_list_receiver_method(target: Vec<Value>, name: &str, args: &[Value]) -> Result<Value> {
+fn eval_list_receiver_method(
+    target: &[Value],
+    name: &str,
+    args: &[Value],
+    memory: &MemoryMeter,
+) -> Result<Value> {
     validate_list_receiver_args(name, args)?;
     match name {
         "first" => Ok(eval_list_first(target)),
         "last" => Ok(eval_list_last(target)),
-        "join" => eval_list_join(target, args),
-        "unwrapOpt" => unwrap_optional_list(target),
-        "slice" => eval_list_slice(target, expect_int_arg(&args[0]), expect_int_arg(&args[1])),
+        "join" => eval_list_join(target, args, memory),
+        "unwrapOpt" => unwrap_optional_list(target, memory),
+        "slice" => eval_list_slice(
+            target,
+            expect_int_arg(&args[0]),
+            expect_int_arg(&args[1]),
+            memory,
+        ),
         "flatten" => {
             let depth = args.first().map(expect_int_arg).unwrap_or(1);
-            eval_list_flatten(target, depth)
+            eval_list_flatten(target, depth, memory)
         }
-        "reverse" => Ok(Value::List(
-            target.into_iter().rev().collect::<Vec<_>>().into(),
-        )),
-        "distinct" => Ok(Value::List(distinct_list_values(target).into())),
-        "sort" => sort_list_values(target),
+        "reverse" => {
+            memory.charge_values(target)?;
+            Ok(Value::List(target.iter().rev().cloned().collect()))
+        }
+        "distinct" => {
+            memory.charge_values(target)?;
+            Ok(Value::List(distinct_list_values(target.to_vec()).into()))
+        }
+        "sort" => {
+            // Sorting works on a copy of the list paired with its keys.
+            memory.charge_slots(target.len().saturating_mul(4))?;
+            sort_list_values(target.to_vec())
+        }
         _ => Err(no_overload(format!(
             "unbound list receiver method in evaluation: {name}"
         ))),
     }
 }
 
-fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
+fn eval_string_format(template: &str, args: &[Value], memory: &MemoryMeter) -> Result<Value> {
+    memory.charge_buffer(template.len())?;
     let mut output = String::new();
     let mut chars = template.chars().peekable();
     let mut arg_index = 0usize;
@@ -5772,19 +6299,26 @@ fn eval_string_format(template: &str, args: &[Value]) -> Result<Value> {
             .get(arg_index)
             .ok_or_else(|| ErrorSet::eval(format!("index {arg_index} out of range")))?;
         arg_index += 1;
-        output.push_str(&format_cel_clause(verb, precision, value)?);
+        let clause = format_cel_clause(verb, precision, value, memory)?;
+        memory.charge(clause.len())?;
+        output.push_str(&clause);
     }
     Ok(Value::String(output.into()))
 }
 
-fn format_cel_clause(verb: char, precision: Option<usize>, value: &Value) -> Result<String> {
+fn format_cel_clause(
+    verb: char,
+    precision: Option<usize>,
+    value: &Value,
+    memory: &MemoryMeter,
+) -> Result<String> {
     match verb {
-        's' => format_cel_string_clause(value),
+        's' => format_cel_string_clause(value, memory),
         'd' => format_cel_decimal_clause(value),
         'b' => format_cel_binary_clause(value),
         'o' => format_cel_octal_clause(value),
-        'x' => format_cel_hex_clause(value, false),
-        'X' => format_cel_hex_clause(value, true),
+        'x' => format_cel_hex_clause(value, false, memory),
+        'X' => format_cel_hex_clause(value, true, memory),
         'f' => format_cel_fixed_clause(value, precision.unwrap_or(6)),
         'e' => format_cel_scientific_clause(value, precision.unwrap_or(6)),
         other => Err(ErrorSet::eval(format!(
@@ -5793,48 +6327,67 @@ fn format_cel_clause(verb: char, precision: Option<usize>, value: &Value) -> Res
     }
 }
 
-fn format_cel_string_clause(value: &Value) -> Result<String> {
+fn format_cel_string_clause(value: &Value, memory: &MemoryMeter) -> Result<String> {
     match value {
         Value::Null => Ok("null".to_owned()),
         Value::Bool(value) => Ok(value.to_string()),
         Value::Int(value) => Ok(value.to_string()),
         Value::Uint(value) => Ok(value.to_string()),
         Value::Double(value) => Ok(format_cel_double_display(*value)),
-        Value::String(value) => Ok(value.to_string()),
-        Value::Bytes(value) => String::from_utf8(value.to_vec())
-            .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}"))),
+        Value::String(value) => {
+            memory.charge(value.len())?;
+            Ok(value.to_string())
+        }
+        Value::Bytes(value) => {
+            memory.charge(value.len())?;
+            String::from_utf8(value.to_vec())
+                .map_err(|error| ErrorSet::eval(format!("invalid UTF-8: {error}")))
+        }
         Value::Timestamp { seconds, nanos } => format_timestamp(*seconds, *nanos),
         Value::Duration { seconds, nanos } => Ok(format_duration(*seconds, *nanos)),
         Value::Ip(value) => Ok(format_ip(*value)),
         Value::Cidr(value) => Ok(format_cidr(value)),
         Value::Type(value) => Ok(value.clone()),
-        Value::List(values) => format_cel_list(values),
-        Value::Map(entries) => format_cel_map(entries.entries()),
+        Value::List(values) => format_cel_list(values, memory),
+        Value::Map(entries) => format_cel_map(entries.entries(), memory),
         Value::Enum { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Object { type_name, .. } => Err(invalid_string_format_type(type_name)),
         Value::Optional(None) => Ok("optional.none()".to_owned()),
         Value::Optional(Some(value)) => {
-            Ok(format!("optional.of({})", format_cel_string_clause(value)?))
+            let value = format_cel_string_clause(value, memory)?;
+            memory.charge(value.len())?;
+            Ok(format!("optional.of({value})"))
         }
     }
 }
 
-fn format_cel_list(values: &[Value]) -> Result<String> {
-    let mut parts = Vec::with_capacity(values.len());
+/// Bookkeeping charged for each element while formatting an aggregate.
+const FORMAT_PART_BYTES: usize = 2 * std::mem::size_of::<String>();
+
+fn format_cel_list(values: &[Value], memory: &MemoryMeter) -> Result<String> {
+    let mut parts = Vec::new();
     for value in values {
-        parts.push(format_cel_string_clause(value)?);
+        let part = format_cel_string_clause(value, memory)?;
+        // Each part is held here and then copied into the joined text.
+        memory.charge(part.len().saturating_add(FORMAT_PART_BYTES))?;
+        parts.push(part);
     }
     Ok(format!("[{}]", parts.join(", ")))
 }
 
-fn format_cel_map(entries: &[(Value, Value)]) -> Result<String> {
-    let mut parts = Vec::with_capacity(entries.len());
+fn format_cel_map(entries: &[(Value, Value)], memory: &MemoryMeter) -> Result<String> {
+    let mut parts = Vec::new();
     for (key, value) in entries {
-        parts.push(format!(
-            "{}: {}",
-            format_cel_string_clause(key)?,
-            format_cel_string_clause(value)?
-        ));
+        let key = format_cel_string_clause(key, memory)?;
+        let value = format_cel_string_clause(value, memory)?;
+        // Each entry is copied into its own part and then into the joined text.
+        let entry_len = key.len().saturating_add(value.len());
+        memory.charge(
+            entry_len
+                .saturating_mul(2)
+                .saturating_add(FORMAT_PART_BYTES),
+        )?;
+        parts.push(format!("{key}: {value}"));
     }
     parts.sort();
     Ok(format!("{{{}}}", parts.join(", ")))
@@ -5881,14 +6434,20 @@ fn format_cel_octal_clause(value: &Value) -> Result<String> {
     }
 }
 
-fn format_cel_hex_clause(value: &Value, uppercase: bool) -> Result<String> {
+fn format_cel_hex_clause(value: &Value, uppercase: bool, memory: &MemoryMeter) -> Result<String> {
     match value {
         Value::Int(value) if uppercase => Ok(format!("{value:X}")),
         Value::Int(value) => Ok(format!("{value:x}")),
         Value::Uint(value) if uppercase => Ok(format!("{value:X}")),
         Value::Uint(value) => Ok(format!("{value:x}")),
-        Value::String(value) => Ok(format_hex_bytes(value.as_bytes(), uppercase)),
-        Value::Bytes(value) => Ok(format_hex_bytes(value, uppercase)),
+        Value::String(value) => {
+            memory.charge(value.len().saturating_mul(2))?;
+            Ok(format_hex_bytes(value.as_bytes(), uppercase))
+        }
+        Value::Bytes(value) => {
+            memory.charge(value.len().saturating_mul(2))?;
+            Ok(format_hex_bytes(value, uppercase))
+        }
         other => Err(ErrorSet::eval(format!(
             "error during formatting: only integers, byte buffers, and strings can be formatted as hex, was given {}",
             cel_format_type_name(other)
@@ -6049,17 +6608,28 @@ fn is_cel_trim_whitespace(ch: char) -> bool {
 /// enough for the conformance corpus and ordinary patterns.
 const REGEX_SIZE_LIMIT_BYTES: usize = 10 * (1 << 20);
 
-/// Maximum number of distinct compiled patterns kept in the process-wide regex
-/// cache (see [`compile_bounded_regex`]).
+/// Compile-size limits tried in turn for an uncached pattern.
+///
+/// A compiled regex does not report its own size, but the limit it compiled
+/// under bounds it. Starting small lets the cache tell ordinary patterns, which
+/// fit the first limit, from the few that are orders of magnitude larger.
+const REGEX_SIZE_TIERS_BYTES: [usize; 3] = [256 << 10, 2 << 20, REGEX_SIZE_LIMIT_BYTES];
+
+/// Longest pattern that is compiled at all.
+///
+/// Parsing needs memory proportional to the pattern before the compiled-size
+/// limit applies. A literal of this length already exceeds that limit.
+const MAX_REGEX_PATTERN_BYTES: usize = 256 << 10;
+
+/// Total size of the process-wide regex cache (see [`compile_bounded_regex`]).
 ///
 /// Untrusted CEL expressions can reference an unbounded number of distinct
 /// patterns, so the cache must itself be bounded or it becomes a memory-growth
 /// vector. When the cap is reached we evict the oldest entry (FIFO via
-/// [`VecDeque`]) rather than pulling in an LRU dependency — this keeps the
-/// worst-case footprint bounded while still serving the hot, recently-inserted
-/// patterns. The cap is comfortably above the distinct-pattern count of the
+/// [`VecDeque`]) rather than pulling in an LRU dependency. The cap holds 255
+/// ordinary patterns, comfortably above the distinct-pattern count of the
 /// conformance corpus and ordinary workloads.
-const REGEX_CACHE_CAPACITY: usize = 256;
+const REGEX_CACHE_CAPACITY_BYTES: usize = 64 << 20;
 
 /// Process-wide cache of compiled regular expressions, keyed by pattern string.
 ///
@@ -6069,9 +6639,11 @@ const REGEX_CACHE_CAPACITY: usize = 256;
 /// stored.
 struct RegexCache {
     entries: HashMap<String, Arc<Regex>>,
-    /// Insertion order of the keys in `entries`, used to evict the oldest entry
-    /// once [`REGEX_CACHE_CAPACITY`] is reached.
-    order: VecDeque<String>,
+    /// Keys of `entries` in insertion order, each with the size it is accounted
+    /// at, used to evict the oldest entries once the cache is full.
+    order: VecDeque<(String, usize)>,
+    /// Sum of the sizes in `order`.
+    size: usize,
 }
 
 impl RegexCache {
@@ -6079,6 +6651,7 @@ impl RegexCache {
         Self {
             entries: HashMap::new(),
             order: VecDeque::new(),
+            size: 0,
         }
     }
 
@@ -6086,23 +6659,27 @@ impl RegexCache {
         self.entries.get(pattern).cloned()
     }
 
-    fn insert(&mut self, pattern: &str, regex: Arc<Regex>) {
+    fn insert(&mut self, pattern: &str, regex: Arc<Regex>, compiled_size: usize) {
         // Another thread may have compiled and inserted the same pattern while
         // this caller was compiling outside the lock; treat that as a no-op so
         // the order queue stays consistent with `entries`.
         if self.entries.contains_key(pattern) {
             return;
         }
-        while self.order.len() >= REGEX_CACHE_CAPACITY {
+        // The pattern is stored twice: as the key and in the eviction queue.
+        let size = compiled_size + 2 * pattern.len();
+        while self.size + size > REGEX_CACHE_CAPACITY_BYTES {
             match self.order.pop_front() {
-                Some(oldest) => {
+                Some((oldest, oldest_size)) => {
                     self.entries.remove(&oldest);
+                    self.size -= oldest_size;
                 }
                 None => break,
             }
         }
         self.entries.insert(pattern.to_owned(), regex);
-        self.order.push_back(pattern.to_owned());
+        self.order.push_back((pattern.to_owned(), size));
+        self.size += size;
     }
 }
 
@@ -6137,19 +6714,34 @@ fn compile_bounded_regex(function: &str, pattern: &str) -> Result<Arc<Regex>> {
     {
         return Ok(regex);
     }
-    let regex = RegexBuilder::new(pattern)
-        .size_limit(REGEX_SIZE_LIMIT_BYTES)
-        .dfa_size_limit(REGEX_SIZE_LIMIT_BYTES)
-        .build()
-        .map_err(|error| ErrorSet::eval(format!("invalid regex for {function}: {error}")))?;
-    let regex = Arc::new(regex);
+    let invalid =
+        |error: &dyn fmt::Display| ErrorSet::eval(format!("invalid regex for {function}: {error}"));
+    if pattern.len() > MAX_REGEX_PATTERN_BYTES {
+        return Err(invalid(&format_args!(
+            "pattern length {} exceeds limit {MAX_REGEX_PATTERN_BYTES}",
+            pattern.len()
+        )));
+    }
+    let mut tiers = REGEX_SIZE_TIERS_BYTES.into_iter().peekable();
+    let (regex, compiled_size) = loop {
+        let size_limit = tiers.next().unwrap_or(REGEX_SIZE_LIMIT_BYTES);
+        match RegexBuilder::new(pattern)
+            .size_limit(size_limit)
+            .dfa_size_limit(size_limit)
+            .build()
+        {
+            Ok(regex) => break (Arc::new(regex), size_limit),
+            Err(regex::Error::CompiledTooBig(_)) if tiers.peek().is_some() => {}
+            Err(error) => return Err(invalid(&error)),
+        }
+    };
     let mut cache = regex_cache()
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(existing) = cache.get(pattern) {
         return Ok(existing);
     }
-    cache.insert(pattern, Arc::clone(&regex));
+    cache.insert(pattern, Arc::clone(&regex), compiled_size);
     Ok(regex)
 }
 
@@ -6220,7 +6812,9 @@ fn eval_matches_global_call(args: &[Expr], context: EvalContext<'_>) -> EvalResu
     match values.as_slice() {
         [Value::String(target), Value::String(pattern)] => eval_regex_match(target, pattern),
         [left, right] => EvalResult::Error(no_overload(format!(
-            "matches expects string arguments, got {left:?} and {right:?}"
+            "matches expects string arguments, got {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
         _ => EvalResult::Error(ErrorSet::eval(
             "matches expects exactly two arguments".to_owned(),
@@ -6285,7 +6879,9 @@ fn eval_sets_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalRe
             EvalResult::Value(Value::Bool(result))
         }
         [left, right] => EvalResult::Error(no_overload(format!(
-            "{name} expects list arguments, got {left:?} and {right:?}"
+            "{name} expects list arguments, got {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
         _ => EvalResult::Error(ErrorSet::eval(format!(
             "{name} expects exactly two arguments"
@@ -6301,15 +6897,15 @@ fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalR
     };
     let result = match (name, values.as_slice()) {
         ("regex.extract", [Value::String(target), Value::String(pattern)]) => {
-            eval_regex_extract(target, pattern)
+            eval_regex_extract(target, pattern, context.memory())
         }
         ("regex.extractAll", [Value::String(target), Value::String(pattern)]) => {
-            eval_regex_extract_all(target, pattern)
+            eval_regex_extract_all(target, pattern, context.memory())
         }
         (
             "regex.replace",
             [Value::String(target), Value::String(pattern), Value::String(replacement)],
-        ) => eval_regex_replace(target, pattern, replacement, -1),
+        ) => eval_regex_replace(target, pattern, replacement, -1, context.memory()),
         (
             "regex.replace",
             [
@@ -6318,13 +6914,11 @@ fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalR
                 Value::String(replacement),
                 Value::Int(count),
             ],
-        ) => eval_regex_replace(target, pattern, replacement, *count),
+        ) => eval_regex_replace(target, pattern, replacement, *count, context.memory()),
         ("regex.extract" | "regex.extractAll", values) => Err(no_overload(format!(
-            "{name} expects string target and pattern arguments, got {values:?}"
-        ))),
+            "{name} expects string target and pattern arguments, got {values:?}", values = brief(&values)))),
         ("regex.replace", values) => Err(no_overload(format!(
-            "{name} expects string target, pattern, replacement, and optional int count arguments, got {values:?}"
-        ))),
+            "{name} expects string target, pattern, replacement, and optional int count arguments, got {values:?}", values = brief(&values)))),
         _ => Err(ErrorSet::eval(format!("{name} is not a supported regex helper"))),
     };
     match result {
@@ -6333,12 +6927,13 @@ fn eval_regex_call(name: &str, args: &[Expr], context: EvalContext<'_>) -> EvalR
     }
 }
 
-fn eval_regex_extract(target: &str, pattern: &str) -> Result<Value> {
+fn eval_regex_extract(target: &str, pattern: &str, memory: &MemoryMeter) -> Result<Value> {
     let regex = compile_regex_extension_pattern("regex.extract", pattern)?;
     let group_count = regex.captures_len().saturating_sub(1);
     if group_count > 1 {
         return Err(ErrorSet::eval(format!(
-            "regular expression has more than one capturing group: {pattern:?}"
+            "regular expression has more than one capturing group: {pattern:?}",
+            pattern = brief(&pattern)
         )));
     }
 
@@ -6352,34 +6947,46 @@ fn eval_regex_extract(target: &str, pattern: &str) -> Result<Value> {
     };
     match extracted {
         Some(value) if !value.is_empty() => {
+            memory.charge_buffer(value.len())?;
             Ok(optional_some(Value::String(value.to_owned().into())))
         }
         _ => Ok(optional_none()),
     }
 }
 
-fn eval_regex_extract_all(target: &str, pattern: &str) -> Result<Value> {
+fn eval_regex_extract_all(target: &str, pattern: &str, memory: &MemoryMeter) -> Result<Value> {
     let regex = compile_regex_extension_pattern("regex.extractAll", pattern)?;
     let group_count = regex.captures_len().saturating_sub(1);
     if group_count > 1 {
         return Err(ErrorSet::eval(format!(
-            "regular expression has more than one capturing group: {pattern:?}"
+            "regular expression has more than one capturing group: {pattern:?}",
+            pattern = brief(&pattern)
         )));
     }
 
     let group_index = usize::from(group_count == 1);
-    let values = regex
+    let mut values = Vec::new();
+    for capture in regex
         .captures_iter(target)
         .filter_map(|captures| captures.get(group_index))
-        .filter_map(|capture| {
-            let value = capture.as_str();
-            (!value.is_empty()).then(|| Value::String(value.to_owned().into()))
-        })
-        .collect::<Vec<_>>();
+    {
+        let value = capture.as_str();
+        if !value.is_empty() {
+            memory.charge_buffer(value.len())?;
+            memory.charge_slots(1)?;
+            values.push(Value::String(value.into()));
+        }
+    }
     Ok(Value::List(values.into()))
 }
 
-fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64) -> Result<Value> {
+fn eval_regex_replace(
+    target: &str,
+    pattern: &str,
+    replacement: &str,
+    count: i64,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     if count == 0 {
         return Ok(Value::String(target.to_owned().into()));
     }
@@ -6388,6 +6995,8 @@ fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64
     let limit = usize::try_from(count).ok();
     let mut replacements = 0usize;
     let mut last_index = 0usize;
+    // Text outside the matches is copied through at most once.
+    memory.charge_buffer(target.len())?;
     let mut output = String::new();
 
     // CEL-Go uses backslash-number replacement groups for this extension,
@@ -6401,12 +7010,9 @@ fn eval_regex_replace(target: &str, pattern: &str, replacement: &str, count: i64
             continue;
         };
         output.push_str(&target[last_index..full_match.start()]);
-        output.push_str(&expand_regex_replacement(
-            target,
-            &captures,
-            replacement,
-            group_count,
-        )?);
+        let expanded = expand_regex_replacement(&captures, replacement, group_count, memory)?;
+        memory.charge(expanded.len())?;
+        output.push_str(&expanded);
         last_index = full_match.end();
         replacements += 1;
     }
@@ -6420,11 +7026,12 @@ fn compile_regex_extension_pattern(function: &str, pattern: &str) -> Result<Arc<
 }
 
 fn expand_regex_replacement(
-    target: &str,
     captures: &regex::Captures<'_>,
     replacement: &str,
     group_count: usize,
+    memory: &MemoryMeter,
 ) -> Result<String> {
+    memory.charge(replacement.len())?;
     let mut output = String::new();
     let mut chars = replacement.chars();
     while let Some(ch) = chars.next() {
@@ -6434,7 +7041,8 @@ fn expand_regex_replacement(
         }
         let Some(next) = chars.next() else {
             return Err(ErrorSet::eval(format!(
-                "invalid replacement string: {replacement:?} \\ not allowed at end"
+                "invalid replacement string: {replacement:?} \\ not allowed at end",
+                replacement = brief(&replacement)
             )));
         };
         if next == '\\' {
@@ -6443,7 +7051,8 @@ fn expand_regex_replacement(
         }
         let Some(group_number) = next.to_digit(10).map(|value| value as usize) else {
             return Err(ErrorSet::eval(format!(
-                "invalid replacement string: {replacement:?} \\ must be followed by a digit or \\"
+                "invalid replacement string: {replacement:?} \\ must be followed by a digit or \\",
+                replacement = brief(&replacement)
             )));
         };
         if group_number > group_count {
@@ -6452,7 +7061,9 @@ fn expand_regex_replacement(
             )));
         }
         if let Some(capture) = captures.get(group_number) {
-            output.push_str(&target[capture.start()..capture.end()]);
+            // Counted twice because the buffer grows by doubling.
+            memory.charge(capture.len().saturating_mul(2))?;
+            output.push_str(capture.as_str());
         }
     }
     Ok(output)
@@ -6476,7 +7087,9 @@ fn eval_math_binary_bit(
             EvalResult::Value(Value::Uint(function(left, right)))
         }
         [left, right] => EvalResult::Error(no_overload(format!(
-            "{name} requires homogeneous int or uint arguments, got {left:?} and {right:?}"
+            "{name} requires homogeneous int or uint arguments, got {left:?} and {right:?}",
+            left = brief(&left),
+            right = brief(&right)
         ))),
     }
 }
@@ -6494,7 +7107,8 @@ fn eval_math_shift(
     let [left, right] = values;
     let Value::Int(offset) = right else {
         return EvalResult::Error(no_overload(format!(
-            "{name} offset must be an int, got {right:?}"
+            "{name} offset must be an int, got {right:?}",
+            right = brief(&right)
         )));
     };
     if offset < 0 {
@@ -6509,7 +7123,8 @@ fn eval_math_shift(
             EvalResult::Value(Value::Uint(apply_u64_shift(value, offset, direction)))
         }
         other => EvalResult::Error(no_overload(format!(
-            "{name} receiver must be int or uint, got {other:?}"
+            "{name} receiver must be int or uint, got {other:?}",
+            other = brief(&other)
         ))),
     }
 }

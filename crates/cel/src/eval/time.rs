@@ -10,6 +10,7 @@ use chrono_tz::Tz as ChronoTz;
 
 use crate::{ErrorSet, Result, Value};
 
+use super::memory::brief;
 use super::no_overload;
 use super::{
     DURATION_MAX_SECONDS, NANOS_PER_MILLISECOND, NANOS_PER_SECOND, TIMESTAMP_MAX_SECONDS,
@@ -21,7 +22,8 @@ pub(crate) fn validate_timestamp_receiver_args(name: &str, args: &[Value]) -> Re
         [] => Ok(()),
         [Value::String(_)] => Ok(()),
         [other] => Err(no_overload(format!(
-            "{name} timezone argument must be a string, got {other:?}"
+            "{name} timezone argument must be a string, got {other:?}",
+            other = brief(&other)
         ))),
         _ => Err(no_overload(format!("{name} expects zero or one argument"))),
     }
@@ -96,7 +98,8 @@ pub(crate) fn eval_timestamp_conversion(value: Value) -> Result<Value> {
         Value::Int(seconds) => make_timestamp(seconds, 0),
         Value::String(value) => parse_timestamp(&value),
         other => Err(no_overload(format!(
-            "cannot convert {other:?} to timestamp"
+            "cannot convert {other:?} to timestamp",
+            other = brief(&other)
         ))),
     }
 }
@@ -105,7 +108,10 @@ pub(crate) fn eval_duration_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Duration { seconds, nanos } => Ok(Value::Duration { seconds, nanos }),
         Value::String(value) => parse_duration(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to duration"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to duration",
+            other = brief(&other)
+        ))),
     }
 }
 

@@ -8,13 +8,17 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use crate::{Cidr, ErrorSet, Result, Value};
 
+use super::memory::brief;
 use super::no_overload;
 
 pub(crate) fn eval_ip_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Ip(value) => Ok(Value::Ip(value)),
         Value::String(value) => parse_ip_value(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to net.IP"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to net.IP",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -22,7 +26,10 @@ pub(crate) fn eval_cidr_conversion(value: Value) -> Result<Value> {
     match value {
         Value::Cidr(value) => Ok(Value::Cidr(value)),
         Value::String(value) => parse_cidr_value(&value),
-        other => Err(no_overload(format!("cannot convert {other:?} to net.CIDR"))),
+        other => Err(no_overload(format!(
+            "cannot convert {other:?} to net.CIDR",
+            other = brief(&other)
+        ))),
     }
 }
 
@@ -59,14 +66,16 @@ pub(crate) fn validate_network_receiver_args(name: &str, args: &[Value]) -> Resu
         "containsIP" => match args {
             [Value::Ip(_) | Value::String(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "containsIP argument must be net.IP or string, got {other:?}"
+                "containsIP argument must be net.IP or string, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload("containsIP expects exactly one argument")),
         },
         "containsCIDR" => match args {
             [Value::Cidr(_) | Value::String(_)] => Ok(()),
             [other] => Err(no_overload(format!(
-                "containsCIDR argument must be net.CIDR or string, got {other:?}"
+                "containsCIDR argument must be net.CIDR or string, got {other:?}",
+                other = brief(&other)
             ))),
             _ => Err(no_overload("containsCIDR expects exactly one argument")),
         },
@@ -101,7 +110,8 @@ pub(crate) fn eval_network_receiver_method(
         (Value::Cidr(cidr), "masked") => Ok(Value::Cidr(mask_cidr(&cidr))),
         (Value::Cidr(cidr), "prefixLength") => Ok(Value::Int(i64::from(cidr.prefix_len()))),
         (target, name) => Err(no_overload(format!(
-            "{name} receiver is not supported on {target:?}"
+            "{name} receiver is not supported on {target:?}",
+            target = brief(&target)
         ))),
     }
 }
@@ -111,7 +121,8 @@ fn network_ip_arg(value: &Value) -> Result<IpAddr> {
         Value::Ip(value) => Ok(*value),
         Value::String(value) => parse_ip_addr_for_cel(value),
         other => Err(no_overload(format!(
-            "containsIP argument must be net.IP or string, got {other:?}"
+            "containsIP argument must be net.IP or string, got {other:?}",
+            other = brief(&other)
         ))),
     }
 }
@@ -121,7 +132,8 @@ fn network_cidr_arg(value: &Value) -> Result<Cidr> {
         Value::Cidr(value) => Ok(value.clone()),
         Value::String(value) => parse_cidr_for_cel(value),
         other => Err(no_overload(format!(
-            "containsCIDR argument must be net.CIDR or string, got {other:?}"
+            "containsCIDR argument must be net.CIDR or string, got {other:?}",
+            other = brief(&other)
         ))),
     }
 }
