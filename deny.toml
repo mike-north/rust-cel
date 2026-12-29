@@ -19,6 +19,13 @@ all-features = false
 version = 2
 # Fail on any unpatched security advisory.
 db-urls = ["https://github.com/rustsec/advisory-db"]
+# Both advisories report that the crate is unmaintained, not that it has a known
+# vulnerability, and neither has a fixed version to upgrade to. Remove these
+# entries when chrono and chrono-tz are replaced.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; no known vulnerability and no fixed version" },
+    { id = "RUSTSEC-2026-0555", reason = "chrono-tz is unmaintained; no known vulnerability and no fixed version" },
+]
 
 # ---------------------------------------------------------------------------
 # Licenses
