@@ -7,33 +7,22 @@
 
 use crate::{ErrorSet, Result, Value};
 
+use super::memory::MemoryMeter;
 use super::{
     char_at_scalar_index, expect_int_arg, expect_string_arg, validate_string_receiver_args,
 };
 
 pub(crate) fn eval_string_index_of(target: &str, needle: &str, start: i64) -> Result<Value> {
-    // The windowed scalar-sequence comparison (`target_chars[i..i + n]`) needs
-    // random access into the target, so a single `Vec<char>` collection is
-    // genuinely required; `target_chars.len()` doubles as the scalar count, so
-    // there is no separate counting scan to eliminate.
-    let target_chars = target.chars().collect::<Vec<_>>();
-    let needle_chars = needle.chars().collect::<Vec<_>>();
-    let start = validate_string_index(start, target_chars.len() as i64)?;
-    if needle_chars.is_empty() {
-        return Ok(Value::Int(start as i64));
-    }
-    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
-        return Ok(Value::Int(-1));
-    };
-    if start > last_start {
-        return Ok(Value::Int(-1));
-    }
-    for index in start..=last_start {
-        if target_chars[index..index + needle_chars.len()] == needle_chars {
-            return Ok(Value::Int(index as i64));
+    let (start, start_byte) = resolve_string_index(target, start)?;
+    // UTF-8 is self-synchronizing, so a byte-level match of one string in
+    // another always starts on a scalar boundary.
+    Ok(Value::Int(match target[start_byte..].find(needle) {
+        Some(offset) => {
+            let skipped = &target[start_byte..start_byte + offset];
+            (start + skipped.chars().count()) as i64
         }
-    }
-    Ok(Value::Int(-1))
+        None => -1,
+    }))
 }
 
 pub(crate) fn eval_string_last_index_of(
@@ -41,26 +30,21 @@ pub(crate) fn eval_string_last_index_of(
     needle: &str,
     start: Option<i64>,
 ) -> Result<Value> {
-    // The windowed scalar-sequence search needs random access into the target,
-    // so a single `Vec<char>` collection is genuinely required here. Collecting
-    // it also yields the scalar count, so the default start index is derived
-    // from it rather than re-scanning the target in the dispatcher.
-    let target_chars = target.chars().collect::<Vec<_>>();
-    let needle_chars = needle.chars().collect::<Vec<_>>();
-    let start = start.unwrap_or(target_chars.len() as i64);
-    let start = validate_string_index(start, target_chars.len() as i64)?;
-    if needle_chars.is_empty() {
-        return Ok(Value::Int(start as i64));
-    }
-    let Some(last_start) = target_chars.len().checked_sub(needle_chars.len()) else {
-        return Ok(Value::Int(-1));
+    let start_byte = match start {
+        Some(start) => resolve_string_index(target, start)?.1,
+        None => target.len(),
     };
-    for index in (0..=start.min(last_start)).rev() {
-        if target_chars[index..index + needle_chars.len()] == needle_chars {
-            return Ok(Value::Int(index as i64));
-        }
+    // `start` bounds where a match may begin, so the searched text extends one
+    // needle past it. If that lands inside a scalar no match can begin at
+    // `start` itself, and rounding down only excludes that position.
+    let mut end = start_byte.saturating_add(needle.len()).min(target.len());
+    while !target.is_char_boundary(end) {
+        end -= 1;
     }
-    Ok(Value::Int(-1))
+    Ok(Value::Int(match target[..end].rfind(needle) {
+        Some(offset) => target[..offset].chars().count() as i64,
+        None => -1,
+    }))
 }
 
 pub(crate) fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
@@ -92,33 +76,53 @@ pub(crate) fn eval_string_char_at(target: &str, index: i64) -> Result<Value> {
     }
 }
 
-pub(crate) fn eval_string_replace(target: &str, args: &[Value]) -> Result<Value> {
+pub(crate) fn eval_string_replace(
+    target: &str,
+    args: &[Value],
+    memory: &MemoryMeter,
+) -> Result<Value> {
     validate_string_receiver_args("replace", args)?;
     let pattern = expect_string_arg(&args[0]);
     let replacement = expect_string_arg(&args[1]);
-    let value = match args.get(2).map(expect_int_arg) {
-        Some(count) if count < 0 => target.replace(pattern, replacement),
-        Some(count) => target.replacen(pattern, replacement, count as usize),
-        None => target.replace(pattern, replacement),
-    };
-    Ok(Value::from(value))
+    // A negative or absent count replaces every occurrence.
+    let limit = args
+        .get(2)
+        .map(expect_int_arg)
+        .and_then(|count| usize::try_from(count).ok())
+        .unwrap_or(usize::MAX);
+    let matches = target.matches(pattern).take(limit).count();
+    memory.charge_buffer(
+        (target.len() - matches * pattern.len())
+            .saturating_add(matches.saturating_mul(replacement.len())),
+    )?;
+    Ok(Value::from(target.replacen(pattern, replacement, limit)))
 }
 
-pub(crate) fn eval_string_split(target: &str, args: &[Value]) -> Result<Value> {
+pub(crate) fn eval_string_split(
+    target: &str,
+    args: &[Value],
+    memory: &MemoryMeter,
+) -> Result<Value> {
     validate_string_receiver_args("split", args)?;
     let separator = expect_string_arg(&args[0]);
     let limit = args.get(1).map(expect_int_arg).unwrap_or(-1);
-    let parts = if limit == 0 {
-        Vec::new()
-    } else if limit < 0 {
-        target.split(separator).collect::<Vec<_>>()
-    } else {
-        target.splitn(limit as usize, separator).collect::<Vec<_>>()
-    };
-    Ok(Value::List(parts.into_iter().map(Value::from).collect()))
+    // A negative limit splits at every separator.
+    let limit = usize::try_from(limit).unwrap_or(usize::MAX);
+    let mut parts = Vec::new();
+    for part in target.splitn(limit, separator) {
+        memory.charge_buffer(part.len())?;
+        memory.charge_slots(1)?;
+        parts.push(Value::from(part));
+    }
+    Ok(Value::List(parts.into()))
 }
 
-pub(crate) fn eval_string_substring(target: &str, start: i64, end: Option<i64>) -> Result<Value> {
+pub(crate) fn eval_string_substring(
+    target: &str,
+    start: i64,
+    end: Option<i64>,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     // Negative indices are out of range regardless of length, so reject them
     // before any traversal. The original validated `start` first, then `end`,
     // so preserve that order for byte-identical error messages.
@@ -184,12 +188,20 @@ pub(crate) fn eval_string_substring(target: &str, start: i64, end: Option<i64>) 
             "invalid substring range. start: {start}, end: {end_index}"
         )));
     }
+    memory.charge_buffer(end_byte - start_byte)?;
     Ok(Value::from(target[start_byte..end_byte].to_owned()))
 }
 
-fn validate_string_index(index: i64, char_count: i64) -> Result<usize> {
-    if index < 0 || index > char_count {
-        return Err(ErrorSet::eval(format!("index out of range: {index}")));
-    }
-    Ok(index as usize)
+/// Resolves a scalar index, which may equal the scalar count, to itself and its
+/// byte offset in `target`.
+fn resolve_string_index(target: &str, index: i64) -> Result<(usize, usize)> {
+    let out_of_range = || ErrorSet::eval(format!("index out of range: {index}"));
+    let position = usize::try_from(index).map_err(|_| out_of_range())?;
+    target
+        .char_indices()
+        .map(|(byte, _)| byte)
+        .chain(std::iter::once(target.len()))
+        .nth(position)
+        .map(|byte| (position, byte))
+        .ok_or_else(out_of_range)
 }

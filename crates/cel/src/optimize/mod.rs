@@ -66,6 +66,9 @@
 //!   during the fold attempt and is left intact. A non-deterministic or
 //!   side-effecting embedder function is therefore never speculatively executed
 //!   at optimization time.
+//! * **Large constants are not folded.** One optimization allocates a bounded
+//!   amount of memory for folded values; a sub-expression that would exceed it is
+//!   left for the evaluator, where the caller's evaluation limits apply.
 //! * **Comprehensions are not folded as a whole.** Their loop body references
 //!   the iteration variable, which is never a literal, so the comprehension node
 //!   itself is never collapsed (its closed, pure sub-expressions still fold).
@@ -86,10 +89,11 @@
 //! is intentionally deferred so the provably-safe folding pass can ship on its
 //! own.
 
+use std::cell::Cell;
 use std::collections::BTreeMap;
 
 use crate::ast::{Expr, ExprKind};
-use crate::eval::{eval_expr_result_with_container, is_scalar_value, Activation, EvalDeps};
+use crate::eval::{eval_expr_result_for_folding, is_scalar_value, Activation, EvalDeps};
 use crate::{CheckedAst, EvalResult, HostFunctionDecl, ParsedAst};
 
 /// A static, behavior-preserving optimizer for checked CEL expressions.
@@ -165,7 +169,7 @@ impl Optimizer {
                 ast.proto_enum_semantics(),
                 &host_functions,
             );
-            fold_expr(ast.expr(), deps)
+            fold_expr(ast.expr(), deps, &Cell::new(MAX_FOLDED_BYTES))
         };
 
         // Reassemble a checked AST around the folded tree, preserving every
@@ -176,14 +180,18 @@ impl Optimizer {
     }
 }
 
+/// Total memory one [`Optimizer::optimize`] call may allocate for folded
+/// constants. Sub-expressions that do not fit are left for the evaluator.
+const MAX_FOLDED_BYTES: u64 = 16 << 20;
+
 /// Folds `expr` bottom-up, returning an equivalent tree with closed, pure,
 /// non-erroring sub-expressions collapsed to literals.
 ///
 /// `deps` must carry an **empty** host-function set (see [`Optimizer::optimize`])
 /// so host/unbound calls error during folding and are preserved.
-fn fold_expr(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
+fn fold_expr(expr: &Expr, deps: EvalDeps<'_>, budget: &Cell<u64>) -> Expr {
     // 1. Fold children first (bottom-up).
-    let rebuilt = rebuild_with_folded_children(expr, deps);
+    let rebuilt = rebuild_with_folded_children(expr, deps, budget);
 
     // 2. Short-circuit operators collapse structurally on already-folded
     //    operands, without evaluating the dropped branch.
@@ -208,7 +216,7 @@ fn fold_expr(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
     //    `Literal(List/Map)`; an aggregate with any non-constant element (e.g.
     //    `[1, x]`) is not a fold candidate and keeps its element nodes.
     let activation = Activation::new();
-    match eval_expr_result_with_container(&rebuilt, &activation, deps) {
+    match eval_expr_result_for_folding(&rebuilt, &activation, deps, budget) {
         EvalResult::Value(value) if is_scalar_value(&value) => {
             Expr::new(rebuilt.id, rebuilt.span, ExprKind::Literal(value))
         }
@@ -218,9 +226,9 @@ fn fold_expr(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
 
 /// Rebuilds `expr` with each child sub-expression replaced by its folded form,
 /// preserving the node's id and span.
-fn rebuild_with_folded_children(expr: &Expr, deps: EvalDeps<'_>) -> Expr {
-    let fold = |e: &Expr| fold_expr(e, deps);
-    let boxed = |e: &Expr| Box::new(fold_expr(e, deps));
+fn rebuild_with_folded_children(expr: &Expr, deps: EvalDeps<'_>, budget: &Cell<u64>) -> Expr {
+    let fold = |e: &Expr| fold_expr(e, deps, budget);
+    let boxed = |e: &Expr| Box::new(fold_expr(e, deps, budget));
     let kind = match &expr.kind {
         ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => expr.kind.clone(),
         ExprKind::List(elems) => ExprKind::List(elems.iter().map(fold).collect()),

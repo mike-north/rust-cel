@@ -57,7 +57,7 @@ fn max_node_id(expr: &Expr) -> u64 {
 }
 
 /// Invokes `f` on each direct [`Expr`] child of `expr`.
-fn visit_children(expr: &Expr, f: &mut impl FnMut(&Expr)) {
+pub(crate) fn visit_children(expr: &Expr, f: &mut impl FnMut(&Expr)) {
     match &expr.kind {
         ExprKind::Literal(_) | ExprKind::Ident(_) | ExprKind::AbsoluteIdent(_) => {}
         ExprKind::OptionalListElement(child)

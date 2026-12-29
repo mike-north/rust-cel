@@ -10,31 +10,38 @@ use std::cmp::Ordering;
 use crate::value::{numeric_ordering, values_equal};
 use crate::{ErrorSet, Result, Value};
 
+use super::memory::{brief, MemoryMeter};
 use super::time::{duration_total_nanos, timestamp_total_nanos};
 use super::{expect_string_arg, no_overload, validate_receiver_args};
 
-pub(crate) fn eval_lists_range(value: Value) -> Result<Value> {
+/// Longest list `lists.range` will build, matching cel-go's default.
+const MAX_RANGE_LEN: i64 = 1_000_000;
+
+pub(crate) fn eval_lists_range(value: Value, memory: &MemoryMeter) -> Result<Value> {
     let Value::Int(end) = value else {
         return Err(no_overload(format!(
-            "lists.range argument must be an int, got {value:?}"
+            "lists.range argument must be an int, got {value:?}",
+            value = brief(&value)
         )));
     };
     if end <= 0 {
         return Ok(Value::List(Vec::new().into()));
     }
-    let len = usize::try_from(end)
-        .map_err(|_| ErrorSet::eval("range error: lists.range argument is too large"))?;
-    let mut values = Vec::new();
-    values
-        .try_reserve(len)
-        .map_err(|_| ErrorSet::eval("range error: lists.range result is too large"))?;
-    for index in 0..end {
-        values.push(Value::Int(index));
+    if end > MAX_RANGE_LEN {
+        return Err(ErrorSet::eval(format!(
+            "range error: lists.range size {end} exceeds limit {MAX_RANGE_LEN}"
+        )));
     }
-    Ok(Value::List(values.into()))
+    memory.charge_slots(end as usize)?;
+    Ok(Value::List((0..end).map(Value::Int).collect()))
 }
 
-pub(crate) fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Result<Value> {
+pub(crate) fn eval_list_slice(
+    target: &[Value],
+    start: i64,
+    end: i64,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     if start < 0 || end < 0 {
         return Err(ErrorSet::eval(format!(
             "cannot slice({start}, {end}), negative indexes not supported"
@@ -56,27 +63,41 @@ pub(crate) fn eval_list_slice(target: Vec<Value>, start: i64, end: i64) -> Resul
         .map_err(|_| ErrorSet::eval("range error: slice start does not fit usize"))?;
     let end = usize::try_from(end)
         .map_err(|_| ErrorSet::eval("range error: slice end does not fit usize"))?;
-    Ok(Value::List(target[start..end].to_vec().into()))
+    memory.charge_values(&target[start..end])?;
+    Ok(Value::List(target[start..end].into()))
 }
 
-pub(crate) fn eval_list_flatten(target: Vec<Value>, depth: i64) -> Result<Value> {
+pub(crate) fn eval_list_flatten(
+    target: &[Value],
+    depth: i64,
+    memory: &MemoryMeter,
+) -> Result<Value> {
     if depth < 0 {
         return Err(ErrorSet::eval("level must be non-negative"));
     }
-    Ok(Value::List(flatten_list_values(target, depth)?.into()))
+    let mut flattened = Vec::new();
+    flatten_list_values(target, depth, memory, &mut flattened)?;
+    Ok(Value::List(flattened.into()))
 }
 
-fn flatten_list_values(target: Vec<Value>, depth: i64) -> Result<Vec<Value>> {
-    let mut flattened = Vec::new();
+fn flatten_list_values(
+    target: &[Value],
+    depth: i64,
+    memory: &MemoryMeter,
+    flattened: &mut Vec<Value>,
+) -> Result<()> {
     for value in target {
         match value {
             Value::List(values) if depth > 0 => {
-                flattened.extend(flatten_list_values(values.to_vec(), depth - 1)?);
+                flatten_list_values(values, depth - 1, memory, flattened)?;
             }
-            other => flattened.push(other),
+            other => {
+                memory.charge_values(std::slice::from_ref(other))?;
+                flattened.push(other.clone());
+            }
         }
     }
-    Ok(flattened)
+    Ok(())
 }
 
 pub(crate) fn distinct_list_values(target: Vec<Value>) -> Vec<Value> {
@@ -235,21 +256,36 @@ fn numeric_sort_ordering(left: &Value, right: &Value) -> Result<Ordering> {
     Ok(ordering)
 }
 
-pub(crate) fn eval_list_join(target: Vec<Value>, args: &[Value]) -> Result<Value> {
+pub(crate) fn eval_list_join(
+    target: &[Value],
+    args: &[Value],
+    memory: &MemoryMeter,
+) -> Result<Value> {
     validate_receiver_args("join", args)?;
     let separator = args.first().map(expect_string_arg).unwrap_or("");
-    let mut parts = Vec::with_capacity(target.len());
+    let mut len = separator
+        .len()
+        .saturating_mul(target.len().saturating_sub(1));
     for value in target {
         match value {
-            Value::String(value) => parts.push(value),
+            Value::String(value) => len = len.saturating_add(value.len()),
             other => {
                 return Err(no_overload(format!(
-                    "join receiver must be a list of strings, got element {other:?}"
+                    "join receiver must be a list of strings, got element {:?}",
+                    brief(other)
                 )));
             }
         }
     }
-    Ok(Value::from(parts.join(separator)))
+    memory.charge_buffer(len)?;
+    let mut joined = String::with_capacity(len);
+    for (index, value) in target.iter().enumerate() {
+        if index > 0 {
+            joined.push_str(separator);
+        }
+        joined.push_str(expect_string_arg(value));
+    }
+    Ok(Value::from(joined))
 }
 
 pub(crate) fn sets_contains(left: &[Value], right: &[Value]) -> bool {
@@ -280,6 +316,10 @@ mod tests {
 
     use super::*;
 
+    fn unmetered() -> MemoryMeter {
+        MemoryMeter::new(None)
+    }
+
     // -----------------------------------------------------------------------
     // eval_lists_range
     // -----------------------------------------------------------------------
@@ -287,21 +327,21 @@ mod tests {
     #[test]
     fn range_zero_returns_empty_list() {
         // lists.range(0) == []
-        let result = eval_lists_range(Value::Int(0)).unwrap();
+        let result = eval_lists_range(Value::Int(0), &unmetered()).unwrap();
         assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
     }
 
     #[test]
     fn range_negative_returns_empty_list() {
         // lists.range(-1) == [] (any non-positive int returns empty)
-        let result = eval_lists_range(Value::Int(-1)).unwrap();
+        let result = eval_lists_range(Value::Int(-1), &unmetered()).unwrap();
         assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
     }
 
     #[test]
     fn range_positive_returns_contiguous_ints() {
         // lists.range(3) == [0, 1, 2]
-        let result = eval_lists_range(Value::Int(3)).unwrap();
+        let result = eval_lists_range(Value::Int(3), &unmetered()).unwrap();
         assert_eq!(
             result,
             Value::List(vec![Value::Int(0), Value::Int(1), Value::Int(2)].into())
@@ -311,9 +351,9 @@ mod tests {
     #[test]
     fn range_rejects_non_int_argument() {
         // lists.range requires an int argument.
-        assert!(eval_lists_range(Value::Uint(3)).is_err());
-        assert!(eval_lists_range(Value::Double(3.0)).is_err());
-        assert!(eval_lists_range(Value::Bool(true)).is_err());
+        assert!(eval_lists_range(Value::Uint(3), &unmetered()).is_err());
+        assert!(eval_lists_range(Value::Double(3.0), &unmetered()).is_err());
+        assert!(eval_lists_range(Value::Bool(true), &unmetered()).is_err());
     }
 
     // -----------------------------------------------------------------------
@@ -323,7 +363,7 @@ mod tests {
     #[test]
     fn slice_full_list() {
         let list = vec![Value::Int(1), Value::Int(2), Value::Int(3)];
-        let result = eval_list_slice(list.clone(), 0, 3).unwrap();
+        let result = eval_list_slice(&list, 0, 3, &unmetered()).unwrap();
         assert_eq!(result, Value::List(list.into()));
     }
 
@@ -335,7 +375,7 @@ mod tests {
             Value::Int(30),
             Value::Int(40),
         ];
-        let result = eval_list_slice(list, 1, 3).unwrap();
+        let result = eval_list_slice(&list, 1, 3, &unmetered()).unwrap();
         assert_eq!(
             result,
             Value::List(vec![Value::Int(20), Value::Int(30)].into())
@@ -345,37 +385,37 @@ mod tests {
     #[test]
     fn slice_empty_range_returns_empty_list() {
         let list = vec![Value::Int(1), Value::Int(2), Value::Int(3)];
-        let result = eval_list_slice(list, 1, 1).unwrap();
+        let result = eval_list_slice(&list, 1, 1, &unmetered()).unwrap();
         assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
     }
 
     #[test]
     fn slice_rejects_negative_start() {
         let list = vec![Value::Int(1), Value::Int(2)];
-        assert!(eval_list_slice(list, -1, 1).is_err());
+        assert!(eval_list_slice(&list, -1, 1, &unmetered()).is_err());
     }
 
     #[test]
     fn slice_rejects_negative_end() {
         let list = vec![Value::Int(1), Value::Int(2)];
-        assert!(eval_list_slice(list, 0, -1).is_err());
+        assert!(eval_list_slice(&list, 0, -1, &unmetered()).is_err());
     }
 
     #[test]
     fn slice_rejects_start_greater_than_end() {
         let list = vec![Value::Int(1), Value::Int(2)];
-        assert!(eval_list_slice(list, 2, 1).is_err());
+        assert!(eval_list_slice(&list, 2, 1, &unmetered()).is_err());
     }
 
     #[test]
     fn slice_rejects_end_beyond_list_length() {
         let list = vec![Value::Int(1), Value::Int(2)];
-        assert!(eval_list_slice(list, 0, 5).is_err());
+        assert!(eval_list_slice(&list, 0, 5, &unmetered()).is_err());
     }
 
     #[test]
     fn slice_empty_list_with_0_0_returns_empty() {
-        let result = eval_list_slice(vec![], 0, 0).unwrap();
+        let result = eval_list_slice(&[], 0, 0, &unmetered()).unwrap();
         assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
     }
 
@@ -388,7 +428,7 @@ mod tests {
         // flatten(depth=0) leaves nested lists intact.
         let inner = Value::List(vec![Value::Int(1), Value::Int(2)].into());
         let list = vec![inner.clone(), Value::Int(3)];
-        let result = eval_list_flatten(list, 0).unwrap();
+        let result = eval_list_flatten(&list, 0, &unmetered()).unwrap();
         assert_eq!(result, Value::List(vec![inner, Value::Int(3)].into()));
     }
 
@@ -399,7 +439,7 @@ mod tests {
             Value::List(vec![Value::Int(1), Value::Int(2)].into()),
             Value::List(vec![Value::Int(3)].into()),
         ];
-        let result = eval_list_flatten(list, 1).unwrap();
+        let result = eval_list_flatten(&list, 1, &unmetered()).unwrap();
         assert_eq!(
             result,
             Value::List(vec![Value::Int(1), Value::Int(2), Value::Int(3)].into())
@@ -413,7 +453,7 @@ mod tests {
             Value::List(vec![Value::List(vec![Value::Int(1)].into())].into()),
             Value::List(vec![Value::Int(2)].into()),
         ];
-        let result = eval_list_flatten(list, 2).unwrap();
+        let result = eval_list_flatten(&list, 2, &unmetered()).unwrap();
         assert_eq!(
             result,
             Value::List(vec![Value::Int(1), Value::Int(2)].into())
@@ -422,13 +462,13 @@ mod tests {
 
     #[test]
     fn flatten_empty_list_returns_empty() {
-        let result = eval_list_flatten(vec![], 1).unwrap();
+        let result = eval_list_flatten(&[], 1, &unmetered()).unwrap();
         assert_eq!(result, Value::List(Arc::from([] as [Value; 0])));
     }
 
     #[test]
     fn flatten_rejects_negative_depth() {
-        assert!(eval_list_flatten(vec![], -1).is_err());
+        assert!(eval_list_flatten(&[], -1, &unmetered()).is_err());
     }
 
     // -----------------------------------------------------------------------
@@ -544,7 +584,7 @@ mod tests {
 
     #[test]
     fn join_empty_list_returns_empty_string() {
-        let result = eval_list_join(vec![], &[]).unwrap();
+        let result = eval_list_join(&[], &[], &unmetered()).unwrap();
         assert_eq!(result, Value::String(std::sync::Arc::from("")));
     }
 
@@ -552,7 +592,7 @@ mod tests {
     fn join_with_no_separator() {
         let arc = |s: &str| Value::String(std::sync::Arc::from(s));
         let list = vec![arc("a"), arc("b"), arc("c")];
-        let result = eval_list_join(list, &[]).unwrap();
+        let result = eval_list_join(&list, &[], &unmetered()).unwrap();
         assert_eq!(result, Value::String(std::sync::Arc::from("abc")));
     }
 
@@ -561,20 +601,20 @@ mod tests {
         let arc_str = |s: &str| Value::String(std::sync::Arc::from(s));
         let list = vec![arc_str("a"), arc_str("b"), arc_str("c")];
         let sep = Value::String(std::sync::Arc::from(", "));
-        let result = eval_list_join(list, &[sep]).unwrap();
+        let result = eval_list_join(&list, &[sep], &unmetered()).unwrap();
         assert_eq!(result, Value::String(std::sync::Arc::from("a, b, c")));
     }
 
     #[test]
     fn join_rejects_non_string_elements() {
         let list = vec![Value::Int(1)];
-        assert!(eval_list_join(list, &[]).is_err());
+        assert!(eval_list_join(&list, &[], &unmetered()).is_err());
     }
 
     #[test]
     fn join_single_element_no_separator() {
         let list = vec![Value::String(std::sync::Arc::from("hello"))];
-        let result = eval_list_join(list, &[]).unwrap();
+        let result = eval_list_join(&list, &[], &unmetered()).unwrap();
         assert_eq!(result, Value::String(std::sync::Arc::from("hello")));
     }
 
